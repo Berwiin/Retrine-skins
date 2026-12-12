@@ -1,5 +1,80 @@
 # Changelog
 
+## [1.0.2-beta.1](https://github.com/oneulddu/Retrine/compare/v1.0.1...v1.0.2-beta.1) (2026-12-12)
+
+
+### Fixes
+
+* AI DJ 옵저버 순서 경합 시 대기열 빈 화면 고착 방지 ([#149](https://github.com/oneulddu/Retrine/issues/149)) ([58d65b2](https://github.com/oneulddu/Retrine/commit/58d65b28f476a7d283cc6ab266333faebe2e6727))
+* AI DJ 푸터 대기열 스타일 연동 및 재생 스냅샷 표시 ([#149](https://github.com/oneulddu/Retrine/issues/149)) ([259a1bb](https://github.com/oneulddu/Retrine/commit/259a1bb65cdcf4ae7c7c1e24ec56190c18b53bf2))
+* AI DJ 형제 플레이어 대기열 전달 및 재생 스냅샷 추가 ([#149](https://github.com/oneulddu/Retrine/issues/149)) ([833e43c](https://github.com/oneulddu/Retrine/commit/833e43c5000de68b2ce5b3b926341d182940c715))
+* DJ 멘트 아트워크 복구 및 DJ 설정 페이지 분리 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([b32adc2](https://github.com/oneulddu/Retrine/commit/b32adc27eab13995948b312235fbdc3c874d0b5e))
+* Pixie 레이아웃 가드 길이 검증 및 단위 테스트 추가 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([ced4709](https://github.com/oneulddu/Retrine/commit/ced4709c8b94abc13d0184620fc5c56b555f041c))
+* Pixie 자동 탐색·WireGuard 기록 검증 보강 ([#180](https://github.com/oneulddu/Retrine/issues/180)) ([abe2367](https://github.com/oneulddu/Retrine/commit/abe236787f17c9b237397d8572f629fec1484f74))
+* Spotify 9.2.4·9.2.6 Pixie 다운로드 지원 ([b49c475](https://github.com/oneulddu/Retrine/commit/b49c4759311058e6dc6619d631beefb6d6b53ca7)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Spotify 9.2.4·9.2.6 호환성 및 플래그 추출기 보정 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([ae2e55a](https://github.com/oneulddu/Retrine/commit/ae2e55a786ff36b7c5a4df25a7965c4bbfd2626c))
+* WireGuard 키체인 지속성·활성화 실패 안내 개선 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([ef546be](https://github.com/oneulddu/Retrine/commit/ef546be5d5ef20586270b3682d72c5db98481165))
+* 레거시 글래스 시트·미니 플레이어 진행선·플레이리스트 칩 보정 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([fded22b](https://github.com/oneulddu/Retrine/commit/fded22b73e2450b00ca3a3055d5d785063a55dea))
+* 레거시 드롭다운 라이브 행 전환 및 라이브러리 생성 직접 열기 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([39c8dc3](https://github.com/oneulddu/Retrine/commit/39c8dc314f8b730a84158b3f86cc2b77fbdbabd2))
+* 배터리 소모 및 발열 원인 4개 경로 수정 ([#178](https://github.com/oneulddu/Retrine/issues/178)) ([5393e80](https://github.com/oneulddu/Retrine/commit/5393e80ee1016b5cb03ff2500ffffb687545d83f)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 새 Spotify 버전에서 Pixie·WireGuard 자동 지원 ([3a66070](https://github.com/oneulddu/Retrine/commit/3a66070f13235353826c38c905096838ff705b19))
+* 아티스트 프로필 팔로우 버튼 터치 가로채기 수정 ([#176](https://github.com/oneulddu/Retrine/issues/176)) ([1d6a30c](https://github.com/oneulddu/Retrine/commit/1d6a30cb469c49938b91b11e635a93f9694c5e8f)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 아티스트·앨범 스크롤 튐과 발매작 숨김 스크롤바 갱신 수정 ([#174](https://github.com/oneulddu/Retrine/issues/174), [#172](https://github.com/oneulddu/Retrine/issues/172)) ([786db1a](https://github.com/oneulddu/Retrine/commit/786db1aaf9ee5d19b8c5edd9e06976bfa03a4345)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 알송 가사 오매칭 개선 및 설정 백업 누락 수정 ([#170](https://github.com/oneulddu/Retrine/issues/170)) ([e26e932](https://github.com/oneulddu/Retrine/commit/e26e9329c8f7682971fd6c2c5c77cd87bcdb1189))
+* 영상 전환 중 플레이어 종료 방지 ([#149](https://github.com/oneulddu/Retrine/issues/149)) ([b7ecd82](https://github.com/oneulddu/Retrine/commit/b7ecd82fe89e18de63a370fa8eb0bca61dffc55d))
+* 오프라인에서 내장 WireGuard 엔진 일시 중지 및 자동 재개 ([b03b239](https://github.com/oneulddu/Retrine/commit/b03b23998420b20fd21dbd8cc8d2e257a39fe6af))
+* 요금제 라벨 배지 배경·텍스트 색상 분리 적용 ([#173](https://github.com/oneulddu/Retrine/issues/173)) ([333e80b](https://github.com/oneulddu/Retrine/commit/333e80b60971fc4e62c6b663ca2968be8a6af5f6)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 잠금 화면 모션 가사 프리페치 우선순위 역전 및 유휴 복구 수정 ([#171](https://github.com/oneulddu/Retrine/issues/171)) ([525b870](https://github.com/oneulddu/Retrine/commit/525b87090545b12c093016ed130994ef43f94d10)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 잠금화면 전환 잔상·가사 복귀 커버·앨범 배지 위치 수정 ([#179](https://github.com/oneulddu/Retrine/issues/179)) ([c5a3aa9](https://github.com/oneulddu/Retrine/commit/c5a3aa936065d3906bee61204a0867572612d732)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 재생 모드 전환 시 커버와 컨트롤 위치 유지 ([#149](https://github.com/oneulddu/Retrine/issues/149)) ([43602c1](https://github.com/oneulddu/Retrine/commit/43602c170e03ad744c29c3d872407612bd2521d6))
+* 콜드 런치 전경 준비 조기 실행 및 하네스 선언 위치 수정 ([#179](https://github.com/oneulddu/Retrine/issues/179)) ([9a3efd4](https://github.com/oneulddu/Retrine/commit/9a3efd4c1a4f65d829fc851f4767090e747c04b4))
+
+
+### Performance
+
+* 뷰 탐색·클래스 캐시·핫 훅 경량화 선별 이식 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([2f98a12](https://github.com/oneulddu/Retrine/commit/2f98a124a416b9760ce32aa8b30d91eff9583913))
+* 유체 배경 GPU 잉크 샘플링 전환 및 블러 탭 폴딩 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([9234614](https://github.com/oneulddu/Retrine/commit/9234614064f425b9085bd56515fdbb040a41340d)), closes [#150](https://github.com/oneulddu/Retrine/issues/150)
+* 유휴 재생 오디오 프로브·버퍼 훅 부하 절감 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([9776c0f](https://github.com/oneulddu/Retrine/commit/9776c0ffc0fb2fca5104de4388f428a1bbff7d5d)), closes [#150](https://github.com/oneulddu/Retrine/issues/150)
+* 패키징 단일 패스 통합 및 빌드·검증 파이프라인 최적화 ([#150](https://github.com/oneulddu/Retrine/issues/150)) ([77d3108](https://github.com/oneulddu/Retrine/commit/77d31080c0319005d9226ef6723bf308cc1a2e9d)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 훅·타이머·Live Activity 유휴 작업 선별 제거 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([5173607](https://github.com/oneulddu/Retrine/commit/5173607629e517df13c28fb5e98c593917564eed))
+
+<!-- en -->
+**English**
+
+### Fixes
+
+* Prevented the AI DJ queue from getting stuck on a blank screen during observer race conditions. ([#149](https://github.com/oneulddu/Retrine/issues/149)) ([58d65b2](https://github.com/oneulddu/Retrine/commit/58d65b28f476a7d283cc6ab266333faebe2e6727))
+* Applied AI DJ queue styles to the footer and displayed playback snapshots. ([#149](https://github.com/oneulddu/Retrine/issues/149)) ([259a1bb](https://github.com/oneulddu/Retrine/commit/259a1bb65cdcf4ae7c7c1e24ec56190c18b53bf2))
+* Passed AI DJ queue to sibling players and added playback snapshots. ([#149](https://github.com/oneulddu/Retrine/issues/149)) ([833e43c](https://github.com/oneulddu/Retrine/commit/833e43c5000de68b2ce5b3b926341d182940c715))
+* Restored DJ commentary artwork and separated DJ settings page ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([b32adc2](https://github.com/oneulddu/Retrine/commit/b32adc27eab13995948b312235fbdc3c874d0b5e))
+* Added Pixie layout guard length validation and unit tests ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([ced4709](https://github.com/oneulddu/Retrine/commit/ced4709c8b94abc13d0184620fc5c56b555f041c))
+* Enhanced Pixie auto-discovery and WireGuard record verification ([#180](https://github.com/oneulddu/Retrine/issues/180)) ([abe2367](https://github.com/oneulddu/Retrine/commit/abe236787f17c9b237397d8572f629fec1484f74))
+* Support Pixie download for Spotify 9.2.4 and 9.2.6 ([b49c475](https://github.com/oneulddu/Retrine/commit/b49c4759311058e6dc6619d631beefb6d6b53ca7)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Spotify 9.2.4 and 9.2.6 compatibility and flag extractor adjustments ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([ae2e55a](https://github.com/oneulddu/Retrine/commit/ae2e55a786ff36b7c5a4df25a7965c4bbfd2626c))
+* Improved WireGuard keychain persistence and activation failure guidance ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([ef546be](https://github.com/oneulddu/Retrine/commit/ef546be5d5ef20586270b3682d72c5db98481165))
+* Adjusted legacy glass sheet, mini player progress line, and playlist chips ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([fded22b](https://github.com/oneulddu/Retrine/commit/fded22b73e2450b00ca3a3055d5d785063a55dea))
+* Legacy dropdown live row transitions and direct opening of library creation ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([39c8dc3](https://github.com/oneulddu/Retrine/commit/39c8dc314f8b730a84158b3f86cc2b77fbdbabd2))
+* Fixed 4 paths causing battery drain and overheating ([#178](https://github.com/oneulddu/Retrine/issues/178)) ([5393e80](https://github.com/oneulddu/Retrine/commit/5393e80ee1016b5cb03ff2500ffffb687545d83f)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Automatic Pixie·WireGuard support in new Spotify versions ([3a66070](https://github.com/oneulddu/Retrine/commit/3a66070f13235353826c38c905096838ff705b19))
+* Fixed touch interception on the artist profile Follow button. ([#176](https://github.com/oneulddu/Retrine/issues/176)) ([1d6a30c](https://github.com/oneulddu/Retrine/commit/1d6a30cb469c49938b91b11e635a93f9694c5e8f)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Fixed artist/album scroll jumping and scrollbar updates when hiding releases ([#174](https://github.com/oneulddu/Retrine/issues/174), [#172](https://github.com/oneulddu/Retrine/issues/172)) ([786db1a](https://github.com/oneulddu/Retrine/commit/786db1aaf9ee5d19b8c5edd9e06976bfa03a4345)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Improved Alsong lyrics matching and fixed missing settings backup ([#170](https://github.com/oneulddu/Retrine/issues/170)) ([e26e932](https://github.com/oneulddu/Retrine/commit/e26e9329c8f7682971fd6c2c5c77cd87bcdb1189))
+* Prevent player from closing during video transitions ([#149](https://github.com/oneulddu/Retrine/issues/149)) ([b7ecd82](https://github.com/oneulddu/Retrine/commit/b7ecd82fe89e18de63a370fa8eb0bca61dffc55d))
+* Pause and automatically resume the built-in WireGuard engine when offline ([b03b239](https://github.com/oneulddu/Retrine/commit/b03b23998420b20fd21dbd8cc8d2e257a39fe6af))
+* Separated background and text colors for pricing plan label badges. ([#173](https://github.com/oneulddu/Retrine/issues/173)) ([333e80b](https://github.com/oneulddu/Retrine/commit/333e80b60971fc4e62c6b663ca2968be8a6af5f6)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Fixed lock screen motion lyrics prefetch priority inversion and idle recovery ([#171](https://github.com/oneulddu/Retrine/issues/171)) ([525b870](https://github.com/oneulddu/Retrine/commit/525b87090545b12c093016ed130994ef43f94d10)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Fixed lock screen transition afterimages, album cover display when returning from lyrics, and album badge positioning. ([#179](https://github.com/oneulddu/Retrine/issues/179)) ([c5a3aa9](https://github.com/oneulddu/Retrine/commit/c5a3aa936065d3906bee61204a0867572612d732)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Maintain cover and control positions when switching playback modes ([#149](https://github.com/oneulddu/Retrine/issues/149)) ([43602c1](https://github.com/oneulddu/Retrine/commit/43602c170e03ad744c29c3d872407612bd2521d6))
+* Run cold launch foreground preparation earlier and adjust harness declaration location ([#179](https://github.com/oneulddu/Retrine/issues/179)) ([9a3efd4](https://github.com/oneulddu/Retrine/commit/9a3efd4c1a4f65d829fc851f4767090e747c04b4))
+
+### Performance
+
+* Selectively ported optimizations for view traversal, class cache, and hot hooks ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([2f98a12](https://github.com/oneulddu/Retrine/commit/2f98a124a416b9760ce32aa8b30d91eff9583913))
+* Switched fluid background to GPU ink sampling and folded blur taps ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([9234614](https://github.com/oneulddu/Retrine/commit/9234614064f425b9085bd56515fdbb040a41340d)), closes [#150](https://github.com/oneulddu/Retrine/issues/150)
+* Reduced audio probe and buffer hook overhead during idle playback ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([9776c0f](https://github.com/oneulddu/Retrine/commit/9776c0ffc0fb2fca5104de4388f428a1bbff7d5d)), closes [#150](https://github.com/oneulddu/Retrine/issues/150)
+* Consolidated packaging into a single pass and optimized the build and verification pipeline. ([#150](https://github.com/oneulddu/Retrine/issues/150)) ([77d3108](https://github.com/oneulddu/Retrine/commit/77d31080c0319005d9226ef6723bf308cc1a2e9d)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Selectively removed idle tasks for hooks, timers, and Live Activity ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([5173607](https://github.com/oneulddu/Retrine/commit/5173607629e517df13c28fb5e98c593917564eed))
+
 ## [1.0.1](https://github.com/oneulddu/Retrine/compare/v1.0.0...v1.0.1) (2026-12-11)
 
 
