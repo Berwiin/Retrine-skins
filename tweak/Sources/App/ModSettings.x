@@ -343,6 +343,7 @@ static UIViewController *modSettingsPage(void) {
                 ? SGL(@"settings.main.proxy.applied", @"Proxy applied")
                 : SGL(@"settings.main.proxy.blocked", @"Blocked");
             case SGWGStateStarting: return SGL(@"settings.wireguard.state_starting", @"Starting");
+            case SGWGStatePaused: return SGL(@"settings.main.proxy.paused", @"Paused (offline)");
             case SGWGStateWaitingProfile: return SGL(@"settings.main.proxy.waiting", @"Waiting for unlock");
             case SGWGStateUnsupported: return SGL(@"settings.karaoke.status.unavailable", @"Unavailable");
             default: return SGL(@"settings.main.proxy.blocked", @"Blocked");

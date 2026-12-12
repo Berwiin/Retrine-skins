@@ -150,23 +150,31 @@ static OSStatus fixtureDelete(CFDictionaryRef raw) {
     return errSecSuccess;
 }
 #define SecItemDelete fixtureDelete
-static dispatch_source_t recoveryTimer;
+static dispatch_source_t recoveryTimer, pauseDebounceTimer;
 static dispatch_queue_t gQueue;
-static dispatch_block_t tick;
+static dispatch_block_t tick, pauseDebounceTick;
 static dispatch_time_t nextFire = DISPATCH_TIME_FOREVER;
+static dispatch_time_t pauseDebounceFire = DISPATCH_TIME_FOREVER;
 static uint64_t repeat;
 static dispatch_source_t fixtureSource(dispatch_source_type_t type, uintptr_t handle, unsigned long mask, dispatch_queue_t queue) {
     dispatch_source_t source = dispatch_source_create(type, handle, mask, queue);
-    if (type == DISPATCH_SOURCE_TYPE_TIMER && queue == gQueue) recoveryTimer = source;
+    if (type == DISPATCH_SOURCE_TYPE_TIMER && queue == gQueue) {
+        if (!recoveryTimer) recoveryTimer = source;
+        else if (!pauseDebounceTimer) pauseDebounceTimer = source;
+    }
     return source;
 }
 static void fixtureTimer(dispatch_source_t source, dispatch_time_t first, uint64_t interval, uint64_t leeway) {
-    if (source != recoveryTimer) {
-        dispatch_source_set_timer(source, first, interval, leeway);
+    if (source == recoveryTimer) {
+        nextFire = first;
+        repeat = interval;
         return;
     }
-    nextFire = first;
-    repeat = interval;
+    if (source == pauseDebounceTimer) {
+        pauseDebounceFire = first;
+        return;
+    }
+    dispatch_source_set_timer(source, first, interval, leeway);
 }
 // Advance to the next scheduled deadline without waiting for wall time.
 static unsigned fireRecovery(void) {
@@ -175,8 +183,15 @@ static unsigned fireRecovery(void) {
     tick();
     return 1;
 }
+static unsigned firePauseDebounce(void) {
+    if (!pauseDebounceTick || pauseDebounceFire == DISPATCH_TIME_FOREVER) return 0;
+    pauseDebounceFire = DISPATCH_TIME_FOREVER;
+    pauseDebounceTick();
+    return 1;
+}
 static void fixtureHandler(dispatch_source_t source, dispatch_block_t handler) {
     if (source == recoveryTimer) tick = [handler copy];
+    else if (source == pauseDebounceTimer) pauseDebounceTick = [handler copy];
     else dispatch_source_set_event_handler(source, handler);
 }
 #define dispatch_source_set_timer fixtureTimer
@@ -189,7 +204,24 @@ static int fixtureDup(int fd) {
 }
 #define dup fixtureDup
 // Path delivery is driven by the fixture, never by the Mac's actual Wi-Fi.
-#define nw_path_monitor_start(monitor) ((void)(monitor))
+static dispatch_queue_t fixtureMonitorQueue;
+static nw_path_monitor_update_handler_t fixtureMonitorHandler;
+static BOOL fixtureMonitorStarted;
+static void fixtureMonitorSetQueue(nw_path_monitor_t monitor, dispatch_queue_t queue) {
+    fixtureMonitorQueue = queue;
+    nw_path_monitor_set_queue(monitor, queue);
+}
+static void fixtureMonitorSetHandler(nw_path_monitor_t monitor, nw_path_monitor_update_handler_t handler) {
+    fixtureMonitorHandler = [handler copy];
+    nw_path_monitor_set_update_handler(monitor, handler);
+}
+static void fixtureMonitorStart(nw_path_monitor_t monitor) {
+    (void)monitor;
+    fixtureMonitorStarted = YES;
+}
+#define nw_path_monitor_set_queue fixtureMonitorSetQueue
+#define nw_path_monitor_set_update_handler fixtureMonitorSetHandler
+#define nw_path_monitor_start fixtureMonitorStart
 #import <mach-o/dyld.h>
 #import <stdatomic.h>
 static atomic_uint nativeScans;
@@ -210,6 +242,8 @@ static void registerRemovals(void (*callback)(const struct mach_header *, intptr
 }
 #define _dyld_register_func_for_remove_image registerRemovals
 #import "Shared/WireGuard/SGWGCore.m"
+#undef nw_path_monitor_set_queue
+#undef nw_path_monitor_set_update_handler
 #undef nw_path_monitor_start
 #undef dispatch_source_set_timer
 #undef dispatch_source_create
@@ -220,7 +254,13 @@ static void registerRemovals(void (*callback)(const struct mach_header *, intptr
 #undef SecItemAdd
 #undef SecItemDelete
 
-static unsigned notices, rebinds;
+static unsigned notices, rebinds, pauseCalls, resumeCalls;
+static int lastPausedArg = -1;
+static BOOL offlineAutoStartResultSet;
+static BOOL offlineStartAvailableFirst;
+static enum SGWGStartResult offlineAutoStartResult = SGWGStarted;
+static dispatch_semaphore_t offlineStartEntered, offlineStartContinue;
+static const char *offlineStatusJSON = "{\"running\":false}";
 static BOOL presenterAvailable;
 static dispatch_block_t presentedNotice;
 static BOOL admitted = YES, patches = YES;
@@ -273,6 +313,12 @@ void SGWGNotifyRecovery(void) {
     }
 }
 int SGWGRebind(void) { rebinds++; return 0; }
+int SGWGSetPaused(int paused) {
+    lastPausedArg = paused;
+    if (paused) pauseCalls++;
+    else resumeCalls++;
+    return 0;
+}
 static void unexpected(void) { fputs("FAIL unexpected profile/Go status access\n", stderr); exit(1); }
 char *SGWGInspect(char *text) {
     if (useMockKeychain) {
@@ -288,8 +334,39 @@ enum SGWGStartResult SGWGStart(char *text, char *user, char *pass, int fd) {
     struct sockaddr_in address;
     socklen_t size = sizeof(address);
     CHECK(getsockname(fd, (struct sockaddr *)&address, &size) == 0);
-    CHECK(ntohs(address.sin_port) == sessionPort && fd != gListenerFD);
+    if (sessionPort > 0) CHECK(ntohs(address.sin_port) == sessionPort);
+    CHECK(fd != gListenerFD);
     unsigned attempt = ++starts;
+    if (getenv("SGWG_TEST_OFFLINE_PAUSE")) {
+        CHECK(!ProxyAdmitted());
+        enum SGWGStartResult res = offlineAutoStartResultSet ? offlineAutoStartResult : SGWGStarted;
+        BOOL availableFirst = offlineStartAvailableFirst;
+        offlineStartAvailableFirst = NO;
+        if (availableFirst && res == SGWGStarted) {
+            CHECK(listen(fd, 1) == 0);
+            close(fd);
+            EngineChanged(SGWGEngineAvailable);
+        }
+        if (offlineStartEntered) {
+            dispatch_semaphore_t entered = offlineStartEntered;
+            dispatch_semaphore_t cont = offlineStartContinue;
+            offlineStartEntered = nil;
+            offlineStartContinue = nil;
+            dispatch_semaphore_signal(entered);
+            dispatch_semaphore_wait(cont, DISPATCH_TIME_FOREVER);
+        }
+        if (availableFirst && res == SGWGStarted) {
+            return SGWGStarted;
+        }
+        if (res != SGWGStarted) {
+            close(fd);
+            return res;
+        }
+        CHECK(listen(fd, 1) == 0);
+        close(fd);
+        EngineChanged(SGWGEngineAvailable);
+        return SGWGStarted;
+    }
     if (getenv("SGWG_TEST_IMPORT_PROFILE"))
         CHECK(!strcmp(text, attempt == 1 ? "offline" : "working"));
     CHECK(!ProxyAdmitted());
@@ -309,10 +386,16 @@ enum SGWGStartResult SGWGStart(char *text, char *user, char *pass, int fd) {
     return SGWGStarted;
 }
 void SGWGStop(void) { ++stops; }
-char *SGWGStatus(void) { unexpected(); return NULL; }
+char *SGWGStatus(void) {
+    if (getenv("SGWG_TEST_OFFLINE_PAUSE")) return strdup(offlineStatusJSON);
+    unexpected(); return NULL;
+}
 char *SGWGLookup(char *host) { unexpected(); return NULL; }
 char *SGWGResolve(char *host) { unexpected(); return NULL; }
-char *SGWGRedact(char *text) { unexpected(); return NULL; }
+char *SGWGRedact(char *text) {
+    if (getenv("SGWG_TEST_OFFLINE_PAUSE")) return strdup(text ?: "");
+    unexpected(); return NULL;
+}
 void SGWGFree(char *text) { free(text); }
 void SGWGSetStateCallback(uintptr_t callback, uintptr_t gate) { if (!getenv("SGWG_TEST_DELAY_ADMISSION") || !gate) unexpected(); }
 
@@ -568,9 +651,378 @@ static void checkStaleRefresh(void) {
     puts("PASS in-flight guard validation cannot restore readiness across recovery, unavailable or stopped events");
 }
 
+static void checkOfflinePauseLifecycle(void) {
+    drain();
+    CHECK(!SGWGAdmissionReady() && !SGWGReady());
+    realCreateSocks = pCreateSocks;
+    pCreateSocks = recordSocksEndpoint;
+    NSURLSession *early = NSURLSession.sharedSession;
+    CHECK([[early.configuration valueForKey:@"proxyConfigurations"] count] == 1 && sessionPort > 1);
+
+    // 1. Unknown -> offline before startup defers bootstrap AFTER admission & profile validation.
+    dispatch_sync(gQueue, ^{ PathUpdated(@"offline", NO); });
+    CHECK(starts == 0 && !SGWGHealthy() && SGWGCurrentState() == SGWGStateBlocked);
+    sharedImageLoaded = true;
+    ImageChanged(NULL, 0);
+    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 1); });
+    drain();
+    CHECK(starts == 0 && !SGWGReady() && SGWGHealthy());
+    CHECK(SGWGCurrentState() == SGWGStatePaused && SGWGCurrentFailureReason() == SGWGFailureNone);
+    CHECK(SGWGRecoveryPresentationCompletion() == nil && notices == 0);
+    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 0); });
+    NSString *deferredReport = SGWGDiagnosticsReport(nil);
+    CHECK([deferredReport containsString:@"state: paused (offline)"]);
+    CHECK([deferredReport containsString:@"engine: paused (offline; not started until network returns)"]);
+
+    // Foreground & manual rebind are suppressed while offline.
+    [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationWillEnterForegroundNotification" object:nil];
+    SGWGRequestRebind(@"manual");
+    drain();
+    CHECK(starts == 0 && rebinds == 0 && resumeCalls == 0);
+
+    // 2. Coming online starts the deferred engine on the reserved port.
+    offlineAutoStartResultSet = YES;
+    offlineAutoStartResult = SGWGStarted;
+    dispatch_sync(gQueue, ^{ PathUpdated(@"wifi", YES); });
+    waitFor(^BOOL{ return !gStarting && SGWGReady(); });
+    CHECK(starts == 1 && SGWGCurrentState() == SGWGStateRunning && SGWGCurrentFailureReason() == SGWGFailureNone);
+    CHECK(notices == 0 && gListenerFD >= 0 && !gBlockAll);
+
+    // 3. Online -> offline arms 2s debounce without pausing; Wi-Fi <-> cellular handoff cancels debounce and rebinds.
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(gPauseDebounceArmed && pauseDebounceFire != DISPATCH_TIME_FOREVER);
+        CHECK(SGWGReady() && SGWGCurrentState() == SGWGStateRunning && pauseCalls == 0);
+        // Repeated offline updates do not collapse debounce into immediate pause.
+        PathUpdated(@"offline", NO);
+        CHECK(gPauseDebounceArmed && SGWGReady() && pauseCalls == 0);
+        PathUpdated(@"cell", YES);
+        CHECK(!gPauseDebounceArmed && pauseDebounceFire == DISPATCH_TIME_FOREVER);
+    });
+    drain();
+    CHECK(pauseCalls == 0 && rebinds == 1 && SGWGReady() && SGWGCurrentState() == SGWGStateRunning);
+
+    // Brief drop returning to the SAME interface before debounce cancels debounce and still rebinds.
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(gPauseDebounceArmed);
+        PathUpdated(@"cell", YES);
+        CHECK(!gPauseDebounceArmed);
+    });
+    drain();
+    CHECK(pauseCalls == 0 && rebinds == 2 && SGWGReady());
+
+    // 4. Confirmed offline pause when debounce fires: fail-closed, healthy, no recovery timer/alerts, port kept.
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(gPauseDebounceArmed);
+        CHECK(firePauseDebounce() == 1);
+        CHECK(!gPauseDebounceArmed && gOfflinePaused);
+        CHECK(fireRecovery() == 0);
+    });
+    CHECK(!SGWGReady() && SGWGHealthy() && SGWGCurrentState() == SGWGStatePaused);
+    CHECK(SGWGCurrentFailureReason() == SGWGFailureNone && pauseCalls == 1 && lastPausedArg == 1);
+    CHECK(notices == 0 && SGWGRecoveryPresentationCompletion() == nil && gListenerFD >= 0 && !gBlockAll);
+    offlineStatusJSON = "{\"running\":true,\"paused\":true,\"handshakeAgeSec\":999,\"wgRxBytes\":10,\"wgTxBytes\":20,\"uptimeSec\":30}";
+    NSString *pausedReport = SGWGDiagnosticsReport(nil);
+    CHECK([pausedReport containsString:@"wireguard.handshake: paused (offline)"]);
+    CHECK(![pausedReport containsString:@"999 s ago"]);
+
+    // Foreground/manual rebind stay suppressed while paused.
+    [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationWillEnterForegroundNotification" object:nil];
+    SGWGRequestRebind(@"foreground");
+    drain();
+    CHECK(rebinds == 2 && resumeCalls == 0 && !SGWGReady() && SGWGCurrentState() == SGWGStatePaused);
+
+    // 5. Resume requires positive Go availability ack (even if Go never published SGWGEnginePaused!).
+    dispatch_sync(gQueue, ^{ PathUpdated(@"cell", YES); });
+    drain();
+    CHECK(resumeCalls == 1 && lastPausedArg == 0 && SGWGCurrentState() == SGWGStateStarting);
+    CHECK(!SGWGReady() && !SGWGHealthy());
+    // An extra refresh or stale SGWGEnginePaused cannot reopen readiness or revert state to Paused.
+    dispatch_sync(gQueue, ^{ SGWGRefreshReadiness(); });
+    CHECK(!SGWGReady() && SGWGCurrentState() == SGWGStateStarting);
+    EngineChanged(SGWGEnginePaused);
+    drain();
+    CHECK(!SGWGReady() && SGWGCurrentState() == SGWGStateStarting);
+    EngineChanged(SGWGEngineAvailable);
+    drain();
+    CHECK(SGWGReady() && SGWGHealthy() && SGWGCurrentState() == SGWGStateRunning && notices == 0);
+
+    // 6. Real structural failure during pause overrides healthy pause, and recovery invalidates stale UIKit completion.
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(firePauseDebounce() == 1);
+    });
+    EngineChanged(SGWGEnginePaused);
+    drain();
+    CHECK(SGWGCurrentState() == SGWGStatePaused && SGWGHealthy() && notices == 0);
+    EngineChanged(SGWGEngineUnavailable);
+    drain();
+    CHECK(SGWGCurrentState() == SGWGStateFailed && !SGWGHealthy());
+    CHECK(SGWGCurrentFailureReason() == SGWGFailureEngineRuntimeUnavailable && notices == 1);
+    dispatch_block_t staleCompletion = SGWGRecoveryPresentationCompletion();
+    CHECK(staleCompletion != nil);
+    EngineChanged(SGWGEnginePaused);
+    drain();
+    CHECK(SGWGCurrentState() == SGWGStatePaused && SGWGHealthy() && SGWGCurrentFailureReason() == SGWGFailureNone);
+    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 0); });
+    staleCompletion(); // stale UIKit completion from resolved outage must be ignored
+    drain();
+    EngineChanged(SGWGEngineUnavailable);
+    drain();
+    CHECK(notices == 2 && SGWGRecoveryPresentationCompletion() != nil);
+    puts("PASS offline pause/resume: deferred startup, 2s handoff debounce, positive ack, structural failure precedence");
+}
+
+static void checkOfflineStartRaces(void) {
+    drain();
+    sharedImageLoaded = true;
+    offlineAutoStartResultSet = YES;
+
+    // A. In-flight start racing with offline pause -> stays healthy paused even BEFORE endpoint DNS completes,
+    // suppressing recovery alerts through a recovery deadline, then enters deferred pause on SGWGStartNetworkUnavailable.
+    dispatch_semaphore_t entered = dispatch_semaphore_create(0);
+    dispatch_semaphore_t cont = dispatch_semaphore_create(0);
+    offlineStartEntered = entered;
+    offlineStartContinue = cont;
+    offlineAutoStartResult = SGWGStartNetworkUnavailable;
+    dispatch_sync(gQueue, ^{ PathUpdated(@"wifi", YES); });
+    dispatch_async(gQueue, ^{ StartEngine(); });
+    CHECK(!dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)));
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(firePauseDebounce() == 1);
+        CHECK(gOfflinePaused && SGWGHealthy() && SGWGCurrentState() == SGWGStatePaused);
+        CHECK(fireRecovery() == 0 && notices == 0);
+    });
+    dispatch_semaphore_signal(cont);
+    waitFor(^BOOL{ return !gStarting && SGWGCurrentState() == SGWGStatePaused; });
+    CHECK(!SGWGReady() && SGWGHealthy() && SGWGCurrentFailureReason() == SGWGFailureNone && gRetryStart && notices == 0);
+    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 0); });
+
+    // B. Online network failure parked cleanly when offline debounce commits.
+    dispatch_sync(gQueue, ^{ PathUpdated(@"wifi", YES); });
+    waitFor(^BOOL{ return !gStarting && SGWGCurrentState() == SGWGStateFailed; });
+    CHECK(SGWGCurrentFailureReason() == SGWGFailureEngineStartNetwork && gRetryStart && !SGWGHealthy());
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(firePauseDebounce() == 1);
+    });
+    CHECK(SGWGCurrentState() == SGWGStatePaused && SGWGHealthy() && SGWGCurrentFailureReason() == SGWGFailureNone);
+    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 0); });
+
+    // C. Local resource failure (SGWGStartResourceUnavailable) is NEVER masked as healthy offline pause,
+    // including across the scheduled retry timer while staying offline.
+    entered = dispatch_semaphore_create(0);
+    cont = dispatch_semaphore_create(0);
+    offlineStartEntered = entered;
+    offlineStartContinue = cont;
+    offlineAutoStartResult = SGWGStartResourceUnavailable;
+    dispatch_sync(gQueue, ^{ PathUpdated(@"wifi", YES); });
+    CHECK(!dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)));
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(firePauseDebounce() == 1);
+    });
+    dispatch_semaphore_signal(cont);
+    waitFor(^BOOL{ return !gStarting && SGWGCurrentState() == SGWGStateFailed; });
+    CHECK(!SGWGHealthy() && !SGWGReady() && gLastStartResourceFailure);
+    CHECK(SGWGCurrentFailureReason() == SGWGFailureEngineStartNetwork);
+    // Remain offline through the 1s scheduled retry timer: failure visibility & recovery scheduling must persist.
+    usleep(1200000);
+    drain();
+    CHECK(!SGWGHealthy() && !SGWGReady() && SGWGCurrentState() == SGWGStateFailed);
+    CHECK(SGWGCurrentFailureReason() == SGWGFailureEngineStartNetwork && gLastStartResourceFailure);
+    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 1); });
+    // Even if connectivity briefly returns (failing again with resource error) and drops back offline,
+    // resource failure still stays visible.
+    dispatch_sync(gQueue, ^{ PathUpdated(@"wifi", YES); });
+    waitFor(^BOOL{ return !gStarting && SGWGCurrentState() == SGWGStateFailed; });
+    CHECK(!SGWGHealthy() && gLastStartResourceFailure);
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(firePauseDebounce() == 1);
+    });
+    CHECK(!SGWGHealthy() && SGWGCurrentState() == SGWGStateFailed);
+    CHECK(SGWGCurrentFailureReason() == SGWGFailureEngineStartNetwork && gLastStartResourceFailure);
+
+    // D. In-flight SGWGStartNetworkUnavailable that raced with coming back online retries immediately.
+    entered = dispatch_semaphore_create(0);
+    cont = dispatch_semaphore_create(0);
+    offlineStartEntered = entered;
+    offlineStartContinue = cont;
+    offlineAutoStartResult = SGWGStartNetworkUnavailable;
+    unsigned startsBefore = starts;
+    dispatch_sync(gQueue, ^{ PathUpdated(@"wifi", YES); });
+    CHECK(!dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)));
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(firePauseDebounce() == 1);
+        PathUpdated(@"wifi", YES);
+    });
+    dispatch_semaphore_signal(cont);
+    // Verify the immediate retry runs right away without waiting for the 1s backoff timer.
+    waitFor(^BOOL{ return !gStarting && starts >= startsBefore + 2; });
+    CHECK(starts == startsBefore + 2);
+
+    // E. In-flight SGWGStarted racing with confirmed offline commits handoff WITHOUT reopening SGWGReady and pauses immediately.
+    entered = dispatch_semaphore_create(0);
+    cont = dispatch_semaphore_create(0);
+    offlineStartEntered = entered;
+    offlineStartContinue = cont;
+    offlineAutoStartResult = SGWGStarted;
+    unsigned pausesBefore = pauseCalls;
+    dispatch_sync(gQueue, ^{ PathUpdated(@"wifi", YES); });
+    CHECK(!dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)));
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(firePauseDebounce() == 1);
+    });
+    dispatch_semaphore_signal(cont);
+    waitFor(^BOOL{ return !gStarting && gHandedOff; });
+    drain();
+    CHECK(!SGWGReady() && SGWGHealthy() && SGWGCurrentState() == SGWGStatePaused);
+    CHECK(pauseCalls == pausesBefore + 1 && lastPausedArg == 1);
+    puts("PASS offline start races: deferred network error, parked retry, persistent offline resource error, immediate pause on handoff");
+}
+
+static void checkOfflineMonitorOrder(void) {
+    drain();
+    // Monitor must already be started during SGWGInit even while admission is pending.
+    CHECK(fixtureMonitorStarted && fixtureMonitorQueue == gQueue && fixtureMonitorHandler != nil);
+    CHECK(!SGWGAdmissionReady() && starts == 0 && notices == 0);
+
+    // Admit and invoke StartEngine() BEFORE the monitor's initial offline callback executes on gQueue.
+    sharedImageLoaded = true;
+    ImageChanged(NULL, 0);
+    dispatch_sync(gQueue, ^{
+        CHECK(fireRecovery() == 1);
+        CHECK(gAwaitingInitialPath && starts == 0 && notices == 0);
+    });
+    // Delay initial offline delivery beyond any short timeout (250ms) and across a recovery deadline:
+    // Go must still not start prematurely and zero recovery notices may fire.
+    usleep(250000);
+    drain();
+    dispatch_sync(gQueue, ^{
+        CHECK(gAwaitingInitialPath && starts == 0 && notices == 0);
+        CHECK(fireRecovery() == 1);
+        CHECK(gAwaitingInitialPath && starts == 0 && notices == 0);
+        // Deliver initial offline path through the monitor's actual queue ordering.
+        dispatch_async(fixtureMonitorQueue, ^{ PathUpdated(@"offline", NO); });
+    });
+    drain();
+    CHECK(!gAwaitingInitialPath && gPathKnown && !gPathSatisfied && gOfflinePaused);
+    CHECK(starts == 0 && notices == 0 && !SGWGReady() && SGWGHealthy());
+    CHECK(SGWGCurrentState() == SGWGStatePaused && SGWGCurrentFailureReason() == SGWGFailureNone);
+    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 0); });
+
+    // Deliver online callback on the monitor queue: deferred engine now starts cleanly.
+    offlineAutoStartResultSet = YES;
+    offlineAutoStartResult = SGWGStarted;
+    dispatch_async(fixtureMonitorQueue, ^{ PathUpdated(@"wifi", YES); });
+    waitFor(^BOOL{ return !gStarting && SGWGReady(); });
+    CHECK(starts == 1 && notices == 0 && SGWGCurrentState() == SGWGStateRunning);
+    puts("PASS offline monitor ordering: delayed initial path waits past recovery deadlines and defers start with zero notices");
+}
+
+static void checkOfflineResumeDuringStartAvailability(void) {
+    drain();
+    sharedImageLoaded = true;
+    offlineAutoStartResultSet = YES;
+    offlineAutoStartResult = SGWGStarted;
+    dispatch_sync(gQueue, ^{ PathUpdated(@"wifi", YES); });
+    // Clear initial start? No: admission wasn't refreshed yet so starts is still 0.
+    CHECK(starts == 0);
+    ImageChanged(NULL, 0);
+
+    dispatch_semaphore_t entered = dispatch_semaphore_create(0);
+    dispatch_semaphore_t cont = dispatch_semaphore_create(0);
+    offlineStartAvailableFirst = YES;
+    offlineStartEntered = entered;
+    offlineStartContinue = cont;
+    dispatch_async(gQueue, ^{ StartEngine(); });
+    // Wait until Go has ALREADY emitted SGWGEngineAvailable, while FinishStart has not run yet.
+    CHECK(!dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)));
+    drain();
+    CHECK(gStarting && !gHandedOff);
+
+    // Offline commits and then connectivity returns BEFORE FinishStart(SGWGStarted) executes.
+    unsigned rebindsBefore = rebinds;
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(firePauseDebounce() == 1);
+        CHECK(gOfflinePaused);
+        PathUpdated(@"wifi", YES);
+        CHECK(!gOfflinePaused);
+    });
+    dispatch_semaphore_signal(cont);
+    waitFor(^BOOL{ return !gStarting && gHandedOff; });
+    drain();
+    CHECK(SGWGReady() && SGWGHealthy() && SGWGCurrentState() == SGWGStateRunning);
+    CHECK(SGWGCurrentFailureReason() == SGWGFailureNone && notices == 0);
+    CHECK(rebinds == rebindsBefore + 1);
+    puts("PASS resume during in-flight startup preserves startup availability and triggers rebind without failure");
+}
+
+static void checkOfflineRefusedDuringStart(void) {
+    drain();
+    sharedImageLoaded = true;
+    offlineAutoStartResultSet = YES;
+    offlineAutoStartResult = SGWGStartRefused;
+    dispatch_sync(gQueue, ^{ PathUpdated(@"wifi", YES); });
+    ImageChanged(NULL, 0);
+
+    dispatch_semaphore_t entered = dispatch_semaphore_create(0);
+    dispatch_semaphore_t cont = dispatch_semaphore_create(0);
+    offlineStartEntered = entered;
+    offlineStartContinue = cont;
+    dispatch_async(gQueue, ^{ StartEngine(); });
+    CHECK(!dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)));
+
+    // Commit offline pause while startup is in flight: recovery timer must disarm.
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"offline", NO);
+        CHECK(firePauseDebounce() == 1);
+        CHECK(gOfflinePaused && SGWGHealthy() && SGWGCurrentState() == SGWGStatePaused);
+        CHECK(fireRecovery() == 0 && notices == 0);
+    });
+
+    // Release startup with permanent SGWGStartRefused: blocked state, visible reason,
+    // immediate recovery notification, and re-armed recovery timer without any other lifecycle event.
+    dispatch_semaphore_signal(cont);
+    waitFor(^BOOL{ return !gStarting && gBlockAll; });
+    drain();
+    CHECK(SGWGCurrentState() == SGWGStateBlocked && !SGWGHealthy() && !SGWGReady());
+    CHECK(SGWGCurrentFailureReason() == SGWGFailureEngineStartRefused);
+    CHECK(notices == 1);
+    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 1); });
+    puts("PASS permanent startup refusal after offline pause restores blocked state, recovery notice, and timer");
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         CHECK(SGWGIsSupportedOS());
+        if (argc == 2 && !strcmp(argv[1], "--offline-pause")) {
+            checkOfflinePauseLifecycle();
+            return 0;
+        }
+        if (argc == 2 && !strcmp(argv[1], "--offline-start-races")) {
+            checkOfflineStartRaces();
+            return 0;
+        }
+        if (argc == 2 && !strcmp(argv[1], "--offline-monitor-order")) {
+            checkOfflineMonitorOrder();
+            return 0;
+        }
+        if (argc == 2 && !strcmp(argv[1], "--offline-resume-during-start")) {
+            checkOfflineResumeDuringStartAvailability();
+            return 0;
+        }
+        if (argc == 2 && !strcmp(argv[1], "--offline-refused-during-start")) {
+            checkOfflineRefusedDuringStart();
+            return 0;
+        }
         if (argc == 2 && !strcmp(argv[1], "--image-bursts")) {
             checkImageBursts();
             return 0;

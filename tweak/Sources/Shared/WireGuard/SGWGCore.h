@@ -19,6 +19,7 @@ typedef NS_ENUM(NSInteger, SGWGState) {
     SGWGStateFailed,           // engine failed; traffic is blocked, not sent direct
     SGWGStateExternalProxy,    // HTTP / HTTPS / SOCKS5 proxy server applied
     SGWGStateBlocked,          // enabled but the configuration is unusable: traffic blocked
+    SGWGStatePaused,           // enabled; tunnel paused while device is offline
 };
 
 // Connection kinds. WireGuard runs in-app; the others use an external proxy server.

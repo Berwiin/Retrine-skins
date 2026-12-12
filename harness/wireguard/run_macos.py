@@ -259,7 +259,7 @@ def main():
                 "fixture.invalid": {"NSExceptionAllowsInsecureHTTPLoads": True},
             }},
         }))
-        sh(["xcrun", "clang", "-dynamiclib", "-Wl,-u,_SGWGEngineV2,-exported_symbol,_SGWGEngineV2",
+        sh(["xcrun", "clang", "-dynamiclib", "-Wl,-u,_SGWGEngineV3,-exported_symbol,_SGWGEngineV3",
             str(tmp / "libsgwg-macos.a"), "-framework", "CoreFoundation", "-framework", "Security",
             "-lresolv", "-o", str(tmp / "libsgwg.dylib")])
         sh(["xcrun", "clang", "-fobjc-arc", "-fmodules", "-DSGWG_TESTING", "-mmacosx-version-min=14.0", "-Wall",
@@ -309,7 +309,7 @@ def main():
             sh(["xcrun", "clang", "-dynamiclib", "-x", "c", "/dev/null", "-o", str(engine)])
             run("absent bridge symbol", "loader-failure", SGWG_TEST_LOADER_ERROR="WireGuard engine incompatible")
             for field in ("version", "size", "setCallback", "start", "status", "lookup",
-                          "rebind", "stop", "inspect", "redact", "freeString"):
+                          "rebind", "stop", "inspect", "redact", "freeString", "setPaused"):
                 sh(["xcrun", "clang", "-dynamiclib", "-DINVALIDATE_FIELD=" + field,
                     str(ROOT / "harness/wireguard/invalid-engine.c"), str(tmp / "libsgwg-macos.a"),
                     "-framework", "CoreFoundation", "-framework", "Security", "-lresolv", "-o", str(engine)])

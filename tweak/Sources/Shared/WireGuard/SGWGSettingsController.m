@@ -201,6 +201,7 @@ static NSString *SGWGFormatStateLine(NSDictionary *status, SGWGFailureReason pre
         case SGWGStateFailed: text = SGL(@"settings.wireguard.state_failed", @"Failed — proxied requests are blocked"); break;
         case SGWGStateExternalProxy: text = [NSString stringWithFormat:SGL(@"settings.wireguard.state_proxy", @"%@ proxy applied"), SGWGActiveKind().uppercaseString]; break;
         case SGWGStateBlocked: text = SGL(@"settings.wireguard.state_blocked", @"Settings unusable — proxied requests are blocked"); break;
+        case SGWGStatePaused: text = SGL(@"settings.wireguard.state_paused", @"Paused — offline (resumes automatically)"); break;
     }
     if (state == SGWGStateRunning && status) {
         long long age = [status[@"handshakeAgeSec"] longLongValue];
@@ -290,7 +291,7 @@ static NSString *SGWGFormatStateLine(NSDictionary *status, SGWGFailureReason pre
         if (displayed && [displayed isEqualToString:line]) return;
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong SGWGSettingsController *innerSelf = weakSelf;
-            if (!innerSelf || !innerSelf->_visible) return;
+            if (!innerSelf || !innerSelf->_visible || SGWGCurrentState() != SGWGStateRunning) return;
             innerSelf.lastEngineStatus = status;
             [innerSelf applyStatusLine:line];
         });
@@ -824,10 +825,17 @@ static NSArray<NSString *> *Kinds(void) { return @[SGWGKindWireGuard, SGWGKindHT
 }
 
 - (BOOL)requireActive {
-    if (SGWGActiveThisLaunch()) return YES;
-    [self alert:SGL(@"settings.wireguard.not_active_title", @"Tunnel is not active")
-        message:SGL(@"settings.wireguard.not_active", @"Turn it on, then fully close and reopen the app. Turn off any system VPN before checking.")];
-    return NO;
+    if (!SGWGActiveThisLaunch()) {
+        [self alert:SGL(@"settings.wireguard.not_active_title", @"Tunnel is not active")
+            message:SGL(@"settings.wireguard.not_active", @"Turn it on, then fully close and reopen the app. Turn off any system VPN before checking.")];
+        return NO;
+    }
+    if (SGWGCurrentState() == SGWGStatePaused) {
+        [self alert:SGL(@"settings.wireguard.paused_title", @"Tunnel paused (offline)")
+            message:SGL(@"settings.wireguard.paused_message", @"The device is offline. The tunnel will resume automatically when network connectivity returns.")];
+        return NO;
+    }
+    return YES;
 }
 
 - (void)fetch:(NSString *)urlString range:(NSString *)range completion:(void (^)(NSHTTPURLResponse *response, NSData *data, NSError *error, NSTimeInterval seconds))completion {

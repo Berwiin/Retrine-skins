@@ -41,9 +41,11 @@ NSString *const SGWGKindSOCKS5 = @"socks5";
 static atomic_int gState = SGWGStateOff;
 static atomic_bool gActive;       // armed before checking any capability
 static atomic_bool gReady, gGuardsReady, gNativeGuardsReady, gEngineReady;
+static atomic_bool gHealthyPaused;
 static atomic_bool gHandedOff;
 // Start ownership and retry tickets belong to gQueue.
-static BOOL gStarting, gRetryStart, gProfileChangedDuringStart;
+static BOOL gStarting, gRetryStart, gProfileChangedDuringStart, gLastStartResourceFailure, gResumedDuringStart;
+static BOOL gAwaitingInitialPath;
 static unsigned gStartRetries;
 enum { MaxStartRetries = 5 };
 static uint64_t gRetryTicket;
@@ -54,6 +56,9 @@ static BOOL gImageRefreshPending; // protected by gReadinessLock
 static atomic_bool gRegisteringImages;
 static uint64_t gOutage = 1, gPresentedOutage; // protected by gReadinessLock
 static BOOL gEngineAvailable;    // unvalidated engine event, protected by gReadinessLock
+static int gEngineEvent = SGWGEngineStopped; // protected by gReadinessLock
+static BOOL gPauseRequested;     // protected by gReadinessLock
+static BOOL gOfflineStartDeferred; // protected by gReadinessLock
 static BOOL gSessionGuards;
 static int gPort = -1;            // fixed before session hooks are installed
 static int gListenerFD = -1;      // process-lifetime reservation once published
@@ -62,6 +67,11 @@ static char gUser[33], gPass[33]; // per-launch random proxy credentials
 static dispatch_queue_t gQueue;
 static char kQueueKey;
 static dispatch_source_t gRecovery;  // timer state belongs exclusively to gQueue
+static dispatch_source_t gPauseDebounce; // timer state belongs exclusively to gQueue
+static BOOL gPauseDebounceArmed;
+static BOOL gPathKnown, gPathSatisfied, gOfflinePaused;
+static NSString *gLastSatisfiedSignature;
+enum { OfflinePauseDebounceSeconds = 2 };
 static BOOL gAppActive;
 static dispatch_time_t gRecoveryWake, gRepairDeadline;
 static unsigned gRecoveryDelay;
@@ -153,6 +163,9 @@ BOOL SGWGActiveThisLaunch(void) { return gActive; }
 BOOL SGWGReady(void) {
     return atomic_load_explicit(&gReady, memory_order_acquire) && atomic_load(&gEngineReady);
 }
+static BOOL SGWGHealthy(void) {
+    return SGWGReady() || atomic_load_explicit(&gHealthyPaused, memory_order_acquire);
+}
 BOOL SGWGGuardsInstalled(void) { return atomic_load(&gGuardsReady); }
 
 NSString *SGWGStateDescription(SGWGState state) {
@@ -165,6 +178,7 @@ NSString *SGWGStateDescription(SGWGState state) {
         case SGWGStateFailed: return @"failed (traffic blocked)";
         case SGWGStateExternalProxy: return @"external proxy applied";
         case SGWGStateBlocked: return @"configuration unusable (traffic blocked)";
+        case SGWGStatePaused: return @"paused (offline)";
     }
     return @"unknown";
 }
@@ -997,7 +1011,7 @@ BOOL SGWGHasProfile(void) { return SGWGCheckProfile(NULL); }
 static BOOL ValidEngineAPI(const struct SGWGAPI *api) {
     return api && api->version == SGWGEngineABIVersion && api->size >= sizeof(*api)
         && api->inspect && api->start && api->setCallback && api->status && api->rebind
-        && api->lookup && api->stop && api->redact && api->freeString;
+        && api->lookup && api->stop && api->redact && api->freeString && api->setPaused;
 }
 
 static BOOL gEnginePathOverridesAtLaunch;
@@ -1034,7 +1048,7 @@ static const struct SGWGAPI *EngineAPI(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
 #ifdef SGWG_TEST_STATIC_ENGINE
-        const struct SGWGAPI *candidate = &SGWGEngineV2;
+        const struct SGWGAPI *candidate = &SGWGEngineV3;
 #else
         NSString *path = nil;
         SGWGEngineLoadStatus probe = ProbeEngineLoadEnvironment(&path);
@@ -1055,7 +1069,7 @@ static const struct SGWGAPI *EngineAPI(void) {
             gEngineLoadError = @"WireGuard engine unavailable";
             return;
         }
-        const struct SGWGAPI *candidate = dlsym(lib, "SGWGEngineV2");
+        const struct SGWGAPI *candidate = dlsym(lib, "SGWGEngineV3");
 #endif
         if (ValidEngineAPI(candidate)) {
             api = candidate;
@@ -1208,10 +1222,12 @@ NSDictionary *SGWGEngineStatus(void) {
 }
 
 static void RefuseListener(void);
+static void CancelPauseDebounce(void);
+static void UpdateRecoveryTimer(void);
 
 static uint64_t PendingRecoveryNotice(void) {
     os_unfair_lock_lock(&gReadinessLock);
-    uint64_t outage = !SGWGReady() && gPresentedOutage != gOutage ? gOutage : 0;
+    uint64_t outage = !SGWGHealthy() && gPresentedOutage != gOutage ? gOutage : 0;
     os_unfair_lock_unlock(&gReadinessLock);
     return outage;
 }
@@ -1219,24 +1235,40 @@ static uint64_t PendingRecoveryNotice(void) {
 static void EngineChanged(int state) {
     if (state == SGWGEngineDestinationFailed) return;
     BOOL available = state == SGWGEngineAvailable;
+    BOOL paused = state == SGWGEnginePaused;
+    BOOL failure = !available && !paused;
     os_unfair_lock_lock(&gReadinessLock);
     gReadinessGeneration++;
+    gEngineEvent = state;
     gEngineAvailable = available;
     atomic_store(&gEngineReady, false);
     atomic_store_explicit(&gReady, false, memory_order_release);
+    if (failure) {
+        atomic_store_explicit(&gHealthyPaused, false, memory_order_release);
+    }
     if (gHandedOff && !gBlockAll) {
-        atomic_store(&gState, available ? SGWGStateRunning : SGWGStateFailed);
-        if (available) {
+        if (gPauseRequested && !failure) {
+            atomic_store(&gState, SGWGStatePaused);
             SGWGFailureReason prev = (SGWGFailureReason)atomic_load(&gFailureReason);
             if (prev == SGWGFailureEngineRuntimeUnavailable || prev == SGWGFailureEngineStartNetwork)
                 atomic_store(&gFailureReason, SGWGFailureNone);
-        } else {
+        } else if (available) {
+            atomic_store(&gState, SGWGStateRunning);
+            SGWGFailureReason prev = (SGWGFailureReason)atomic_load(&gFailureReason);
+            if (prev == SGWGFailureEngineRuntimeUnavailable || prev == SGWGFailureEngineStartNetwork)
+                atomic_store(&gFailureReason, SGWGFailureNone);
+        } else if (failure) {
+            atomic_store(&gState, SGWGStateFailed);
             atomic_store(&gFailureReason, SGWGFailureEngineRuntimeUnavailable);
         }
     }
-    if (state == SGWGEngineStopped) gHandedOff = false;
+    if (state == SGWGEngineStopped) {
+        gHandedOff = false;
+        gPauseRequested = NO;
+        gOfflineStartDeferred = NO;
+    }
     os_unfair_lock_unlock(&gReadinessLock);
-    if (!available && !gBlockAll && PendingRecoveryNotice()) SGWGNotifyRecovery();
+    if (failure && !gBlockAll && PendingRecoveryNotice()) SGWGNotifyRecovery();
     dispatch_async(gQueue, ^{
         if (state == SGWGEngineStopped && !gBlockAll && gListenerFD >= 0) RefuseListener();
         SGWGRefreshReadiness();
@@ -1267,11 +1299,22 @@ static void RefuseListener(void) {
     os_unfair_lock_lock(&gReadinessLock);
     gBlockAll = YES;
     gReadinessGeneration++;
-    gReady = false;
+    gPauseRequested = NO;
+    gOfflineStartDeferred = NO;
+    atomic_store(&gEngineReady, false);
+    atomic_store_explicit(&gHealthyPaused, false, memory_order_release);
+    atomic_store_explicit(&gReady, false, memory_order_release);
     atomic_store(&gState, SGWGStateBlocked);
     BOOL stop = atomic_exchange(&gHandedOff, false);
     BOOL published = gPortPublished;
     os_unfair_lock_unlock(&gReadinessLock);
+    if (dispatch_get_specific(&kQueueKey)) {
+        CancelPauseDebounce();
+        gOfflinePaused = NO;
+        UpdateRecoveryTimer();
+    } else if (gQueue) {
+        dispatch_async(gQueue, ^{ UpdateRecoveryTimer(); });
+    }
     if (stop) dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ EngineAPI()->stop(); });
     if (published) SinkListener(gListenerFD);
     else if (gListenerFD >= 0) {
@@ -1310,41 +1353,89 @@ static void RetryBootstrap(void);
 
 static void FinishStart(enum SGWGStartResult result) {
     BOOL profileChanged = gProfileChangedDuringStart;
+    BOOL resumedDuringStart = gResumedDuringStart;
     gProfileChangedDuringStart = NO;
+    gResumedDuringStart = NO;
     gStarting = NO;
     if (gBlockAll) {
         if (result == SGWGStarted) dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ EngineAPI()->stop(); });
         return;
     }
     if (result == SGWGStarted) {
+        gLastStartResourceFailure = NO;
         // A successful handoff follows the normal running-route import policy:
         // the importer offers a restart; never hot-swap an admitted listener.
         os_unfair_lock_lock(&gReadinessLock);
         gReadinessGeneration++;
         gHandedOff = true;
-        atomic_store(&gState, gEngineAvailable ? SGWGStateRunning : SGWGStateFailed);
-        if (gEngineAvailable) atomic_store(&gFailureReason, SGWGFailureNone);
-        else atomic_store(&gFailureReason, SGWGFailureEngineRuntimeUnavailable);
+        gOfflineStartDeferred = NO;
+        BOOL paused = gOfflinePaused || gPauseRequested;
+        if (paused) {
+            gPauseRequested = YES;
+            BOOL healthy = gEngineEvent != SGWGEngineUnavailable && gEngineEvent != SGWGEngineStopped;
+            atomic_store(&gState, healthy ? SGWGStatePaused : SGWGStateFailed);
+            atomic_store(&gFailureReason, healthy ? SGWGFailureNone : SGWGFailureEngineRuntimeUnavailable);
+        } else {
+            atomic_store(&gState, gEngineAvailable ? SGWGStateRunning : SGWGStateFailed);
+            if (gEngineAvailable) atomic_store(&gFailureReason, SGWGFailureNone);
+            else atomic_store(&gFailureReason, SGWGFailureEngineRuntimeUnavailable);
+        }
+        os_unfair_lock_unlock(&gReadinessLock);
+        if (paused) {
+            const struct SGWGAPI *api = EngineAPI();
+            if (api) api->setPaused(1);
+        } else if (resumedDuringStart) {
+            const struct SGWGAPI *api = EngineAPI();
+            if (api) {
+                api->rebind();
+                atomic_fetch_add(&gRebinds, 1);
+            }
+        }
+        SGWGRefreshReadiness();
+    } else if (profileChanged || (resumedDuringStart && result == SGWGStartNetworkUnavailable)) {
+        gLastStartResourceFailure = NO;
+        RetryBootstrap();
+    } else if (result == SGWGStartNetworkUnavailable && gOfflinePaused) {
+        gLastStartResourceFailure = NO;
+        gRetryStart = YES;
+        ++gRetryTicket;
+        os_unfair_lock_lock(&gReadinessLock);
+        gReadinessGeneration++;
+        gPauseRequested = YES;
+        gOfflineStartDeferred = YES;
+        atomic_store(&gEngineReady, false);
+        atomic_store_explicit(&gReady, false, memory_order_release);
+        atomic_store(&gState, SGWGStatePaused);
+        atomic_store(&gFailureReason, SGWGFailureNone);
         os_unfair_lock_unlock(&gReadinessLock);
         SGWGRefreshReadiness();
-    } else if (profileChanged) {
-        RetryBootstrap();
-    } else if (result == SGWGStartNetworkUnavailable) {
+    } else if (result == SGWGStartNetworkUnavailable || result == SGWGStartResourceUnavailable) {
+        gLastStartResourceFailure = (result == SGWGStartResourceUnavailable);
+        os_unfair_lock_lock(&gReadinessLock);
+        gReadinessGeneration++;
+        gOfflineStartDeferred = NO;
+        atomic_store(&gEngineReady, false);
+        atomic_store_explicit(&gReady, false, memory_order_release);
+        atomic_store_explicit(&gHealthyPaused, false, memory_order_release);
         atomic_store(&gFailureReason, SGWGFailureEngineStartNetwork);
         atomic_store(&gState, SGWGStateFailed);
+        os_unfair_lock_unlock(&gReadinessLock);
+        SGWGRefreshReadiness();
         gRetryStart = YES;
         if (gStartRetries++ < MaxStartRetries) {
             int seconds = 1 << (gStartRetries - 1);
             uint64_t ticket = ++gRetryTicket;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, seconds * (int64_t)NSEC_PER_SEC), gQueue, ^{
-                if (ticket == gRetryTicket && gRetryStart) StartEngine();
+                if (ticket == gRetryTicket && gRetryStart && !gOfflinePaused) StartEngine();
             });
         }
     } else {
+        gLastStartResourceFailure = NO;
         SGWGEngineLoadStatus loadStatus = (SGWGEngineLoadStatus)atomic_load(&gEngineLoadStatus);
         SGWGFailureReason loadReason = FailureReasonForEngineLoad(loadStatus);
         atomic_store(&gFailureReason, loadReason != SGWGFailureNone ? loadReason : SGWGFailureEngineStartRefused);
         RefuseListener();
+        if (PendingRecoveryNotice()) SGWGNotifyRecovery();
     }
 }
 
@@ -1363,11 +1454,33 @@ static void StartEngine(void) {
         atomic_store(&gState, retryable ? SGWGStateWaitingProfile : SGWGStateBlocked);
         return;
     }
+    if (gOfflinePaused && gLastStartResourceFailure) {
+        gRetryStart = YES;
+        return;
+    }
     atomic_store(&gCredentialStatus, errSecSuccess);
     atomic_store(&gFailureReason, SGWGFailureNone);
+    if (!gPathKnown) {
+        gAwaitingInitialPath = YES;
+        atomic_store(&gState, SGWGStateStarting);
+        return;
+    }
+    if (gOfflinePaused) {
+        gRetryStart = YES;
+        os_unfair_lock_lock(&gReadinessLock);
+        gReadinessGeneration++;
+        gPauseRequested = YES;
+        gOfflineStartDeferred = YES;
+        atomic_store(&gEngineReady, false);
+        atomic_store_explicit(&gReady, false, memory_order_release);
+        atomic_store(&gState, SGWGStatePaused);
+        os_unfair_lock_unlock(&gReadinessLock);
+        SGWGRefreshReadiness();
+        return;
+    }
     int fd = dup(gListenerFD);
     if (fd < 0) {
-        FinishStart(errno == EMFILE || errno == ENFILE ? SGWGStartNetworkUnavailable : SGWGStartRefused);
+        FinishStart(errno == EMFILE || errno == ENFILE ? SGWGStartResourceUnavailable : SGWGStartRefused);
         return;
     }
     gStarting = YES;
@@ -1393,14 +1506,18 @@ void SGWGRequestRebind(NSString *reason) {
     if (!gActive) return;
     dispatch_async(gQueue, ^{
         if (gBlockAll || ![gKind isEqualToString:SGWGKindWireGuard]) return;
+        if (gOfflinePaused || (gPathKnown && !gPathSatisfied)) return;
         if (gStarting) {
             // A trigger can race the final, still-offline DNS result.
             gStartRetries = 0;
         } else if (gRetryStart) {
             RetryBootstrap();
         } else if (gHandedOff && SGWGAdmissionReady()) {
-            EngineAPI()->rebind();
-            atomic_fetch_add(&gRebinds, 1);
+            const struct SGWGAPI *api = EngineAPI();
+            if (api) {
+                api->rebind();
+                atomic_fetch_add(&gRebinds, 1);
+            }
         }
     });
 }
@@ -1448,12 +1565,133 @@ static void RandomHex(char out[33]) {
     for (int i = 0; i < 16; i++) snprintf(out + i * 2, 3, "%02x", bytes[i]);
 }
 
+static void CancelPauseDebounce(void) {
+    if (gPauseDebounce && gPauseDebounceArmed) {
+        dispatch_source_set_timer(gPauseDebounce, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
+        gPauseDebounceArmed = NO;
+    }
+}
+
+static void CommitOfflinePause(void) {
+    CancelPauseDebounce();
+    if (gBlockAll || ![gKind isEqualToString:SGWGKindWireGuard]) return;
+    if (gOfflinePaused) return;
+    gOfflinePaused = YES;
+    ++gRetryTicket;
+    os_unfair_lock_lock(&gReadinessLock);
+    gReadinessGeneration++;
+    gPauseRequested = YES;
+    BOOL handedOff = gHandedOff;
+    BOOL wasReady = atomic_load_explicit(&gReady, memory_order_relaxed);
+    if (!handedOff && (gStarting || gRetryStart) && !gLastStartResourceFailure) {
+        gOfflineStartDeferred = YES;
+    }
+    if (wasReady && handedOff) {
+        atomic_store_explicit(&gHealthyPaused, true, memory_order_release);
+    }
+    atomic_store(&gEngineReady, false);
+    atomic_store_explicit(&gReady, false, memory_order_release);
+    if ((handedOff && gEngineEvent != SGWGEngineUnavailable && gEngineEvent != SGWGEngineStopped) ||
+        gOfflineStartDeferred) {
+        atomic_store(&gState, SGWGStatePaused);
+        SGWGFailureReason prev = (SGWGFailureReason)atomic_load(&gFailureReason);
+        if (prev == SGWGFailureEngineRuntimeUnavailable || prev == SGWGFailureEngineStartNetwork)
+            atomic_store(&gFailureReason, SGWGFailureNone);
+    }
+    os_unfair_lock_unlock(&gReadinessLock);
+    if (handedOff) {
+        const struct SGWGAPI *api = EngineAPI();
+        if (api) api->setPaused(1);
+    }
+    SGWGRefreshReadiness();
+}
+
+static void ArmPauseDebounce(void) {
+    if (!gPauseDebounce) {
+        gPauseDebounce = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, gQueue);
+        dispatch_source_set_event_handler(gPauseDebounce, ^{
+            if (!gPauseDebounceArmed) return;
+            gPauseDebounceArmed = NO;
+            dispatch_source_set_timer(gPauseDebounce, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
+            if (gPathKnown && !gPathSatisfied) CommitOfflinePause();
+        });
+        dispatch_resume(gPauseDebounce);
+    }
+    if (gPauseDebounceArmed) return;
+    gPauseDebounceArmed = YES;
+    dispatch_source_set_timer(gPauseDebounce,
+        dispatch_time(DISPATCH_TIME_NOW, OfflinePauseDebounceSeconds * (int64_t)NSEC_PER_SEC),
+        DISPATCH_TIME_FOREVER, NSEC_PER_SEC / 4);
+}
+
+static void ResumeFromOffline(void) {
+    CancelPauseDebounce();
+    if (!gOfflinePaused) return;
+    gOfflinePaused = NO;
+    if (gBlockAll || ![gKind isEqualToString:SGWGKindWireGuard]) return;
+    os_unfair_lock_lock(&gReadinessLock);
+    gReadinessGeneration++;
+    gPauseRequested = NO;
+    BOOL deferred = gOfflineStartDeferred;
+    gOfflineStartDeferred = NO;
+    BOOL handedOff = gHandedOff;
+    if (handedOff) {
+        gEngineAvailable = NO;
+        if (gEngineEvent == SGWGEngineAvailable) gEngineEvent = SGWGEnginePaused;
+    }
+    atomic_store(&gEngineReady, false);
+    atomic_store_explicit(&gReady, false, memory_order_release);
+    atomic_store_explicit(&gHealthyPaused, false, memory_order_release);
+    if (handedOff && gEngineEvent != SGWGEngineUnavailable && gEngineEvent != SGWGEngineStopped) {
+        atomic_store(&gState, SGWGStateStarting);
+    }
+    os_unfair_lock_unlock(&gReadinessLock);
+    if (gStarting) {
+        gStartRetries = 0;
+        gResumedDuringStart = YES;
+    } else if (deferred || gRetryStart) {
+        RetryBootstrap();
+    } else if (handedOff) {
+        const struct SGWGAPI *api = EngineAPI();
+        if (api) {
+            api->setPaused(0);
+            atomic_fetch_add(&gRebinds, 1);
+        }
+    }
+    SGWGRefreshReadiness();
+}
+
 static void PathUpdated(NSString *signature, BOOL satisfied) {
-    static NSString *lastSignature;
-    BOOL changed = lastSignature && ![signature isEqualToString:lastSignature];
+    BOOL wasKnown = gPathKnown;
+    BOOL wasSatisfied = gPathSatisfied;
+    BOOL resumeInitialWait = gAwaitingInitialPath;
+    gAwaitingInitialPath = NO;
+    gPathKnown = YES;
+    gPathSatisfied = satisfied;
+    if (!satisfied) {
+        if (!wasKnown) {
+            CommitOfflinePause();
+        } else if (wasSatisfied) {
+            ArmPauseDebounce();
+        }
+        if (resumeInitialWait) StartEngine();
+        return;
+    }
+    BOOL wasDebouncing = gPauseDebounceArmed;
+    CancelPauseDebounce();
+    BOOL wasPaused = gOfflinePaused;
+    BOOL changed = gLastSatisfiedSignature && ![signature isEqualToString:gLastSatisfiedSignature];
+    gLastSatisfiedSignature = [signature copy];
+    if (wasPaused) {
+        ResumeFromOffline();
+        return;
+    }
+    if (resumeInitialWait) {
+        StartEngine();
+        return;
+    }
     BOOL exhausted = gRetryStart && gStartRetries > MaxStartRetries;
-    if (satisfied && (changed || exhausted)) SGWGRequestRebind(@"path");
-    lastSignature = signature;
+    if (wasDebouncing || changed || exhausted) SGWGRequestRebind(@"path");
 }
 
 static void RetryPendingStart(BOOL credentialsChanged) {
@@ -1513,17 +1751,22 @@ static void ObserveLifecycle(void) {
 }
 
 static void ObservePath(void) {
-    static nw_path_monitor_t monitor;
-    monitor = nw_path_monitor_create();
-    nw_path_monitor_set_queue(monitor, gQueue);
-    nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
-        NSString *signature = [NSString stringWithFormat:@"%d%d%d%d", (int)nw_path_get_status(path),
-            nw_path_uses_interface_type(path, nw_interface_type_wifi), nw_path_uses_interface_type(path, nw_interface_type_cellular),
-            nw_path_uses_interface_type(path, nw_interface_type_wired)];
-        // Wi-Fi <-> cellular: reopen the WireGuard UDP socket on the new path.
-        PathUpdated(signature, nw_path_get_status(path) == nw_path_status_satisfied);
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        static nw_path_monitor_t monitor;
+        monitor = nw_path_monitor_create();
+        nw_path_monitor_set_queue(monitor, gQueue);
+        nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
+            nw_path_status_t status = nw_path_get_status(path);
+            if (status == nw_path_status_satisfiable && gPathKnown) return;
+            NSString *signature = [NSString stringWithFormat:@"%d%d%d%d", (int)status,
+                nw_path_uses_interface_type(path, nw_interface_type_wifi), nw_path_uses_interface_type(path, nw_interface_type_cellular),
+                nw_path_uses_interface_type(path, nw_interface_type_wired)];
+            // Wi-Fi <-> cellular: reopen the WireGuard UDP socket on the new path.
+            PathUpdated(signature, status == nw_path_status_satisfied || status == nw_path_status_satisfiable);
+        });
+        nw_path_monitor_start(monitor);
     });
-    nw_path_monitor_start(monitor);
 }
 
 
@@ -1585,7 +1828,7 @@ static void StartExternalProxy(void) {
 // keep retrying the notice too: UIKit may not yet have an eligible presenter.
 static void UpdateRecoveryTimer(void) {
     if (!gRecovery) return;
-    if (SGWGReady()) {
+    if (SGWGHealthy()) {
         if (gRecoveryWake)
             dispatch_source_set_timer(gRecovery, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
         gRecoveryWake = gRepairDeadline = 0;
@@ -1593,7 +1836,7 @@ static void UpdateRecoveryTimer(void) {
     } else {
         if (!gRepairDeadline) gRepairDeadline = dispatch_time(DISPATCH_TIME_NOW, gRecoveryDelay * (int64_t)NSEC_PER_SEC);
         dispatch_time_t wake = gRepairDeadline;
-        if (gAppActive && PendingRecoveryNotice()) {
+        if (gAppActive && !gAwaitingInitialPath && PendingRecoveryNotice()) {
             // Retrying presentation must neither advance the repair scan nor
             // postpone an earlier notice already waiting for its presenter.
             dispatch_time_t notice = dispatch_time(DISPATCH_TIME_NOW, InitialRecoverySeconds * (int64_t)NSEC_PER_SEC);
@@ -1613,7 +1856,7 @@ dispatch_block_t SGWGRecoveryPresentationCompletion(void) {
     if (!outage) return nil;
     return ^{
         os_unfair_lock_lock(&gReadinessLock);
-        BOOL current = outage == gOutage && !SGWGReady();
+        BOOL current = outage == gOutage && !SGWGHealthy();
         if (current) gPresentedOutage = outage;
         os_unfair_lock_unlock(&gReadinessLock);
         if (current) dispatch_async(gQueue, ^{ UpdateRecoveryTimer(); });
@@ -1627,13 +1870,13 @@ static void InstallRecoveryTimer(void) {
         if (!gRecoveryWake) return;
         BOOL repairDue = gRecoveryWake == gRepairDeadline || dispatch_time(DISPATCH_TIME_NOW, 0) >= gRepairDeadline;
         gRecoveryWake = 0;
-        if (!SGWGReady() && repairDue) {
+        if (!SGWGHealthy() && repairDue) {
             gRepairDeadline = 0;
             gRecoveryDelay = MIN(2 * gRecoveryDelay, MaxRecoverySeconds);
             if (!gNativeGuardsReady || gAdmissionPending) SGWGRefreshReadiness();
             RetryPendingStart(NO);
         }
-        if (PendingRecoveryNotice()) SGWGNotifyRecovery();
+        if (!gAwaitingInitialPath && PendingRecoveryNotice()) SGWGNotifyRecovery();
         UpdateRecoveryTimer();
     });
     dispatch_resume(gRecovery);
@@ -1645,7 +1888,15 @@ void SGWGRefreshReadiness(void) {
     BOOL tunnel = [gKind isEqualToString:SGWGKindWireGuard];
     os_unfair_lock_lock(&gReadinessLock);
     uint64_t generation = gReadinessGeneration;
-    BOOL available = gEngineAvailable && (gHandedOff || !tunnel);
+    BOOL pauseRequested = tunnel && gPauseRequested;
+    BOOL handedOff = gHandedOff;
+    int engineEvent = gEngineEvent;
+    BOOL available = tunnel
+        ? (!pauseRequested && handedOff && engineEvent == SGWGEngineAvailable)
+        : gEngineAvailable;
+    BOOL pausedCandidate = pauseRequested && (handedOff
+        ? (engineEvent != SGWGEngineUnavailable && engineEvent != SGWGEngineStopped)
+        : gOfflineStartDeferred);
     os_unfair_lock_unlock(&gReadinessLock);
     // Patching can itself load an image. Validate outside the lock, then commit only that generation.
     BOOL native = SGWGInstallNativePatches();
@@ -1654,12 +1905,16 @@ void SGWGRefreshReadiness(void) {
     BOOL pending = !gBlockAll && admission == SGWGAdmissionPendingImages;
     BOOL admitted = !gBlockAll && admission == SGWGAdmissionOK;
     BOOL ready = guards && SGWGIsSupportedOS() && admitted && available && !gBlockAll;
+    BOOL healthyPaused = guards && SGWGIsSupportedOS() && admitted && !gBlockAll && pausedCandidate;
+    BOOL healthy = ready || healthyPaused;
     os_unfair_lock_lock(&gReadinessLock);
     BOOL current = generation == gReadinessGeneration;
     if (current) {
         // Completing an outage invalidates even a UIKit completion still in flight.
-        if (ready && !gReady) ++gOutage;
-        if (ready) {
+        BOOL wasHealthy = atomic_load_explicit(&gReady, memory_order_relaxed) ||
+            atomic_load_explicit(&gHealthyPaused, memory_order_relaxed);
+        if (healthy && !wasHealthy) ++gOutage;
+        if (healthy) {
             atomic_store(&gFailureReason, SGWGFailureNone);
         } else if (admitted && !gBlockAll && (SGWGFailureReason)atomic_load(&gFailureReason) == SGWGFailureImagesPending) {
             atomic_store(&gFailureReason, SGWGFailureNone);
@@ -1670,6 +1925,7 @@ void SGWGRefreshReadiness(void) {
         atomic_store(&gNativeGuardsReady, native);
         atomic_store(&gGuardsReady, guards);
         atomic_store(&gEngineReady, available);
+        atomic_store_explicit(&gHealthyPaused, healthyPaused, memory_order_release);
         atomic_store_explicit(&gReady, ready, memory_order_release);
     }
     os_unfair_lock_unlock(&gReadinessLock);
@@ -1680,7 +1936,7 @@ void SGWGRefreshReadiness(void) {
 }
 
 SGWGFailureReason SGWGCurrentFailureReason(void) {
-    if (!gActive || SGWGReady()) return SGWGFailureNone;
+    if (!gActive || SGWGHealthy()) return SGWGFailureNone;
     if (!SGWGIsSupportedOS()) return SGWGFailureUnsupportedOS;
     SGWGFailureReason recorded = (SGWGFailureReason)atomic_load(&gFailureReason);
     if (recorded != SGWGFailureNone) return recorded;
@@ -1727,6 +1983,7 @@ static void ImageChanged(const struct mach_header *header, intptr_t slide) {
     os_unfair_lock_lock(&gReadinessLock);
     gReadinessGeneration++;
     atomic_store_explicit(&gReady, false, memory_order_release);
+    atomic_store_explicit(&gHealthyPaused, false, memory_order_release);
     BOOL enqueue = !gImageRefreshPending;
     gImageRefreshPending = YES;
     os_unfair_lock_unlock(&gReadinessLock);
@@ -1778,6 +2035,7 @@ __attribute__((constructor)) static void SGWGInit(void) {
             atomic_store(&gState, SGWGStateUnsupported);
             return;
         }
+        if (tunnel && !gBlockAll) ObservePath();
         // A saved opt-in may survive an app update. Do not start a tunnel or
         // touch Spotify's delegates on an uninspected version. The stable Apple
         // entry points still block their covered traffic, not the whole app.
@@ -1843,9 +2101,14 @@ NSString *SGWGDiagnosticsReport(NSDictionary<NSString *, NSString *> *checks) {
 
     NSDictionary *st = SGWGEngineStatus();
     if ([st[@"running"] boolValue]) {
-        long long age = [st[@"handshakeAgeSec"] longLongValue];
-        [lines addObject:[NSString stringWithFormat:@"wireguard.handshake: %@ | wg rx %@ B tx %@ B | uptime %@ s",
-            age < 0 ? @"none yet" : [NSString stringWithFormat:@"%lld s ago", age], N(st[@"wgRxBytes"]), N(st[@"wgTxBytes"]), N(st[@"uptimeSec"])]];
+        if ([st[@"paused"] boolValue] || SGWGCurrentState() == SGWGStatePaused) {
+            [lines addObject:[NSString stringWithFormat:@"wireguard.handshake: paused (offline) | wg rx %@ B tx %@ B | uptime %@ s",
+                N(st[@"wgRxBytes"]), N(st[@"wgTxBytes"]), N(st[@"uptimeSec"])]];
+        } else {
+            long long age = [st[@"handshakeAgeSec"] longLongValue];
+            [lines addObject:[NSString stringWithFormat:@"wireguard.handshake: %@ | wg rx %@ B tx %@ B | uptime %@ s",
+                age < 0 ? @"none yet" : [NSString stringWithFormat:@"%lld s ago", age], N(st[@"wgRxBytes"]), N(st[@"wgTxBytes"]), N(st[@"uptimeSec"])]];
+        }
         NSDictionary *c = st[@"connections"], *cat = st[@"categories"], *b = st[@"proxyBytes"], *bind = st[@"bind"];
         [lines addObject:[NSString stringWithFormat:@"tunnel.connections: total %@ (hostname %@, ip %@) active %@ failed %@ dnsFailed %@",
             N(c[@"total"]), N(c[@"domainTargets"]), N(c[@"ipTargets"]), N(c[@"active"]), N(c[@"failed"]), N(c[@"dnsFailed"])]];
@@ -1857,6 +2120,8 @@ NSString *SGWGDiagnosticsReport(NSDictionary<NSString *, NSString *> *checks) {
             N(b[@"up"]), N(b[@"down"]), N(bind[@"updates"]), N(bind[@"failures"]), N(bind[@"relistens"]), [st[@"endpointResolvedLocally"] boolValue] ? @"yes" : @"no"]];
     } else if (gActive && ![gKind isEqualToString:SGWGKindWireGuard]) {
         [lines addObject:@"engine: not used (external proxy; host names are resolved by the proxy server)"];
+    } else if (SGWGCurrentState() == SGWGStatePaused) {
+        [lines addObject:@"engine: paused (offline; not started until network returns)"];
     } else {
         [lines addObject:[NSString stringWithFormat:@"engine: not running %@", N(st[@"error"])]];
     }

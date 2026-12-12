@@ -1844,6 +1844,7 @@
 "settings.main.privacy.header" = "Privacy, network & downloads";
 "settings.main.proxy.applied" = "Proxy applied";
 "settings.main.proxy.blocked" = "Blocked";
+"settings.main.proxy.paused" = "Paused (offline)";
 "settings.main.proxy.waiting" = "Waiting for unlock";
 "settings.main.screens.header" = "Screens";
 "settings.main.search_library.title" = "Search & Library";
@@ -3838,6 +3839,8 @@
 "settings.wireguard.options" = "Options";
 "settings.wireguard.password" = "Password";
 "settings.wireguard.password_saved" = "saved (leave empty to keep)";
+"settings.wireguard.paused_message" = "The device is offline. The tunnel will resume automatically when network connectivity returns.";
+"settings.wireguard.paused_title" = "Tunnel paused (offline)";
 "settings.wireguard.port" = "Port";
 "settings.wireguard.reason_engine_incompatible" = "The bundled WireGuard engine is incompatible with this Retrine version. Reinstall a matching IPA.";
 "settings.wireguard.reason_engine_load" = "Could not load the WireGuard engine (libsgwg.dylib). Check app signing or reinstall the IPA.";
@@ -3880,6 +3883,7 @@
 "settings.wireguard.state_blocked" = "Settings unusable — proxied requests are blocked";
 "settings.wireguard.state_failed" = "Failed — proxied requests are blocked";
 "settings.wireguard.state_off" = "Off in this launch";
+"settings.wireguard.state_paused" = "Paused — offline (resumes automatically)";
 "settings.wireguard.state_proxy" = "%@ proxy applied";
 "settings.wireguard.state_running" = "Engine started";
 "settings.wireguard.state_starting" = "Starting";

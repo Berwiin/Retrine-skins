@@ -71,6 +71,7 @@ void SGPresentDark(UIViewController *page) { page.overrideUserInterfaceStyle = U
 NSString *const SGWGKindWireGuard = @"wireguard", *const SGWGKindHTTP = @"http", *const SGWGKindHTTPS = @"https", *const SGWGKindSOCKS5 = @"socks5";
 static BOOL enabled;
 static BOOL recoveryFixture, readyFixture;
+static SGWGState currentStateFixture = SGWGStateOff;
 static NSString *savedKindFixture = @"wireguard";
 static BOOL supportedOSFixture = YES;
 static BOOL hasProfileFixture;
@@ -108,7 +109,7 @@ dispatch_block_t SGWGRecoveryPresentationCompletion(void) {
     return ^{ presented = YES; };
 }
 BOOL SGWGGuardsInstalled(void) { return NO; }
-SGWGState SGWGCurrentState(void) { return SGWGStateOff; }
+SGWGState SGWGCurrentState(void) { return currentStateFixture; }
 BOOL SGWGHasProfile(void) { return hasProfileFixture; }
 BOOL SGWGCheckProfile(OSStatus *outStatus) {
     if (outStatus) *outStatus = hasProfileFixture ? errSecSuccess : errSecItemNotFound;
@@ -279,6 +280,21 @@ static void checkPendingRecovery(void) {
         toggle.on = YES;
         [toggle sendActionsForControlEvents:UIControlEventValueChanged];
         HARNESS_CHECK(!toggle.on && [alertMessage containsString:@"17"]);
+
+        // 6. Paused offline state shows paused status without polling Go and blocks manual connection checks with an offline alert.
+        supportedOSFixture = YES;
+        alertTitle = alertMessage = nil;
+        recoveryFixture = YES;
+        currentStateFixture = SGWGStatePaused;
+        [page reloadState];
+        UITableViewCell *statusCell = [page tableView:page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:0]];
+        NSString *statusLine = ((UIListContentConfiguration *)statusCell.contentConfiguration).secondaryText;
+        HARNESS_CHECK([statusLine containsString:@"Paused"] || [statusLine containsString:@"일시 중지"]);
+        [page tableView:page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:4]];
+        HARNESS_CHECK(alertTitle.length > 0 && alertMessage.length > 0);
+        HARNESS_CHECK([alertTitle containsString:@"paused"] || [alertTitle containsString:@"일시 중지"]);
+        recoveryFixture = NO;
+        currentStateFixture = SGWGStateOff;
 
         // Restore clean fixture state before screenshot/exit.
         supportedOSFixture = YES;
