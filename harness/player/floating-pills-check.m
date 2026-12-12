@@ -683,6 +683,29 @@ static void runChecks(void) {
         [floating viewDidLayoutSubviews];
         check(sg_reservedSide == 0 && sg_emptyStripHost == npv.view,
               @"removing preview releases reservation and hands empty strip back to SGRPlayerEmptyStripIn");
+
+        // Issue #179: opening lyrics without a preview must keep SGRPlayerEmptyStripIn(host)
+        // active so closing lyrics returns directly to full cover width without a 1-frame snap.
+        sg_pageOpen = YES;
+        sg_overlayFadedView = floating.view;
+        floating.view.alpha = 0;
+        [floating viewDidLayoutSubviews];
+        check(sg_emptyStripHost == npv.view,
+              @"opening lyrics without preview keeps SGRPlayerEmptyStripIn(host) active");
+        [floating.view addSubview:fullEpisode];
+        [floating viewDidLayoutSubviews];
+        check(sg_emptyStripHost == nil,
+              @"opening lyrics without preview still drops empty strip for a visible non-lyric control");
+        [fullEpisode removeFromSuperview];
+        [floating viewDidLayoutSubviews];
+        check(sg_emptyStripHost == npv.view,
+              @"removing non-lyric control while lyrics open restores SGRPlayerEmptyStripIn(host)");
+        sg_pageOpen = NO;
+        sg_overlayFadedView = nil;
+        floating.view.alpha = 1;
+        [floating viewDidLayoutSubviews];
+        check(isSuppressedByMask(switchCtrl) && sg_emptyStripHost == npv.view,
+              @"closing lyrics without preview keeps SGRPlayerEmptyStripIn(host) continuously");
     }
     sg_showingCover = nil;
     [coverColumn removeFromSuperview];

@@ -15,10 +15,15 @@
 // Standalone artwork harnesses have no UIApplication.
 #ifdef SGR_ARTWORK_PREPARE_PROBE
 BOOL SGRArtworkAppIsActive(void);
+static inline BOOL SGRArtworkAppCanPrepare(void) { return YES; }
 #else
 static inline BOOL SGRArtworkAppIsActive(void) {
     UIApplication *app = UIApplication.sharedApplication;
     return !app || app.applicationState == UIApplicationStateActive;
+}
+static inline BOOL SGRArtworkAppCanPrepare(void) {
+    UIApplication *app = UIApplication.sharedApplication;
+    return !app || app.applicationState != UIApplicationStateBackground;
 }
 #endif
 

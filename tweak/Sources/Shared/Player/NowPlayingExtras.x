@@ -12,6 +12,7 @@ static NSMutableDictionary<NSString *, NSDictionary *> *sg_extras;         // by
 static NSMutableDictionary<NSString *, NSString *> *sg_titles;             // by owner
 static NSMutableDictionary<NSString *, NSDictionary *> *sg_cleared;        // deferred strip by owner
 static NSMutableDictionary<NSString *, NSString *> *sg_clearedTitles;      // outgoing title by owner
+static NSMutableDictionary<NSString *, void (^)(void)> *sg_clearedRetires; // called when deferred extras strip or supersede
 static double sg_elapsed, sg_rate;
 static CFAbsoluteTime sg_clockAt;
 NSNotificationName const SGNowPlayingInfoDidChangeNotification = @"spotifyglass.nowPlayingInfoDidChange";
@@ -31,6 +32,7 @@ static void ensureInit(void) {
         sg_titles = [NSMutableDictionary dictionary];
         sg_cleared = [NSMutableDictionary dictionary];
         sg_clearedTitles = [NSMutableDictionary dictionary];
+        sg_clearedRetires = [NSMutableDictionary dictionary];
     });
 }
 
@@ -113,6 +115,7 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
     ensureInit();
     NSDictionary *old, *cleared;
     NSString *clearedTitle;
+    void (^retired)(void) = nil;
     BOOL clearDeferred = NO;
     @synchronized (sg_lock) {
         old = sg_extras[owner];
@@ -124,6 +127,8 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
         if (clearDeferred) {
             sg_cleared[owner] = nil;
             sg_clearedTitles[owner] = nil;
+            retired = sg_clearedRetires[owner];
+            sg_clearedRetires[owner] = nil;
         }
     }
     NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
@@ -134,6 +139,7 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
             if (clearDeferred && cleared.count) [stale addObjectsFromArray:cleared.allKeys];
             resend(stale, nil);
         }
+        if (retired) retired();
         return;
     }
     // Cleared, they are taken off if they are still on: the next track can have the same title, and then
@@ -143,11 +149,13 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
     if (infoCarriesAny(info, old)) [stale addObjectsFromArray:old.allKeys];
     if (clearDeferred && infoCarriesAny(info, cleared)) [stale addObjectsFromArray:cleared.allKeys];
     if (stale.count) resend(stale, nil);
+    if (retired) retired();
 }
 
-void SGNowPlayingClearExtrasForTrack(NSString *owner, NSString *nextTitle) {
+void SGNowPlayingClearExtrasForTrackWithRetire(NSString *owner, NSString *nextTitle, void (^retire)(void)) {
     ensureInit();
     NSDictionary *old;
+    BOOL deferred = NO;
     @synchronized (sg_lock) {
         old = sg_extras[owner];
         NSString *oldTitle = sg_titles[owner];
@@ -156,18 +164,30 @@ void SGNowPlayingClearExtrasForTrack(NSString *owner, NSString *nextTitle) {
         if (old.count && oldTitle && !sg_cleared[owner]) {
             sg_cleared[owner] = old;
             sg_clearedTitles[owner] = oldTitle;
+            if (retire) sg_clearedRetires[owner] = [retire copy];
+            deferred = YES;
         }
     }
+    if (!deferred && retire) retire();
     if (!old.count) return;
     NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
-    if (!nextTitle || ![info[MPMediaItemPropertyTitle] isEqual:nextTitle] || !infoCarriesAny(info, old)) return;
+    if (!nextTitle || ![info[MPMediaItemPropertyTitle] isEqual:nextTitle]) return;
+    BOOL carries = infoCarriesAny(info, old);
+    void (^retired)(void) = nil;
     @synchronized (sg_lock) {
         if (sg_cleared[owner] == old) {
             sg_cleared[owner] = nil;
             sg_clearedTitles[owner] = nil;
+            retired = sg_clearedRetires[owner];
+            sg_clearedRetires[owner] = nil;
         }
     }
-    resend(old.allKeys, nil);
+    if (carries) resend(old.allKeys, nil);
+    if (retired) retired();
+}
+
+void SGNowPlayingClearExtrasForTrack(NSString *owner, NSString *nextTitle) {
+    SGNowPlayingClearExtrasForTrackWithRetire(owner, nextTitle, nil);
 }
 
 void SGNowPlayingSetHideExplicit(BOOL hide) {
@@ -195,6 +215,7 @@ void SGNowPlayingSetHideExplicit(BOOL hide) {
     ensureInit();
     NSMutableDictionary *added = nil;
     NSMutableArray *removed = nil;
+    NSMutableArray<void (^)(void)> *retired = nil;
     BOOL hideExplicit = atomic_load(&sg_hideExplicit);
     if (info) {
         id title = info[MPMediaItemPropertyTitle];
@@ -218,6 +239,12 @@ void SGNowPlayingSetHideExplicit(BOOL hide) {
                     }
                     sg_cleared[owner] = nil;
                     sg_clearedTitles[owner] = nil;
+                    void (^cb)(void) = sg_clearedRetires[owner];
+                    sg_clearedRetires[owner] = nil;
+                    if (cb) {
+                        if (!retired) retired = [NSMutableArray array];
+                        [retired addObject:cb];
+                    }
                 }
             }
             for (NSString *owner in sg_extras) {
@@ -233,6 +260,7 @@ void SGNowPlayingSetHideExplicit(BOOL hide) {
     }
     if (!added && !removed) {
         %orig;
+        for (void (^cb)(void) in retired) cb();
         infoChanged();
         return;
     }
@@ -240,6 +268,7 @@ void SGNowPlayingSetHideExplicit(BOOL hide) {
     if (removed) [withExtras removeObjectsForKeys:removed];
     if (added) [withExtras addEntriesFromDictionary:added];
     %orig(withExtras);
+    for (void (^cb)(void) in retired) cb();
     infoChanged();
 }
 %end

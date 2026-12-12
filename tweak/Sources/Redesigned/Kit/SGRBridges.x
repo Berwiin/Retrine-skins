@@ -38,9 +38,11 @@ static __weak UIImageView *sg_barCover;
 static NSURLSessionDataTask *sg_fetch;
 static atomic_ulong sg_fetchGeneration;
 static BOOL sg_resignedActive;
+static BOOL sg_enteringForeground;
+static BOOL sg_wasBackgrounded;
 
 static BOOL artworkIsActive(void) {
-    return !sg_resignedActive && SGRArtworkAppIsActive();
+    return (!sg_resignedActive && SGRArtworkAppIsActive()) || (sg_enteringForeground && SGRArtworkAppCanPrepare());
 }
 
 static void cancelFetch(void) {
@@ -236,6 +238,7 @@ static void followPlayer(BOOL force) {
     [SGRExtraCovers() barImage:sg_barCover track:uri album:album keys:keys];
     if (!force && [wanted.track isEqual:uri] && (wanted.album == album || [wanted.album isEqual:album]) &&
         [wanted.source isEqual:key] && [wanted.metadataKeys isEqual:keys]) {
+        if (sg_wasBackgrounded && displayed && ![displayed.source isEqual:wanted.source]) display(nil);
         if (artworkIsActive()) publishLocalCover();
         return;
     }
@@ -244,6 +247,7 @@ static void followPlayer(BOOL force) {
     wanted.track = uri; wanted.album = album; wanted.source = key; wanted.metadataKeys = keys;
     wanted.revision = [key hasPrefix:@"choice:"] ? url.lastPathComponent : nil;
     wanted.generation = atomic_load(&sg_fetchGeneration);
+    if (sg_wasBackgrounded && displayed && ![displayed.source isEqual:wanted.source]) display(nil);
     if (!artworkIsActive()) return;
     if ([key isEqual:displayed.source] && displayed.quality == SGRArtworkQualityExact) {
         publish(displayed.image, key, SGRArtworkQualityExact);
@@ -388,12 +392,21 @@ void SGRObservePlayerTransition(id owner, void (^changed)(id owner)) {
     for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
         [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             sg_resignedActive = YES;
+            sg_enteringForeground = NO;
+            if ([note.name isEqualToString:UIApplicationDidEnterBackgroundNotification]) sg_wasBackgrounded = YES;
             cancelFetch();
         }];
     }
+    [center addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        sg_enteringForeground = YES;
+        followPlayer(YES);
+        publishBarArtwork();
+    }];
     [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         sg_resignedActive = NO;
+        sg_enteringForeground = NO;
         followPlayer(YES);
+        sg_wasBackgrounded = NO;
         publishBarArtwork();
     }];
     // A cover picked or removed for the local file playing changes the picture with no new track, so the

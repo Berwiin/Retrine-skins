@@ -117,7 +117,7 @@ static void checkTextColumn(NSArray<UICollectionViewCell *> *cells, UICollection
         if (artists.alpha > 0) {
             CGFloat lead = leadIn(artists, row);
             UIView *badge = byIdentifier(row, @"Components.UI.ExplicitIcon");
-            if (badge) lead = rtl ? MAX(lead, leadIn(badge, row)) : MIN(lead, leadIn(badge, row));
+            if (badge && badge.alpha > 0.01) lead = rtl ? MAX(lead, leadIn(badge, row)) : MIN(lead, leadIn(badge, row));
             if (fabs(lead - column) > .01) HARNESS_FAIL(@"%@: \"%@\"'s artist line starts at %.2f, not %.2f", state, title.text, lead, column);
         }
         CGRect line = hairlineIn(row).frame, bounds = row.bounds;
@@ -405,7 +405,9 @@ static void verifyAlbumActions(UIView *root) {
 @interface SGAlbumQueuePage : NSObject @end
 @implementation SGAlbumQueuePage
 + (NSString *)albumURI:(id)controller {
-    return [NSProcessInfo.processInfo.arguments containsObject:@"ordinal-layout"] ? @"spotify:album:0000000000000000000001" : nil;
+    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    return ([args containsObject:@"ordinal-layout"] || [args containsObject:@"verify-loaded-credit-hidden-ordinals"])
+        ? @"spotify:album:0000000000000000000001" : nil;
 }
 @end
 
@@ -961,8 +963,9 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
         cell.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
         [collection addSubview:cell];
         UIView *content = box(cell.contentView, MockRetrievalListStructuredDataView.class, cell.contentView.bounds, nil);
-        Class rowClass = [NSProcessInfo.processInfo.arguments containsObject:@"verify-loaded-credit"]
-            ? _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow.class : UIView.class;
+        BOOL loadedCreditCase = [NSProcessInfo.processInfo.arguments containsObject:@"verify-loaded-credit"]
+            || [NSProcessInfo.processInfo.arguments containsObject:@"verify-loaded-credit-hidden-ordinals"];
+        Class rowClass = loadedCreditCase ? _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow.class : UIView.class;
         UIView *row = box(content, rowClass, content.bounds, @"Components.UI.RetrievalRowElementUI");
         row.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
         UILabel *constrainedTitle = label(row, place(CGRectMake(16, 8, W - 90, 18)), track[0], 13, UIColor.whiteColor, @"EncoreConsumerMobile.View.Granular.Title");
@@ -1306,6 +1309,10 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
     if ([NSProcessInfo.processInfo.arguments containsObject:@"verify-loaded-credit"])
         layoutWhen(@"loaded credit cell mounted", ^BOOL { return trackCells[1].window != nil; }, ^{
             verifyLoadedCredit(trackCells[1]);
+        });
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"verify-loaded-credit-hidden-ordinals"])
+        layoutWhen(@"loaded credit ordinal cell mounted", ^BOOL { return trackCells[1].window != nil; }, ^{
+            verifyLoadedCreditHiddenOrdinals(trackCells[1]);
         });
 
     if ([NSProcessInfo.processInfo.arguments containsObject:@"verify-show"]) layoutWhen(@"album controls mounted", ^BOOL {

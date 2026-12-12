@@ -452,14 +452,17 @@ static UIView *resolveLiveFloatingUnit(UIView *host) {
     return nil;
 }
 
-static BOOL eligibleForFloatingSuppression(UIView *host, UIView *unit) {
-    if (playerHostCovered(host) || !floatingUnitAttached(host, unit) || SGRPlayerTwoColumns()
-        || SGRPlayerPageOpen() || SGRPlayerOverlayFaded(unit)) return NO;
+static BOOL hostEligibleForStrip(UIView *host, UIView *unit) {
+    if (playerHostCovered(host) || !floatingUnitAttached(host, unit) || SGRPlayerTwoColumns()) return NO;
     UIUserInterfaceIdiom idiom = host.traitCollection.userInterfaceIdiom;
     if (idiom == UIUserInterfaceIdiomUnspecified) idiom = UIDevice.currentDevice.userInterfaceIdiom;
     if (idiom != UIUserInterfaceIdiomPhone) return NO;
     if (host.bounds.size.height <= host.bounds.size.width) return NO;
     return YES;
+}
+
+static BOOL eligibleForFloatingSuppression(UIView *host, UIView *unit) {
+    return hostEligibleForStrip(host, unit) && !SGRPlayerPageOpen() && !SGRPlayerOverlayFaded(unit);
 }
 
 static BOOL floatingViewNativeUserInteraction(UIView *view) {
@@ -860,13 +863,15 @@ static void refreshEmptyStrip(UIView *host) {
     BOOL suppressed = reconcileFloatingControls(host);
     UIView *unit = resolveLiveFloatingUnit(host);
     BOOL empty = NO;
-    if (eligibleForFloatingSuppression(host, unit)) {
+    if (hostEligibleForStrip(host, unit)) {
+        BOOL pageHidden = SGRPlayerPageOpen() || SGRPlayerOverlayFaded(unit);
+        BOOL suppressedOrRestored = suppressed || (pageHidden && sg_pageRestoredFloating.count > 0);
         UIView *stack = SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey);
-        if (stack && [unit isDescendantOfView:stack] && (SGVideoSwitchHidden() || suppressed)) {
+        if (stack && [unit isDescendantOfView:stack] && (SGVideoSwitchHidden() || suppressedOrRestored)) {
             CGRect strip = [host convertRect:unit.bounds fromView:unit];
             UIView *winner = nil;
             empty = !CGRectIsEmpty(strip) && CGRectContainsRect([host convertRect:stack.bounds fromView:stack], strip) &&
-                chipTopInBranch(unit, unit, unit.bounds, &winner, NO, NO) == CGFLOAT_MAX;
+                chipTopInBranch(unit, unit, unit.bounds, &winner, NO, pageHidden) == CGFLOAT_MAX;
         }
     }
     watchLineChip(floatingWatchRootFor(host));

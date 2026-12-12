@@ -324,7 +324,9 @@ static UIImage *image(UIColor *color) {
     [super drawInRect:rect];
 }
 @end
+static NSUInteger makeFileCalls;
 void SGMotionMakeFile(NSURL *file, BOOL (^write)(void), void (^done)(BOOL)) {
+    @synchronized (cacheRoot) { makeFileCalls++; }
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         done([NSFileManager.defaultManager fileExistsAtPath:file.path] || write());
     });
@@ -857,6 +859,8 @@ static void skipRaceChecks(void) {
     report();
     check(snapshotForwarded().count == 0 && artwork() == art1b,
           @"case 1b: skip to no-Canvas Track B sends zero resends while Track A is live");
+    check(preview(art1b) != nil && [video(art1b) isEqual:fileA],
+          @"case 1b: live outgoing Track A artwork still answers preview and ready clip before Track B publishes");
     NSMutableDictionary *copiedAUpdate = [MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo mutableCopy];
     copiedAUpdate[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @12;
     MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = copiedAUpdate;
@@ -870,6 +874,8 @@ static void skipRaceChecks(void) {
           && [forwarded[0][MPMediaItemPropertyTitle] isEqual:@"Track A"] && forwarded[0][animKey] == art1b
           && [forwarded[1][MPMediaItemPropertyTitle] isEqual:@"Track B"] && !forwarded[1][animKey],
           @"case 1b: copied A update retains A and copied no-Canvas B strips A on publish");
+    check(preview(art1b) == nil && video(art1b) == nil,
+          @"case 1b: outgoing Track A artwork retires once Track B strips it");
 
     // 2. Gate 1 + Gate 2: Spotify-first different-title skip (paused, no further setter):
     // Track B carrying copied A is stripped on B's report; when B has Canvas, B's offer attaches immediately.
@@ -901,6 +907,33 @@ static void skipRaceChecks(void) {
     check(!sawResentA && forwarded.count >= 2 && [forwarded.lastObject[MPMediaItemPropertyTitle] isEqual:@"Track B"]
           && !forwarded.lastObject[animKey] && !artwork(),
           @"case 2: Spotify-first paused Track B strips carried-over A on B's report without resending A");
+
+    // 2b. Clean Track B published before B's player report must retire A immediately without resending B.
+    choose(SGLockArtworkOff);
+    nativeInfoForTrack(@"spotify:track:case2b-a", @"Track A", red, nil);
+    sourceFile = fileA;
+    state = harnessState(@"spotify:track:case2b-a", @"Track A");
+    report();
+    choose(SGLockArtworkMotion);
+    HARNESS_AWAIT(posterCallbacks.count > 0);
+    finishPoster();
+    id art2b = artwork();
+    check(art2b != nil, @"case 2b setup attaches Track A's animated artwork");
+    startForwardedCapture();
+    MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = @{
+        MPMediaItemPropertyTitle: @"Track B",
+        MPNowPlayingInfoPropertyPlaybackRate: @0,
+    };
+    sourceFile = nil;
+    state = harnessState(@"spotify:track:case2b-b", @"Track B");
+    report();
+    forwarded = snapshotForwarded();
+    stopForwardedCapture();
+    check(forwarded.count == 1
+          && [forwarded[0][MPMediaItemPropertyTitle] isEqual:@"Track B"]
+          && !forwarded[0][animKey]
+          && preview(art2b) == nil && video(art2b) == nil,
+          @"case 2b: clean Track B before report retires Track A immediately without resending B");
 
     startForwardedCapture();
     NSMutableDictionary *spotifyFirstC = [spotifyFirstB mutableCopy];
@@ -1170,6 +1203,41 @@ static void skipRaceChecks(void) {
     @synchronized (cacheRoot) { cancelled = fluidWriteCancelled; }
     check(cancelled && !fluidWriteGateTimedOut && !fluidResult,
           @"skipping during a fluid clip encode cancels it via current() and delivers nil");
+
+    // 7. Cached cover clip must still route through SGMotionMakeFile (preserving store lease/recency)
+    // and remain servable without re-encoding even after encodeToken cancellation on a skip.
+    choose(SGLockArtworkOff);
+    sourceFile = nil;
+    state = harnessState(@"spotify:track:fluid-cached-a", @"Cached A");
+    harnessMetadata(@{@"image_url": @"spotify:image:cached-album-cover"});
+    nativeInfoForTrack(@"spotify:track:fluid-cached-a", @"Cached A", red, nil);
+    report();
+    choose(SGLockArtworkEverySong);
+    HARNESS_AWAIT(artwork() != nil);
+    NSURL *cachedClip = video(artwork());
+    check(cachedClip != nil && [NSFileManager.defaultManager fileExistsAtPath:cachedClip.path],
+          @"case 7 setup creates cached cover clip on disk");
+    NSUInteger makeBefore = 0, jobsBefore = 0;
+    @synchronized (cacheRoot) { makeBefore = makeFileCalls; jobsBefore = diskJobs; }
+    state = harnessState(@"spotify:track:fluid-cached-b", @"Cached B");
+    harnessMetadata(@{@"image_url": @"spotify:image:cached-album-cover"});
+    nativeInfoForTrack(@"spotify:track:fluid-cached-b", @"Cached B", red, nil);
+    report();
+    HARNESS_AWAIT(artwork() != nil);
+    id cachedOfferB = artwork();
+    NSURL *reusedClip = video(cachedOfferB);
+    NSUInteger makeAfter = 0, jobsAfter = 0;
+    @synchronized (cacheRoot) { makeAfter = makeFileCalls; jobsAfter = diskJobs; }
+    check([reusedClip isEqual:cachedClip] && makeAfter == makeBefore + 1 && jobsAfter == jobsBefore,
+          @"case 7: already-cached cover clip routes through SGMotionMakeFile without re-encoding");
+    state = harnessState(@"spotify:track:fluid-cached-c", @"Cached C");
+    harnessMetadata(@{@"image_url": @"spotify:image:other-album-cover"});
+    report();
+    NSURL *retiredCached = video(cachedOfferB);
+    NSUInteger makeRetired = 0, jobsRetired = 0;
+    @synchronized (cacheRoot) { makeRetired = makeFileCalls; jobsRetired = diskJobs; }
+    check([retiredCached isEqual:cachedClip] && makeRetired == makeAfter + 1 && jobsRetired == jobsAfter,
+          @"case 7: outgoing offer still serves cached clip through SGMotionMakeFile without encoding");
 
     choose(SGLockArtworkOff);
     nativeInfo(nil);
@@ -1624,6 +1692,38 @@ void artworkChecks(void) {
           [NSString stringWithFormat:@"in-flight recovery stays bounded with no source re-download (renders +%lu, sets +%lu, lookups +%lu)",
               (unsigned long)(preparations() - prepared), (unsigned long)(harnessSets() - sets), (unsigned long)(lookups - fetched)]);
     @synchronized (cacheRoot) { check(!renderGateTimedOut, @"held render was explicitly released, not timed out"); }
+
+    nativeInfo(nil);
+    drainMain();
+    prepared = preparations();
+    // Issue #179: when metadata already supplies a cover URL, wait for the in-flight download
+    // instead of prematurely publishing a blank no-cover offer.
+    choose(SGLockArtworkOff);
+    nativeInfo(nil);
+    state = harnessState(@"cover-in-flight-url", @"Song");
+    harnessMetadata(@{@"image_xlarge_url": coverURL(@"cover-in-flight-url")});
+    report();
+    choose(SGLockArtworkEverySong);
+    check(await(^BOOL { return coverRequests[coverURL(@"cover-in-flight-url")] != nil; }),
+          @"in-flight cover URL request starts for Every song");
+    runFor(0.08);
+    check(artwork() == nil, @"Every song does not publish a blank no-cover offer while cover URL is in flight");
+    finishCover(@"cover-in-flight-url", red);
+    check(await(^BOOL { return artwork() && sameImage(preview(artwork()), red); }),
+          @"Every song publishes real cover directly once in-flight URL completes");
+    // If an in-flight cover URL fails, fall back to the safe no-cover offer.
+    choose(SGLockArtworkOff);
+    nativeInfo(nil);
+    state = harnessState(@"cover-in-flight-fail", @"Song");
+    harnessMetadata(@{@"image_xlarge_url": coverURL(@"cover-in-flight-fail")});
+    report();
+    choose(SGLockArtworkEverySong);
+    check(await(^BOOL { return coverRequests[coverURL(@"cover-in-flight-fail")] != nil; }),
+          @"failing cover URL request starts");
+    finishCover(@"cover-in-flight-fail", nil);
+    finishCover(@"cover-in-flight-fail", nil);
+    check(await(^BOOL { return artwork() != nil; }),
+          @"failed cover URL falls back to safe no-cover offer");
 
     nativeInfo(nil);
     drainMain();

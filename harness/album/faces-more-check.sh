@@ -28,6 +28,7 @@ COLOURED="-coverFixture colourful -spotifyglass.redesign.album.motion NO"
 status=0
 $RUN "PASS show controls, pinned filter and inset page" -- verify-show || status=1
 $RUN "PASS loaded album credit" -- verify-loaded-credit -spotifyglass.redesign.album.hide.trackArtists YES || status=1
+$RUN "PASS loaded album credit hidden ordinals" -- verify-loaded-credit-hidden-ordinals -spotifyglass.redesign.album.hide.trackArtists YES -spotifyglass.redesign.album.trackNumbers YES -spotifyglass.redesign.album.motion NO || status=1
 # shellcheck disable=SC2086
 $RUN "PASS album faces ltr" --shots "$SHOTS" -- faces || status=1
 # shellcheck disable=SC2086

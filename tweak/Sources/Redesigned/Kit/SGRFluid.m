@@ -327,10 +327,13 @@ NSData *SGRFluidGradeTable(int side) {
     SGRFluidGPULayer *_gpu;   // Smooth, under the copies until the handoff
     BOOL _gpuShown;           // its first frame is on screen and the copies are hidden
     BOOL _gpuFailed;
+    UIImage *_presentedSource;
     BOOL _requestedHidden, _preparing, _awaitingCoveredBlur, _deferredPrepare, _reblurPending;
 }
 
 static _Atomic BOOL sg_fluidAppResigned;
+static _Atomic BOOL sg_fluidEnteringForeground;
+static _Atomic BOOL sg_fluidAppBackgrounded;
 static NSHashTable<SGRFluidLayer *> *sg_liveFluidLayers;
 
 static void runFluidOnMain(dispatch_block_t work) {
@@ -344,13 +347,25 @@ static void runFluidOnMain(dispatch_block_t work) {
     for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
         [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             atomic_store(&sg_fluidAppResigned, YES);
+            atomic_store(&sg_fluidEnteringForeground, NO);
+            if ([note.name isEqualToString:UIApplicationDidEnterBackgroundNotification])
+                atomic_store(&sg_fluidAppBackgrounded, YES);
             runFluidOnMain(^{
                 for (SGRFluidLayer *live in sg_liveFluidLayers.allObjects) [live activityChanged];
             });
         }];
     }
+    [center addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        atomic_store(&sg_fluidEnteringForeground, YES);
+        atomic_store(&sg_fluidAppBackgrounded, NO);
+        runFluidOnMain(^{
+            for (SGRFluidLayer *live in sg_liveFluidLayers.allObjects) [live activityChanged];
+        });
+    }];
     [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         atomic_store(&sg_fluidAppResigned, NO);
+        atomic_store(&sg_fluidEnteringForeground, NO);
+        atomic_store(&sg_fluidAppBackgrounded, NO);
         runFluidOnMain(^{
             for (SGRFluidLayer *live in sg_liveFluidLayers.allObjects) [live activityChanged];
         });
@@ -394,6 +409,15 @@ static void runFluidOnMain(dispatch_block_t work) {
     return !_inactive && !atomic_load(&sg_fluidAppResigned) && SGRArtworkAppIsActive();
 }
 
+- (BOOL)isBackgrounded {
+    return atomic_load(&sg_fluidAppBackgrounded) || !SGRArtworkAppCanPrepare();
+}
+
+- (BOOL)canPrepare {
+    if ([self isFrontActive]) return YES;
+    return !_inactive && atomic_load(&sg_fluidEnteringForeground) && SGRArtworkAppCanPrepare();
+}
+
 - (BOOL)inactive {
     return _inactive;
 }
@@ -406,18 +430,21 @@ static void runFluidOnMain(dispatch_block_t work) {
 
 - (void)activityChanged {
     BOOL active = [self isFrontActive];
-    if (!active) {
+    BOOL prep = [self canPrepare];
+    if (!prep) {
         if (_turning) [self stop];
         if (_preparing || (_gpuShown && !_gpu.hasPresentedCover)) {
             ++_generation;
             _preparing = NO;
             _deferredPrepare = _awaitingCoveredBlur = YES;
         }
+        if ([self isBackgrounded] && _presentedSource != _source) [super setHidden:YES];
         _gpu.held = YES;
         _gpu.moving = NO;
         return;
     }
-    if (_zoomStale) {
+    if (!active && _turning) [self stop];
+    if (active && _zoomStale) {
         _zoomStale = NO;
         CGFloat zoom = _moving ? 1 : kHeldZoom;
         [CATransaction begin];
@@ -425,8 +452,9 @@ static void runFluidOnMain(dispatch_block_t work) {
         _canvas.transform = CATransform3DMakeScale(zoom, zoom, 1);
         [CATransaction commit];
     }
+    if (_awaitingCoveredBlur && _presentedSource != _source) [super setHidden:YES];
     _gpu.held = self.hidden || _awaitingCoveredBlur || SGRFluidRendererChosen() != SGRFluidRendererSmooth;
-    _gpu.moving = _moving;
+    _gpu.moving = _moving && active;
     [self updateCopies];
     [self resumePreparation];
 }
@@ -444,7 +472,7 @@ static void runFluidOnMain(dispatch_block_t work) {
 }
 
 - (void)resumePreparation {
-    if (_deferredPrepare && !_requestedHidden && [self isFrontActive]) [self prepareArtworkAnimated:NO];
+    if (_deferredPrepare && !_requestedHidden && [self canPrepare]) [self prepareArtworkAnimated:NO];
 }
 
 // Warp is how far from the middle the smaller copies sit, and how much they show (opaque at the standard 100 %): at
@@ -495,7 +523,7 @@ static void runFluidOnMain(dispatch_block_t work) {
             SGRFluidLayer *layer = weakSelf;
             if (layer && layer->_gpu == weakGPU && layer->_gpuShown && layer.backdropChanged) layer.backdropChanged(0);
         };
-        _gpu.held = self.hidden || _awaitingCoveredBlur || ![self isFrontActive];
+        _gpu.held = self.hidden || _awaitingCoveredBlur || ![self canPrepare];
         _gpu.moving = _moving && [self isFrontActive];
         [self setNeedsLayout];
         _gpuFailed = NO;
@@ -547,8 +575,8 @@ static void runFluidOnMain(dispatch_block_t work) {
 
 - (void)setHidden:(BOOL)hidden {
     _requestedHidden = hidden;
-    BOOL active = [self isFrontActive];
-    if ((hidden || !active) && (_preparing || (_gpuShown && !_gpu.hasPresentedCover))) {
+    BOOL prep = [self canPrepare];
+    if ((hidden || !prep) && (_preparing || (_gpuShown && !_gpu.hasPresentedCover))) {
         ++_generation;
         _preparing = NO;
         _deferredPrepare = _awaitingCoveredBlur = YES;
@@ -556,11 +584,11 @@ static void runFluidOnMain(dispatch_block_t work) {
     if (hidden && !_gpuShown) {
         for (int i = 0; i < kCopies; i++) [_copies[i] removeAnimationForKey:@"contents"];
     }
-    // While inactive keep an already visible frame for the app switcher. On return,
-    // keep the GPU held and the old artwork concealed until the new copies are ready.
-    BOOL keepSnapshot = _deferredPrepare && !self.hidden && !active;
+    // Keep a visible frame while merely inactive (app switcher / Control Center), but conceal
+    // an older track's artwork once backgrounded or covered.
+    BOOL keepSnapshot = _deferredPrepare && !self.hidden && !prep && (![self isBackgrounded] || _presentedSource == _source);
     [super setHidden:hidden || (_awaitingCoveredBlur && !keepSnapshot)];
-    _gpu.held = self.hidden || _awaitingCoveredBlur || !active || SGRFluidRendererChosen() != SGRFluidRendererSmooth;
+    _gpu.held = self.hidden || _awaitingCoveredBlur || !prep || SGRFluidRendererChosen() != SGRFluidRendererSmooth;
     if (!hidden) [self resumePreparation];
 }
 
@@ -652,11 +680,12 @@ static void runFluidOnMain(dispatch_block_t work) {
 - (void)prepareArtworkAnimated:(BOOL)animated {
     _reblurPending = NO;
     NSUInteger generation = ++_generation;
-    _deferredPrepare = _requestedHidden || ![self isFrontActive];
+    _deferredPrepare = _requestedHidden || ![self canPrepare];
     if (_deferredPrepare) {
         _preparing = NO;
         _awaitingCoveredBlur = YES;
         _gpu.held = YES;
+        if (_presentedSource != _source && (_requestedHidden || [self isBackgrounded])) [super setHidden:YES];
         return;
     }
     UIImage *image = _source;
@@ -692,7 +721,7 @@ static void runFluidOnMain(dispatch_block_t work) {
             SGRFluidLayer *layer = weakSelf;
             if (!layer || generation != layer->_generation) return;
             layer->_preparing = NO;
-            if (layer->_requestedHidden || ![layer isFrontActive] || layer->_reblurPending ||
+            if (layer->_requestedHidden || ![layer canPrepare] || layer->_reblurPending ||
                 smooth != (SGRFluidRendererChosen() == SGRFluidRendererSmooth) ||
                 (gpuOnly && (!layer->_gpuShown || layer->_awaitingCoveredBlur || layer.hidden))) {
                 [layer reblur];
@@ -702,7 +731,7 @@ static void runFluidOnMain(dispatch_block_t work) {
                 [layer gpuFailed:layer->_gpu];
                 return;
             }
-            BOOL fade = animated && !layer->_awaitingCoveredBlur && !layer->_gpu.held;
+            BOOL fade = animated && !layer->_awaitingCoveredBlur && !layer->_gpu.held && [layer isFrontActive];
             BOOL lightFade = fade && blur && !layer->_gpuShown && layer->_copies[0].contents;
             BOOL handoff = layer->_awaitingCoveredBlur || !cover;
             if (!cover || (handoff && !blur)) {
@@ -720,6 +749,7 @@ static void runFluidOnMain(dispatch_block_t work) {
                     [layer showCopies];
                 }
             }
+            layer->_presentedSource = image;
             layer->_awaitingCoveredBlur = NO;
             [layer setHidden:layer->_requestedHidden];
             if (layer->_backdropChanged) layer->_backdropChanged(duration);

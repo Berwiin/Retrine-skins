@@ -395,6 +395,31 @@ int main(void) { @autoreleasepool {
         CHECK(SGRNowPlayingArtwork(&publishedURI, NULL) == screenCover.image && [publishedURI isEqual:state.track.URI.absoluteString]);
     }
     SGFixtureAlbum = nil;
+    // Issue #179 B3: background on track A, enter foreground while A is still reported,
+    // then deliver track B before activation while A's selection remains valid and B's cover is held ->
+    // foreground source-mismatch logic itself must clear A and never revive it on activation.
+    SGFixtureStill = [NSURL fileURLWithPath:path];
+    SGFixtureAlbum = @"spotify:album:fg-stale-a";
+    state.track = [BridgeTrack new];
+    state.track.URI = [NSURL URLWithString:@"spotify:track:fg-stale-a"];
+    state.track.metadata = @{@"album_uri": SGFixtureAlbum};
+    reportTrack();
+    __block NSString *fgURI = nil;
+    HARNESS_AWAIT(SGRNowPlayingArtwork(&fgURI, NULL) && [fgURI isEqual:@"spotify:track:fg-stale-a"]);
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillEnterForegroundNotification object:nil];
+    CHECK(SGRNowPlayingArtwork(NULL, NULL) != nil);
+    state.track.URI = [NSURL URLWithString:@"spotify:track:fg-stale-b"];
+    state.track.metadata = @{};
+    clearedNotice = NO;
+    reportTrack();
+    CHECK(clearedNotice && SGRNowPlayingArtwork(NULL, NULL) == nil);
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+    CHECK(SGRNowPlayingArtwork(NULL, NULL) == nil);
+    SGFixtureStill = nil;
+    SGFixtureAlbum = nil;
+
     [NSNotificationCenter.defaultCenter removeObserver:clearToken];
     [NSNotificationCenter.defaultCenter removeObserver:token];
     method_setImplementation(getter, original);

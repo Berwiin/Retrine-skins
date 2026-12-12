@@ -252,8 +252,10 @@ static UIImage *sg_deferredCover;
 static NSString *sg_followedCoverID;
 static NSUInteger sg_coverGeneration;
 
+static BOOL sg_enteringForeground;
+
 static BOOL fieldAppIsActive(void) {
-    return !sg_resigned && SGRArtworkAppIsActive();
+    return (!sg_resigned && SGRArtworkAppIsActive()) || (sg_enteringForeground && SGRArtworkAppCanPrepare());
 }
 
 static void readCoverAccent(UIImage *image) {
@@ -485,6 +487,7 @@ static SGRPlayerCoverWatcher *sg_coverWatcher;
     for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             sg_resigned = YES;
+            sg_enteringForeground = NO;
             SGRBackdropInkSetSource(nil, NO);
         }];
     }
@@ -493,8 +496,16 @@ static SGRPlayerCoverWatcher *sg_coverWatcher;
         sg_closing = NO;
         visibilityChanged();
     }];
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        sg_enteringForeground = YES;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            visibilityChanged();
+            resumeCoverAccent();
+        });
+    }];
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         sg_resigned = NO;
+        sg_enteringForeground = NO;
         dispatch_async(dispatch_get_main_queue(), ^{
             visibilityChanged();
             resumeCoverAccent();

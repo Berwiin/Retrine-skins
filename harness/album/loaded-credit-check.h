@@ -69,11 +69,11 @@ static void verifyLoadedCredit(UICollectionViewCell *cell) {
     UIImageView *download = (id)box(badges, UIImageView.class, slot, @"Components.UI.DownloadIcon");
     download.image = [UIImage systemImageNamed:@"arrow.down.circle"];
     [badges addArrangedSubview:download];
-    HARNESS_CHECK(!settle() && wrapper.alpha == 0 && sub.alpha == 1 && download.alpha == 1 && e.alpha == 1 && CGRectEqualToRect(title.frame, original));
+    HARNESS_CHECK(settle().image && wrapper.alpha == 0 && sub.alpha == 1 && download.alpha == 1 && e.alpha == 0 && !centered() && title.frame.size.width < original.size.width);
     download.hidden = YES;
     HARNESS_CHECK(settle().image && centered());
     download.hidden = NO;
-    HARNESS_CHECK(!settle() && e.alpha == 1 && CGRectEqualToRect(title.frame, original));
+    HARNESS_CHECK(settle().image && e.alpha == 0 && !centered() && title.frame.size.width < original.size.width);
     download.hidden = YES;
     HARNESS_CHECK(settle().image && centered());
     e.hidden = YES;
@@ -83,16 +83,52 @@ static void verifyLoadedCredit(UICollectionViewCell *cell) {
     UIView *strip = box(row, _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI34SubtitlePlacementMetadataStripView.class, sub.frame, nil);
     [(UIStackView *)row addArrangedSubview:strip];
     UILabel *metadata = label(strip, strip.bounds, @"Lossless", 10, UIColor.whiteColor, nil);
-    HARNESS_CHECK(!settle() && wrapper.alpha == 0 && e.alpha == 1 && CGRectEqualToRect(title.frame, original));
+    HARNESS_CHECK(settle().image && wrapper.alpha == 0 && e.alpha == 0 && !centered() && title.frame.size.width < original.size.width);
     strip.hidden = YES;
     HARNESS_CHECK(settle().image && centered());
     metadata.text = @"  ";
     strip.hidden = NO;
     HARNESS_CHECK(settle().image && centered());
     artist.text = @"The Weeknd, Justice";
-    HARNESS_CHECK(!layout() && wrapper.alpha == 1 && CGRectEqualToRect(title.frame, original));
+    drawn = layout();
+    HARNESS_CHECK(drawn.image && wrapper.alpha == 1 && e.alpha == 0 && !centered() && title.frame.size.width < original.size.width);
+    HARNESS_CHECK(fabs(CGRectGetMidY(drawn.frame) - CGRectGetMidY([title convertRect:title.bounds toView:row])) < 1);
+    HARNESS_CHECK(fabs(CGRectGetMinX([artist convertRect:artist.bounds toView:row]) - CGRectGetMinX([title convertRect:title.bounds toView:row])) < 1);
     HARNESS_CHECK(CGAffineTransformIsIdentity(indicator.transform) && onTitle(indicator));
     HARNESS_CHECK([artist.textColor isEqual:[UIColor colorWithWhite:1 alpha:.65]]);
+    // B4: download icon + visible artist must never overlap (relocated badge or Hidden style, LTR & RTL).
+    download.hidden = NO;
+    drawn = settle();
+    HARNESS_CHECK(drawn.image && wrapper.alpha == 1 && e.alpha == 0 && !centered());
+    HARNESS_CHECK(!CGRectIntersectsRect([download convertRect:download.bounds toView:row], [artist convertRect:artist.bounds toView:row]));
+    e.layer.mask = [CALayer layer];
+    SGSetInt(SGRKeyExplicitBadgeStyle, SGRExplicitBadgeHidden);
+    HARNESS_CHECK(!layout() && wrapper.alpha == 1 && title.frame.size.width == original.size.width);
+    HARNESS_CHECK(!CGRectIntersectsRect([download convertRect:download.bounds toView:row], [artist convertRect:artist.bounds toView:row]));
+    row.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    sub.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    badges.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    artist.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    title.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    HARNESS_CHECK(!layout() && !CGRectIntersectsRect([download convertRect:download.bounds toView:row], [artist convertRect:artist.bounds toView:row]));
+    SGSetInt(SGRKeyExplicitBadgeStyle, SGRExplicitBadgeSpotify);
+    e.layer.mask = nil;
+    drawn = layout();
+    HARNESS_CHECK(drawn.image && !CGRectIntersectsRect([download convertRect:download.bounds toView:row], [artist convertRect:artist.bounds toView:row]));
+    row.semanticContentAttribute = UISemanticContentAttributeUnspecified;
+    sub.semanticContentAttribute = UISemanticContentAttributeUnspecified;
+    badges.semanticContentAttribute = UISemanticContentAttributeUnspecified;
+    artist.semanticContentAttribute = UISemanticContentAttributeUnspecified;
+    title.semanticContentAttribute = UISemanticContentAttributeUnspecified;
+    download.hidden = YES;
+    drawn = settle();
+    HARNESS_CHECK(drawn.image && fabs(CGRectGetMinX([artist convertRect:artist.bounds toView:row]) - CGRectGetMinX([title convertRect:title.bounds toView:row])) < 1);
+    e.layer.mask = [CALayer layer];
+    SGSetInt(SGRKeyExplicitBadgeStyle, SGRExplicitBadgeHidden);
+    HARNESS_CHECK(!layout() && wrapper.alpha == 1 && e.alpha == 0 && title.frame.size.width == original.size.width);
+    HARNESS_CHECK(fabs(CGRectGetMinX([artist convertRect:artist.bounds toView:row]) - CGRectGetMinX([title convertRect:title.bounds toView:row])) < 1);
+    SGSetInt(SGRKeyExplicitBadgeStyle, SGRExplicitBadgeSpotify);
+    e.layer.mask = nil;
     artist.text = @"The Weeknd";
     [badges addSubview:age];
     e.layer.mask = [CALayer layer];
@@ -107,5 +143,60 @@ static void verifyLoadedCredit(UICollectionViewCell *cell) {
     HARNESS_CHECK(CGAffineTransformIsIdentity(indicator.transform));
     HARNESS_CHECK(!drawn.superview && wrapper.alpha == 1 && e.alpha == 1 && age.alpha == 1 && CGRectEqualToRect(title.frame, original));
     NSLog(@"[harness] PASS loaded album credit");
+    exit(0);
+}
+
+// B5: with track numbers enabled at launch, Hidden badges, and repeated album artist,
+// settling the row must leave unchanged child layouts from re-dirtying cell layout.
+static void verifyLoadedCreditHiddenOrdinals(UICollectionViewCell *cell) {
+    HARNESS_CHECK(SGFlag(SGRKeyAlbumTrackNumbers, NO));
+    UIView *row = cell.contentView.subviews.firstObject.subviews.firstObject;
+    [cell layoutIfNeeded];
+    [byIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title") removeFromSuperview];
+    [byIdentifier(row, @"EncoreConsumerMobile.View.Granular.Subtitle") removeFromSuperview];
+    row.accessibilityIdentifier = @"Components.UI.RetrievalRowElementUI_Loaded";
+    UIView *top = box(row, _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView.class, CGRectMake(16, 8, 200, 18), nil);
+    UILabel *title = label(top, top.bounds, @"Cry For Me", 13, UIColor.whiteColor, nil);
+    UIView *sub = box(row, _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI12SubtitleView.class, CGRectMake(16, 30, 200, 16), nil);
+    UIStackView *badges = (id)box(sub, _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI10BadgesView.class, CGRectMake(0, 0, 32, 16), nil);
+    badges.distribution = UIStackViewDistributionFillEqually;
+    UILabel *artist = label(sub, CGRectMake(32, 0, 168, 16), @"The Weeknd", 11, UIColor.whiteColor, @"RetrievalRowElementUI.Subtitle.Label");
+    UIView *wrapper = artist.superview;
+    CGRect slot = CGRectMake(0, 0, 14, 14);
+    UIView *e = box(badges, _TtCCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI10BadgesViewP33_9D5FF3EB21C9757CC8B47C2445B48C7B13ExplicitBadge.class, slot, nil);
+    UIView *age = box(badges, _TtCCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI10BadgesViewP33_9D5FF3EB21C9757CC8B47C2445B48C7B17NineteenPlusBadge.class, slot, nil);
+    [badges addArrangedSubview:e];
+    [badges addArrangedSubview:age];
+    e.layer.mask = [CALayer layer];
+    age.layer.mask = [CALayer layer];
+    SGSetInt(SGRKeyExplicitBadgeStyle, SGRExplicitBadgeHidden);
+    Class ordinalClass = NSClassFromString(@"SGROrdinal");
+    UILabel *(^mountedOrdinal)(void) = ^UILabel *{
+        for (UIView *v in row.subviews) if (ordinalClass && [v isKindOfClass:ordinalClass]) return (UILabel *)v;
+        return nil;
+    };
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+    while ((!mountedOrdinal() || !mountedOrdinal().text.length) && deadline.timeIntervalSinceNow > 0) {
+        [cell setNeedsLayout];
+        [row layoutIfNeeded];
+        [cell.superview layoutIfNeeded];
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    }
+    [cell setNeedsLayout];
+    [row layoutIfNeeded];
+    [cell.superview layoutIfNeeded];
+    UILabel *ordinal = mountedOrdinal();
+    HARNESS_CHECK(ordinal && ordinal.text.length > 0 && wrapper.alpha == 0);
+    HARNESS_CHECK(fabs(CGRectGetMidY([title convertRect:title.bounds toView:row]) - CGRectGetMidY(row.bounds)) < .5);
+    HARNESS_CHECK(![cell.layer needsLayout]);
+    [row setNeedsLayout];
+    [row layoutIfNeeded];
+    [sub setNeedsLayout];
+    [sub layoutIfNeeded];
+    [badges setNeedsLayout];
+    [badges layoutIfNeeded];
+    HARNESS_CHECK(![cell.layer needsLayout]);
+    SGSetInt(SGRKeyExplicitBadgeStyle, SGRExplicitBadgeSpotify);
+    NSLog(@"[harness] PASS loaded album credit hidden ordinals");
     exit(0);
 }

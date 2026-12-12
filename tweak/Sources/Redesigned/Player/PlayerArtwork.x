@@ -46,9 +46,11 @@ static char kStripFillKey;
 static NSHashTable<UIView *> *sg_tilts;
 static NSHashTable<UIView *> *sg_deferredTilts;
 static NSHashTable<UIView *> *sg_deferredProxies;
-static BOOL sg_artworkInactive, sg_styleDeferred;
+static BOOL sg_artworkInactive, sg_artworkForegrounding, sg_styleDeferred;
 static BOOL coverActive(void) {
-    return !sg_artworkInactive && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+    UIApplication *app = UIApplication.sharedApplication;
+    if (sg_artworkForegrounding) return !app || app.applicationState != UIApplicationStateBackground;
+    return !sg_artworkInactive && (!app || app.applicationState == UIApplicationStateActive);
 }
 // The cover of each tilt view once found. A frame Spotify sets on a scaled view becomes its scaled
 // size, leaving bounds that no longer match the tilt view's, so the cover is not looked for by size again.
@@ -598,7 +600,8 @@ static void followPrint(SGRPlayerCoverCDView *cd, UIImageView *host) {
 static void scaleEveryCover(BOOL animated);
 
 void SGRPlayerRefreshCoverSpin(void) {
-    if (!sg_cdEnabled || !coverActive()) return;
+    UIApplication *app = UIApplication.sharedApplication;
+    if (!sg_cdEnabled || sg_artworkInactive || (app && app.applicationState != UIApplicationStateActive)) return;
     SPTPlayerState *state = SGPlayerState();
     BOOL showing = !sg_coverKeptHidden && !SGRPlayerCoverHidden() && state.isPlaying && !state.isPaused && SGRPlayerIsVisible();
     sg_lease.disc.playbackVisible = showing;
@@ -1759,10 +1762,16 @@ static SGRPlayerArtworkWatcher *sg_artworkWatcher;
     sg_placeholderTilts = [NSHashTable weakObjectsHashTable];
     sg_covers = [NSMapTable weakToWeakObjectsMapTable];
     sg_artworkWatcher = [SGRPlayerArtworkWatcher new];
-    for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification, UIApplicationDidBecomeActiveNotification])
+    for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification, UIApplicationWillEnterForegroundNotification, UIApplicationDidBecomeActiveNotification])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-            sg_artworkInactive = ![note.name isEqual:UIApplicationDidBecomeActiveNotification];
-            if (sg_artworkInactive) return;
+            BOOL foregrounding = [note.name isEqual:UIApplicationWillEnterForegroundNotification];
+            BOOL active = [note.name isEqual:UIApplicationDidBecomeActiveNotification];
+            sg_artworkForegrounding = foregrounding;
+            if (!foregrounding && !active) {
+                sg_artworkInactive = YES;
+                return;
+            }
+            if (active) sg_artworkInactive = NO;
             if (sg_styleDeferred) SGRPlayerCoverStyleChanged();
             for (UIView *tilt in sg_tilts) [tilt setNeedsLayout];
             for (UIView *tilt in sg_placeholderTilts) [tilt setNeedsLayout];
@@ -1773,7 +1782,12 @@ static SGRPlayerArtworkWatcher *sg_artworkWatcher;
             sg_deferredTilts = nil;
             for (UIView *proxy in sg_deferredProxies) [proxy setNeedsLayout];
             sg_deferredProxies = nil;
-            [sg_artworkWatcher playerStateDidChange:SGPlayerState()];
+            if (foregrounding) {
+                bindPlayerHost();
+                scaleEveryCover(NO);
+            } else {
+                [sg_artworkWatcher playerStateDidChange:SGPlayerState()];
+            }
         }];
     SGRPlayerCoverStyleChanged();
     SGAddPlayerStateObserver(sg_artworkWatcher);

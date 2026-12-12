@@ -13,6 +13,7 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
 // Clears the owner's stored extras for a transition to `nextTitle` without resending while the live
 // info still belongs to the outgoing track. Main thread.
 void SGNowPlayingClearExtrasForTrack(NSString *owner, NSString *nextTitle);
+void SGNowPlayingClearExtrasForTrackWithRetire(NSString *owner, NSString *nextTitle, void (^retire)(void));
 
 // Omits MPMediaItemPropertyIsExplicit from now-playing publications while `hide` is YES, and updates
 // live info when the value changes. Main thread.
