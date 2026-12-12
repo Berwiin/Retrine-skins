@@ -3,7 +3,7 @@
 #import <mach-o/loader.h>
 #import "../../tweak/Sources/Shared/WireGuard/SGWGCore.h"
 
-static NSString *version, *build;
+static id version, build;
 static id recorded;
 static const char *mainName = "Spotify", *sharedName = "SpotifyShared";
 static struct {
@@ -18,13 +18,14 @@ static struct {
 @implementation AdmissionBundle
 + (instancetype)mainBundle { return [self new]; }
 - (id)objectForInfoDictionaryKey:(NSString *)key {
-    NSMutableDictionary *plist = [@{@"CFBundleVersion": build, @"CFBundleExecutable": @"RenamedSpotify"} mutableCopy];
+    NSMutableDictionary *plist = [@{@"CFBundleExecutable": @"RenamedSpotify"} mutableCopy];
+    plist[@"CFBundleShortVersionString"] = version;
+    plist[@"CFBundleVersion"] = build;
     plist[SGWGBuildTargetEntry] = recorded;
     return plist[key];
 }
 @end
 
-NSString *SGWGAppVersion(void) { return version; }
 static uint32_t imageCount(void) { return 2; }
 static const char *imageName(uint32_t index) { return index ? sharedName : mainName; }
 static const struct mach_header *imageHeader(uint32_t index) { return (void *)&images[index]; }
@@ -49,9 +50,16 @@ static void imageUUID(NSUInteger index, NSString *uuid) {
     [[[NSUUID alloc] initWithUUIDString:uuid] getUUIDBytes:images[index].uuid.uuid];
 }
 
-static BOOL expect(BOOL admitted, NSString *label) {
+static BOOL expectImages(BOOL admitted, NSString *label) {
     if (SGWGAdmissionReady() == admitted) return YES;
     fprintf(stderr, "FAIL: %s should be %s\n", label.UTF8String, admitted ? "admitted" : "rejected");
+    return NO;
+}
+
+static BOOL expect(BOOL admitted, NSString *label) {
+    BOOL result = expectImages(admitted, label);
+    if (SGWGIsSupportedVersion() == admitted) return result;
+    fprintf(stderr, "FAIL: UI record validation: %s\n", label.UTF8String);
     return NO;
 }
 
@@ -80,25 +88,48 @@ int main(void) {
                 other[field] = [identity[field] stringByAppendingString:@"0"];
                 recorded = other;
                 passed &= expect(NO, [NSString stringWithFormat:@"%@ recorded %@ differs", version, field]);
+                other[field] = nil;
+                passed &= expect(NO, [@"missing " stringByAppendingString:field]);
+                for (id invalid in @[@"", @42, @"0123456789abcdef0123456789abcdeg",
+                                     @"0123456789abcdef0123456789abcdeF"]) {
+                    other[field] = invalid;
+                    passed &= expect(NO, [NSString stringWithFormat:@"invalid %@: %@", field, invalid]);
+                }
+            }
+            NSMutableDictionary *other = [identity mutableCopy];
+            recorded = other;
+            version = nil;
+            other[@"version"] = @"?";
+            passed &= expect(NO, @"missing version must not match diagnostic fallback");
+            for (id invalid in @[@"", @42]) {
+                version = other[@"version"] = invalid;
+                passed &= expect(NO, @"invalid matching versions");
+            }
+            version = other[@"version"] = target[0];
+            build = nil;
+            passed &= expect(NO, @"missing bundle build");
+            for (id invalid in @[@"", @42]) {
+                build = other[@"build"] = invalid;
+                passed &= expect(NO, @"invalid matching builds");
             }
             recorded = identity;
             build = [target[1] stringByAppendingString:@"0"];
             passed &= expect(NO, [version stringByAppendingString:@" wrong build"]);
             build = target[1];
             images[0].uuid.uuid[0] ^= 1;
-            passed &= expect(NO, [version stringByAppendingString:@" wrong main UUID"]);
+            passed &= expectImages(NO, [version stringByAppendingString:@" wrong main UUID"]);
             images[0].uuid.uuid[0] ^= 1;
             images[1].uuid.uuid[0] ^= 1;
-            passed &= expect(NO, [version stringByAppendingString:@" wrong shared UUID"]);
+            passed &= expectImages(NO, [version stringByAppendingString:@" wrong shared UUID"]);
         }
         images[1].uuid.uuid[0] ^= 1; // restore the final admitted fixture
         mainName = "/Applications/Test.app/RenamedSpotify";
         sharedName = "/Frameworks/SpotifyShared.framework/SpotifyShared";
         passed &= expect(YES, @"bundle executable alias and shared basename");
         mainName = "/RenamedSpotify/notSpotify";
-        passed &= expect(NO, @"non-target basename");
+        passed &= expectImages(NO, @"non-target basename");
         mainName = NULL;
-        passed &= expect(NO, @"missing dyld name");
+        passed &= expectImages(NO, @"missing dyld name");
         if (!passed) return 1;
         puts("PASS: build-recorded Spotify transport admission and wrong-build/main/shared UUID rejection");
         return 0;

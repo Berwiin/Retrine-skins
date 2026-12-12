@@ -17,11 +17,11 @@ on:
         type: boolean
         default: false
       enable_wireguard:
-        description: "Include app-local WireGuard / proxy (inspected Spotify IPA only; off until enabled)"
+        description: "Include app-local WireGuard / proxy (automatic transport preflight; off until enabled)"
         type: boolean
         default: true
       enable_pixie:
-        description: "Include Pixie native downloads (exact Spotify 9.2.0, 9.2.2, 9.2.4, 9.2.6 or 9.1.90 build only)"
+        description: "Include Pixie native downloads (exact profile or automatic discovery; primary 9.2.2, compatibility 9.1.90, 9.2.0, 9.2.4, 9.2.6)"
         type: boolean
         default: true
       bundle_id:

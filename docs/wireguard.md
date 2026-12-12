@@ -196,11 +196,12 @@ blocking playback. Foreground playback advanced on “False Alarm” (20.6 → 2
 after Next on “Reminder” (0 → 9.1 s), after seek to 65 s (65.0 → 73.1 s), and
 after a second Next on “Rockin’” (0 → 9.1 s), with Spotify lyrics returning
 HTTP 200. Lock-screen/background playback, Native UI relaunch, device
-file/clipboard import, and broken-profile recovery remain untested on 9.2.4;
-Pixie is not admitted on 9.2.4.
+file/clipboard import, and broken-profile recovery remain untested on 9.2.4.
+Pixie separately supports 9.2.4 and 9.2.6 as compatibility builds alongside
+9.2.0 (primary: 9.2.2), and tries automatic discovery for unknown executables.
 
 Both runtime and preflight validate version, **CFBundleVersion and both UUIDs**.
-Unlisted/future versions are rejected. Preflight also requires original bundle
+Unlisted versions can pass automatic transport preflight. It requires the original bundle
 ID, decrypted thin arm64 Mach-O, delegate selectors and native imports.
 ZIP and extracted-app reads are bounded to 1 MiB for Info.plist and 512 MiB per
 executable. Enabled `make quick` validates the actual cached app before building

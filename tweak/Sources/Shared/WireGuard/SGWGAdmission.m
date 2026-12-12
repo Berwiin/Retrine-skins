@@ -24,17 +24,37 @@ SGWGImageMatch SGWGMatchImage(const char *path) {
     };
 }
 
+static BOOL MatchesMetadata(NSString *value, NSString *recorded) {
+    return [value isKindOfClass:NSString.class] && value.length &&
+        [recorded isKindOfClass:NSString.class] && [value isEqualToString:recorded];
+}
+
+static BOOL ValidUUIDHex(NSString *value) {
+    if (![value isKindOfClass:NSString.class] || value.length != 32) return NO;
+    NSCharacterSet *hex = [NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"];
+    return [value rangeOfCharacterFromSet:hex.invertedSet].location == NSNotFound;
+}
+
+static NSDictionary *ValidatedTarget(void) {
+    NSDictionary *target = [NSBundle.mainBundle objectForInfoDictionaryKey:SGWGBuildTargetEntry];
+    if (![target isKindOfClass:NSDictionary.class] ||
+        !MatchesMetadata([NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"], target[@"version"]) ||
+        !MatchesMetadata([NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"], target[@"build"]) ||
+        !ValidUUIDHex(target[@"main"]) || !ValidUUIDHex(target[@"shared"])) return nil;
+    return target;
+}
+
+BOOL SGWGIsSupportedVersion(void) { return ValidatedTarget() != nil; }
+
 BOOL SGWGCheckAdmission(BOOL *pendingImages) {
     if (pendingImages) *pendingImages = NO;
 #ifdef SGWG_TESTING
     NSString *build = NSProcessInfo.processInfo.environment[@"SGWG_TEST_APP_BUILD"] ?: @"919002269";
     return [SGWGAppVersion() isEqualToString:@"9.1.90"] && [build isEqualToString:@"919002269"];
 #else
-    NSDictionary *target = [NSBundle.mainBundle objectForInfoDictionaryKey:SGWGBuildTargetEntry];
-    if (![target isKindOfClass:NSDictionary.class] || ![target[@"version"] isEqual:SGWGAppVersion()]
-        || ![target[@"build"] isEqual:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"]]) return NO;
+    NSDictionary *target = ValidatedTarget();
+    if (!target) return NO;
     NSString *expectedMain = target[@"main"], *expectedShared = target[@"shared"];
-    if (![expectedMain isKindOfClass:NSString.class] || ![expectedShared isKindOfClass:NSString.class]) return NO;
     BOOL mainSeen = NO, sharedSeen = NO;
     for (uint32_t i = 0; i < _dyld_image_count(); i++) {
         SGWGImageMatch match = SGWGMatchImage(_dyld_get_image_name(i));

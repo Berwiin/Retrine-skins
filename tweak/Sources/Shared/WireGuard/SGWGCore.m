@@ -172,12 +172,6 @@ NSString *SGWGAppVersion(void) {
     return [v isKindOfClass:NSString.class] ? v : @"?";
 }
 
-BOOL SGWGIsSupportedVersion(void) {
-    NSDictionary *target = [NSBundle.mainBundle objectForInfoDictionaryKey:SGWGBuildTargetEntry];
-    return [target isKindOfClass:NSDictionary.class] && [target[@"version"] isEqual:SGWGAppVersion()]
-        && [target[@"build"] isEqual:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"]];
-}
-
 #pragma mark - iOS 17 proxy API (resolved at runtime; the repo builds with the iOS 16.5 SDK)
 
 typedef void *(*CreateSocksFn)(void *endpoint);

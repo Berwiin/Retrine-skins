@@ -126,6 +126,7 @@ static dispatch_semaphore_t admissionEntered, admissionContinue;
 #define CHECK(value) do { if (!(value)) { fprintf(stderr, "FAIL readiness:%d %s\n", __LINE__, #value); exit(1); } } while (0)
 
 BOOL SGWGInstallNativePatches(void) { ++nativeScans; return patches; }
+BOOL SGWGIsSupportedVersion(void) { return admitted; }
 BOOL SGWGCheckAdmission(BOOL *pendingImages) {
     ++admissions;
     BOOL ready = SGWGAdmissionReady();

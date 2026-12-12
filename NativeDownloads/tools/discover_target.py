@@ -12,9 +12,11 @@ import json
 import struct
 from pathlib import Path
 
+from generate_target import owner_descriptor_offset
+from patch_key_request_mode import verify_dlsym_stub
 from patch_layout import text_tail_padding
 from patch_native_restrictions import layout
-from pixie_target import ROOT, PROFILES
+from pixie_target import ROOT, PROFILES, bundle_metadata
 import target_patterns as patterns
 
 CATALOG = json.loads((ROOT / "targets/discovery-patterns.json").read_text())
@@ -115,7 +117,7 @@ def share_guards(text):
 
 
 def discover(native, info, shared_uuid):
-    version, build = info["CFBundleShortVersionString"], str(info["CFBundleVersion"])
+    version, build = bundle_metadata(info)
     text = Text(native)
     vm, code = text.vm, text.code
     context = patterns.scan_context(native, CATALOG)
@@ -141,6 +143,7 @@ def discover(native, info, shared_uuid):
     blob = one("media-key blob", context["export_blob_body"])
     unseal = one("unseal body", context["export_unseal_body"])
     dlsym = one("dlsym import stub", patterns.find_import_stubs(native, b"_dlsym"))
+    verify_dlsym_stub(code(dlsym, 12))
     success_layout = patterns.offline_success_layout(native, success)
     stream = one("stream-key function", patterns.stream_key_candidates(native))["entry"]
     stream_layout = patterns.stream_success_layout(native, stream)
@@ -184,6 +187,13 @@ def discover(native, info, shared_uuid):
             raise ValueError(f"{name} displaced instructions changed")
         points[name] = {"address": hex(address), "original": original.hex(), "kind": kind,
                         "cave": hex(caves.allocate(address, SLOTS["export"]))}
+    # Each branch site displaces its replayed instructions; one site inside another would chain trampolines.
+    displaced = sorted([(setter, 16, "setter")] +
+                       [(int(site["address"], 16), len(site["original"]) // 2, site["name"]) for site in traces] +
+                       [(int(site["address"], 16), len(site["original"]) // 2, name) for name, site in points.items()])
+    for (first, length, first_name), (second, _, second_name) in zip(displaced, displaced[1:]):
+        if first + length > second:
+            raise ValueError(f"{first_name} and {second_name} patch sites overlap")
 
     def window_at(address, length):
         return {"address": hex(address), "bytes": code(address, length).hex()}
@@ -204,6 +214,11 @@ def discover(native, info, shared_uuid):
         "share_wrapper_guard": window_at(wrapper, 20), "share_constructor_guard": window_at(constructor, 16),
         "cache_key_body": window_at(cache_key_body, 28),
     })
+    decoded = owner_descriptor_offset({name: (int(entry["address"], 16), bytes.fromhex(entry["bytes"]))
+                                       for name, entry in windows.items()})
+    if decoded != int(success_layout["owner_descriptor"], 16):
+        raise ValueError(f"Owner descriptor load {decoded:#x} differs from the success callback's "
+                         f"descriptor field {success_layout['owner_descriptor']}")
     return {
         "id": f"retrine-spotify-{version}-discovered", "spotify_version": version, "spotify_build": build,
         "uuid": text.uuid.hex(), "shared_uuid": shared_uuid.hex(), "pixie_version": "1.4",

@@ -17,7 +17,7 @@ from patch_imports import patch as patch_audio_imports
 from patch_native_restrictions import patch as patch_limits, guard_header, limits_header, layout
 from patch_key_request_mode import patch as patch_key_mode, key_header
 from patch_native_trace import patch as patch_native_trace,header as native_trace_header
-from pixie_target import V9190, PROFILES, select_profile, artifact_name
+from pixie_target import V9190, PROFILES, select_profile, artifact_name, bundle_metadata
 from generate_target import generate_headers, validate_headers, headers as generate_target_headers
 from companion_build import build_companion
 from signing_metadata import sign_preserving_entitlements
@@ -141,9 +141,7 @@ def clean_input(archive, *, require_retrine=False):
         raise ValueError("Unexpected Spotify executable name")
     if "NSExtension" in info:
         raise ValueError("Pixie cannot package an app extension")
-    if not all(isinstance(info.get(key), str) and info[key] for key in
-               ("CFBundleShortVersionString", "CFBundleVersion")):
-        raise ValueError("Malformed Spotify version/build metadata")
+    bundle_metadata(info)
     native = read("Spotify")
     shared = read("Frameworks/SpotifyShared.framework/SpotifyShared")
     _, _, segments, main_uuid = layout(native)

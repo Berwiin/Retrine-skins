@@ -86,6 +86,15 @@ def _offset(segments, address, size):
     raise ValueError('Expected executable file-backed text')
 
 
+def verify_dlsym_stub(head):
+    """adrp x16, GOT page; ldr x16, [x16, #slot]; br x16"""
+    if len(head) != 12:
+        raise ValueError('dlsym stub is not adrp/ldr/br x16')
+    adrp, ldr, jump = struct.unpack('<III', head)
+    if adrp & 0x9f00001f != 0x90000010 or ldr & 0xffc003ff != 0xf9400210 or jump != 0xd61f0200:
+        raise ValueError('dlsym stub is not adrp/ldr/br x16')
+
+
 def _verify_dlsym_binding(data, profile=V9190):
     DLSYM_STUB = profile.dlsym
     cursor = 32
@@ -132,6 +141,7 @@ def _verify_dlsym_binding(data, profile=V9190):
     at = _offset(segments, DLSYM_STUB, 12)
     if data[at:at+12] != profile.dlsym_head:
         raise ValueError('dlsym stub instructions differ')
+    verify_dlsym_stub(data[at:at+12])
     adrp, ldr = struct.unpack_from('<II', data, at)
     pages = ((adrp >> 29) & 3) | (((adrp >> 5) & 0x7ffff) << 2)
     if pages & (1 << 20):

@@ -13,13 +13,33 @@ from zipfile import ZipFile
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from pixie_target import V9190,V9200,V9202,V9204,V9206,TARGETS,select_profile,artifact_name
+from pixie_target import V9190,V9200,V9202,V9204,V9206,TARGETS,select_profile,artifact_name,target_from_json
 from build_retrine_9190 import prepare_native,read_input,input_profile,verify_caves,clean_input
-from generate_target import generate_headers,validate_headers
+from generate_target import generate_headers,validate_headers,data_header
+from discover_target import discover
 import patch_native_restrictions as quota
 import patch_key_request_mode as key
 import patch_native_trace as trace
 import patch_imports as audio
+
+
+class Metadata(unittest.TestCase):
+    def test_unsafe_identity_rejected_before_binary_access_or_output(self):
+        for version, build in (("../../9.2.6", "920602785"), ('9.2.6"\n#define X', "920602785"),
+                               ("9.2.6", "920602785\n"), ("9.2.6", 920602785), ("9.2.6", "９")):
+            info = {"CFBundleShortVersionString": version, "CFBundleVersion": build}
+            profile = replace(V9206, version=version, build=build)
+            for function, args in ((target_from_json, ({"spotify_version": version, "spotify_build": build},)),
+                                   (discover, (b"", info, b"")), (data_header, (profile,)),
+                                   (artifact_name, ("1.2.3", profile))):
+                with self.subTest(version=version, build=build, function=function.__name__):
+                    with self.assertRaisesRegex(ValueError, "Malformed Spotify"):
+                        function(*args)
+
+    def test_truncated_binary_reports_discovery_failure(self):
+        info = {"CFBundleShortVersionString": "9.2.8", "CFBundleVersion": "920802900"}
+        with self.assertRaisesRegex(ValueError, "discovery failed.*clean IPA"):
+            select_profile(info, bytes(16), bytes(16), native=b"")
 
 
 class HeldProfile(unittest.TestCase):
@@ -126,6 +146,34 @@ class DiscoveredProfile(unittest.TestCase):
         changed[start:start+4]=bytes(4)
         with self.unlisted,self.assertRaisesRegex(ValueError,r"discovery failed for Spotify 9\.2\.6 .*restriction setter"):
             select_profile(self.info,self.main,self.shared,native=bytes(changed))
+
+    def test_dlsym_stub_must_jump_through_its_got_slot(self):
+        changed=bytearray(self.raw);start=V9206.dlsym-V9206.preferred+8
+        changed[start:start+4]=bytes.fromhex("20021fd6")  # br x17
+        with self.unlisted,self.assertRaisesRegex(ValueError,"dlsym stub is not adrp/ldr/br x16"):
+            select_profile(self.info,self.main,self.shared,native=bytes(changed))
+
+    def test_owner_descriptor_window_must_match_callback_flow(self):
+        import discover_target
+        proven=discover_target.patterns.offline_success_layout
+        def shifted(*args):
+            result=proven(*args);result["owner_descriptor"]=hex(int(result["owner_descriptor"],16)+8)
+            return result
+        with self.unlisted,patch.object(discover_target.patterns,"offline_success_layout",shifted), \
+                self.assertRaisesRegex(ValueError,"Owner descriptor load 0x120 differs"):
+            select_profile(self.info,self.main,self.shared,native=self.raw)
+
+    def test_failure_callback_sharing_success_site_is_refused(self):
+        import discover_target
+        with self.unlisted,patch.object(discover_target.patterns,"request_failure_callback",
+                                        lambda *args:V9206.success), \
+                self.assertRaisesRegex(ValueError,"Failure and Success patch sites overlap"):
+            select_profile(self.info,self.main,self.shared,native=self.raw)
+
+    def test_listed_build_with_another_executable_is_not_discovered(self):
+        changed=bytes([self.main[0]^1])+self.main[1:]
+        with self.assertRaisesRegex(ValueError,"No exact Pixie profile"):
+            select_profile(self.info,changed,self.shared,native=self.raw)
 
 
 class StaticProfile(unittest.TestCase):

@@ -15,8 +15,8 @@ build. Run `python3 tools/discover_target.py Spotify.ipa` to print the profile.
 | Spotify | Build | Packaging | Runtime layout |
 | --- | --- | --- | --- |
 | 9.1.90 | 919002269 | Enabled | Verified old target |
-| 9.2.0 | 920002054 | Primary IPA enabled | Runtime admitted using pinned Eevee layout and static setter proofs below |
-| 9.2.2 | 920202587 | Compatibility IPA enabled | Runtime admitted using pinned Eevee `8c08046` layout (field shift 136, tail-padding caves) and static setter proofs; downloads, persistence, offline play, export and deletion checked on a phone |
+| 9.2.0 | 920002054 | Compatibility IPA enabled | Runtime admitted using pinned Eevee layout and static setter proofs below |
+| 9.2.2 | 920202587 | Primary IPA enabled | Runtime admitted using pinned Eevee `8c08046` layout (field shift 136, tail-padding caves) and static setter proofs; downloads, persistence, offline play, export and deletion checked on a phone |
 | 9.2.4 | 920402656 | Compatibility IPA enabled | Sites from upstream Vitrine `f4cb858` discovery, Retrine caves, field shift 144 from setter loads; a download checked on a phone |
 | 9.2.6 | 920602785 | Compatibility IPA enabled | As 9.2.4 with field shift 152 and the outlined descriptor helper guarded; download and export checked on a phone |
 
@@ -32,11 +32,11 @@ version. Install the matching tweak and companion together, as shipped in the IP
 IPA builds include Pixie by default and require an enabled exact or discovered profile.
 The primary 9.2.2 artifact is
 `out/retrine-<version>-pixie.ipa`; the compatibility artifacts are
-`out/retrine-<version>-pixie-spotify-9.1.90.ipa` and `-spotify-9.2.0.ipa`. Make's Pixie default input follows
+`out/retrine-<version>-pixie-spotify-<spotify-version>.ipa`. Make's Pixie default input follows
 the JSON primary target if present, then the first `ipa/*.ipa`; an explicit `IPA` overrides discovery.
-An unsupported version, build or UUID is fatal when Pixie is requested.
-`PIXIE=0` / `--no-pixie` explicitly excludes it. WireGuard admission is independent
-and unchanged. Every lane, including default and explicit exclusion, rejects
+A checked-in version, build or executable whose other metadata or UUIDs differ, or failed discovery, is fatal when Pixie is requested.
+`PIXIE=0` / `--no-pixie` explicitly excludes it. WireGuard uses an independent
+automatic transport preflight. Every lane, including default and explicit exclusion, rejects
 existing companion payloads, native dependencies and partial overlays.
 Malformed or encrypted inputs always fail.
 

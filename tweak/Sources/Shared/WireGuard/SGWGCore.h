@@ -54,7 +54,7 @@ BOOL SGWGIsSupportedOS(void);
 // Info.plist key the IPA build writes after its transport preflight (scripts/pipeline.sh): version, build,
 // and the main and SpotifyShared UUIDs, lowercase hex, of the Spotify it checked.
 #define SGWGBuildTargetEntry @"RetrineWireGuardTarget"
-// This app's version and build are the ones the IPA build checked.
+// Complete, well-formed build record matching this bundle. Admission also checks loaded images.
 BOOL SGWGIsSupportedVersion(void);
 SGWGState SGWGCurrentState(void);
 BOOL SGWGActiveThisLaunch(void);

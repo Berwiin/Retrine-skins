@@ -5,6 +5,8 @@ adapter is retained until the companion migration replaces its consumers.
 """
 from dataclasses import dataclass
 import json
+import re
+import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,9 +87,21 @@ def load_target(path):
     return target_from_json(json.loads(Path(path).read_text()))
 
 
+def validate_metadata(version, build):
+    if not (isinstance(version, str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+            and isinstance(build, str) and re.fullmatch(r"[0-9]+", build)):
+        raise ValueError("Malformed Spotify version/build metadata: expected x.y.z and a numeric build string")
+    return version, build
+
+
+def bundle_metadata(info):
+    return validate_metadata(info.get("CFBundleShortVersionString"), info.get("CFBundleVersion"))
+
+
 def target_from_json(data):
+    version, build = validate_metadata(data.get("spotify_version"), data.get("spotify_build"))
     admission = data["admission"]
-    identity = dict(version=data["spotify_version"], build=data["spotify_build"],
+    identity = dict(version=version, build=build,
                     main_uuid=bytes.fromhex(data["uuid"]), shared_uuid=bytes.fromhex(data["shared_uuid"]),
                     enabled=admission["enabled"], reason=admission.get("reason", "admission disabled"))
     if not identity["enabled"]:
@@ -133,21 +147,24 @@ TARGETS = (V9190, V9200, V9202, V9204, V9206)
 PROFILES = tuple(target for target in TARGETS if target.enabled)
 
 def artifact_name(mod_version, profile=None):
+    if profile is not None:
+        validate_metadata(profile.version, profile.build)
     suffix = "" if profile is None else "-pixie" + ("" if profile.primary else f"-spotify-{profile.version}")
     return f"retrine-{mod_version}{suffix}.ipa"
 
 
 def select_profile(info, main_uuid, shared_uuid, *, require_enabled=True, jailbreak=False, native=None):
     """A checked-in profile for this executable wins; with native bytes, other builds are discovered."""
-    key = (info.get("CFBundleShortVersionString"), str(info.get("CFBundleVersion")), main_uuid, shared_uuid)
+    key = (*bundle_metadata(info), main_uuid, shared_uuid)
     profile = next((p for p in TARGETS if key == (p.version, p.build, p.main_uuid, p.shared_uuid)), None)
-    if profile is None and native is not None and all(p.main_uuid != main_uuid for p in TARGETS):
+    if profile is None and native is not None and all(
+            p.main_uuid != main_uuid and (p.version, p.build) != key[:2] for p in TARGETS):
         from discover_target import discover
         try:
             profile = target_from_json(discover(native, info, shared_uuid))
-        except ValueError as error:
+        except (ValueError, struct.error, IndexError, KeyError) as error:
             raise ValueError(f"Automatic Pixie target discovery failed for Spotify {key[0]} ({key[1]}): "
-                             f"{error}") from None
+                             f"{error}. Check the clean IPA or exclude Pixie.") from None
         if profile.main_uuid != main_uuid:
             raise ValueError("Discovered Pixie profile names another executable UUID")
     if profile is None:
