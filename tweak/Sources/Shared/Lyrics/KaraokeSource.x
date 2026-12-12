@@ -395,7 +395,8 @@ id SGLyricsResolveAnswer(NSString *track, NSArray **display, BOOL *protectedAnsw
         if (!installed.count) { source.instrumental = YES; source.karaokeLines = installed; }
     }
     if (display) *display = lines;
-    if (protectedAnswer) *protectedAnswer = file || pendingFile || choice || source.instrumental || source.picked ||
+    BOOL protectedChoice = choice && (!source.doubtful || pinMatchesResult(track, pin, source));
+    if (protectedAnswer) *protectedAnswer = file || pendingFile || protectedChoice || source.instrumental || source.picked ||
         (source.offlineCopy && source.selection);
     return source ?: cached;
 }
@@ -682,7 +683,7 @@ static void completed(NSURLSessionTask *task, NSError *error) {
     NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesFromBody(body);
     SGLog(@"karaoke: lyrics for %@, %lu bytes, %lu synced lines", track, (unsigned long)body.length, (unsigned long)lines.count);
     if (lines) dispatch_async(dispatch_get_main_queue(), ^{
-        if (!SGLyricsPinnedID(track)) SGKaraokeKeepSpotifyLines(track, lines);
+        SGKaraokeKeepSpotifyLines(track, lines);
     });
 }
 
@@ -936,9 +937,10 @@ void SGKaraokeAskAgain(NSString *trackID) {
 static BOOL needsTiming(NSString *track, BOOL allowMissing) {
     NSArray *lines = nil;
     BOOL protectedAnswer = NO;
-    SGLyricsResolveAnswer(track, &lines, &protectedAnswer);
+    id answer = SGLyricsResolveAnswer(track, &lines, &protectedAnswer);
+    BOOL doubtful = [answer isKindOfClass:SGLyricsResult.class] && [answer doubtful];
     return !protectedAnswer && !requested(track) && !SGLocalFileIs(track) &&
-        (lines.count || allowMissing) && SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone;
+        (doubtful || ((lines.count || allowMissing) && SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone));
 }
 
 static void queueTiming(NSString *trackID, SGLyricsInterest *interest, BOOL allowMissing) {

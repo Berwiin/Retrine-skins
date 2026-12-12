@@ -272,9 +272,10 @@ static NSData *decide(NSString *track, SGLyricsResult *chain, NSData *spotifyBod
     NSArray<SGKaraokeLine *> *spotifyLines = spotifyBody ? SGKaraokeLinesFromBody(spotifyBody) : nil;
     if (!spotifyLines.count) spotifyLines = nil;
     SGKaraokeTiming spotifyTiming = SGKaraokeLinesTiming(spotifyLines);
-    BOOL pinned = SGLyricsPinnedID(track) != nil || chain.picked;
+    BOOL pinned = chain.picked || [chain.recordID isEqual:SGLyricsPinnedID(track)];
     BOOL replace = (pinned && chain.instrumental) ||
-        (chain.texts.count && (pinned || chain.synced || spotifyTiming == SGKaraokeTimingNone));
+        (chain.texts.count && (pinned || !spotifyLines ||
+            (!chain.doubtful && (chain.synced || spotifyTiming == SGKaraokeTimingNone))));
     NSData *page = replace ? pageBody(chain, colours) : nil;
 
     id live = SGLyricsResolveAnswer(track, NULL, NULL);
