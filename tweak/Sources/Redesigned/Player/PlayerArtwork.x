@@ -1766,6 +1766,7 @@ static SGRPlayerArtworkWatcher *sg_artworkWatcher;
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             BOOL foregrounding = [note.name isEqual:UIApplicationWillEnterForegroundNotification];
             BOOL active = [note.name isEqual:UIApplicationDidBecomeActiveNotification];
+            if (foregrounding && !sg_artworkInactive) return;
             sg_artworkForegrounding = foregrounding;
             if (!foregrounding && !active) {
                 sg_artworkInactive = YES;

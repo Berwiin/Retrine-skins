@@ -36,7 +36,7 @@ static UIColor *sg_spotifyColor;
 
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"SGRPlayerVisibilityDidChangeNotification";
 static BOOL sg_disappeared, sg_wasVisible;
-static BOOL sg_appeared, sg_resigned;
+static BOOL sg_appeared, sg_resigned, sg_enteringForeground;
 static NSHashTable *sg_backgroundedScenes;
 static __weak id sg_followedMorph;
 static __weak UIWindow *sg_coveredWindow;
@@ -251,8 +251,6 @@ void SGRPlayerHoldField(void) {
 static UIImage *sg_deferredCover;
 static NSString *sg_followedCoverID;
 static NSUInteger sg_coverGeneration;
-
-static BOOL sg_enteringForeground;
 
 static BOOL fieldAppIsActive(void) {
     return (!sg_resigned && SGRArtworkAppIsActive()) || (sg_enteringForeground && SGRArtworkAppCanPrepare());
@@ -497,6 +495,7 @@ static SGRPlayerCoverWatcher *sg_coverWatcher;
         visibilityChanged();
     }];
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (!sg_resigned) return;
         sg_enteringForeground = YES;
         dispatch_async(dispatch_get_main_queue(), ^{
             visibilityChanged();

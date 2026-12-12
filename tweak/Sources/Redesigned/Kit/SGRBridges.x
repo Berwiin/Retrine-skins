@@ -398,6 +398,7 @@ void SGRObservePlayerTransition(id owner, void (^changed)(id owner)) {
         }];
     }
     [center addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (!sg_wasBackgrounded) return;
         sg_enteringForeground = YES;
         followPlayer(YES);
         publishBarArtwork();

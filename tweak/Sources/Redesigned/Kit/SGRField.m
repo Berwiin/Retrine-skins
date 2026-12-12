@@ -344,6 +344,7 @@ static BOOL sceneIsBackgrounded(id scene) {
         }];
     }
     [center addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (!atomic_load(&sg_fieldAppResigned)) return;
         atomic_store(&sg_fieldEnteringForeground, YES);
         runOnMainSyncOrAsync(^{
             for (SGRArtworkField *live in sg_liveFields.allObjects) [live becameActive];
@@ -361,8 +362,11 @@ static BOOL sceneIsBackgrounded(id scene) {
             id scene = note.object;
             if (!scene) return;
             BOOL backgrounded = [note.name isEqualToString:UISceneDidEnterBackgroundNotification];
-            if ([note.name isEqualToString:UISceneWillEnterForegroundNotification]) atomic_store(&sg_fieldEnteringForeground, YES);
-            else if ([note.name isEqualToString:UISceneDidActivateNotification]) atomic_store(&sg_fieldEnteringForeground, NO);
+            if ([note.name isEqualToString:UISceneWillEnterForegroundNotification]) {
+                if (atomic_load(&sg_fieldAppResigned)) atomic_store(&sg_fieldEnteringForeground, YES);
+            } else if ([note.name isEqualToString:UISceneDidActivateNotification]) {
+                atomic_store(&sg_fieldEnteringForeground, NO);
+            }
             runOnMainSyncOrAsync(^{
                 if (backgrounded) [sg_backgroundedScenes addObject:scene];
                 else [sg_backgroundedScenes removeObject:scene];

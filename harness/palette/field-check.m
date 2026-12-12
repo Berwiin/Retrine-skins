@@ -27,6 +27,7 @@ static NSMutableArray<void (^)(void)> *pending;
 static NSMutableArray<UIImage *> *fieldRequests, *accentRequests;
 static BOOL active = YES;
 static BOOL sg_resigned = NO;
+static BOOL sg_enteringForeground = NO;
 BOOL SGRArtworkAppIsActive(void) { return active; }
 static NSUInteger accents;
 static BOOL SGRPlayerFollowsCover(void) { return YES; }

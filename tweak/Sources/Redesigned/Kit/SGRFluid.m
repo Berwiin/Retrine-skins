@@ -356,6 +356,7 @@ static void runFluidOnMain(dispatch_block_t work) {
         }];
     }
     [center addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (!atomic_load(&sg_fluidAppBackgrounded)) return;
         atomic_store(&sg_fluidEnteringForeground, YES);
         atomic_store(&sg_fluidAppBackgrounded, NO);
         runFluidOnMain(^{
