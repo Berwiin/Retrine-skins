@@ -336,8 +336,12 @@ static UIViewController *modSettingsPage(void) {
     wireguard.value = ^NSString *{
         switch (SGWGCurrentState()) {
             case SGWGStateOff: return onOff(NO);
-            case SGWGStateRunning: return SGL(@"settings.wireguard.state_running", @"Engine started");
-            case SGWGStateExternalProxy: return SGL(@"settings.main.proxy.applied", @"Proxy applied");
+            case SGWGStateRunning: return SGWGReady()
+                ? SGL(@"settings.wireguard.state_running", @"Engine started")
+                : SGL(@"settings.main.proxy.blocked", @"Blocked");
+            case SGWGStateExternalProxy: return SGWGReady()
+                ? SGL(@"settings.main.proxy.applied", @"Proxy applied")
+                : SGL(@"settings.main.proxy.blocked", @"Blocked");
             case SGWGStateStarting: return SGL(@"settings.wireguard.state_starting", @"Starting");
             case SGWGStateWaitingProfile: return SGL(@"settings.main.proxy.waiting", @"Waiting for unlock");
             case SGWGStateUnsupported: return SGL(@"settings.karaoke.status.unavailable", @"Unavailable");

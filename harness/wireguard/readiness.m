@@ -7,15 +7,113 @@
 #import <Security/Security.h>
 static BOOL keychainUnlocked;
 static NSData *savedItem;
+static NSMutableDictionary<NSString *, NSData *> *importFixtureStore;
+static BOOL useMockKeychain;
+static OSStatus mockWriteStatus = errSecSuccess;
+static OSStatus mockReadStatus = errSecSuccess;
+static BOOL mockCorruptNextReadAfterWrite;
+static BOOL mockReadCorruptAfterWrite;
+static OSStatus mockReadStatusAfterWrite = errSecSuccess;
+static BOOL mockFailNextReadAfterWrite;
+static OSStatus mockWriteStatusAfterFirstWrite = errSecSuccess;
+static NSString *mockFaultAccount;
+static dispatch_semaphore_t mockMidImportEntered, mockMidImportContinue;
+static unsigned mockDeletes;
+static NSMutableDictionary<NSString *, NSData *> *mockStore;
 static OSStatus fixtureUpdate(CFDictionaryRef query, CFDictionaryRef attributes) {
-    if (!getenv("SGWG_TEST_SAVE_PASSWORD") && !getenv("SGWG_TEST_IMPORT_PROFILE")) return errSecParam;
+    if (useMockKeychain) {
+        if (mockWriteStatus != errSecSuccess) return mockWriteStatus;
+        NSString *acct = [(__bridge NSDictionary *)query objectForKey:(__bridge id)kSecAttrAccount];
+        NSData *val = [(__bridge NSDictionary *)attributes objectForKey:(__bridge id)kSecValueData];
+        if (!acct || !val) return errSecParam;
+        if (!mockStore || !mockStore[acct]) return errSecItemNotFound;
+        mockStore[acct] = val;
+        if (mockMidImportEntered && [acct isEqualToString:@"profile"]) {
+            dispatch_semaphore_t entered = mockMidImportEntered;
+            dispatch_semaphore_t cont = mockMidImportContinue;
+            mockMidImportEntered = nil;
+            mockMidImportContinue = nil;
+            dispatch_semaphore_signal(entered);
+            dispatch_semaphore_wait(cont, DISPATCH_TIME_FOREVER);
+        }
+        if (!mockFaultAccount || [acct isEqualToString:mockFaultAccount]) {
+            if (mockReadStatusAfterWrite != errSecSuccess) mockFailNextReadAfterWrite = YES;
+            if (mockReadCorruptAfterWrite) mockCorruptNextReadAfterWrite = YES;
+            if (mockWriteStatusAfterFirstWrite != errSecSuccess) {
+                mockWriteStatus = mockWriteStatusAfterFirstWrite;
+                mockWriteStatusAfterFirstWrite = errSecSuccess;
+            }
+        }
+        return errSecSuccess;
+    }
+    if (getenv("SGWG_TEST_IMPORT_PROFILE")) {
+        NSString *acct = [(__bridge NSDictionary *)query objectForKey:(__bridge id)kSecAttrAccount];
+        NSData *val = [(__bridge NSDictionary *)attributes objectForKey:(__bridge id)kSecValueData];
+        if (!acct || !val) return errSecParam;
+        if (!importFixtureStore) importFixtureStore = [@{@"profile": [@"offline" dataUsingEncoding:NSUTF8StringEncoding]} mutableCopy];
+        if (!importFixtureStore[acct]) return errSecItemNotFound;
+        importFixtureStore[acct] = val;
+        return errSecSuccess;
+    }
+    if (!getenv("SGWG_TEST_SAVE_PASSWORD")) return errSecParam;
     savedItem = [(__bridge NSDictionary *)attributes objectForKey:(__bridge id)kSecValueData];
     return errSecSuccess;
 }
+static OSStatus fixtureAdd(CFDictionaryRef query, CFTypeRef *result) {
+    if (useMockKeychain) {
+        if (mockWriteStatus != errSecSuccess) return mockWriteStatus;
+        NSString *acct = [(__bridge NSDictionary *)query objectForKey:(__bridge id)kSecAttrAccount];
+        NSData *val = [(__bridge NSDictionary *)query objectForKey:(__bridge id)kSecValueData];
+        if (!acct || !val) return errSecParam;
+        if (!mockStore) mockStore = [NSMutableDictionary dictionary];
+        mockStore[acct] = val;
+        if (!mockFaultAccount || [acct isEqualToString:mockFaultAccount]) {
+            if (mockReadStatusAfterWrite != errSecSuccess) mockFailNextReadAfterWrite = YES;
+            if (mockReadCorruptAfterWrite) mockCorruptNextReadAfterWrite = YES;
+            if (mockWriteStatusAfterFirstWrite != errSecSuccess) {
+                mockWriteStatus = mockWriteStatusAfterFirstWrite;
+                mockWriteStatusAfterFirstWrite = errSecSuccess;
+            }
+        }
+        return errSecSuccess;
+    }
+    if (getenv("SGWG_TEST_IMPORT_PROFILE")) {
+        NSString *acct = [(__bridge NSDictionary *)query objectForKey:(__bridge id)kSecAttrAccount];
+        NSData *val = [(__bridge NSDictionary *)query objectForKey:(__bridge id)kSecValueData];
+        if (!acct || !val) return errSecParam;
+        if (!importFixtureStore) importFixtureStore = [@{@"profile": [@"offline" dataUsingEncoding:NSUTF8StringEncoding]} mutableCopy];
+        importFixtureStore[acct] = val;
+        return errSecSuccess;
+    }
+    return SecItemAdd(query, result);
+}
 static OSStatus fixtureItem(CFDictionaryRef query, CFTypeRef *result) {
-    if (getenv("SGWG_TEST_SAVE_PASSWORD") || getenv("SGWG_TEST_IMPORT_PROFILE")) {
+    if (useMockKeychain) {
+        if (mockFailNextReadAfterWrite) {
+            mockFailNextReadAfterWrite = NO;
+            return mockReadStatusAfterWrite;
+        }
+        if (mockReadStatus != errSecSuccess) return mockReadStatus;
+        NSString *acct = [(__bridge NSDictionary *)query objectForKey:(__bridge id)kSecAttrAccount];
+        NSData *val = mockStore[acct];
+        if (!val) return errSecItemNotFound;
+        if (mockCorruptNextReadAfterWrite) {
+            mockCorruptNextReadAfterWrite = NO;
+            val = [@"corrupted-profile" dataUsingEncoding:NSUTF8StringEncoding];
+        }
+        *result = CFBridgingRetain(val);
+        return errSecSuccess;
+    }
+    if (getenv("SGWG_TEST_IMPORT_PROFILE")) {
+        NSString *acct = [(__bridge NSDictionary *)query objectForKey:(__bridge id)kSecAttrAccount];
+        if (!importFixtureStore) importFixtureStore = [@{@"profile": [@"offline" dataUsingEncoding:NSUTF8StringEncoding]} mutableCopy];
+        NSData *data = importFixtureStore[acct];
+        if (!data) return errSecItemNotFound;
+        *result = CFBridgingRetain(data);
+        return errSecSuccess;
+    }
+    if (getenv("SGWG_TEST_SAVE_PASSWORD")) {
         NSData *data = savedItem;
-        if (!data && getenv("SGWG_TEST_IMPORT_PROFILE")) data = [@"offline" dataUsingEncoding:NSUTF8StringEncoding];
         if (!data) return errSecItemNotFound;
         *result = CFBridgingRetain(data);
         return errSecSuccess;
@@ -30,11 +128,24 @@ static OSStatus fixtureItem(CFDictionaryRef query, CFTypeRef *result) {
 }
 #define SecItemCopyMatching fixtureItem
 #define SecItemUpdate fixtureUpdate
+#define SecItemAdd fixtureAdd
 static BOOL clearedService;
 static OSStatus fixtureDelete(CFDictionaryRef raw) {
     NSDictionary *query = (__bridge NSDictionary *)raw;
     if (![query[(__bridge id)kSecClass] isEqual:(__bridge id)kSecClassGenericPassword] ||
         ![query[(__bridge id)kSecAttrService] isEqual:@"Vitrine.WireGuard"]) return errSecParam;
+    if (useMockKeychain) {
+        mockDeletes++;
+        NSString *acct = query[(__bridge id)kSecAttrAccount];
+        if (acct) [mockStore removeObjectForKey:acct];
+        else [mockStore removeAllObjects];
+        return errSecSuccess;
+    }
+    if (getenv("SGWG_TEST_IMPORT_PROFILE") && importFixtureStore) {
+        NSString *acct = query[(__bridge id)kSecAttrAccount];
+        if (acct) [importFixtureStore removeObjectForKey:acct];
+        else [importFixtureStore removeAllObjects];
+    }
     if (!query[(__bridge id)kSecAttrAccount]) clearedService = YES;
     return errSecSuccess;
 }
@@ -106,6 +217,7 @@ static void registerRemovals(void (*callback)(const struct mach_header *, intptr
 #undef dup
 #undef SecItemCopyMatching
 #undef SecItemUpdate
+#undef SecItemAdd
 #undef SecItemDelete
 
 static unsigned notices, rebinds;
@@ -133,6 +245,11 @@ BOOL SGWGCheckAdmission(BOOL *pendingImages) {
     if (pendingImages) *pendingImages = !ready && !sharedImageLoaded && getenv("SGWG_TEST_DELAY_ADMISSION") != NULL;
     return ready;
 }
+SGWGAdmissionStatus SGWGInspectAdmission(void) {
+    BOOL pending = NO;
+    if (SGWGCheckAdmission(&pending)) return SGWGAdmissionOK;
+    return pending ? SGWGAdmissionPendingImages : SGWGAdmissionImageUUIDMismatch;
+}
 BOOL SGWGAdmissionReady(void) {
     BOOL result = admitted && !getenv("SGWG_TEST_REFUSED") && (!getenv("SGWG_TEST_DELAY_ADMISSION") || sharedImageLoaded);
     if (admissionEntered) {
@@ -158,6 +275,11 @@ void SGWGNotifyRecovery(void) {
 int SGWGRebind(void) { rebinds++; return 0; }
 static void unexpected(void) { fputs("FAIL unexpected profile/Go status access\n", stderr); exit(1); }
 char *SGWGInspect(char *text) {
+    if (useMockKeychain) {
+        if (!strcmp(text, "working") || !strcmp(text, "profile-a") || !strcmp(text, "profile-b"))
+            return strdup("{\"ok\":true}");
+        return strdup("{\"ok\":false,\"error\":\"invalid profile\"}");
+    }
     if (getenv("SGWG_TEST_IMPORT_PROFILE") && !strcmp(text, "working")) return strdup("{\"ok\":true}");
     unexpected(); return NULL;
 }
@@ -453,6 +575,193 @@ int main(int argc, char **argv) {
             checkImageBursts();
             return 0;
         }
+        if (argc == 2 && !strcmp(argv[1], "--persistence-checks")) {
+            NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+            id saved = [defaults objectForKey:kDefaultsKey];
+            [defaults removeObjectForKey:kDefaultsKey];
+            useMockKeychain = YES;
+            mockStore = [NSMutableDictionary dictionary];
+            mockWriteStatus = errSecSuccess;
+            mockReadStatus = errSecSuccess;
+            mockReadCorruptAfterWrite = NO;
+            mockCorruptNextReadAfterWrite = NO;
+            mockReadStatusAfterWrite = errSecSuccess;
+            mockFailNextReadAfterWrite = NO;
+            mockDeletes = 0;
+
+            // 1. Keychain write error propagates exact OSStatus.
+            NSString *reason = nil;
+            mockWriteStatus = errSecMissingEntitlement;
+            CHECK(!SGWGImportProfile(@"working", &reason) && [reason isEqualToString:@"Keychain error -34018"]);
+
+            // 2. Read-back verification catches unreadable or corrupted Keychain writes and rolls back cleanly.
+            mockWriteStatus = errSecSuccess;
+            mockReadStatus = errSecInteractionNotAllowed;
+            CHECK(!SGWGImportProfile(@"working", &reason) && [reason isEqualToString:@"Keychain error -25308"]);
+            CHECK(mockStore[kKeychainAccount] == nil);
+            mockReadStatus = errSecSuccess;
+            mockReadCorruptAfterWrite = YES;
+            CHECK(!SGWGImportProfile(@"working", &reason) && [reason hasPrefix:@"Keychain error "]);
+            // Failed initial import rolls back so no corrupt entry remains.
+            CHECK(mockStore[kKeychainAccount] == nil);
+            mockReadCorruptAfterWrite = NO;
+            mockCorruptNextReadAfterWrite = NO;
+            CHECK(SGWGImportProfile(@"profile-a", &reason));
+            // Failed replacement under read-back mismatch rolls back to profile-a.
+            mockReadCorruptAfterWrite = YES;
+            CHECK(!SGWGImportProfile(@"profile-b", &reason) && [reason hasPrefix:@"Keychain error "]);
+            mockReadCorruptAfterWrite = NO;
+            mockCorruptNextReadAfterWrite = NO;
+            CHECK([[[NSString alloc] initWithData:mockStore[kKeychainAccount] encoding:NSUTF8StringEncoding] isEqualToString:@"profile-a"]);
+            // Failed replacement under sustained Keychain lock during backup leaves profile-a completely untouched.
+            mockFaultAccount = kKeychainProfileBackupAccount;
+            mockReadStatusAfterWrite = errSecInteractionNotAllowed;
+            mockWriteStatusAfterFirstWrite = errSecInteractionNotAllowed;
+            CHECK(!SGWGImportProfile(@"profile-b", &reason) && [reason isEqualToString:@"Keychain error -25308"]);
+            mockFaultAccount = nil;
+            mockReadStatusAfterWrite = errSecSuccess;
+            mockFailNextReadAfterWrite = NO;
+            mockWriteStatus = errSecSuccess;
+            mockWriteStatusAfterFirstWrite = errSecSuccess;
+            CHECK([[[NSString alloc] initWithData:mockStore[kKeychainAccount] encoding:NSUTF8StringEncoding] isEqualToString:@"profile-a"]);
+            // Failed live verification with successful rollback restores profile-a and cleans backup.
+            mockFaultAccount = kKeychainAccount;
+            mockReadStatusAfterWrite = errSecInteractionNotAllowed;
+            CHECK(!SGWGImportProfile(@"profile-b", &reason) && [reason isEqualToString:@"Keychain error -25308"]);
+            mockReadStatusAfterWrite = errSecSuccess;
+            mockFailNextReadAfterWrite = NO;
+            CHECK([[[NSString alloc] initWithData:mockStore[kKeychainAccount] encoding:NSUTF8StringEncoding] isEqualToString:@"profile-a"]);
+            CHECK(mockStore[kKeychainProfileBackupAccount] == nil);
+            // Failed live verification when rollback ALSO fails must surface an explicit rollback error
+            // AND preserve profile-a in backup so ReadProfile recovers profile-a automatically once Keychain unlocks.
+            mockReadStatusAfterWrite = errSecInteractionNotAllowed;
+            mockWriteStatusAfterFirstWrite = errSecInteractionNotAllowed;
+            CHECK(!SGWGImportProfile(@"profile-b", &reason) && [reason isEqualToString:@"Keychain rollback error -25308"]);
+            CHECK(mockStore[kKeychainProfileBackupAccount] != nil);
+            mockFaultAccount = nil;
+            mockReadStatusAfterWrite = errSecSuccess;
+            mockFailNextReadAfterWrite = NO;
+            mockWriteStatus = errSecSuccess;
+            mockWriteStatusAfterFirstWrite = errSecSuccess;
+            OSStatus recoveredStatus = errSecSuccess;
+            NSString *recovered = ReadProfile(&recoveredStatus);
+            CHECK(recoveredStatus == errSecSuccess && [recovered isEqualToString:@"profile-a"]);
+            CHECK([[[NSString alloc] initWithData:mockStore[kKeychainAccount] encoding:NSUTF8StringEncoding] isEqualToString:@"profile-a"]);
+            CHECK(mockStore[kKeychainProfileBackupAccount] == nil);
+            CHECK(SGWGImportProfile(@"working", &reason));
+            CHECK(mockStore[kKeychainProfileBackupAccount] == nil);
+            // Concurrent ReadProfile on gQueue during profile replacement (while profile-backup exists)
+            // must wait for replacement to finish and read profile-b without restoring working over profile-b.
+            mockMidImportEntered = dispatch_semaphore_create(0);
+            mockMidImportContinue = dispatch_semaphore_create(0);
+            dispatch_semaphore_t entered = mockMidImportEntered;
+            dispatch_semaphore_t cont = mockMidImportContinue;
+            dispatch_semaphore_t importDone = dispatch_semaphore_create(0);
+            dispatch_semaphore_t readStarted = dispatch_semaphore_create(0);
+            dispatch_semaphore_t readDone = dispatch_semaphore_create(0);
+            __block BOOL importOK = NO;
+            __block NSString *concurrentRead = nil;
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                importOK = SGWGImportProfile(@"profile-b", nil);
+                dispatch_semaphore_signal(importDone);
+            });
+            CHECK(dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)) == 0);
+            // Import is now paused with profile-backup == "working" and live profile == "profile-b".
+            dispatch_async(gQueue, ^{
+                dispatch_semaphore_signal(readStarted);
+                concurrentRead = ReadProfile(NULL);
+                dispatch_semaphore_signal(readDone);
+            });
+            CHECK(dispatch_semaphore_wait(readStarted, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)) == 0);
+            // Verify ReadProfile on gQueue cannot finish while replacement holds gProfileStoreLock.
+            CHECK(dispatch_semaphore_wait(readDone, dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC)) != 0);
+            dispatch_semaphore_signal(cont);
+            CHECK(dispatch_semaphore_wait(importDone, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)) == 0);
+            CHECK(dispatch_semaphore_wait(readDone, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)) == 0);
+            CHECK(importOK && [concurrentRead isEqualToString:@"profile-b"]);
+            CHECK([[[NSString alloc] initWithData:mockStore[kKeychainAccount] encoding:NSUTF8StringEncoding] isEqualToString:@"profile-b"]);
+            CHECK(mockStore[kKeychainProfileBackupAccount] == nil);
+            CHECK(SGWGImportProfile(@"working", &reason));
+
+            // 3. Preflight reports exact Keychain and admission failure reasons.
+            OSStatus credStatus = errSecSuccess;
+            CHECK(SGWGPreflightFailureReason(SGWGKindWireGuard, &credStatus) == SGWGFailureNone && credStatus == errSecSuccess);
+            mockReadStatus = errSecMissingEntitlement;
+            CHECK(SGWGPreflightFailureReason(SGWGKindWireGuard, &credStatus) == SGWGFailureKeychainMissingEntitlement && credStatus == errSecMissingEntitlement);
+            CHECK(!SGWGSaveConnection(SGWGKindWireGuard, nil, nil, nil, nil, &reason) && [reason isEqualToString:@"Keychain error -34018"]);
+            mockReadStatus = errSecInteractionNotAllowed;
+            CHECK(SGWGPreflightFailureReason(SGWGKindWireGuard, &credStatus) == SGWGFailureKeychainLocked && credStatus == errSecInteractionNotAllowed);
+            mockReadStatus = errSecSuccess;
+            [mockStore removeObjectForKey:kKeychainAccount];
+            CHECK(SGWGPreflightFailureReason(SGWGKindWireGuard, &credStatus) == SGWGFailureProfileMissing && credStatus == errSecItemNotFound);
+            admitted = NO;
+            CHECK(SGWGPreflightFailureReason(SGWGKindWireGuard, &credStatus) == SGWGFailureImageUUIDMismatch);
+            admitted = YES;
+
+            // 4. External proxy save rejects missing password and preserves existing password on failure.
+            CHECK(!SGWGSaveConnection(SGWGKindSOCKS5, @"proxy.example", @"1080", @"alice", @"", &reason) &&
+                  [reason isEqualToString:@"enter a password for this proxy user name"]);
+            CHECK(!SGWGSaveConnection(SGWGKindSOCKS5, @"proxy.example", @"1080", @"alice", nil, &reason) &&
+                  [reason isEqualToString:@"enter a password for this proxy user name"]);
+            CHECK(SGWGSaveConnection(SGWGKindSOCKS5, @"proxy.example", @"1080", @"alice", @"secret1", &reason));
+            CHECK(SGWGPreflightFailureReason(SGWGKindSOCKS5, &credStatus) == SGWGFailureNone);
+            NSData *originalPass = [mockStore[kKeychainProxyAccount] copy];
+            unsigned deletesBefore = mockDeletes;
+            // Changing identity without supplying a new password must fail without deleting previous secret.
+            CHECK(!SGWGSaveConnection(SGWGKindSOCKS5, @"proxy.example", @"1080", @"bob", nil, &reason));
+            CHECK(mockDeletes == deletesBefore && [mockStore[kKeychainProxyAccount] isEqual:originalPass]);
+            // Failed Keychain write on identity change must also preserve previous secret.
+            mockWriteStatus = errSecMissingEntitlement;
+            CHECK(!SGWGSaveConnection(SGWGKindSOCKS5, @"proxy.example", @"1080", @"bob", @"secret2", &reason) &&
+                  [reason isEqualToString:@"Keychain error -34018"]);
+            CHECK(mockDeletes == deletesBefore && [mockStore[kKeychainProxyAccount] isEqual:originalPass]);
+            // B2: Switching from an enabled external proxy to WireGuard must fail and keep proxy credentials when
+            // engine load is blocked, admission fails, or the stored WireGuard profile is unparseable.
+            mockWriteStatus = errSecSuccess;
+            SGWGSetSettingEnabled(YES);
+            mockStore[kKeychainAccount] = [@"working" dataUsingEncoding:NSUTF8StringEncoding];
+            atomic_store(&gEngineLoadStatus, SGWGEngineLoadMissingLibrary);
+            CHECK(!SGWGSaveConnection(SGWGKindWireGuard, nil, nil, nil, nil, &reason) && [reason isEqualToString:@"WireGuard engine unavailable"]);
+            CHECK([SGWGSettingKind() isEqualToString:SGWGKindSOCKS5] && [mockStore[kKeychainProxyAccount] isEqual:originalPass]);
+            atomic_store(&gEngineLoadStatus, SGWGEngineLoadProcessOverride);
+            CHECK(!SGWGSaveConnection(SGWGKindWireGuard, nil, nil, nil, nil, &reason) && [reason isEqualToString:@"WireGuard engine blocked: loader path override"]);
+            CHECK([SGWGSettingKind() isEqualToString:SGWGKindSOCKS5] && [mockStore[kKeychainProxyAccount] isEqual:originalPass]);
+            atomic_store(&gEngineLoadStatus, SGWGEngineLoadNotAttempted);
+            admitted = NO;
+            CHECK(!SGWGSaveConnection(SGWGKindWireGuard, nil, nil, nil, nil, &reason) && [reason isEqualToString:@"image-uuid-mismatch"]);
+            CHECK([SGWGSettingKind() isEqualToString:SGWGKindSOCKS5] && [mockStore[kKeychainProxyAccount] isEqual:originalPass]);
+            admitted = YES;
+            mockStore[kKeychainAccount] = [@"corrupt-wg-profile" dataUsingEncoding:NSUTF8StringEncoding];
+            CHECK(!SGWGSaveConnection(SGWGKindWireGuard, nil, nil, nil, nil, &reason));
+            CHECK([SGWGSettingKind() isEqualToString:SGWGKindSOCKS5] && [mockStore[kKeychainProxyAccount] isEqual:originalPass]);
+            SGWGSetSettingEnabled(NO);
+            // B3: Recovery of an HTTP launch waiting on Keychain must NEVER activate newly saved HTTPS credentials over HTTP.
+            CHECK(SGWGSaveConnection(SGWGKindHTTP, @"proxy.example", @"8080", @"httpuser", @"httppass", &reason));
+            gActive = YES;
+            gKind = SGWGKindHTTP;
+            gBlockAll = NO;
+            gSessionGuards = YES;
+            atomic_store(&gState, SGWGStateWaitingProfile);
+            atomic_store(&gFailureReason, SGWGFailureKeychainLocked);
+            CHECK(SGWGSaveConnection(SGWGKindHTTPS, @"secure.example", @"443", @"httpsuser", @"httpspass", &reason));
+            dispatch_sync(gQueue, ^{ RetryPendingStart(NO); });
+            CHECK(SGWGCurrentState() == SGWGStateBlocked && SGWGCurrentFailureReason() == SGWGFailureKindChangedRestartRequired &&
+                  !SGWGReady() && gBlockAll && gProxyUser == NULL && gProxyPass == NULL);
+            gActive = NO;
+            gBlockAll = NO;
+            atomic_store(&gState, SGWGStateOff);
+            atomic_store(&gFailureReason, SGWGFailureNone);
+            // Deleting password externally is caught by preflight.
+            CHECK(SGWGSaveConnection(SGWGKindSOCKS5, @"proxy.example", @"1080", @"alice", @"secret1", &reason));
+            [mockStore removeObjectForKey:kKeychainProxyAccount];
+            CHECK(SGWGPreflightFailureReason(SGWGKindSOCKS5, &credStatus) == SGWGFailureProxyPasswordMissing);
+
+            useMockKeychain = NO;
+            if (saved) [defaults setObject:saved forKey:kDefaultsKey];
+            else [defaults removeObjectForKey:kDefaultsKey];
+            puts("PASS Keychain read-back verification, atomic proxy save, and preflight failure reasons");
+            return 0;
+        }
         if (argc == 2 && !strcmp(argv[1], "--clear-credentials")) {
             NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
             id previous = [defaults objectForKey:kDefaultsKey];
@@ -488,7 +797,10 @@ int main(int argc, char **argv) {
             });
             if (oldProfileRead) {
                 CHECK(!dispatch_semaphore_wait(oldProfileRead, dispatch_time(DISPATCH_TIME_NOW, 2*NSEC_PER_SEC)));
-                CHECK(SGWGCurrentState() == SGWGStateStarting && SGWGImportProfile(@"working", nil));
+                // B4: Once delayed admission and profile read succeeded and engine startup is in flight,
+                // stale ImagesPending/KeychainLocked reasons must already be cleared.
+                CHECK(SGWGCurrentState() == SGWGStateStarting && SGWGCurrentFailureReason() == SGWGFailureNone);
+                CHECK(SGWGImportProfile(@"working", nil));
                 drain();
                 CHECK(gStarting && starts == 1);
                 dispatch_semaphore_signal(finishOldAttempt);
@@ -497,6 +809,7 @@ int main(int argc, char **argv) {
                 SGWGRequestRebind(@"fixture path");
                 drain();
                 CHECK(starts == 1 && gBlockAll && !SGWGReady());
+                CHECK(SGWGCurrentFailureReason() == SGWGFailureEngineStartRefused);
                 checkPublishedSink();
                 puts("PASS invalid profile refuses existing configurations and never retries");
                 return 0;
@@ -505,6 +818,7 @@ int main(int argc, char **argv) {
                 CHECK(gRetryStart && !SGWGReady() && gListenerFD >= 0);
                 if (getenv("SGWG_TEST_IMPORT_PROFILE")) {
                     CHECK(SGWGCurrentState() == SGWGStateFailed);
+                    CHECK(SGWGCurrentFailureReason() == SGWGFailureEngineStartNetwork);
                     CHECK(SGWGImportProfile(@"working", nil));
                 } else if (getenv("SGWG_TEST_SAME_PATH")) {
                     dispatch_async(gQueue, ^{ PathUpdated(@"wifi", YES); });
@@ -563,11 +877,13 @@ int main(int argc, char **argv) {
                 dispatch_sync(gQueue, ^{ fireRecovery(); });
                 CHECK(nativeScans == scans && admissions == checks && !transports);
                 CHECK(SGWGCurrentState() == SGWGStateBlocked);
+                CHECK(SGWGCurrentFailureReason() == SGWGFailureImageUUIDMismatch);
                 puts("PASS refused proxy stays guarded without periodic image scans");
                 return 0;
             }
             if (getenv("SGWG_TEST_SAVE_PASSWORD")) {
                 CHECK(SGWGCurrentState() == SGWGStateBlocked && !gBlockAll && gCredentialStatus == errSecItemNotFound);
+                CHECK(SGWGCurrentFailureReason() == SGWGFailureProxyPasswordMissing);
                 CHECK(!SGWGSaveConnection(gKind, @"127.0.0.1", @"1080", @"fixture", @"not\nvalid", nil));
                 CHECK(!SGWGSaveConnection(gKind, @"127.0.0.1", @"1080", @"fixture",
                       [@"" stringByPaddingToLength:100 withString:@"한" startingAtIndex:0], nil));
@@ -575,17 +891,18 @@ int main(int argc, char **argv) {
                 drain();
                 if (previousSettings) [defaults setObject:previousSettings forKey:kDefaultsKey];
                 else [defaults removeObjectForKey:kDefaultsKey];
-                CHECK(SGWGReady() && gCredentialStatus == errSecSuccess && gProxyPass && !strcmp(gProxyPass, "replacement"));
+                CHECK(SGWGReady() && SGWGCurrentFailureReason() == SGWGFailureNone && gCredentialStatus == errSecSuccess && gProxyPass && !strcmp(gProxyPass, "replacement"));
             } else if (getenv("SGWG_TEST_LOCKED_PROXY")) {
                 CHECK(SGWGCurrentState() == SGWGStateWaitingProfile && !SGWGReady() && !gProxyPass);
-                CHECK(gCredentialStatus == errSecInteractionNotAllowed);
+                CHECK(gCredentialStatus == errSecInteractionNotAllowed && SGWGFailedCredentialStatus() == errSecInteractionNotAllowed);
+                CHECK(SGWGCurrentFailureReason() == SGWGFailureKeychainLocked);
                 keychainUnlocked = YES;
                 if (getenv("SGWG_TEST_TIMER_UNLOCK"))
                     dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 1); });
                 else
                     [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationProtectedDataDidBecomeAvailable" object:nil];
                 drain();
-                CHECK(gCredentialStatus == errSecSuccess && gProxyUser && !strcmp(gProxyUser, "fixture"));
+                CHECK(gCredentialStatus == errSecSuccess && SGWGCurrentFailureReason() == SGWGFailureNone && gProxyUser && !strcmp(gProxyUser, "fixture"));
                 CHECK(gProxyPass && !strcmp(gProxyPass, "unlock-test"));
             }
             CHECK(gListenerFD == -1 && SGWGReady() && SGWGCurrentState() == SGWGStateExternalProxy && transports == 1);

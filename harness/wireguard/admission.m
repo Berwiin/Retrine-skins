@@ -26,7 +26,8 @@ static struct {
 }
 @end
 
-static uint32_t imageCount(void) { return 2; }
+static uint32_t fixtureImageCount = 2;
+static uint32_t imageCount(void) { return fixtureImageCount; }
 static const char *imageName(uint32_t index) { return index ? sharedName : mainName; }
 static const struct mach_header *imageHeader(uint32_t index) { return (void *)&images[index]; }
 
@@ -63,6 +64,13 @@ static BOOL expect(BOOL admitted, NSString *label) {
     return NO;
 }
 
+static BOOL expectStatus(SGWGAdmissionStatus expected, NSString *label) {
+    SGWGAdmissionStatus actual = SGWGInspectAdmission();
+    if (actual == expected) return YES;
+    fprintf(stderr, "FAIL: %s expected status %ld, got %ld\n", label.UTF8String, (long)expected, (long)actual);
+    return NO;
+}
+
 int main(void) {
     @autoreleasepool {
         BOOL passed = YES;
@@ -79,10 +87,13 @@ int main(void) {
             NSDictionary *identity = @{@"version": version, @"build": build, @"main": hex(target[2]), @"shared": hex(target[3])};
             recorded = nil;
             passed &= expect(NO, [version stringByAppendingString:@" without a recorded identity"]);
+            passed &= expectStatus(SGWGAdmissionMissingRecord, @"nil record status");
             recorded = @[identity];
             passed &= expect(NO, [version stringByAppendingString:@" malformed recorded identity"]);
+            passed &= expectStatus(SGWGAdmissionMissingRecord, @"malformed record status");
             recorded = identity;
             passed &= expect(YES, version);
+            passed &= expectStatus(SGWGAdmissionOK, @"valid record status");
             for (NSString *field in identity) {
                 NSMutableDictionary *other = [identity mutableCopy];
                 other[field] = [identity[field] stringByAppendingString:@"0"];
@@ -115,14 +126,20 @@ int main(void) {
             recorded = identity;
             build = [target[1] stringByAppendingString:@"0"];
             passed &= expect(NO, [version stringByAppendingString:@" wrong build"]);
+            passed &= expectStatus(SGWGAdmissionVersionMismatch, @"wrong build status");
             build = target[1];
             images[0].uuid.uuid[0] ^= 1;
             passed &= expectImages(NO, [version stringByAppendingString:@" wrong main UUID"]);
+            passed &= expectStatus(SGWGAdmissionImageUUIDMismatch, @"wrong main UUID status");
             images[0].uuid.uuid[0] ^= 1;
             images[1].uuid.uuid[0] ^= 1;
             passed &= expectImages(NO, [version stringByAppendingString:@" wrong shared UUID"]);
+            passed &= expectStatus(SGWGAdmissionImageUUIDMismatch, @"wrong shared UUID status");
         }
         images[1].uuid.uuid[0] ^= 1; // restore the final admitted fixture
+        fixtureImageCount = 1;
+        passed &= expectStatus(SGWGAdmissionPendingImages, @"pending shared image status");
+        fixtureImageCount = 2;
         mainName = "/Applications/Test.app/RenamedSpotify";
         sharedName = "/Frameworks/SpotifyShared.framework/SpotifyShared";
         passed &= expect(YES, @"bundle executable alias and shared basename");
