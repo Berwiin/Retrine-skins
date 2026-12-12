@@ -1,14 +1,13 @@
 // Library redesign: the header of Your Library and of a folder inside it, the way Home and Search have theirs
 // (Redesigned/Home/HomeHeader.x, Redesigned/Search/SearchPage.x). A large title at the leading edge, the avatar
-// that opens the side drawer at the trailing edge, and the scrim Spotify lays behind the header gone, the soft
-// scroll edge (Kit/SGREdgeEffect.x) being what keeps the header clear of the list scrolling under it.
+// that opens the side drawer at the trailing edge. On Liquid Glass the root keeps Spotify's scrim behind the
+// chips: the soft scroll edge alone leaves the sort row legible through the gaps between them.
 //
 // The filter chips under the row stay Spotify's, untouched. They were taken out when the redesign was first
 // built and the header closed up by the 49pt they left, and sorting a library turned out to be something the
 // page cannot do without (issue #20). Spotify already draws them on the system's own glass
 // (Reprise_LiquidGlassKit.LiquidGlass.ChipGlassView, trees/clean/library/03.txt:1210), so they belong here as
-// they are; with them back the header keeps the height Spotify gives it and the list keeps Spotify's own inset,
-// and there is nothing here to resize or to hold.
+// they are. The list keeps Spotify's inset unless a late header pass leaves it short of the chips.
 //
 // Unless Compact library is on (Library.h). Then the root header has a menu button before its trailing controls
 // (LibraryMenu.m), and while that menu can stand in for them the chips go and the header closes up by the band
@@ -60,8 +59,8 @@
 // until the stack's next pass places it. Moves worked out on the page's pass alone were then off by however
 // far each control went since -- over the title, off the screen -- until the page laid out again on the way
 // back from a playlist (issue #21). So the row the controls stand in is watched too, and every pass of its own
-// places them again. In Compact library a header pass can move the whole row without laying the row or page out:
-// the controls travel with it, but the frame-placed title and menu need placing on the header's pass (issue #59).
+// places them again. A header pass can move the whole row without laying the row or page out: the controls
+// travel with it, but the frame-placed title and optional menu need placing on the header's pass.
 
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -485,6 +484,27 @@ static void reconcileLibraryInset(UIScrollView *list, UIView *page, UIView *head
     CGFloat adjusted = list.adjustedContentInset.top;
     UIEdgeInsets inset = list.contentInset;
     CGFloat minimum = MAX(0, reserve - (adjusted - inset.top));
+    if (!SGBelowiOS26()) {
+        // Compact owns the inset only while the chips are folded or their constraints are changing.
+        if (objc_getAssociatedObject(filters, &kFoldedKey) || objc_getAssociatedObject(header, &kHoldKey) ||
+            objc_getAssociatedObject(list, &kInsetKey)) return;
+        // The stacked header can gain the safe area after the list opened at its top. Spotify may
+        // have updated the inset already, leaving just the offset at the old header bottom.
+        NSNumber *previous = objc_getAssociatedObject(list, &kReserve);
+        BOOL grew = previous && reserve > previous.doubleValue + 0.5;
+        if (!previous || previous.doubleValue != reserve)
+            objc_setAssociatedObject(list, &kReserve, @(reserve), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (list.tracking || list.dragging || list.decelerating) return;
+        CGFloat y = list.contentOffset.y;
+        BOOL rest = fabs(y + adjusted) <= 0.5 || (grew && fabs(y + previous.doubleValue) <= 0.5);
+        if (minimum > inset.top + 0.5) {
+            inset.top = minimum;
+            list.contentInset = inset;
+        }
+        if (rest && y > -list.adjustedContentInset.top + 0.5)
+            list.contentOffset = CGPointMake(list.contentOffset.x, -list.adjustedContentInset.top);
+        return;
+    }
     NSNumber *written = objc_getAssociatedObject(list, &kWritten);
     BOOL ours = written && fabs(inset.top - written.doubleValue) <= 0.5;
     BOOL rest = !list.dragging && !list.decelerating && list.contentOffset.y <= -adjusted + 1;
@@ -522,7 +542,7 @@ static void layoutRoot(UIView *page) {
     // 9.2.0's stack sizes the header on a pass of its own, after the page's, so it is laid out first here: the
     // controls are placed against the header's width.
     [(header.superview == page ? header : header.superview) layoutIfNeeded];
-    SGRLibraryClearScrim(header);
+    if (SGBelowiOS26() || SGRLibraryCompact()) SGRLibraryClearScrim(header);
 
     NSArray<UIView *> *trailing = placeRoot(header);
     if (!trailing.count) return;
@@ -534,6 +554,7 @@ static void layoutRoot(UIView *page) {
         else unfoldChips(header, filters, list);
     }
     if (SGBelowiOS26()) raiseList(page, header);
+    else reconcileChildPass(SGRLibraryListIn(page), page, header);
 
     // The first pass that laid the header out, not the first pass at all: a page appearing lays out before
     // its controls have a size, and a line off that pass would say the header was left as Spotify's.
@@ -582,7 +603,6 @@ static void layoutFolder(UIView *page) {
 }
 %end
 
-%group CompactLibrary
 %hook _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView
 - (void)layoutSubviews {
     %orig;
@@ -590,6 +610,8 @@ static void layoutFolder(UIView *page) {
     UIView *page = SGRLibraryPageAbove(header);
     if (!page) return;
     NSArray<UIView *> *trailing = placeRoot(header);
+    reconcileChildPass(SGRLibraryListIn(page), page, header);
+    if (!SGRLibraryCompact()) return;
     NSArray<NSNumber *> *pending = objc_getAssociatedObject(header, &kFoldPendingKey);
     if (pending) {
         UIView *filters = filterRow(header);
@@ -606,6 +628,7 @@ static void layoutFolder(UIView *page) {
 }
 %end
 
+%group CompactLibrary
 %hook _TtC21YourLibrary_CommonKit25YourLibraryCollectionView
 - (void)setContentInset:(UIEdgeInsets)inset {
     NSArray<NSNumber *> *held = heldInset((UIScrollView *)self);
@@ -640,13 +663,6 @@ static void layoutFolder(UIView *page) {
     if (!list.window || list.superview.frame.origin.y != 0 || objc_getAssociatedObject(list, &kRaising)) return;
     UIView *header = SGRLibraryRootHeaderIn(page) ?: folderHeader(page);
     reconcileChildPass(list, page, header);
-}
-%end
-%hook _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView
-- (void)layoutSubviews {
-    %orig;
-    UIView *page = SGRLibraryPageAbove((UIView *)self);
-    if (page) reconcileChildPass(SGRLibraryListIn(page), page, (UIView *)self);
 }
 %end
 %end

@@ -951,12 +951,13 @@ void SGRRunSettingsChecks(UIWindow *window);
            NSStringFromCGRect(menu.frame).UTF8String, menu.accessibilityLabel.UTF8String);
 }
 
-// The header restyled: the scrim and Spotify's own small title gone, the large title with Spotify's text at the
+// The header restyled: Spotify's own small title gone, the large title with Spotify's text at the
 // leading edge, and the controls after it with the avatar last, 8pt from the trailing edge.
 - (void)expectRedesignedHeader:(NSString *)moment {
     UIView *header = self.page.header;
     UIView *scrim = [header valueForKey:@"gradient"], *spotify = self.controls[@"title"];
-    if (scrim.alpha > 0.01 || spotify.alpha > 0.01) HARNESS_FAIL(@"%@: scrim alpha %.2f, Spotify's title alpha %.2f", moment, scrim.alpha, spotify.alpha);
+    BOOL legacy = [NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"];
+    if ((legacy && scrim.alpha > 0.01) || spotify.alpha > 0.01) HARNESS_FAIL(@"%@: scrim alpha %.2f, Spotify's title alpha %.2f", moment, scrim.alpha, spotify.alpha);
     UILabel *title = titleIn(header);
     if (![title.text isEqualToString:@"Your Library"] || title.font.pointSize <= 21) {
         HARNESS_FAIL(@"%@: the large title \"%@\" at %.1fpt", moment, title.text, title.font.pointSize);
@@ -974,6 +975,56 @@ void SGRRunSettingsChecks(UIWindow *window);
         }
     }
     printf("PASS %s: the large title at %.0f, the avatar 8pt from the trailing edge\n", moment.UTF8String, CGRectGetMinX(title.frame));
+}
+
+- (void)checkHeaderPass {
+    _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView *header = (id)self.page.header;
+    UIView *search = self.controls[@"search"];
+    CGFloat before = CGRectGetMidY(SGFrameIn(search, header));
+    header.rowDisplacement = 33;
+    [header setNeedsLayout];
+    [header layoutIfNeeded];
+    CGFloat control = CGRectGetMidY(SGFrameIn(search, header));
+    UILabel *title = titleIn(header);
+    UIButton *menu = menuButtonIn(header);
+    HARNESS_CHECK(near(control - before, header.rowDisplacement));
+    HARNESS_CHECK(CGRectGetMinY(title.frame) >= header.safeAreaInsets.top);
+    HARNESS_CHECK(fabs(CGRectGetMidY(title.frame) - control) <= 0.5);
+    if (menu) HARNESS_CHECK(near(CGRectGetMidY(menu.frame), control));
+}
+
+- (void)checkLateSafeArea {
+    UIViewController *root = self.window.rootViewController;
+    UICollectionView *list = self.page.list;
+    UIView *filters = [self.page.header valueForKey:@"filters"];
+    CGFloat normal = self.page.safeAreaInsets.top;
+    for (NSString *scenario in @[@"old inset", @"old offset", @"scrolled"]) {
+        self.page.omitInset = NO;
+        root.additionalSafeAreaInsets = UIEdgeInsetsMake(-normal, 0, 0, 0);
+        [self.window layoutIfNeeded];
+        [self.page setNeedsLayout];
+        [self.page layoutIfNeeded];
+        CGFloat previous = CGRectGetMaxY(SGFrameIn(filters, self.page));
+        HARNESS_CHECK(near(list.adjustedContentInset.top, previous));
+        self.page.omitInset = YES;
+        BOOL scrolled = [scenario isEqual:@"scrolled"];
+        if ([scenario isEqual:@"old offset"]) {
+            UIEdgeInsets inset = list.contentInset;
+            inset.top += normal;
+            list.contentInset = inset;
+        }
+        CGFloat y = -previous + (scrolled ? 20 : 0);
+        list.contentOffset = CGPointMake(0, y);
+        root.additionalSafeAreaInsets = UIEdgeInsetsZero;
+        [self.window layoutIfNeeded];
+        [self.page.header setNeedsLayout];
+        [self.page.header layoutIfNeeded];
+        CGFloat bottom = CGRectGetMaxY(SGFrameIn(filters, self.page));
+        HARNESS_CHECK(near(bottom - previous, normal));
+        HARNESS_CHECK(near(list.adjustedContentInset.top, bottom));
+        HARNESS_CHECK(near(list.contentOffset.y, scrolled ? y : -bottom));
+    }
+    self.page.omitInset = NO;
 }
 
 - (void)runChecks {
@@ -1024,6 +1075,16 @@ void SGRRunSettingsChecks(UIWindow *window);
         if (menuButtonIn(page.header)) HARNESS_FAIL(@"Compact library off, the header has a menu button");
         [self expectRedesignedHeader:page.wrapper ? @"off, the header in 9.2.0's stack" : @"off"];
         [self expectChipsShown:@"off"];
+        _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView *header = (id)page.header;
+        CGRect chips = SGFrameIn(header.filters, page);
+        HARNESS_CHECK(CGRectGetMinY(SGFrameIn([self sortCell], page)) >= CGRectGetMaxY(chips) - 0.5);
+        page.list.contentOffset = CGPointMake(0, -page.list.adjustedContentInset.top + chips.size.height);
+        [page.list layoutIfNeeded];
+        HARNESS_CHECK(CGRectIntersectsRect(chips, SGFrameIn([self sortCell], page)));
+        HARNESS_CHECK(!header.gradient.hidden && header.gradient.alpha == 1 &&
+                      CGRectContainsPoint(SGFrameIn(header.gradient, page), CGPointMake(CGRectGetMidX(chips), CGRectGetMidY(chips))));
+        [self checkLateSafeArea];
+        [self checkHeaderPass];
         printf("PASS all off\n");
         exit(0);
     }
@@ -1097,18 +1158,8 @@ void SGRRunSettingsChecks(UIWindow *window);
 
     if ([args containsObject:@"noclear"]) [self checkFilterWithoutClearChip];
     if ([args containsObject:@"headerpass"]) {
-        _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView *header = (id)page.header;
-        UIView *search = self.controls[@"search"];
-        CGFloat before = CGRectGetMidY(SGFrameIn(search, header));
-        header.rowDisplacement = 33;
-        [header setNeedsLayout];
-        [header layoutIfNeeded];
-        CGFloat control = CGRectGetMidY(SGFrameIn(search, header));
-        CGFloat title = CGRectGetMidY(titleIn(header).frame), menu = CGRectGetMidY(menuButtonIn(header).frame);
-        HARNESS_CHECK(near(control - before, header.rowDisplacement));
-        if (fabs(title - control) > 0.5 || !near(menu, control))
-            HARNESS_FAIL(@"header-only pass: title %.1f, menu %.1f, controls %.1f", title, menu, control);
-        printf("PASS all headerpass: title %.1f, menu %.1f, controls %.1f\n", title, menu, control);
+        [self checkHeaderPass];
+        printf("PASS all headerpass\n");
         exit(0);
     }
     if ([args containsObject:@"safearea"]) [self checkSafeAreaChange];
@@ -1203,6 +1254,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     spin(0.3);
     [self expectChipsShown:@"a filter on with no clear chip, on the chips' pass"];
     HARNESS_CHECK(near(page.list.contentOffset.y, -kHeaderHeight));
+    [self checkLateSafeArea];
 
     [self.chips collectionView:self.chipsView didSelectItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
     spin(0.3);

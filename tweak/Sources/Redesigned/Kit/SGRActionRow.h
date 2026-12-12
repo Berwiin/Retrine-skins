@@ -140,6 +140,11 @@ SGRMirrorButton *SGRPinnedMore(UIView *page, const void *key, UIView *source);
 // call again on every pass; call it after SGRPinnedMore.
 SGRMirrorButton *SGRPinnedDownload(UIView *page, const void *key, UIView *source);
 
+// The sticky navigation bar's Encore title, after Spotify places it. Only buttons still on the page
+// take room from it; Cover beside moves them into the scrolling header.
+void SGRLayoutPinnedTitle(UIView *page, UIView *title, UILabel *text);
+void SGRLayoutNavigationTitle(UINavigationController *navigation, UIView *control);
+
 // A sheet opening within this long of a tap on a pinned ⋯ is that page's context menu.
 static const NSTimeInterval SGRPinnedMoreWindow = 3;
 // The page whose pinned ⋯ was tapped within that window, or nil: for a screen that puts rows of its own on
