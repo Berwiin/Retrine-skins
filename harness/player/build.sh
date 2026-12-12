@@ -1,9 +1,20 @@
 #!/bin/sh
 set -e
 # SRC may point at another checkout of tweak/Sources (an older commit, to see a bug before its fix).
+CACHE_KEY=""
+if [ -n "${HARNESS_APP_CACHE:-}" ] && [ -z "${SRC:-}" ] && [ -z "${PLAYER_MAIN:-}" ] \
+    && [ "${SG_DRIVER:-1}" = 1 ] && [ "${PLAYER_INCREMENTAL:-0}" != 1 ]; then
+    CACHE_KEY="$HARNESS_APP_CACHE/PlayerHarness.app"
+fi
 SRC=${SRC:-$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)}
 OUT=${OUT:-$(dirname "$0")/build}
 if [ "${PLAYER_INCREMENTAL:-0}" != 1 ]; then rm -rf "$OUT"; fi
+if [ -n "$CACHE_KEY" ] && [ -d "$CACHE_KEY" ]; then
+    mkdir -p "$OUT"
+    cp -cR "$CACHE_KEY" "$OUT/PlayerHarness.app" 2>/dev/null || { rm -rf "$OUT/PlayerHarness.app"; cp -R "$CACHE_KEY" "$OUT/PlayerHarness.app"; }
+    echo "cached $OUT/PlayerHarness.app"
+    exit 0
+fi
 mkdir -p "$OUT/gen" "$OUT/PlayerHarness.app"
 
 for f in Redesigned/Player/PlayerLyrics.x Redesigned/Player/PlayerLyricLine.x Redesigned/Player/PlayerArtwork.x Redesigned/Player/PlayerCoverSlot.x Redesigned/Player/PlayerMorph.x Redesigned/Player/PlayerFooter.x \
@@ -151,4 +162,18 @@ cat > "$OUT/PlayerHarness.app/Info.plist" <<'PLIST'
 </dict>
 </dict></plist>
 PLIST
+if [ -n "$CACHE_KEY" ] && [ ! -e "$CACHE_KEY" ]; then
+    mkdir -p "$HARNESS_APP_CACHE"
+    CACHE_TMP="$HARNESS_APP_CACHE/.PlayerHarness.app.$$"
+    rm -rf "$CACHE_TMP"
+    if cp -cR "$OUT/PlayerHarness.app" "$CACHE_TMP" 2>/dev/null || { rm -rf "$CACHE_TMP"; cp -R "$OUT/PlayerHarness.app" "$CACHE_TMP"; }; then
+        if [ ! -e "$CACHE_KEY" ]; then
+            mv "$CACHE_TMP" "$CACHE_KEY"
+        else
+            rm -rf "$CACHE_TMP"
+        fi
+    else
+        rm -rf "$CACHE_TMP"
+    fi
+fi
 echo "built $OUT/PlayerHarness.app"

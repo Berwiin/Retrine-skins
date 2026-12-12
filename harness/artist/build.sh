@@ -1,8 +1,22 @@
 #!/bin/sh
 set -e
+CACHE_KEY=""
+if [ -n "${HARNESS_APP_CACHE:-}" ] && [ -z "${HARNESS_HEADER_SOURCE:-}" ] \
+    && [ -z "${HARNESS_ARTIST_SECTIONS_SOURCE:-}" ] \
+    && [ -z "${HARNESS_HEADER_INFO_SOURCE:-}" ] \
+    && [ -z "${HARNESS_EDITOR_SOURCE:-}" ]; then
+    CACHE_KEY="$HARNESS_APP_CACHE/ArtistHarness.app"
+fi
 SRC=$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)
 OUT=${HARNESS_BUILD_DIR:-$(dirname "$0")/build}
-rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/ArtistHarness.app"
+rm -rf "$OUT"
+if [ -n "$CACHE_KEY" ] && [ -d "$CACHE_KEY" ]; then
+    mkdir -p "$OUT"
+    cp -cR "$CACHE_KEY" "$OUT/ArtistHarness.app" 2>/dev/null || { rm -rf "$OUT/ArtistHarness.app"; cp -R "$CACHE_KEY" "$OUT/ArtistHarness.app"; }
+    echo "cached $OUT/ArtistHarness.app"
+    exit 0
+fi
+mkdir -p "$OUT/gen" "$OUT/ArtistHarness.app"
 
 for f in Redesigned/Artist/ArtistField.x Redesigned/Artist/ArtistHeader.x Redesigned/Artist/ArtistSections.x Redesigned/Artist/ArtistFollow.x Redesigned/Kit/SGRHeaderAppearance.x Redesigned/Kit/SGRPageLayout.x; do
     name=$(basename "$f" .x)
@@ -72,4 +86,18 @@ cat > "$OUT/ArtistHarness.app/Info.plist" <<'PLIST'
 </dict>
 </dict></plist>
 PLIST
+if [ -n "$CACHE_KEY" ] && [ ! -e "$CACHE_KEY" ]; then
+    mkdir -p "$HARNESS_APP_CACHE"
+    CACHE_TMP="$HARNESS_APP_CACHE/.ArtistHarness.app.$$"
+    rm -rf "$CACHE_TMP"
+    if cp -cR "$OUT/ArtistHarness.app" "$CACHE_TMP" 2>/dev/null || { rm -rf "$CACHE_TMP"; cp -R "$OUT/ArtistHarness.app" "$CACHE_TMP"; }; then
+        if [ ! -e "$CACHE_KEY" ]; then
+            mv "$CACHE_TMP" "$CACHE_KEY"
+        else
+            rm -rf "$CACHE_TMP"
+        fi
+    else
+        rm -rf "$CACHE_TMP"
+    fi
+fi
 echo "built $OUT/ArtistHarness.app"

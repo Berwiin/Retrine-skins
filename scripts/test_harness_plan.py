@@ -194,6 +194,54 @@ class BuildInputSelection(unittest.TestCase):
                     {entry["name"] for entry in selected},
                 )
 
+    def test_include_dir_does_not_pull_unrelated_siblings(self):
+        selected, _, _ = planner.plan(self.index, ["tweak/Sources/Redesigned/Kit/SGRBridges.x"], False)
+        names = {entry["name"] for entry in selected}
+        self.assertNotIn("Explicit badges", names)
+        self.assertNotIn("Album cover", names)
+        self.assertIn("Player settings", names)
+
+        badge_selected, _, _ = planner.plan(self.index, ["tweak/Sources/Native/Appearance/ExplicitBadge.x"], False)
+        self.assertIn("Explicit badges", {entry["name"] for entry in badge_selected})
+
+    def test_shared_harness_dir_isolates_per_harness_files_and_keeps_indirect_deps(self):
+        pills, _, _ = planner.plan(self.index, ["harness/player/floating-pills-check.m"], False)
+        self.assertEqual([entry["name"] for entry in pills], ["Player floating pills"])
+
+        field, _, _ = planner.plan(self.index, ["tweak/Sources/Redesigned/Kit/SGRField.m"], False)
+        field_names = {entry["name"] for entry in field}
+        self.assertIn("Player backdrop ink", field_names)
+        self.assertIn("Player settings", field_names)
+        self.assertNotIn("Player floating pills", field_names)
+        self.assertNotIn("Player title notification", field_names)
+
+        fixture, _, _ = planner.plan(
+            self.index, ["harness/data-migration/fixtures/Vitrine-listening-history.json"], False,
+        )
+        fixture_names = {entry["name"] for entry in fixture}
+        self.assertIn("Data migration", fixture_names)
+        self.assertNotIn("Unavailable clip storage", fixture_names)
+
+        shim, _, _ = planner.plan(self.index, ["harness/sing/shim/Core/SGLog.h"], False)
+        self.assertIn("Sing render regressions", {entry["name"] for entry in shim})
+
+        for path, expected in [
+            ("tweak/Sources/Redesigned/Player/PlayerVolume.m", "Player volume layout"),
+            ("tweak/Sources/Redesigned/Player/PlayerLyricsStage.inc", "Player lyrics layout"),
+            ("tweak/Sources/Redesigned/NowPlayingBar/BarTransition.x", "Player lyrics layout"),
+            ("tweak/Sources/Redesigned/Artist/ArtistHeader.x", "Artist photo"),
+            ("tweak/Sources/Redesigned/Navbar/Navbar.x", "Tab bar rendering"),
+            ("tweak/Sources/Shared/AdBlock/AdHubs.x", "Ad block hubs"),
+            ("tweak/Sources/Redesigned/Player/PlayerMenu.m", "Podcast chapters menu"),
+            ("harness/player/seek-deadline.inc", "Player lyrics layout"),
+            ("harness/player/seek-deadline.inc", "Player settings"),
+            ("harness/player/seek-deadline.inc", "Player AutoMix UI"),
+            ("harness/playlist/build.sh", "Page playing bars"),
+        ]:
+            with self.subTest(path=path, expected=expected):
+                selected, _, _ = planner.plan(self.index, [path], False)
+                self.assertIn(expected, {entry["name"] for entry in selected})
+
 
 class SimulatorLifecycle(unittest.TestCase):
     def setUp(self):
@@ -310,15 +358,100 @@ class ShardMatrix(unittest.TestCase):
                    for name, weight in zip("ABCDEF", (5, 4, 3, 2, 1, 1))]
         with patch.object(planner, "HARNESSES", entries):
             matrix = planner.shard_matrix(entries)
-        self.assertEqual([(s["shard"], s["harnesses"], s["theos"]) for s in matrix], [
-            ("1/5", "A", False), ("2/5", "B", False), ("3/5", "C", False),
-            ("4/5", "D", False), ("5/5", "E,F", True),
+        self.assertEqual([(s["shard"], s["harnesses"], s["theos"], s["simulator"]) for s in matrix], [
+            ("1/5", "A", False, False), ("2/5", "B", False, False), ("3/5", "C", False, False),
+            ("4/5", "D", False, False), ("5/5", "E,F", True, False),
         ])
+
+    def test_max_shards_and_simulator_flag(self):
+        entries = [
+            {"name": "Host", "dir": "host", "run": "true", "weight": 2, "theos": False},
+            {"name": "Sim", "dir": "sim", "run": "true", "weight": 10, "theos": True, "simulator": True},
+        ]
+        with patch.object(planner, "HARNESSES", entries):
+            single = planner.shard_matrix(entries, max_shards=1)
+            host_only = planner.shard_matrix([entries[0]], max_shards=1)
+        self.assertEqual(single, [{"shard": "1/1", "harnesses": "Host,Sim", "theos": True, "simulator": True}])
+        self.assertEqual(host_only, [{"shard": "1/1", "harnesses": "Host", "theos": False, "simulator": False}])
+
+    def test_cmd_plan_honors_max_shards_env_and_rejects_invalid(self):
+        entries = [
+            {"name": "A", "dir": "a", "run": "a", "weight": 2, "always": False, "deps": ()},
+            {"name": "B", "dir": "b", "run": "b", "weight": 2, "always": False, "deps": (), "simulator": True},
+        ]
+        with patch.object(planner, "HARNESSES", entries), patch.object(planner, "build_index", return_value=entries):
+            with patch.dict(planner.os.environ, {"HARNESS_MAX_SHARDS": "1"}):
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = planner.cmd_plan(SimpleNamespace(all=True, changed_from=None, github_output=None, max_shards=None))
+                self.assertEqual(rc, 0)
+                self.assertIn('"shard":"1/1"', buf.getvalue())
+                self.assertIn('"simulator":true', buf.getvalue())
+            for bad in ("0", "-2", "abc"):
+                with self.subTest(bad=bad), patch.dict(planner.os.environ, {"HARNESS_MAX_SHARDS": bad}):
+                    err = io.StringIO()
+                    with patch.object(planner.sys, "stderr", err):
+                        rc = planner.cmd_plan(SimpleNamespace(all=True, changed_from=None, github_output=None, max_shards=None))
+                    self.assertEqual(rc, 2)
 
     def test_all_simulator_harnesses_have_calibrated_weights(self):
         unweighted = [h["name"] for h in planner.HARNESSES
                       if h.get("simulator") is True and h.get("weight", 0) < 8]
         self.assertEqual(unweighted, [])
+
+
+class AppBuildCache(unittest.TestCase):
+    def test_simulator_pool_exports_and_cleans_app_cache(self):
+        captured = {}
+        with planner.simulator_pool() as pool:
+            cache_dir = pool.app_cache
+            self.assertIsNotNone(cache_dir)
+            with planner.tempfile.TemporaryFile() as out:
+                rc = planner.run_harness('printf "%s" "$HARNESS_APP_CACHE"', output=out, pool=pool)
+                self.assertEqual(rc, 0)
+                out.seek(0)
+                captured["env"] = out.read().decode()
+            self.assertEqual(captured["env"], str(cache_dir))
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            (cache_dir / "marker").write_text("ok")
+        self.assertFalse(Path(captured["env"]).exists())
+
+    def test_app_build_scripts_reuse_cache_and_bypass_on_overrides(self):
+        cases = [
+            ("harness/player/build.sh", "PlayerHarness.app", "OUT", {"SRC": "/nonexistent-src"}),
+            ("harness/player/build.sh", "PlayerHarness.app", "OUT", {"PLAYER_MAIN": "/nonexistent-main.m"}),
+            ("harness/player/build.sh", "PlayerHarness.app", "OUT", {"SG_DRIVER": "0"}),
+            ("harness/album/build.sh", "AlbumHarness.app", "HARNESS_BUILD_DIR", {"HARNESS_SRC": "/nonexistent-src"}),
+            ("harness/artist/build.sh", "ArtistHarness.app", "HARNESS_BUILD_DIR", {"HARNESS_HEADER_SOURCE": "/nonexistent.x"}),
+        ]
+        for script, app_name, out_var, override_env in cases:
+            with self.subTest(script=script, override=override_env), TemporaryDirectory() as tmp:
+                cache = Path(tmp) / "cache"
+                cached_app = cache / app_name
+                cached_app.mkdir(parents=True)
+                (cached_app / "marker.txt").write_text("cached-binary")
+                out_dir = Path(tmp) / "out"
+                env = {
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "HARNESS_APP_CACHE": str(cache),
+                    out_var: str(out_dir),
+                }
+                hit = subprocess.run(["sh", str(planner.REPO / script)], env=env,
+                                     capture_output=True, text=True, check=False)
+                self.assertEqual(hit.returncode, 0, hit.stderr)
+                self.assertIn("cached ", hit.stdout)
+                self.assertEqual((out_dir / app_name / "marker.txt").read_text(), "cached-binary")
+
+                # Override env must bypass the cache and attempt a real build (which fails cleanly
+                # because the fake override/THEOS path does not exist).
+                bypass_out = Path(tmp) / "bypass"
+                bypass_env = dict(env, **override_env)
+                bypass_env[out_var] = str(bypass_out)
+                bypass_env["THEOS"] = str(Path(tmp) / "missing-theos")
+                miss = subprocess.run(["sh", str(planner.REPO / script)], env=bypass_env,
+                                      capture_output=True, text=True, check=False)
+                self.assertNotEqual(miss.returncode, 0)
+                self.assertNotIn("cached ", miss.stdout)
 
 
 class ParallelExecution(unittest.TestCase):
