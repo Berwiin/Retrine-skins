@@ -732,6 +732,38 @@ static void checkCompletedBounds(void) {
     puts("completed records: 200-record budgets, active/current protection and evicted misses re-requested");
 }
 
+static void checkSpotifyHasCorrection(void) {
+    NSDictionary *previous;
+    @synchronized (sg_spotifyHas) { previous = [sg_spotifyHas copy]; [sg_spotifyHas removeAllObjects]; }
+    NSMutableArray<NSString *> *tracks = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 200; i++) {
+        NSString *track = fixtureTrackID();
+        [tracks addObject:track];
+        SGLyricsNoteSpotifyHas(track, i % 2 == 1);
+    }
+    void (^othersSurvive)(void) = ^{
+        for (NSUInteger i = 2; i < tracks.count; i++) CHECK(SGLyricsSpotifyHas(tracks[i]) == (NSInteger)(i % 2));
+    };
+    SGLyricsNoteSpotifyHas(tracks[0], YES);
+    CHECK(SGLyricsSpotifyHas(tracks[0]) == 1);
+    othersSurvive();
+    SGLyricsNoteSpotifyHas(tracks[1], NO);
+    CHECK(SGLyricsSpotifyHas(tracks[1]) == 0);
+    othersSurvive();
+    SGLyricsNoteSpotifyHas(tracks[3], YES);
+    othersSurvive();
+    CHECK(SGLyricsSpotifyHas(tracks[0]) == 1 && SGLyricsSpotifyHas(tracks[1]) == 0);
+    NSString *fresh = fixtureTrackID();
+    SGLyricsNoteSpotifyHas(fresh, YES);
+    CHECK(SGLyricsSpotifyHas(fresh) == 1);
+    @synchronized (sg_spotifyHas) {
+        CHECK(sg_spotifyHas.count <= 200);
+        [sg_spotifyHas removeAllObjects];
+        [sg_spotifyHas addEntriesFromDictionary:previous];
+    }
+    puts("spotify has_lyrics: resident corrections at 200 keep the other verdicts, new tracks stay bounded");
+}
+
 static void checkImportedDelivery(void) {
     sg_testLocalFile = YES;
     sg_importedReplies = [NSMutableDictionary dictionary];
@@ -5017,6 +5049,67 @@ static void checkUpNext(void) {
     sg_lastSeen = previousTrack;
 }
 
+static HarnessLyricsTrack *listTrack(NSString *key, NSString *title) {
+    HarnessLyricsTrack *track = [HarnessLyricsTrack new];
+    track.URI = [@"spotify:track:" stringByAppendingString:key];
+    track.trackTitle = title; track.artistName = @"Singer"; track.metadata = @{@"has_lyrics": @"true"};
+    return track;
+}
+
+static IMP sg_seenWriteOriginal;
+static NSUInteger sg_seenWrites;
+static void countSeenWrite(id dictionary, SEL selector, id object, id key) {
+    if (dictionary == sg_seenTracks) sg_seenWrites++;
+    ((void (*)(id, SEL, id, id))sg_seenWriteOriginal)(dictionary, selector, object, key);
+}
+
+// Lists reread their resident tracks many times a second; only a track the full table lacks may empty it.
+static void checkSeenTrackCapacity(void) {
+    NSString *previousID = sg_lastSeenID;
+    SPTPlayerTrack *previousTrack = sg_lastSeen;
+    NSDictionary *previousSeen;
+    @synchronized (sg_seenTracks) { previousSeen = [sg_seenTracks copy]; [sg_seenTracks removeAllObjects]; }
+    HarnessLyricsTrack *playing = listTrack(@"seen-playing", @"Playing");
+    SGKaraokeRememberTrack((id)playing, @"seen-playing");
+    sg_lastSeen = (id)playing; sg_lastSeenID = @"seen-playing";
+    NSMutableDictionary<NSString *, HarnessLyricsTrack *> *resident = [NSMutableDictionary dictionary];
+    for (NSUInteger i = 1; i < kSeenTracks; i++) {
+        NSString *key = [NSString stringWithFormat:@"seen-list-%03lu", (unsigned long)i];
+        resident[key] = listTrack(key, key);
+        SGKaraokeRememberTrack((id)resident[key], key);
+    }
+    BOOL (^residentIntact)(void) = ^BOOL {
+        if (SGKaraokeTrackFor(@"seen-playing") != (id)playing) return NO;
+        for (NSString *key in resident) if (SGKaraokeTrackFor(key) != (id)resident[key]) return NO;
+        return YES;
+    };
+    CHECK(sg_seenTracks.count == kSeenTracks && residentIntact());
+    Method write = class_getInstanceMethod(object_getClass(sg_seenTracks), @selector(setObject:forKeyedSubscript:));
+    sg_seenWriteOriginal = method_setImplementation(write, (IMP)countSeenWrite);
+    sg_seenWrites = 0;
+    for (NSUInteger read = 0; read < 3; read++) {
+        SGKaraokeRememberTrack((id)resident[@"seen-list-005"], @"seen-list-005");
+        SGKaraokeRememberTrack((id)playing, @"seen-playing");
+    }
+    CHECK(sg_seenWrites == 0 && sg_seenTracks.count == kSeenTracks && residentIntact());
+    CHECK([[(HarnessLyricsTrack *)SGKaraokeTrackFor(@"seen-list-005") metadata][@"has_lyrics"] isEqual:@"true"]);
+    HarnessLyricsTrack *replacement = listTrack(@"seen-list-005", @"Renamed");
+    replacement.metadata = @{@"has_lyrics": @"false"};
+    resident[@"seen-list-005"] = replacement;
+    SGKaraokeRememberTrack((id)replacement, @"seen-list-005");
+    CHECK(sg_seenWrites == 1 && sg_seenTracks.count == kSeenTracks && residentIntact());
+    CHECK([[(HarnessLyricsTrack *)SGKaraokeTrackFor(@"seen-list-005") trackTitle] isEqual:@"Renamed"]);
+    HarnessLyricsTrack *arrival = listTrack(@"seen-new", @"New");
+    SGKaraokeRememberTrack((id)arrival, @"seen-new");
+    CHECK(sg_seenTracks.count == 2 && SGKaraokeTrackFor(@"seen-new") == (id)arrival);
+    CHECK(SGKaraokeTrackFor(@"seen-playing") == (id)playing && !SGKaraokeTrackFor(@"seen-list-001"));
+    CHECK(sg_seenWrites == 3);
+    method_setImplementation(write, sg_seenWriteOriginal);
+    @synchronized (sg_seenTracks) { [sg_seenTracks removeAllObjects]; [sg_seenTracks addEntriesFromDictionary:previousSeen]; }
+    sg_lastSeenID = previousID; sg_lastSeen = previousTrack;
+    puts("seen tracks: resident rereads and same-ID replacement keep a full table; a new track empties it but for the playing one");
+}
+
 #import "Core/SGFileHash.h"
 #import "pixie-check.inc"
 // Store fixtures without a player object report their visit directly to the playback owner.
@@ -6235,6 +6328,7 @@ int main(void) {
         checkBackgroundRetainedPrefetch(NO);
         checkUpNext();
         if (aheadOnly) { puts("lyrics up-next: replacement, coalescing, stale result and foreground gate passed"); return 0; }
+        checkSeenTrackCapacity();
         checkTranslationDelivery();
         checkStoredTranslationLanguage();
         checkLiveTranslations();
@@ -6242,6 +6336,7 @@ int main(void) {
         checkSpicyCancellation();
         checkCredentialFallback();
         checkCompletedBounds();
+        checkSpotifyHasCorrection();
         checkImportedDelivery();
         checkSongImport();
         checkFileDeliveryReview();

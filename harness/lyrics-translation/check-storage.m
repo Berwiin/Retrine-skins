@@ -593,6 +593,23 @@ static void checkAIUnavailableStorage(void) {
     clearFixture(fixture);
     SGLyricsDeleteSavedTranslations();
 }
+static void checkWarmAIReadPreparesOnce(void) {
+    SGLyricsDeleteSavedTranslations();
+    __block BOOL saved = NO;
+    SGLyricsSaveAIWithCompletion(@"notes", @"warm-read", @"ko", @{@"line":@"saved note"}, ^(BOOL ok, NSError *error) {
+        CHECK(ok && !error); saved = YES;
+    });
+    // The save enqueues its summary before completing; drain it before measuring the lookup.
+    waitFor(^BOOL { return saved; });
+    SGLyricsSavedAI(@"notes", @"barrier", @"ko");
+    NSUInteger before = flushCount;
+    CHECK([SGLyricsSavedAI(@"notes", @"warm-read", @"ko")[@"line"] isEqual:@"saved note"]);
+    CHECK(flushCount - before == 4);
+    before = flushCount;
+    CHECK(!SGLyricsSavedAI(@"notes", @"warm-missing", @"ko"));
+    CHECK(flushCount - before == 4);
+    SGLyricsDeleteSavedTranslations();
+}
 static void checkImportedReadInvalidation(void) {
     for (NSNumber *ai in @[@NO, @YES]) {
         SGLyricsDeleteSavedTranslations();
@@ -928,6 +945,7 @@ static void checkDurableStorage(void) {
     checkAIDeletionReadInvalidation();
     checkAIUnrelatedSaveRead();
     checkAIUnavailableStorage();
+    checkWarmAIReadPreparesOnce();
     checkImportedReadInvalidation();
     checkAsyncTranslationDeletion();
     checkPreviewSurvivesUnlock();

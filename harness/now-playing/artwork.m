@@ -1510,6 +1510,67 @@ static void lockScreenMotionIssue160Checks(void) {
     nativeInfo(nil);
 }
 
+static NSUInteger metadataReads;
+@interface HarnessCountingTrack : SPTPlayerTrack
+@end
+@implementation HarnessCountingTrack
+- (NSDictionary<NSString *, NSString *> *)metadata {
+    metadataReads++;
+    return [super metadata];
+}
+@end
+
+static NSUInteger metadataReadsDuring(void (^work)(void)) {
+    Class plain = object_getClass(state.track);
+    object_setClass(state.track, HarnessCountingTrack.class);
+    metadataReads = 0;
+    work();
+    object_setClass(state.track, plain);
+    return metadataReads;
+}
+
+static NSUInteger presentationMetadataReads(void) {
+    id<SGPlayerStateObserver> presentation = nil;
+    for (id<SGPlayerStateObserver> observer in observers.allObjects) {
+        if ([observer isKindOfClass:NSClassFromString(@"SGLockMotionPresentation")]) presentation = observer;
+    }
+    if (!presentation) HARNESS_FAIL(@"the lock motion presentation observes the player");
+    return metadataReadsDuring(^{ [presentation playerStateDidReport:state]; });
+}
+
+static void inactiveMotionMetadataChecks(void) {
+    // Undarkened, so the published preview's pixels are the late cover's own.
+    background(@{@"darkness": @0});
+    supported = @[MPNowPlayingInfoProperty3x4AnimatedArtwork];
+    nativeInfo(nil);
+    track(@"inactive-motion-metadata", SGLockArtworkOff, nil, @[]);
+    harnessMetadata(@{@"album_title": @"Inactive"});
+    check(presentationMetadataReads() == 0, @"Off: a same-track report does not read track metadata for motion");
+    choose(SGLockArtworkLyrics);
+    check(presentationMetadataReads() == 0, @"Lyrics: a same-track report does not read track metadata for motion");
+
+    choose(SGLockArtworkOff);
+    harnessMetadata(@{});
+    // With the lookup held no fallback cover is pending, so only picture resolution reads metadata.
+    harnessHoldLookup = YES;
+    choose(SGLockArtworkEverySong);
+    check(heldLookupCallbacks.count == 1, @"Every song: the same-track motion lookup is held");
+    harnessMetadata(@{@"image_xlarge_url": coverURL(@"inactive-motion-late")});
+    check(presentationMetadataReads() == 1, @"Every song: a paused report with a late picture reads track metadata once");
+    check(presentationMetadataReads() == 0, @"Every song: once the track names its picture, later reports do not read it again");
+    harnessHoldLookup = NO;
+    finishHeldLookup();
+    coverMetadata(@"inactive-motion-late");
+    finishCover(@"inactive-motion-late", red);
+    check(await(^BOOL { return artwork() && sameImage(preview(artwork()), red); }),
+          @"Every song enabled on the same track after Off and Lyrics recovers the late metadata cover");
+
+    choose(SGLockArtworkOff);
+    check(!artwork(), @"switching Every song off takes its published motion away");
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{} forName:NSArgumentDomain];
+    nativeInfo(nil);
+}
+
 void artworkChecks(void) {
     red = image(UIColor.redColor);
     blue = image(UIColor.blueColor);
@@ -2237,6 +2298,12 @@ void artworkChecks(void) {
     HARNESS_AWAIT(artwork() && ![name(artwork()) containsString:file.lastPathComponent]);
     check([[[NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyLastTrack] objectForKey:@"albumURI"] isEqual:unavailableAlbum],
           @"album-only report persists the last track's album");
+    check(metadataReadsDuring(^{ SGLyricsArtworkSetMotion(SGURIString(state.track.URI), file); }) > 0,
+          @"installing moving lyrics artwork reads the current track for its album");
+    HARNESS_AWAIT([name(artwork()) containsString:file.lastPathComponent]);
+    check(metadataReadsDuring(^{ SGLyricsArtworkSetMotion(nil, nil); }) == 0,
+          @"clearing moving lyrics artwork reads no track metadata");
+    HARNESS_AWAIT(artwork() && ![name(artwork()) containsString:file.lastPathComponent]);
 
     NSArray *seekLines = @[lineOf(@"Held", 0, 900), lineOf(@"Passed", 1000, 1900),
         lineOf(@"Obsolete", 2000, 2900), lineOf(@"Demand", 3000, 3900), lineOf(@"Wanted", 4000, 4900)];
@@ -2630,6 +2697,7 @@ void artworkChecks(void) {
     choose(SGLockArtworkOff);
     skipRaceChecks();
     lockScreenMotionIssue160Checks();
+    inactiveMotionMetadataChecks();
     interleavedMode();
     playerDeadlines();
     failedLookup();

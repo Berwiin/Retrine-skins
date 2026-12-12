@@ -1340,7 +1340,7 @@ static NSString *idOf(SPTPlayerTrack *track) {
 }
 
 // Tracks come in from the player and from every list that reads their metadata, so when the table
-// is full it is emptied, all but the track playing, whose name the next lyrics request needs.
+// is full a new track empties it, all but the track playing, whose name the next lyrics request needs.
 void SGKaraokeRequestLyrics(NSString *trackID) {
     requestLyrics(trackID, YES);
 }
@@ -1374,7 +1374,9 @@ static void importsChanged(NSArray<NSString *> *uris) {
 
 static void remember(SPTPlayerTrack *track, NSString *trackID) {
     @synchronized (sg_seenTracks) {
-        if (sg_seenTracks.count >= kSeenTracks) {
+        SPTPlayerTrack *resident = sg_seenTracks[trackID];
+        if (resident == track) return;
+        if (!resident && sg_seenTracks.count >= kSeenTracks) {
             [sg_seenTracks removeAllObjects];
             SPTPlayerTrack *playing = sg_lastSeen;
             NSString *playingID = playing ? idOf(playing) : nil;

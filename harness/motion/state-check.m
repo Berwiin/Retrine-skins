@@ -23,6 +23,12 @@
 @implementation SPTPlayerTrack
 @dynamic artistURI, provider;
 @end
+static NSUInteger countedMetadataReads;
+@interface CountedTrack : SPTPlayerTrack
+@end
+@implementation CountedTrack
+- (NSDictionary *)metadata { countedMetadataReads++; return [super metadata]; }
+@end
 @interface SPTPlayerState ()
 @property (nonatomic, readwrite) SPTPlayerTrack *track;
 @property (nonatomic, readwrite) NSArray *future;
@@ -1388,7 +1394,7 @@ int main(int argc, char **argv) {
         publish(state);
         CHECK([walkCanvas.absoluteString isEqual:@"https://fixture.invalid/late.mp4"]);
         [requested removeAllObjects];
-        SPTPlayerTrack *a = [SPTPlayerTrack new]; a.URI = @"spotify:track:a";
+        SPTPlayerTrack *a = [CountedTrack new]; a.URI = @"spotify:track:a";
         a.trackTitle = @"OMG!"; a.artistName = @"Tiësto";
         a.metadata = @{@"album_title": @"F1 The Album", @"album_uri": @"spotify:album:0000000000000000000001", @"artist_name": @"Tiësto", @"artist_name:1": @"Sexyy Red"};
         SPTPlayerTrack *b = [SPTPlayerTrack new]; b.URI = @"spotify:track:b";
@@ -1427,6 +1433,15 @@ int main(int argc, char **argv) {
         [follower restart];
         CHECK(current.cancelled && ahead.cancelled);
         CHECK(requested.count == beforeSuspending);
+        NSDictionary *declinedMetadata = a.metadata;
+        NSMutableDictionary *lateWhileDeclined = declinedMetadata.mutableCopy;
+        lateWhileDeclined[@"canvas.url"] = @"https://fixture.invalid/declined-late.mp4";
+        a.metadata = lateWhileDeclined;
+        countedMetadataReads = 0;
+        publish(state);
+        publish(state);
+        CHECK(countedMetadataReads == 0 && requested.count == beforeSuspending);
+        a.metadata = declinedMetadata;
         visible = YES;
         [follower restart];
         CHECK(requested.count == beforeSuspending + 2);

@@ -451,9 +451,9 @@ static NSDictionary *readAI(NSURL *file, NSError **problem) {
     if (sg_unsavedTranslations[file]) return sg_unsavedTranslations[file];
     NSError *error = prepareColdRead(file);
     if (error) { if (problem) *problem = error; return nil; }
-    if (!prepareStore()) { if (problem) *problem = sg_storageError; return nil; }
     NSDictionary *saved = [store() read:@"AI" key:file.lastPathComponent error:&error];
-    if (error) { sg_storageError = error; if (problem) *problem = error; }
+    sg_storageError = error;
+    if (error && problem) *problem = error;
     return saved;
 }
 NSDictionary<NSString *, NSString *> *SGLyricsSavedAI(NSString *kind, NSString *track, NSString *variant) {

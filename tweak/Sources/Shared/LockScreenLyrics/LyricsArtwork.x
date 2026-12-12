@@ -656,8 +656,8 @@ void SGLyricsArtworkSetMotion(NSString *uri, NSURL *file) {
     }
     sg_motionURI = uri;
     sg_motion = file;
-    NSDictionary *metadata = SGPlayerState().track.metadata;
-    sg_motionAlbum = file && [metadata isKindOfClass:NSDictionary.class] ? metadata[@"album_uri"] : nil;
+    NSDictionary *metadata = file ? SGPlayerState().track.metadata : nil;
+    sg_motionAlbum = [metadata isKindOfClass:NSDictionary.class] ? metadata[@"album_uri"] : nil;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (SGLockArtworkShowsLyrics(SGLockScreenArtwork())) tick();
     });

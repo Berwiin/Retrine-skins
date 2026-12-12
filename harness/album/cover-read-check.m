@@ -15,6 +15,7 @@ UIColor *SGRAccentColor(void) { return nil; }
 static NSArray<NSValue *> *givenFaces;
 static BOOL visionFails;
 static NSArray<NSValue *> *detectedFaces;
+extern NSUInteger SGRCoverReadTestClusterings;
 
 BOOL SGRCoverReadTestSubjects(CGImageRef bitmap, SGRCoverVision vision, NSArray<NSValue *> **faces, NSArray<NSValue *> **objects) {
     if (visionFails) return NO;
@@ -91,6 +92,7 @@ int main(void) {
     @autoreleasepool {
         // Solid: a flat border with centred art, dark, light and red; the art's bottom (80% of the side) and 5 points
         // more is where it stops being sharp, under 0.86.
+        SGRCoverReadTestClusterings = 0;
         SGRCoverReading *dark = readFinal(solidDarkCover());
         expectKind(@"solid dark", dark, SGRCoverKindSolidDark);
         expectFamily(@"solid dark", dark, 0, 0, 0.2);
@@ -111,6 +113,7 @@ int main(void) {
         SGRCoverReading *red = readFinal(solidRedCover());
         expectKind(@"solid red", red, SGRCoverKindSolidColour);
         expectFamily(@"solid red", red, 10, 45, 0.44 + 0.005);
+        if (SGRCoverReadTestClusterings) HARNESS_FAIL(@"solid covers: clustered %lu times, not 0", (unsigned long)SGRCoverReadTestClusterings);
 
         // Broken along 8% of the border it is still solid; with the art over 72% of the side it is not.
         expectKind(@"marked sleeve", readFinal(markedSleeveCover()), SGRCoverKindSolidDark);
@@ -125,7 +128,9 @@ int main(void) {
 
         // Dark with a large orange accent: the orange, not the dark.
         givenFaces = @[];
+        SGRCoverReadTestClusterings = 0;
         NSArray<SGRCoverReading *> *accentReadings = readAll(darkAccentCover());
+        if (SGRCoverReadTestClusterings != 1) HARNESS_FAIL(@"dark accent: clustered %lu times, not once", (unsigned long)SGRCoverReadTestClusterings);
         SGRCoverReading *accent = accentReadings.lastObject;
         expectKind(@"dark accent", accent, SGRCoverKindDarkAccent);
         expectFamily(@"dark accent", accent, 40, 85, 0.44 + 0.005);

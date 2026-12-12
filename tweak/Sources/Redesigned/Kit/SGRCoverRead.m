@@ -365,8 +365,15 @@ static int compareRanked(const void *one, const void *other) {
     return a < b ? -1 : a > b;
 }
 
+#ifdef SGR_COVER_READ_TEST
+NSUInteger SGRCoverReadTestClusterings;
+#endif
+
 // k-means from the samples at the six quantiles of lightness, so the same picture always clusters the same.
 static void cluster(const Sample *sample, Cluster clusters[kClusterCount]) {
+#ifdef SGR_COVER_READ_TEST
+    SGRCoverReadTestClusterings++;
+#endif
     size_t count = sample->opaqueCount;
     Ranked *ranked = malloc(sizeof(Ranked) * count);
     size_t n = 0;
@@ -464,7 +471,6 @@ static Measures measure(const Sample *sample) {
     m.meanL = sumL / count;
     m.meanChroma = sumChroma / count;
     m.darkShare = (CGFloat)dark / count;
-    cluster(sample, m.clusters);
     return m;
 }
 
@@ -713,6 +719,7 @@ BOOL SGRCoverRead(UIImage *image, void (^done)(SGRCoverReading *reading)) {
             } else {
                 Measures m = measure(sample);
                 BOOL solid = isSolid(&m);
+                if (!solid) cluster(sample, m.clusters);
                 SGRCoverReading *pixels = classify(sample, &m, nil, nil, solid);
                 SGRCoverReading *final = pixels;
                 if (!solid) {

@@ -292,10 +292,13 @@ void SGLockMotionShowPlain(BOOL plain) {
 }
 
 // The picture the track names, so the songs of an album share a clip; the track itself when it names none.
-static NSString *pictureOf(SPTPlayerTrack *track, NSDictionary *metadata) {
-    for (NSString *field in @[@"image_xlarge_url", @"image_large_url", @"image_url"]) {
-        id value = metadata[field];
-        if ([value isKindOfClass:NSString.class] && [value length]) return value;
+static NSString *pictureOf(SPTPlayerTrack *track) {
+    NSDictionary *metadata = track.metadata;
+    if ([metadata isKindOfClass:NSDictionary.class]) {
+        for (NSString *field in @[@"image_xlarge_url", @"image_large_url", @"image_url"]) {
+            id value = metadata[field];
+            if ([value isKindOfClass:NSString.class] && [value length]) return value;
+        }
     }
     return SGURIString(track.URI);
 }
@@ -518,10 +521,9 @@ static void retryPresentation(void) {
         BOOL titleChanged = NO;
         NSString *uri = SGURIString(state.track.URI);
         if (sg_trackURI.length && [uri isEqualToString:sg_trackURI]) {
-            NSDictionary *metadata = [state.track.metadata isKindOfClass:NSDictionary.class] ? state.track.metadata : nil;
-            NSString *freshPicture = pictureOf(state.track, metadata);
-            if ([sg_picture isEqualToString:sg_trackURI] && freshPicture.length && ![freshPicture isEqualToString:sg_trackURI]) {
-                sg_picture = freshPicture;
+            if (motionOn(sg_choice) && [sg_picture isEqualToString:sg_trackURI]) {
+                NSString *freshPicture = pictureOf(state.track);
+                if (![freshPicture isEqualToString:sg_trackURI]) sg_picture = freshPicture;
             }
             NSString *title = state.track.trackTitle;
             if (title.length && ![title isEqualToString:sg_title]) {
@@ -575,11 +577,10 @@ static void startLockMotion(void) {
             sg_nativeArtwork = nil;
             sg_authoritativeCover = NO;
             sg_settingsPending = NO;
-            NSDictionary *metadata = [state.track.metadata isKindOfClass:NSDictionary.class] ? state.track.metadata : nil;
             NSString *title = state.track.trackTitle;
             sg_title = (sameTrack && !title.length) ? sg_title : title;
             sg_trackURI = uri;
-            sg_picture = pictureOf(state.track, metadata);
+            sg_picture = motionOn(nextChoice) ? pictureOf(state.track) : nil;
             sg_choice = nextChoice;
             if (!motionOn(sg_choice)) atomic_store(&sg_demandAt, 0);
             return motionOn(sg_choice);

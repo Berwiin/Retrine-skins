@@ -1972,7 +1972,7 @@ void SGLyricsNoteSpotifyHas(NSString *trackID, BOOL has) {
     @synchronized (sg_spotifyHas) {
         NSNumber *noted = sg_spotifyHas[trackID];
         if (noted && noted.boolValue == has) return;
-        if (sg_spotifyHas.count >= kNotedTracks) [sg_spotifyHas removeAllObjects];
+        if (!noted && sg_spotifyHas.count >= kNotedTracks) [sg_spotifyHas removeAllObjects];
         sg_spotifyHas[trackID] = @(has);
     }
 }
