@@ -27,6 +27,8 @@
 #import "Shared/WireGuard/SGWGABI.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/SpeedPitch.h"
+#import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SongMenu.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "ContextMenu.h"
 #import "MenuLayout.h"
@@ -49,7 +51,6 @@ static NSString *const kSheetClass = @"_TtC24ContextMenu_InternalImpl25ContextMe
 static NSString *const kCreateSheetClass = @"_TtC30PlaylistCreation_SheetPageImpl35BICreatePlaylistSheetViewController";
 // How recent a touch on the Library's + must be for the Create sheet that comes to be its menu's.
 static const NSTimeInterval kCreateTouchWindow = 2;
-static NSString *const kTopMenu = @"com.retrine.systemmenu.top";
 static NSString *const kQuickMenu = @"com.retrine.systemmenu.quick";
 static NSString *const kLeadMenu = @"com.retrine.systemmenu.lead";
 static NSString *const kMoreMenu = @"com.retrine.systemmenu.more";
@@ -431,6 +432,7 @@ static void raiseHost(UIView *container) {
     // A quick pick is waiting for the rows, which keeps the poll going after the menu has gone.
     BOOL _waiting;
     SGRMenuLayout *_layout;
+    NSString *_songHeader;
     NSArray<UIMenuElement *> *_leadItems, *_modItems;
     NSTimer *_poll;
     BOOL _rowsActive, _rowsRequested, _rowsExhausted, _readingRows;
@@ -799,7 +801,7 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
         if (more.count) [main addObject:[UIMenu menuWithTitle:SGL(@"menu.more", @"More")
             image:SGRShowMenuIcons() ? [UIImage systemImageNamed:@"ellipsis.circle"] : nil identifier:kUserMore options:0 children:more]];
     }
-    return [UIMenu menuWithTitle:@"" image:nil identifier:kTopMenu options:0 children:main];
+    return [UIMenu menuWithTitle:_songHeader ?: @"" image:nil identifier:SGRPlayerMenuID options:0 children:main];
 }
 
 - (UIMenu *)menu {
@@ -809,6 +811,14 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
     }
     if (SGBelowiOS26() && !self.items && _groups) return [UIMenu menuWithChildren:[self rowElements]];
     if (!self.items) return [UIMenu menuWithChildren:@[[self deferredRows]]];
+    if (SGHidden(SGKeySongMenuAlbum)) {
+        SPTPlayerTrack *track = SGPlayerState().track;
+        if (SGSongMenuTrack(SGURIString(track.URI))) {
+            NSDictionary *metadata = track.metadata;
+            if ([metadata isKindOfClass:NSDictionary.class])
+                _songHeader = SGSongMenuSubtitle(track.artistName, metadata[@"album_title"]);
+        }
+    }
     _layout = SGRPlayerMenuLayout();
     _leadItems = self.lead ? self.lead(self.anchor) : @[];
     _modItems = self.items(self.anchor);

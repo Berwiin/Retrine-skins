@@ -257,7 +257,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "redesign.player.hideContext redesign.player.hideRepeat redesign.player.hideShuffle redesign.player.landscape redesign.player.lyricLine redesign.player.movingBackground "
             "redesign.player.musicIcons redesign.player.litDevice redesign.player.queueHistory redesign.player.rollingDigits redesign.player.starAdd redesign.player.addStyle redesign.player.volume redesign.playlist.coverViewer redesign.playlist.creatorLine "
             "redesign.playlist.creatorPicture redesign.playlist.description redesign.playlist.menuSortMix redesign.savedMark redesign.search.glassCards showCacheLimit simplifyTitles "
-            "sing sing.button sing.ignoreHeat sing.ignoreMemory sing.prepareAhead sing.runsOn sing.spatial sleepTimer.fade speed.pitchFollows speed.remember sponsorblock.enabled sponsorblock.haptics "
+            "sing sing.button sing.ignoreHeat sing.ignoreMemory sing.prepareAhead sing.runsOn sing.spatial sleepTimer.fade songMenu.album speed.pitchFollows speed.remember sponsorblock.enabled sponsorblock.haptics "
             "sponsorblock.minDuration sponsorblock.overlay sponsorblock.respectManualSeek stats.recap.announce stats.record stock visualizer.ignoreHeat visualizer.shuffle "
             "dsp dsp.bass dsp.bass.gain dsp.compander dsp.compander.time dsp.convolver dsp.convolver.mode dsp.crossfeed dsp.crossfeed.mode dsp.ddc dsp.eq dsp.geq dsp.limiterRelease "
             "dsp.limiterThreshold dsp.liveprog dsp.postGain dsp.reverb dsp.reverb.amount dsp.reverb.preset dsp.tube dsp.tube.drive dsp.wide dsp.wide.level "

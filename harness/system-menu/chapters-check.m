@@ -12,6 +12,7 @@
 #import "Core/SGCore.h"
 #import "Headers/SPTPlayer.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SongMenuHeader.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -85,6 +86,8 @@ UIColor *SGRInkPlainColor(UIView *view, CGFloat floorAlpha, CGFloat add) { retur
 @end
 @implementation MockTrack
 - (id)URI { return self.mockURI; }
+- (NSString *)artistName { return @"Artist"; }
+- (NSDictionary *)metadata { return @{@"album_title": @"Record"}; }
 @end
 
 @interface MockState : SPTPlayerState
@@ -723,6 +726,36 @@ static void runChecks(void) {
     UIAction *fallbackAction = findAction(fallbackMenu.children, @"chapters");
     check(fallbackAction && [fallbackAction.title isEqualToString:@"Chapters"],
           [NSString stringWithFormat:@"empty control label falls back to localized Chapters (got %@)", fallbackAction.title]);
+
+    UIView *sheet = [UIView new], *header = [UIView new];
+    header.accessibilityIdentifier = @"Components.UI.ContextMenuHeader";
+    header.accessibilityLabel = @"한 숨, 최유리";
+    [sheet addSubview:header];
+    UILabel *song = [UILabel new], *artist = [UILabel new];
+    song.accessibilityIdentifier = artist.accessibilityIdentifier = @"Encore.Label-internal";
+    song.text = @"한 숨";
+    artist.attributedText = [[NSAttributedString alloc] initWithString:@"최유리"];
+    [header addSubview:song];
+    [header addSubview:artist];
+    UIView *root = nil;
+    UILabel *label = SGSongMenuArtistLabel(sheet, &root);
+    SGSongMenuShowAlbum(root, label, @"Record");
+    SGSongMenuShowAlbum(root, label, @"Record");
+    check([song.text isEqual:@"한 숨"] && [artist.text isEqual:@"최유리 • Record"] &&
+          [header.accessibilityLabel isEqual:@"한 숨, 최유리 • Record"], @"Encore sheet updates the subtitle and VoiceOver exactly once");
+
+    id previous = [defaults objectForKey:SGKeySongMenuAlbum];
+    SGSetEnabled(SGKeySongMenuAlbum, YES);
+    check(!buildMenuForMoreButton(moreBtn).title.length, @"episode keeps its untitled menu even with album metadata");
+    gTrack.mockURI = @"spotify:playlist:37i9dQZF1F5p3rmiWPIYgZ?track=spotify:track:0VjIjW4GlUZAMYd2vXMi3b";
+    check(!buildMenuForMoreButton(moreBtn).title.length, @"track inside playlist query is not a song menu");
+    gTrack.mockURI = @"spotify:track:0VjIjW4GlUZAMYd2vXMi3b?context=spotify:playlist:37i9dQZF1F5p3rmiWPIYgZ&rowId=abc";
+    check([buildMenuForMoreButton(moreBtn).title isEqual:@"Artist • Record"], @"song menu shows artist and album");
+    SGSetEnabled(SGKeySongMenuAlbum, NO);
+    check(!buildMenuForMoreButton(moreBtn).title.length, @"next song menu honors toggle off");
+    if (previous) [defaults setObject:previous forKey:SGKeySongMenuAlbum];
+    else [defaults removeObjectForKey:SGKeySongMenuAlbum];
+    SGPrefsChanged();
 
     // 5. Verify English and Korean localized labels in shipped Retrine.bundle.
     const char *bundleEnv = getenv("RETRINE_BUNDLE");

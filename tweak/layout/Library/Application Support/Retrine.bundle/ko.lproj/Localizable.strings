@@ -16,6 +16,9 @@
 "menu.player" = "플레이어 메뉴";
 "menu.reset" = "기본값으로 재설정";
 "menu.section" = "메뉴";
+"menu.song_album.title" = "곡 메뉴에 앨범 이름 표시";
+"menu.song_album.subtitle" = "곡의 더보기 메뉴에서 아티스트 이름 옆에 앨범 이름을 표시합니다";
+"menu.song_album.keywords" = "노래 트랙 컨텍스트 메뉴 부제목 플레이리스트 재생 화면";
 "menu.spotify" = "Spotify 옵션";
 "menu.spotify_discover_hint" = "곡의 ⋯ 메뉴를 한 번 열면 여기에 Spotify 옵션이 개별 항목으로 표시됩니다.";
 "menu.spotify_item_fallback" = "Spotify 옵션 (%@)";

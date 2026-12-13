@@ -14,6 +14,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsMeanings/Meanings.h"
 #import "Shared/Player/PlayerSettings.h"
+#import "Shared/Player/SongMenu.h"
 #import "Shared/Player/AudioQuality.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
@@ -128,6 +129,17 @@ UIViewController *SGAppearancePage(void) {
     NSMutableArray *sections = [(SGRedesignedUIStored() ? SGRAppearanceSections() : SGNativeAppearanceSections()) mutableCopy];
     for (SGModSection *section in sections)
         foundBy(section.rows, SGL(@"settings.search.appearance.look.keywords", @"theme colour color accent typeface amoled black dark"));
+    NSString *menus = SGL(@"menu.section", @"Menus");
+    SGModRow *album = SGOptionRow(SGL(@"menu.song_album.title", @"Album in song menus"),
+        SGL(@"menu.song_album.subtitle", @"Show the album name next to the artist in a song’s More menu"), SGKeySongMenuAlbum);
+    SGSearchKeywords(album, SGL(@"menu.song_album.keywords", @"track context menu subtitle playlist player"));
+    SGWithSymbol(album, @"opticaldisc");
+    SGModSection *menuSection = nil;
+    for (SGModSection *section in sections) {
+        if ([section.title isEqualToString:menus]) menuSection = section;
+    }
+    if (menuSection) menuSection.rows = [menuSection.rows arrayByAddingObject:album];
+    else [sections addObject:SGSection(menus, @[album])];
     NSString *pagesHeader = SGL(@"settings.appearance.pages.header", @"Pages & badges");
     SGModRow *planLabel = SGPlanLabelRow();
     SGModSection *pagesSection = nil;

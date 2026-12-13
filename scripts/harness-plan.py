@@ -249,6 +249,8 @@ HARNESSES = [
      "builders": ["harness/system-menu/build.sh"], "run": "sh harness/system-menu/legacy-check.sh"},
     {"name": "Podcast chapters menu", "dir": "system-menu", "theos": True,
      "run": "sh harness/system-menu/chapters-check.sh"},
+    {"name": "Song menu album", "dir": "system-menu",
+     "run": "sh harness/system-menu/song-check.sh"},
     {"name": "Home hooks on other pages", "dir": "home-tiles", "theos": True,
      "run": "bash harness/home-tiles/label-scroll-check.sh"},
     {"name": "Volume bar haptics", "dir": "haptics-page",
