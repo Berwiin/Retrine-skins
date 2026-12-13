@@ -236,7 +236,6 @@ static CGFloat coverLift(UIView *tilt, UIView *cell) {
 }
 
 static void layOutCoversIn(UIWindow *window) {
-    if (!coverActive()) return;
     for (UIView *tilt in sg_tilts) {
         if (tilt.window == window) [tilt setNeedsLayout];
     }
@@ -378,8 +377,8 @@ static char kPreviewChange;
             old.CGRectValue.origin.y != now.CGRectValue.origin.y || old.CGRectValue.size.height != now.CGRectValue.size.height;
         if (!moved) return;
     }
-    if (NSThread.isMainThread) { if (coverActive()) [self.tilt setNeedsLayout]; }
-    else dispatch_async(dispatch_get_main_queue(), ^{ if (coverActive()) [self.tilt setNeedsLayout]; });
+    if (NSThread.isMainThread) [self.tilt setNeedsLayout];
+    else dispatch_async(dispatch_get_main_queue(), ^{ [self.tilt setNeedsLayout]; });
 }
 - (void)stop {
     self.tilt = nil;
@@ -1769,8 +1768,11 @@ static SGRPlayerArtworkWatcher *sg_artworkWatcher;
             }
             if (active) sg_artworkInactive = NO;
             if (sg_styleDeferred) SGRPlayerCoverStyleChanged();
-            for (UIView *tilt in sg_tilts) [tilt setNeedsLayout];
-            for (UIView *tilt in sg_placeholderTilts) [tilt setNeedsLayout];
+            // A pre-activation layout may have used the window's provisional safe area.
+            for (UIView *tilt in [sg_tilts.allObjects arrayByAddingObjectsFromArray:sg_placeholderTilts.allObjects]) {
+                [tilt setNeedsLayout];
+                if (tilt.window) [tilt layoutIfNeeded];
+            }
             if (foregrounding) {
                 bindPlayerHost();
                 scaleEveryCover(NO);
