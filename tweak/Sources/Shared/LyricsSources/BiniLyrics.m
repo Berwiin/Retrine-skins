@@ -102,7 +102,7 @@ SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
         searchByName(query, done);
         return;
     }
-    if (SGLyricsHostCooldownActive(@"spclient.wg.spotify.com", query.requestContext.bulk)) {
+    if (SGLyricsHostCooldownActive(@"spclient.wg.spotify.com", query.requestContext.userInitiated)) {
         NSTimeInterval until = SGLyricsHostRateLimitUntil(@"spclient.wg.spotify.com");
         searchByName(query, ^(SGLyricsResult *result) {
             if (!result) {
@@ -121,8 +121,7 @@ SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
             searchByName(query, done);
             return;
         }
-        SGLyricsRequestContext *fileContext = [SGLyricsRequestContext new];
-        fileContext.bulk = query.requestContext.bulk;
+        SGLyricsRequestContext *fileContext = [SGLyricsRequestContext childOf:query.requestContext];
         [query.requestContext onCancel:^{ [fileContext cancelRequests]; }];
         NSURL *isrcURL = [NSURL URLWithString:[NSString stringWithFormat:kByISRC, isrc]];
         SGLyricsSourceRequestIn(fileContext, isrcURL, nil, nil, ^(NSData *data, NSInteger status) {

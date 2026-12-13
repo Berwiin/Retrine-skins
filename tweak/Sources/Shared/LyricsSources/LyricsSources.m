@@ -7,6 +7,7 @@
 // Word timing first (the default) answers just as soon, then keeps looking for finer timing,
 // keeping source priority for ties. All at once keeps the first word-timed answer to arrive.
 #import "Core/SGCore.h"
+#import "Core/SGOptionalWork.h"
 #import "LyricsSources.h"
 #import "LyricsHosts.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -120,6 +121,7 @@ static SGLyricsRequestContext *invokeWalk(SGLyricsProvider *provider, SGLyricsQu
         return context;
     }
     SGLyricsRequestContext *context = SGLyricsRequestContext.new;
+    context.userInitiated = query.userInitiated;
     return invoke(context, provider, query, current, ^(SGLyricsResult *result, BOOL failed) {
         done(result, failed, providerConfirmedMiss(provider, context, result, failed));
     });
@@ -289,13 +291,6 @@ static void learnFrom(SGLyricsQuery *query, SGLyricsResult *result) {
 #pragma mark - the walk
 
 // Main queue only, except sg_missing and sg_credits.
-@interface SGLyricsInterest : NSObject
-@property (nonatomic, copy) NSString *track;
-@property (nonatomic, strong) id owner;
-@property (nonatomic, copy) BOOL (^valid)(void);
-@property (nonatomic, copy) void (^completion)(SGLyricsResult *, BOOL retired);
-@property (nonatomic) BOOL advance, retired;
-@end
 @implementation SGLyricsInterest
 @end
 
@@ -641,10 +636,11 @@ static void reloadTrack(NSString *trackID, BOOL unpin) {
     SGKaraokeForgetLyrics(trackID);
     [NSNotificationCenter.defaultCenter postNotificationName:unpin ? SGLyricsPinDidChangeNotification : SGLyricsDidReloadNotification object:trackID];
     if (waiting) {
+        for (SGLyricsInterest *interest in waiting) interest.userInitiated = YES;
         sg_waiting[trackID] = waiting;
         whenNamed(trackID, 0, waiting);
     }
-    SGKaraokeRequestLyrics(trackID);
+    SGKaraokeRequestExplicitly(trackID);
 }
 
 void SGLyricsUnpin(NSString *trackID) { reloadTrack(trackID, YES); }
@@ -746,14 +742,14 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
 // Sources that needed a name the query did not have when their turn came.
 @property (nonatomic, strong) NSMutableArray<NSString *> *passedOver;
 @property (nonatomic, strong) SGLyricsPinStamp *generation;
-@property (nonatomic) NSUInteger retries;
+@property (nonatomic) NSUInteger retries, recoveryInFlight;
 @property (nonatomic, copy) void (^remainingRecoveryRequests)(SGLyricsWalk *);
 @property (nonatomic, strong) SGLyricsLease *lease;
 @property (nonatomic, copy) NSArray *selection;
 @property (nonatomic, strong) SGLyricsResult *offline;
 @property (nonatomic, strong) SGLyricsDiskRecord *destination;
 @property (nonatomic) BOOL awaitingName;
-@property (nonatomic, strong) NSMutableSet<NSString *> *failures;
+@property (nonatomic, strong) NSMutableOrderedSet<NSString *> *failures;
 @property (nonatomic, strong) NSMutableSet<NSString *> *confirmedMisses;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, SGLyricsResult *> *answers;
 @property (nonatomic, strong) NSMutableArray<NSString *> *sequence;
@@ -802,6 +798,17 @@ void SGLyricsRevokeChangedRefreshes(void) {
     }
 }
 
+NSNotificationName const SGLyricsRecoveryDidChange = @"spotifyglass.lyrics.recoveryDidChange";
+
+BOOL SGLyricsRecoveryActive(NSString *track) {
+    SGLyricsWalk *walk = sg_walks[track];
+    return walk.retryScheduled || walk.recoveryInFlight;
+}
+
+static void recoveryChanged(SGLyricsWalk *walk) {
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsRecoveryDidChange object:walk.query.trackID];
+}
+
 static void retireWalk(NSString *track) {
     SGLyricsWalk *walk = sg_walks[track];
     cancelTimer(walk.hedgeTimer);
@@ -814,7 +821,9 @@ static void retireWalk(NSString *track) {
         }
         if (!walk.waiting.count) takeWaiters(track);
     }
+    BOOL recovering = SGLyricsRecoveryActive(track);
     [sg_walks removeObjectForKey:track];
+    if (recovering) recoveryChanged(walk);
     if (walk.inFlight.count) playbackRequestEnded();
     for (SGLyricsRequestContext *context in [walk.invocations copy]) [context cancelRequests];
     [walk.invocations removeAllObjects];
@@ -1119,6 +1128,7 @@ static void finish(SGLyricsWalk *walk) {
     cancelTimer(walk.hedgeTimer);
     cancelTimer(walk.budgetTimer);
     walk.finished = YES;
+    walk.query.userInitiated = NO;
     walk.deferred = NO;
     NSString *trackID = walk.query.trackID;
     fallBackOnDoubtful(walk);
@@ -1166,6 +1176,7 @@ static BOOL releaseAnswer(SGLyricsWalk *walk) {
     BOOL ready = merged.synced && merged.texts.count && merged.karaokeLines.count;
     BOOL hedged = !walk.concurrent && walk.inFlight.count && merged.karaokeLines.count;
     if (!walk.offline && !walk.answered && ((walk.typeFirst && ready) || hedged)) {
+        query.userInitiated = NO;
         publishAnswer(walk, NO);
         walk.answered = YES;
         settle([walk.waiting copy], sg_kept[query.trackID], NO);
@@ -1332,30 +1343,35 @@ static void recovered(SGLyricsWalk *walk, BOOL roundFinished) {
 }
 
 static BOOL refinementMayWait(SGLyricsWalk *walk) {
+    SGLyricsResult *kept = sg_kept[walk.query.trackID];
+    if (!walk.query.userInitiated && SGLyricsRecoveryPowerLimited() &&
+        (walk.offline || [kept isKindOfClass:SGLyricsResult.class] || SGKaraokeInstalledLines(walk.query.trackID).count)) return YES;
     if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive || !walk.typeFirst || !walk.answered)
         return NO;
-    SGLyricsResult *kept = sg_kept[walk.query.trackID];
     if ([kept isKindOfClass:SGLyricsResult.class] && kept.provisional && kept.synced && kept.karaokeLines.count) return YES;
     SGLyricsResult *answer = playbackAnswer(walk, walk.merged);
     return answer.synced && answer.karaokeLines.count;
 }
 
+static void parkWalk(SGLyricsWalk *walk) {
+    walk.deferred = YES;
+    if (walk.answered) return;
+    id retained = SGLyricsResolveAnswer(walk.query.trackID, NULL, NULL);
+    walk.answered = [retained isKindOfClass:SGLyricsResult.class];
+    settle([walk.waiting copy], retained == NSNull.null ? nil : retained, !retained);
+    pruneWalk(walk);
+}
+
 static BOOL deferWalk(SGLyricsWalk *walk, BOOL workPending) {
     BOOL blocked = !SGLyricsMayStartRequest() || SGLyricsRemotePathBlocked();
     if (!blocked && !(workPending && refinementMayWait(walk))) return NO;
-    walk.deferred = YES;
-    if (blocked && !walk.answered) {
-        id retained = SGLyricsResolveAnswer(walk.query.trackID, NULL, NULL);
-        settle([walk.waiting copy], retained == NSNull.null ? nil : retained, !retained);
-        pruneWalk(walk);
-    }
+    parkWalk(walk);
     return YES;
 }
 
 BOOL SGLyricsRecoveryPowerLimited(void) {
-    if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) return NO;
     NSProcessInfo *process = NSProcessInfo.processInfo;
-    return process.lowPowerModeEnabled || process.thermalState >= NSProcessInfoThermalStateSerious;
+    return SGOptionalWorkPowerReason(process.lowPowerModeEnabled, process.thermalState) != SGOptionalWorkAllowed;
 }
 
 static BOOL deferRecoveryForPower(SGLyricsWalk *walk) {
@@ -1373,9 +1389,14 @@ static void retryKeys(SGLyricsWalk *walk, NSArray<NSString *> *keys, NSUInteger 
         }
         if (!i) walk.retries++;
         NSString *key = keys[i];
+        walk.recoveryInFlight++;
         void (^done)(SGLyricsResult *, BOOL) = ^(SGLyricsResult *fresh, BOOL failed) {
+            walk.recoveryInFlight--;
+            if (!ownsWalk(walk)) return;
+            if (!walk.recoveryInFlight) recoveryChanged(walk);
             if (walk.settled || !pruneWalk(walk)) return;
-            if (!failed) [walk.failures removeObject:key];
+            [walk.failures removeObject:key];
+            if (failed) [walk.failures addObject:key];
             if ([key isEqualToString:@"@pin"]) {
                 if (fresh.karaokeLines.count || fresh.instrumental) {
                     walk.pinnedAnswered = YES;
@@ -1404,19 +1425,25 @@ static void recoverLater(SGLyricsWalk *walk) {
     if (resume) {
         walk.remainingRecoveryRequests = nil;
         resume(walk);
+        if (walk.recoveryInFlight) recoveryChanged(walk);
         return;
     }
     if (walk.retries >= SGLyricsRecoveryTries) return;
     NSArray *keys = blockers(walk);
     if (!keys.count) { recovered(walk, YES); return; }
+    // One provider pair per backoff interval. Failures rotate behind still-untried sources.
+    static const NSUInteger providersPerRound = 2;
+    if (keys.count > providersPerRound) keys = [keys subarrayWithRange:NSMakeRange(0, providersPerRound)];
     if (deferRecoveryForPower(walk) || (SGLyricsRemotePathBlocked() && deferWalk(walk, YES))) return;
     NSTimeInterval pause = MIN(SGLyricsRetryPause * pow(2, walk.retries), SGLyricsRetryPauseMost);
     walk.retryScheduled = YES;
+    recoveryChanged(walk);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(pause * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (!pruneWalk(walk)) return;
         walk.retryScheduled = NO;
         __block NSUInteger remaining = keys.count;
         retryKeys(walk, keys, 0, ^BOOL { return --remaining == 0; });
+        if (walk.deferred && !walk.recoveryInFlight) recoveryChanged(walk);
     });
 }
 
@@ -1593,8 +1620,8 @@ static void armWalkBudget(SGLyricsWalk *walk) {
             return;
         }
         if (refinementMayWait(active)) {
-            active.deferred = YES;
             active.budgetTimer = nil;
+            parkWalk(active);
             return;
         }
         active.budgetReached = YES;
@@ -1646,7 +1673,7 @@ static void launchWalk(SGLyricsWalk *walk, SGLyricsQuery *query) {
     walk.picked = chosen;
     walk.merged = [SGLyricsResult new];
     walk.passedOver = [NSMutableArray array];
-    walk.failures = [NSMutableSet set];
+    walk.failures = [NSMutableOrderedSet orderedSet];
     walk.confirmedMisses = [NSMutableSet set];
     walk.answers = [NSMutableDictionary dictionary];
     walk.doubtfulReplies = [NSMutableDictionary dictionary];
@@ -1690,6 +1717,9 @@ static void whenNamed(NSString *trackID, NSTimeInterval waited, NSMutableArray *
     }
     SGLyricsQuery *query = SGLyricsQueryFor(trackID);
     if (named(query) || waited >= kNameWait) {
+        for (SGLyricsInterest *interest in waiting) {
+            if (interest.userInitiated) query.userInitiated = YES;
+        }
         if (!named(query)) SGLog(@"lyrics: the player never named %@ in %.1fs", trackID, waited);
         launchWalk(walk ?: reserveWalk(trackID, query, SGLyricsSelection(), nil), query);
         return;

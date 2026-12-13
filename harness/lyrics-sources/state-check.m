@@ -110,7 +110,9 @@ static void holdableAfter(dispatch_time_t when, dispatch_queue_t queue, dispatch
 static BOOL sg_aheadAllowed = YES;
 static BOOL sg_expensivePath, sg_backgroundConsumer;
 static BOOL optionalForWatcher(BOOL expensive) {
-    return sg_aheadAllowed && (!sg_expensivePath || expensive) && SGEnabled(SGKeyLoadAhead);
+    NSProcessInfo *process = NSProcessInfo.processInfo;
+    return SGEnabled(SGKeyLoadAhead) && SGOptionalWorkReasonForInputs(process.lowPowerModeEnabled, process.thermalState,
+        sg_aheadAllowed, NO, sg_expensivePath, expensive) == SGOptionalWorkAllowed;
 }
 NSNotificationName const SGLyricsPiPDidChangeNotification = @"spotifyglass.lyrics.pip.didChange";
 static BOOL sg_pipActive;
@@ -1188,7 +1190,7 @@ static void drainReplies(void) {
     self.held = [NSMutableDictionary dictionary]; self.saved = [NSMutableDictionary dictionary];
     self.starts = [NSMutableArray array];
     __weak RecoveryFixture *weak = self;
-    for (NSString *key in @[@"musixmatch", @"netease", @"unison", @"genius", SGSpicyLyricsKey]) {
+    for (NSString *key in @[@"musixmatch", @"netease", @"unison", @"genius", SGSpicyLyricsKey, @"lrclib"]) {
         SGLyricsProvider *provider = SGLyricsProviderFor(key);
         self.saved[key] = (id)provider.ask ?: NSNull.null;
         provider.ask = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) {
@@ -1334,23 +1336,126 @@ static void underPowerConstraints(void (^check)(dispatch_block_t permitRecovery)
 
 static void checkConstrainedRecovery(void) {
     underPowerConstraints(^(dispatch_block_t permitRecovery) {
+        sg_testApplication.applicationState = UIApplicationStateActive;
         RefinementFixture *f = [RefinementFixture new];
         [f launch:0 keys:@[@"musixmatch", @"netease"] retireOnDelivery:NO];
         [f reply:@"musixmatch" track:f.track result:nil failed:YES];
         [f reply:@"netease" track:f.track result:madeUpLyrics(@"Lines", SGKaraokeTimingLine) failed:NO];
         sg_testApplication.applicationState = UIApplicationStateBackground;
-        [f advance];
+        SGLyricsResumeDeferred();
         CHECK(f.deliveries == 1);
         CHECK(!f.held.count);
         CHECK(!sg_recoveryClocks.count);
         sg_testApplication.applicationState = UIApplicationStateActive;
+        SGLyricsResumeDeferred();
+        CHECK(!f.held.count && !sg_recoveryClocks.count);
+        permitRecovery();
         SGLyricsResumeDeferred();
         [f advance];
         [f reply:@"musixmatch" track:f.track result:madeUpLyrics(@"Recovered", SGKaraokeTimingWords) failed:NO];
         CHECK([SGKaraokeLineText(SGKaraokeLinesForTrack(f.track).firstObject) isEqual:@"Recovered"]);
         [f restore];
     });
-    puts("lyrics: foreground resumes recovery parked by low power or serious heat");
+    underPowerConstraints(^(dispatch_block_t permitRecovery) {
+        RefinementFixture *f = [RefinementFixture new];
+        [f launch:1 keys:@[@"musixmatch", @"netease"] retireOnDelivery:NO];
+        [f reply:@"musixmatch" track:f.track result:madeUpLyrics(@"Initial lines", SGKaraokeTimingLine) failed:NO];
+        advanceTimers(8);
+        CHECK(f.deliveries == 1 && [f.delivery.provider isEqual:@"Initial lines"] && !f.held.count);
+        permitRecovery();
+        SGLyricsResumeDeferred();
+        [f reply:@"netease" track:f.track result:madeUpLyrics(@"Words", SGKaraokeTimingWords) failed:NO];
+        CHECK([SGKaraokeLineText(SGKaraokeLinesForTrack(f.track).firstObject) isEqual:@"Words"]);
+        [f restore];
+    });
+    puts("lyrics: foreground recovery and refinement wait for power or heat relief");
+}
+
+static void checkHotSpotifyRefinement(void) {
+    underPowerConstraints(^(dispatch_block_t permitRecovery) {
+        RefinementFixture *f = [RefinementFixture new];
+        SGLyricsWalk *walk = [f launch:1 keys:@[@"musixmatch", @"netease"] retireOnDelivery:NO];
+        SGKaraokeKeepSpotifyLines(f.track, madeUpLyrics(@"Spotify first", SGKaraokeTimingLine).karaokeLines);
+        advanceWalkTimers(walk, 2);
+        CHECK(f.held.count == 1);
+        [f reply:@"musixmatch" track:f.track result:nil failed:NO];
+        advanceWalkTimers(walk, 8);
+        CHECK(f.starts.count == 1 && f.deliveries == 1);
+        CHECK([SGKaraokeLineText(f.delivery.karaokeLines.firstObject) isEqual:@"Spotify first"]);
+        CHECK(!f.held.count && [SGKaraokeLineText(SGKaraokeInstalledLines(f.track).firstObject) isEqual:@"Spotify first"]);
+        permitRecovery();
+        SGLyricsResumeDeferred();
+        [f reply:@"netease" track:f.track result:madeUpLyrics(@"Cooled", SGKaraokeTimingWords) failed:NO];
+        CHECK(f.deliveries == 1 && [SGKaraokeLineText(SGKaraokeInstalledLines(f.track).firstObject) isEqual:@"Cooled"]);
+        [f restore];
+    });
+}
+
+static void checkBudgetRecoveryPacing(void) {
+    RefinementFixture *f = [RefinementFixture new];
+    NSArray *keys = @[@"musixmatch", @"netease", @"unison", SGSpicyLyricsKey, @"lrclib"];
+    SGLyricsWalk *walk = [f launch:1 keys:keys retireOnDelivery:NO];
+    advanceTimersMatching(8, ^BOOL(NSValue *key) { return [key isEqual:timerKey(walk.budgetTimer)]; });
+    [f reply:@"musixmatch" track:f.track result:madeUpLyrics(@"Late lines", SGKaraokeTimingLine) failed:NO];
+    for (NSUInteger round = 0; round < 4; round++) {
+        [f advance];
+        CHECK(f.held.count == 2);
+        NSUInteger first = round % 2 ? 3 : 1;
+        [f reply:keys[first] track:f.track result:nil failed:YES];
+        CHECK(f.held.count == 1);
+        [f reply:keys[first + 1] track:f.track result:nil failed:YES];
+        CHECK(!f.held.count);
+    }
+    CHECK(!sg_recoveryClocks.count && [SGKaraokeLineText(SGKaraokeLinesForTrack(f.track).firstObject) isEqual:@"Late lines"]);
+    [f restore];
+}
+
+static void checkCellularAdvanceDuringRecovery(NSString *scenario) {
+    RefinementFixture *f = [RefinementFixture new];
+    BOOL refinement = [scenario isEqual:@"refinement"];
+    BOOL exhausted = [scenario isEqual:@"exhausted"];
+    [f launch:refinement ? 1 : 0 keys:@[@"musixmatch", @"lrclib"] retireOnDelivery:NO];
+    SGSetEnabled(SGKeyLyricsOffline, NO);
+    SGSetEnabled(SGKeyLoadAhead, YES);
+    HarnessLyricsState *state = [HarnessLyricsState new];
+    state.track = (id)admissionTrack(f.track);
+    state.future = @[admissionTrack(fixtureTrackID())];
+    sg_fixtureState = (id)state;
+    SGKaraokeTrackWatcher *watcher = [SGKaraokeTrackWatcher new];
+    sg_expensivePath = YES;
+    NSString *next = idOf(SGPlayerUpNextIn((id)state));
+    SGLyricsResult *lines = madeUpLyrics(@"Current", SGKaraokeTimingLine);
+    if (refinement) {
+        [f reply:@"musixmatch" track:f.track result:lines failed:NO];
+        [watcher playerUpNextDidChange:(id)state];
+        [f reply:@"lrclib" track:f.track result:madeUpLyrics(@"Words", SGKaraokeTimingWords) failed:NO];
+    } else {
+        [f reply:@"musixmatch" track:f.track result:nil failed:YES];
+        SGLyricsResult *answer = [scenario isEqual:@"instrumental"] ? SGLrcLibRecordResult(@{@"instrumental": @YES}) : lines;
+        [f reply:@"lrclib" track:f.track result:answer failed:NO];
+        [watcher playerUpNextDidChange:(id)state];
+        for (NSUInteger round = 0; round < (exhausted ? 4 : 1); round++) {
+            [f advance];
+            CHECK(![f.starts containsObject:next]);
+            [f reply:@"musixmatch" track:f.track result:exhausted ? nil : madeUpLyrics(@"Recovered", SGKaraokeTimingWords) failed:exhausted];
+        }
+        if (exhausted) CHECK(SGLyricsRecovering(f.track));
+    }
+    drainReplies();
+    CHECK(f.held[[next stringByAppendingString:@"musixmatch"]]);
+    underPowerConstraints(^(dispatch_block_t permitRecovery) {
+        [watcher powerChanged:nil];
+        drainReplies();
+        [watcher playerUpNextDidChange:(id)state];
+        if (f.held.count) [f reply:@"musixmatch" track:next result:madeUpLyrics(@"Late", SGKaraokeTimingWords) failed:NO];
+        CHECK(!watcher.advance && !SGLyricsKeptAnswer(next));
+        permitRecovery();
+    });
+    [NSNotificationCenter.defaultCenter removeObserver:watcher];
+    sg_expensivePath = NO;
+    sg_fixtureState = nil;
+    SGKaraokeForgetLyrics(next);
+    [f restore];
 }
 
 static void checkBackgroundRecoveryClock(void) {
@@ -3441,11 +3546,16 @@ static void checkBackgroundSkip(void) {
     drainReplies();
     CHECK(!sg_providerReply && sg_spotifyAsks == asks && !requested(key));
     SGKaraokeRequestLyrics(key);
+    drainReplies();
+    CHECK(sg_spotifyAsks == asks);
+    SGLyricsResetHostRateLimits();
+    SGKaraokeRequestLyrics(key);
     pumpUntil(^BOOL { return sg_losses[key].unsignedIntegerValue == 2; });
     CHECK(!sg_sourceRetries[key]); // The cached genuine source miss still follows the old lost path.
     sg_spotifyStatus = 404;
 
     // A local-file foreground miss still returns the cover after grace, not after its retry budget.
+    SGLyricsResetHostRateLimits();
     SGKaraokeForgetLyrics(key); SGLyricsRestoreKept(key, nil); [sg_heldClocks removeAllObjects];
     sg_testLocalFile = YES; sg_open = YES; sg_providerReply = nil;
     [sg_watcher restartChecks];
@@ -4961,6 +5071,137 @@ static void checkAdvanceReadHandoff(void) {
     sg_fixtureState = nil; for (NSString *key in @[a,b,c]) SGKaraokeForgetLyrics(key); [fixture restore];
 }
 
+static void checkCooldownReader(void) {
+    RecoveryFixture *f = [RecoveryFixture new];
+    SGLyricsSetOrder(@[@"musixmatch"]);
+    NSString *track = fixtureTrackID();
+    HarnessLyricsState *state = [HarnessLyricsState new];
+    state.track = (id)admissionTrack(track);
+    sg_fixtureState = (id)state;
+    SGLyricsPlaybackChanged(track);
+    SGKaraokeRememberTrack((id)state.track, track);
+    NSURL *url = [NSURL URLWithString:@"https://spclient.wg.spotify.com/color-lyrics"];
+    [[SGLyricsRequestContext new] noteResponse:[[NSHTTPURLResponse alloc] initWithURL:url statusCode:503
+        HTTPVersion:nil headerFields:nil] error:nil];
+    __block NSUInteger reads = 0, notices = 0;
+    holdStoreRead = ^(NSString *key, StoreReply reply) { reads++; reply(nil, nil, nil); };
+    id reader = [NSNotificationCenter.defaultCenter addObserverForName:SGKaraokeLinesKeptNotification object:track queue:nil
+        usingBlock:^(NSNotification *note) {
+            notices++;
+            CHECK(notices == 1);
+            SGKaraokeRequestLyrics(track);
+        }];
+    SGKaraokeRequestLyrics(track);
+    drainReplies();
+    [f reply:@"musixmatch" track:track result:nil failed:NO];
+    drainReplies();
+    CHECK(notices == 1 && reads > 0 && reads <= 2 && f.starts.count == 1 && !SGKaraokeLooking(track));
+    [NSNotificationCenter.defaultCenter removeObserver:reader];
+    SGLyricsRetry(track);
+    drainReplies();
+    [f reply:@"musixmatch" track:track result:madeUpLyrics(@"Retry", SGKaraokeTimingWords) failed:NO];
+    CHECK([firstText(track) isEqual:@"Retry"]);
+    holdStoreRead = nil;
+    SGLyricsResetHostRateLimits();
+    SGKaraokeForgetLyrics(track);
+    __block StoreReply disk;
+    holdStoreRead = ^(NSString *key, StoreReply reply) { disk = reply; };
+    SGKaraokeRequestExplicitly(track);
+    CHECK(disk);
+    sg_storeRequests[track].keeper.retired = YES;
+    SGKaraokeRequestLyrics(track);
+    disk(nil, nil, nil);
+    drainReplies();
+    [f reply:@"musixmatch" track:track result:madeUpLyrics(@"New visit", SGKaraokeTimingWords) failed:NO];
+    CHECK([firstText(track) isEqual:@"New visit"]);
+    holdStoreRead = nil;
+    SGKaraokeForgetLyrics(track);
+    sg_fixtureState = nil;
+    [f restore];
+}
+
+static void checkUnpinDuringCooldown(void) {
+    RecoveryFixture *f = [RecoveryFixture new];
+    SGSetEnabled(SGKeyLyricsOffline, NO);
+    SGLyricsSetOrder(@[@"musixmatch", @"netease"]);
+    NSString *track = fixtureTrackID();
+    HarnessLyricsState *state = [HarnessLyricsState new];
+    state.track = (id)admissionTrack(track);
+    sg_fixtureState = (id)state;
+    SGLyricsPlaybackChanged(track);
+    SGKaraokeRememberTrack((id)state.track, track);
+    CHECK(SGLyricsPin(track, @{@"id": @112, @"syncedLyrics": @"[00:01]Pinned"}));
+    NSURL *url = [NSURL URLWithString:@"https://unpin.invalid/lyrics"];
+    NSHTTPURLResponse *limited = [[NSHTTPURLResponse alloc] initWithURL:url statusCode:429 HTTPVersion:nil headerFields:nil];
+    [[SGLyricsRequestContext new] noteResponse:limited error:nil];
+    __block NSUInteger sent = 0, skipped = 0;
+    SGLyricsProviderFor(@"musixmatch").ask = ^(SGLyricsQuery *q, void (^done)(SGLyricsResult *)) {
+        if (SGLyricsSkipRateLimitedHost(q.requestContext, url)) skipped++;
+        else { sent++; [q.requestContext noteResponse:limited error:nil]; }
+        done(nil);
+    };
+    SGLyricsUnpin(track);
+    drainReplies();
+    CHECK(sent == 1 && !skipped);
+    [f reply:@"netease" track:track result:madeUpLyrics(@"Fallback", SGKaraokeTimingLine) failed:NO];
+    [f advance];
+    CHECK(sent == 1 && skipped == 1 && [firstText(track) isEqual:@"Fallback"]);
+    SGLyricsResetHostRateLimits();
+    SGKaraokeForgetLyrics(track);
+    sg_fixtureState = nil;
+    [f restore];
+}
+
+static void checkForegroundPowerRelief(void) {
+    NSUInteger before = sg_spotifyAsks;
+    SGKaraokeTrackWatcher *watcher = [SGKaraokeTrackWatcher new];
+    for (NSNumber *plain in @[@NO, @YES]) underPowerConstraints(^(dispatch_block_t permitRecovery) {
+        RecoveryFixture *f = [RecoveryFixture new];
+        SGSetEnabled(SGKeyLyricsOffline, NO);
+        SGLyricsSetOrder(@[@"musixmatch"]);
+        sg_heldClocks = [NSMutableArray array];
+        HarnessLyricsState *state = [HarnessLyricsState new];
+        NSString *track = fixtureTrackID();
+        state.track = (id)admissionTrack(track);
+        sg_fixtureState = (id)state;
+        SGLyricsPlaybackChanged(track);
+        SGKaraokeRememberTrack((id)state.track, track);
+        NSUInteger asks = sg_spotifyAsks;
+        SGKaraokeRequestLyrics(track);
+        drainReplies();
+        if (plain.boolValue) {
+            [f reply:@"musixmatch" track:track result:madeUpLyrics(@"Plain", SGKaraokeTimingNone) failed:NO];
+            CHECK([firstText(track) isEqual:@"Plain"] && sg_spotifyAsks == asks);
+        } else {
+            [f reply:@"musixmatch" track:track result:nil failed:YES];
+            drainReplies();
+            CHECK(sg_heldClocks.count == 1);
+            dispatch_block_t retry = sg_heldClocks.firstObject;
+            [sg_heldClocks removeAllObjects];
+            retry();
+            CHECK(f.starts.count == 1);
+        }
+        permitRecovery();
+        drainReplies();
+        drainReplies();
+        CHECK(plain.boolValue ? sg_spotifyAsks == asks + 1 : f.starts.count == 2);
+        [watcher powerChanged:nil];
+        drainReplies();
+        if (plain.boolValue) CHECK(sg_spotifyAsks == asks + 1 && [firstText(track) isEqual:@"Plain"]);
+        else {
+            CHECK(f.starts.count == 2 && sg_sourceRetries[track].unsignedIntegerValue == 1);
+            [f reply:@"musixmatch" track:track result:madeUpLyrics(@"Automatic retry", SGKaraokeTimingWords) failed:NO];
+            CHECK([firstText(track) isEqual:@"Automatic retry"]);
+        }
+        sg_heldClocks = nil;
+        SGKaraokeForgetLyrics(track);
+        sg_fixtureState = nil;
+        [f restore];
+    });
+    [NSNotificationCenter.defaultCenter removeObserver:watcher];
+    sg_spotifyAsks = before;
+}
+
 static void checkAdmission(void) {
     NSString *previousID = sg_lastSeenID;
     SPTPlayerTrack *previousTrack = sg_lastSeen;
@@ -4977,6 +5218,7 @@ static void checkAdmission(void) {
     checkIdempotentReconciliation();
     checkJoinedReadAndLocalFetch(); checkSpentInterestAndRevisit(); checkAdvanceReadHandoff();
     checkImportAfterNativeDelivery(); checkTranslationDemand(); checkRefreshVisit();
+    checkCooldownReader(); checkUnpinDuringCooldown(); checkForegroundPowerRelief();
     sg_spotifyAsks = before; sg_spclientHeaders = headers;
     sg_lastSeenID = previousID; sg_lastSeen = previousTrack;
     method_setImplementation(taskMethod, original);
@@ -5469,7 +5711,7 @@ static void checkIssue151Gates(void) {
         CHECK(SGLyricsSkipRateLimitedHost(next, down) && next.failed);
         CHECK(!SGLyricsSkipRateLimitedHost(next, nURL));
         sg_testApplication.applicationState = UIApplicationStateActive;
-        CHECK(!SGLyricsSkipRateLimitedHost([SGLyricsRequestContext new], down));
+        CHECK(SGLyricsSkipRateLimitedHost([SGLyricsRequestContext new], down));
         sg_testApplication.applicationState = UIApplicationStateBackground;
         SGLyricsResetHostRateLimits();
 
@@ -5711,6 +5953,11 @@ static void checkIssue151Gates(void) {
         pumpUntil(^BOOL { return res2 != nil; });
         CHECK(host1Hits == 1 && host2Hits == 2);
         CHECK([res1.provider isEqual:@"Healthy provider"] && [res2.provider isEqual:@"Healthy provider"]);
+        sg_testApplication.applicationState = UIApplicationStateActive;
+        SGLyricsAskOffers(t2);
+        pumpUntil(^BOOL { return host1Hits == 2; });
+        CHECK(SGLyricsHostCooldownActive(host1URL.host, NO));
+        sg_testApplication.applicationState = UIApplicationStateBackground;
 
         // Direct spclient 429 on track 1 -> track 2 skips spclient in background (0 hits, no per-track timer).
         sg_ownSources = NO;
@@ -5748,9 +5995,12 @@ static void checkIssue151Gates(void) {
         sg_testApplication.applicationState = UIApplicationStateActive;
         sg_spotifyStatus = 404;
         SGKaraokeRequestLyrics(sp1);
+        drainReplies();
+        CHECK(sg_spotifyAsks == 2);
+        SGLyricsRetry(sp1);
         pumpUntil(^BOOL { return sg_spotifyAsks == 3 && !SGKaraokeLooking(sp1); });
         sg_testApplication.applicationState = UIApplicationStateBackground;
-        puts("lyrics: direct Spotify 503 suppresses other background tracks but not foreground requests");
+        puts("lyrics: direct Spotify 503 suppresses automatic requests but not explicit retry");
         sg_heldClocks = nil;
         SGLyricsResetHostRateLimits();
 
@@ -6478,8 +6728,12 @@ int main(void) {
         checkRetiredCancellation();
         checkWalkBudget();
         checkParkedRefinementBudget();
+        checkBudgetRecoveryPacing();
+        for (NSString *scenario in @[@"refinement", @"lines", @"instrumental", @"exhausted"])
+            checkCellularAdvanceDuringRecovery(scenario);
         checkBackgroundRecoveryClock();
         checkConstrainedRecovery();
+        checkHotSpotifyRefinement();
         checkBackgroundSpotifyRefinement();
         checkSynchronousRecoveryPausesRound();
         checkRecoveryLosesLastOwner();

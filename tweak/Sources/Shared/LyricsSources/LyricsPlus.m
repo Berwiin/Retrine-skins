@@ -86,8 +86,7 @@ static void ask(SGLyricsQuery *query, NSDictionary *parameters, BOOL fallback, B
     if (query.requestContext.cancelled) return;
     NSString *base = fallback ? @"https://lyricsplus.binimum.org" : @"https://lyricsplus.prjktla.my.id";
     NSURL *url = SGLyricsURL([base stringByAppendingString:@"/v2/lyrics/get"], parameters);
-    SGLyricsRequestContext *mirror = [SGLyricsRequestContext new];
-    mirror.bulk = query.requestContext.bulk;
+    SGLyricsRequestContext *mirror = [SGLyricsRequestContext childOf:query.requestContext];
     [query.requestContext onCancel:^{ [mirror cancelRequests]; }];
     SGLyricsSourceRequestIn(mirror, url, nil, nil, ^(NSData *data, NSInteger status) {
         if (query.requestContext.cancelled) return;

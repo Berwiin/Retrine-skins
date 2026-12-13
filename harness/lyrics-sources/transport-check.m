@@ -286,6 +286,7 @@ static void checkProbeShapes(void) {
         };
         SGLyricsRequestContext *context = [SGLyricsRequestContext new];
         CHECK(!probeAnswer(SGGeniusAsk, context) && context.failed && !context.emptyNameSearch);
+        SGLyricsResetHostRateLimits();
     }
     replyStatus = 200;
     for (NSNumber *code in @[@(NSURLErrorNetworkConnectionLost), @(NSURLErrorTimedOut)]) {
@@ -377,6 +378,7 @@ static void checkProbeShapes(void) {
     NSTimeInterval before=NSDate.date.timeIntervalSince1970;
     CHECK(!probeAnswer(SGMusixmatchAsk,context));
     CHECK(context.rateLimitUntil>=before+7 && !context.definiteMiss);
+    SGLyricsResetHostRateLimits();
     replyStatus=200;
     reply=^NSData *(NSURLRequest *request){
         return json(@{@"message":@{@"header":@{@"status_code":@200},@"body":@{@"macro_calls":@{
@@ -499,10 +501,14 @@ static void checkBackgroundHostRateLimit(void) {
     SGLyricsRequestContext *l2 = [SGLyricsRequestContext new];
     CHECK(probeAnswer(SGLrcLibAsk, l2) && !l2.failed && lrclibHits == 1);
 
-    // 3. Foreground and Pixie bulk ignore background playback cooldown.
+    // 3. Foreground playback shares the cooldown; deliberate requests and Pixie do not.
     transportApp.applicationState = UIApplicationStateActive;
     SGLyricsRequestContext *uFg = [SGLyricsRequestContext new];
     probeAnswer(SGUnisonAsk, uFg);
+    CHECK(uFg.failed && uFg.rateLimitUntil > 0 && unisonHits == 1);
+    SGLyricsRequestContext *manual = [SGLyricsRequestContext new];
+    manual.userInitiated = YES;
+    probeAnswer(SGUnisonAsk, manual);
     CHECK(unisonHits == 2);
     transportApp.applicationState = UIApplicationStateBackground;
     SGLyricsRequestContext *uBulk = [SGLyricsRequestContext new];
@@ -533,7 +539,7 @@ static void checkBackgroundHostRateLimit(void) {
     SGLyricsResetHostRateLimits();
     transportApp = nil;
     method_setImplementation(sharedApp, originalSharedApp);
-    puts("host 429 isolation: mirror failover, cross-track skip, unrelated host, foreground/bulk exemption and BiniLyrics ISRC skip passed");
+    puts("host 429 isolation: mirror failover, cross-track skip, unrelated host, manual/bulk exemption and BiniLyrics ISRC skip passed");
 }
 
 static void completeHeldTaskAndDrain(TransportTask *task) {
@@ -923,7 +929,7 @@ static void checkRound1TransportRegressions(void) {
     CHECK(SGLyricsHostRateLimitUntil(@"apic-appmobile.musixmatch.com") > 0 && c429.rateLimitUntil > 0);
     CHECK(!sg_translations[[tr429 stringByAppendingString:@"|es"]]);
 
-    // S1-07: Foreground token.get 429 preserves token-refusal pause; background 429 uses host cooldown only.
+    // An HTTP cooldown is not a credential refusal.
     SGLyricsResetHostRateLimits();
     sg_tokenRefused = nil;
     [probeDefaults removeObjectForKey:@"spotifyglass.musixmatch.token"];
@@ -936,7 +942,7 @@ static void checkRound1TransportRegressions(void) {
         return nil;
     };
     SGLyricsRequestContext *fgTok1 = [SGLyricsRequestContext new];
-    CHECK(!probeAnswer(SGMusixmatchAsk, fgTok1) && fgTok1.failed && tokenHits == 1 && sg_tokenRefused != nil);
+    CHECK(!probeAnswer(SGMusixmatchAsk, fgTok1) && fgTok1.failed && tokenHits == 1 && sg_tokenRefused == nil);
     SGLyricsRequestContext *fgTok2 = [SGLyricsRequestContext new];
     CHECK(!probeAnswer(SGMusixmatchAsk, fgTok2) && fgTok2.failed && tokenHits == 1);
 
@@ -952,7 +958,14 @@ static void checkRound1TransportRegressions(void) {
     transportApp.applicationState = UIApplicationStateActive;
     [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
     SGLyricsRequestContext *fgRetry = [SGLyricsRequestContext new];
+    fgRetry.userInitiated = YES;
     CHECK(!probeAnswer(SGMusixmatchAsk, fgRetry) && tokenHits == 3);
+    SGLyricsResetHostRateLimits();
+    replyStatus = 503;
+    CHECK(!probeAnswer(SGMusixmatchAsk, [SGLyricsRequestContext new]) && tokenHits == 4);
+    SGLyricsRequestContext *retry503 = [SGLyricsRequestContext new];
+    retry503.userInitiated = YES;
+    CHECK(!probeAnswer(SGMusixmatchAsk, retry503) && tokenHits == 5);
     sg_tokenRefused = nil;
 
     // Cross N4: Off-main calls to host cooldown and path gate never touch UIApplication.applicationState.
@@ -979,9 +992,9 @@ static void checkRound1TransportRegressions(void) {
     fixturePathBlocked = NO;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         CHECK(!NSThread.isMainThread);
-        CHECK(!SGLyricsHostCooldownActive(@"offmain.example", NO));
+        CHECK(SGLyricsHostCooldownActive(@"offmain.example", NO));
         SGLyricsRequestContext *offCtx2 = [SGLyricsRequestContext new];
-        CHECK(!SGLyricsSkipRateLimitedHost(offCtx2, offMainURL) && !offCtx2.failed);
+        CHECK(SGLyricsSkipRateLimitedHost(offCtx2, offMainURL) && offCtx2.failed);
         CHECK(!SGLyricsRemotePathBlocked());
         dispatch_semaphore_signal(offDone);
     });
@@ -1086,7 +1099,7 @@ static void checkAlsongTransport(void) {
         CHECK(!got && attempts == 2 && ctx.failed && !ctx.emptyNameSearch && !ctx.definiteMiss);
     }
 
-    // 4. Namespace-0 429 is discarded when namespace-1 succeeds; both namespaces 429 propagates rateLimitUntil.
+    // A manual pick may try the other namespace on the same host.
     reply = ^NSData *(NSURLRequest *request) {
         NSString *soapAction = [request valueForHTTPHeaderField:@"SOAPAction"];
         if ([soapAction hasPrefix:@"ALSongWebServer/"]) { replyStatus = 429; return [@"slow down" dataUsingEncoding:NSUTF8StringEncoding]; }
@@ -1095,9 +1108,11 @@ static void checkAlsongTransport(void) {
         return alsongLyricXML(@"[00:01.00]NS1 wins");
     };
     SGLyricsRequestContext *ns1Ctx = [SGLyricsRequestContext new];
+    ns1Ctx.userInitiated = YES;
     SGLyricsResult *ns1Res = probeAnswer(SGAlsongAsk, ns1Ctx);
     CHECK(ns1Res && !ns1Ctx.failed && ns1Ctx.rateLimitUntil == 0 && [SGKaraokeLineText(ns1Res.karaokeLines.firstObject) isEqualToString:@"NS1 wins"]);
 
+    SGLyricsResetHostRateLimits();
     reply = ^NSData *(NSURLRequest *request) { replyStatus = 429; return [@"slow down" dataUsingEncoding:NSUTF8StringEncoding]; };
     SGLyricsRequestContext *both429 = [SGLyricsRequestContext new];
     CHECK(!probeAnswer(SGAlsongAsk, both429) && both429.failed && both429.rateLimitUntil > 0 && !both429.emptyNameSearch);
@@ -1123,6 +1138,7 @@ static void checkAlsongTransport(void) {
         return alsongSearchXML(@[]);
     };
     SGLyricsRequestContext *mixA = [SGLyricsRequestContext new];
+    mixA.userInitiated = YES;
     CHECK(!probeAnswer(SGAlsongAsk, mixA) && mixA.failed && !mixA.emptyNameSearch);
 
     // Order B: (title, artist) valid empty -> (title, @"") fails => failed && !emptyNameSearch.
@@ -1133,6 +1149,7 @@ static void checkAlsongTransport(void) {
         return [@"err" dataUsingEncoding:NSUTF8StringEncoding];
     };
     SGLyricsRequestContext *mixB = [SGLyricsRequestContext new];
+    mixB.userInitiated = YES;
     CHECK(!probeAnswer(SGAlsongAsk, mixB) && mixB.failed && !mixB.emptyNameSearch);
 
     // Order C: (title, artist) fails -> (title, @"") returns usable sheet => sheet wins with !failed.
@@ -1147,10 +1164,12 @@ static void checkAlsongTransport(void) {
         return alsongLyricXML(@"[00:01.00]Title only wins");
     };
     SGLyricsRequestContext *mixC = [SGLyricsRequestContext new];
+    mixC.userInitiated = YES;
     SGLyricsResult *mixCRes = probeAnswer(SGAlsongAsk, mixC);
     CHECK(mixCRes && !mixC.failed && [SGKaraokeLineText(mixCRes.karaokeLines.firstObject) isEqualToString:@"Title only wins"]);
 
     // 7. Non-empty search with empty candidates sets definiteMiss (not emptyNameSearch); empty candidate cannot mask transport failure.
+    SGLyricsResetHostRateLimits();
     reply = ^NSData *(NSURLRequest *request) {
         replyStatus = 200;
         NSString *soapAction = [request valueForHTTPHeaderField:@"SOAPAction"];
@@ -1173,6 +1192,7 @@ static void checkAlsongTransport(void) {
     };
     SGLyricsRequestContext *maskedFail = [SGLyricsRequestContext new];
     CHECK(!probeAnswer(SGAlsongAsk, maskedFail) && maskedFail.failed && !maskedFail.definiteMiss && !maskedFail.emptyNameSearch);
+    SGLyricsResetHostRateLimits();
 
     // R2: Malformed search payload inside GetResembleLyricList2Result fails over to ns-1 instead of empty.
     __block NSUInteger nsAttempts = 0;
@@ -1309,6 +1329,7 @@ static void checkAlsongTransport(void) {
     CHECK([manualOrder.firstObject isEqualToString:@"alsong"] && [manualOrder containsObject:@"itunes"]);
 
     // A romanized track is searched by its Japanese names.
+    SGLyricsResetHostRateLimits();
     reply = ^NSData *(NSURLRequest *request) {
         replyStatus = 200;
         if ([request.URL.host isEqualToString:@"itunes.apple.com"])
@@ -1352,6 +1373,7 @@ static void checkAlsongTransport(void) {
             return alsongSearchXML(@[@{@"id": @"70", @"title": @"Fixture", @"artist": @"Singer"}]);
         };
         SGLyricsRequestContext *context = SGLyricsRequestContext.new;
+        context.userInitiated = YES;
         SGLyricsResult *first = probeAnswer(SGAlsongAsk, context);
         if (holdSearchTitle) CHECK(heldTokenTasks.count == 1 && [(TransportTask *)heldTokenTasks.firstObject cancelled]);
         else CHECK(refused);
@@ -1360,6 +1382,7 @@ static void checkAlsongTransport(void) {
         else CHECK([SGKaraokeLineText(first.karaokeLines.firstObject) isEqual:@"First sheet"]);
         heldTokenTasks = nil;
         holdSearchTitle = nil;
+        SGLyricsResetHostRateLimits();
     }
     // A long title alone is reliable only when the sheet runs through most of the song.
     reply = ^NSData *(NSURLRequest *request) {

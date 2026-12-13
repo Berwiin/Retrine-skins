@@ -36,6 +36,14 @@ UIViewController *SGLyricsTypesPage(void);
 SGModRow *SGLyricsTypesRow(void);
 
 @class SGLyricsResult, SGLyricsQuery;
+@interface SGLyricsInterest : NSObject
+@property (nonatomic, copy) NSString *track;
+@property (nonatomic, strong) id owner;
+@property (nonatomic, copy) BOOL (^valid)(void);
+@property (nonatomic, copy) void (^completion)(SGLyricsResult *, BOOL retired);
+@property (nonatomic) BOOL advance, retired, userInitiated;
+@end
+void SGKaraokeRequestExplicitly(NSString *trackID);
 // Main queue: background consumers that need timed lines now, not a hidden lyric view.
 BOOL SGLyricsBackgroundNeeded(void);
 BOOL SGLyricsRecoveryPowerLimited(void);
@@ -48,7 +56,8 @@ typedef void (^SGLyricsAsk)(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
 @property (atomic, readonly) BOOL failed;
 @property (atomic, readonly) BOOL cancelled;
 @property (atomic) BOOL definiteMiss, credentialRejected;
-@property (nonatomic) BOOL bulk;
+@property (nonatomic) BOOL bulk, userInitiated;
++ (SGLyricsRequestContext *)childOf:(SGLyricsRequestContext *)parent;
 @property (atomic) NSTimeInterval rateLimitUntil;
 // Set only for a successful, genuinely empty name search, before matching or fetching lyrics.
 // The continuation must search by name only, never repeat an ID or ISRC lookup.
@@ -61,9 +70,9 @@ typedef void (^SGLyricsAsk)(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
 - (void)finishRequests;
 @end
 
-// Safe from any queue. Background playback 429 cooldown by responding host (foreground and Pixie bulk ignore it).
+// Safe from any queue. Only user requests and separately paced Pixie bulk bypass playback cooldown.
 NSTimeInterval SGLyricsHostRateLimitUntil(NSString *host);
-BOOL SGLyricsHostCooldownActive(NSString *host, BOOL bulk);
+BOOL SGLyricsHostCooldownActive(NSString *host, BOOL exempt);
 BOOL SGLyricsSkipRateLimitedHost(SGLyricsRequestContext *context, NSURL *url);
 void SGLyricsResetHostRateLimits(void);
 BOOL SGLyricsRemotePathBlocked(void);
@@ -152,6 +161,7 @@ SGLyricsResult *SGLyricsSnapshot(SGLyricsResult *result);
 // What is known about the track when a source is asked. Only trackID is always there; the rest is
 // filled in by the player, and by whichever source answered before.
 @interface SGLyricsQuery : NSObject
+@property (nonatomic) BOOL userInitiated;
 @property (nonatomic, copy) NSString *trackID;   // Spotify's base62 id
 @property (nonatomic, copy) NSString *title, *artist, *album;
 @property (nonatomic) NSInteger seconds;
@@ -213,6 +223,8 @@ SGLyricsResult *SGLyricsAcceptSpotify(NSString *track, NSArray<SGKaraokeLine *> 
 NSArray<SGKaraokeLine *> *SGKaraokeSpotifyLines(NSString *track);
 void SGKaraokeDeferPersistence(NSString *track);
 BOOL SGLyricsRecovering(NSString *track);
+BOOL SGLyricsRecoveryActive(NSString *track);
+extern NSNotificationName const SGLyricsRecoveryDidChange;
 void SGLyricsRetire(NSString *track);
 void SGLyricsForgetAnswer(NSString *track);
 // Import edits retire the old walk and complete its consumers with nil. Disk is untouched.
