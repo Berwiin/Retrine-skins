@@ -1469,15 +1469,6 @@ static void followHeaderPrefs(UIView *header) {
     [headers addObject:header];
 }
 
-static NSString *creativeWorkURI(UIView *page) {
-    for (UIResponder *r = page.nextResponder; r; r = r.nextResponder) {
-        if (![r isKindOfClass:UIViewController.class]) continue;
-        NSString *uri = SGRPageURI(r, @"spt_pageURI") ?: SGRPageURI(r, @"URI");
-        if ([uri hasPrefix:@"spotify:show:"] || SGSpotifyValidURI(uri, @"album")) return uri;
-    }
-    return nil;
-}
-
 // The Kit's view over the whole header, its content on the header's bottom edge; Spotify's own column goes.
 static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist, NSString **album) {
     SGRHeaderInfo *info = objc_getAssociatedObject(header, &kInfoKey);
@@ -1527,7 +1518,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
 
     // More, pinned over the page rather than left in the header, which is blanked and scrolls away.
     UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
-    NSString *uri = creativeWorkURI(page) ?: SGRAlbumCoverURI(header);
+    NSString *uri = SGRCreativeWorkURI(page) ?: SGRAlbumCoverURI(header);
     BOOL show = [uri hasPrefix:@"spotify:show:"];
     SGRMirrorButton *pinned = SGRPinnedMore(page, &kPinnedMoreKey, more);
     pinned.menuLayoutKey = show ? nil : SGRKeyAlbumMenuLayout;
@@ -1766,11 +1757,9 @@ static void applyHeader(UIView *header, UIView *page) {
         stackedParent:header stackedFrame:header.bounds
         more:objc_getAssociatedObject(page, &kPinnedMoreKey) download:objc_getAssociatedObject(page, &kPinnedDownloadKey)
         refresh:^{ if (weakHeader && weakPage) applyHeader(weakHeader, weakPage); }];
-    existingHero.besideFrame = beside;
-
     UIView *headerItem = arrangedHeaderItem(header);
     CGFloat artworkAspect = 0;
-    if (headerItem && cover && ![creativeWorkURI(page) hasPrefix:@"spotify:show:"] && CGRectIsEmpty(beside)) {
+    if (headerItem && cover && !info.showActions && CGRectIsEmpty(beside)) {
         if (existingHero.motionAspect > 0) artworkAspect = existingHero.motionAspect;
         else if (SGRPageFullCover(SGRKeyAlbumFullCover)) artworkAspect = 1.0;
     }
@@ -1778,7 +1767,7 @@ static void applyHeader(UIView *header, UIView *page) {
     CGFloat stackedContentHeight = [info stackedContentHeightForWidth:size.width];
     // Spotify's header grows and shrinks as its Play turns to Pause (issue #25), its title row does not;
     // in full-bleed layout the title sits in the dissolve, at most a page width below the top.
-    CGFloat targetPin = (!fullBleed && title.window) ? [title convertRect:title.bounds toView:header].origin.y : 0;
+    CGFloat targetPin = (!fullBleed && !info.showActions && title.window) ? [title convertRect:title.bounds toView:header].origin.y : 0;
     if (fabs(targetPin - info.pinnedTop) > 0.5) {
         info.pinnedTop = targetPin;
         [info setNeedsLayout];
@@ -1798,6 +1787,12 @@ static void applyHeader(UIView *header, UIView *page) {
     requestActive = activeRequest.constraint.active;
 
     SGRHeaderPlacement live = [info stackedPlacementForSize:size pinnedTop:info.pinnedTop];
+    // Spotify puts a show's title beside its thumbnail. The centered title needs the square above it instead.
+    if (info.showActions && cover && CGRectIsEmpty(beside)) {
+        CGFloat side = MIN(cover.bounds.size.width, live.titleTop - top - kChromeGapPoints);
+        if (side > 0) beside = CGRectMake(round((size.width - side) / 2), top, side, side);
+    }
+    existingHero.besideFrame = beside;
     CGFloat rest = [objc_getAssociatedObject(header, &kHeaderHeightKey) doubleValue];
     if (!requestCleared && cover && size.height >= kMinHero && (!requestActive || rest < kMinHero) && size.height > rest) {
         rest = size.height;
@@ -1816,6 +1811,17 @@ static void applyHeader(UIView *header, UIView *page) {
     // element as the page scrolls; over the Music app's layout that left the title, the artist and the row faint
     // under the bar, so the element stays solid and the info is clipped under the bar instead.
     UIScrollView *scroll = SGRStretchHeroScrollAbove(header);
+    // Both the overlay and its mirrored container blur the show's pinned tab labels.
+    if (info.showActions) {
+        if (@available(iOS 26.0, *)) {
+            for (UIView *v in scroll.superview.subviews) {
+                if (![v isKindOfClass:UIScrollView.class]) continue;
+                if (v != scroll && ![v.accessibilityIdentifier isEqual:@"PCFFTabLayoutViewController.containerScrollView"]) continue;
+                UIScrollEdgeEffect *edge = ((UIScrollView *)v).topEdgeEffect;
+                if (!edge.hidden) edge.hidden = YES;
+            }
+        }
+    }
     SGRKeepOpaque(header.superview);
     [info clipUnderTopBarFollowing:scroll];
     SGRHeroVeil *veil = hero.veil;
@@ -1855,7 +1861,7 @@ static void applyPage(UIView *page) {
     UIView *button = (UIView *)self;
     if (button.layer.hidden || ![button.accessibilityIdentifier isEqualToString:@"header-play-button"]) return;
     UIView *page = SGRAlbumPageOf(button);
-    if (!page) return;
+    if (!page || floatingIn(page, @"header-play-button", &kPlayKey) != button) return;
     SGRConcealView(wrapperFor(button, page));
     applyPage(page);
 }

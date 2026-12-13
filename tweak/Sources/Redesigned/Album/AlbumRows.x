@@ -53,6 +53,7 @@
 // still this file's) when the picture is replaced or gone, the row is laid out anywhere but an album's page, or a pass
 // runs while the app is not active. The button, its action, its menu and what VoiceOver reads are Spotify's.
 #import "Core/SGCore.h"
+#import "Redesigned/ContextMenu/PageURI.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "Shared/Player/PlayerState.h"
 #import "Settings/SGPageStyle.h"
@@ -1483,7 +1484,8 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
     UIView *page = SGRIsTrackContent(cell.contentView.subviews.firstObject) ? SGRAlbumPageOf(cell) : nil;
-    if (page) applyRow(cell, page);
+    // A show's episodes use the same retrieval row, with a thumbnail in the album number column.
+    if (page && ![SGRCreativeWorkURI(page) hasPrefix:@"spotify:show:"]) applyRow(cell, page);
     else {
         forgetOrdinalCell(cell);
         SGRFieldForgetTrack(cell);

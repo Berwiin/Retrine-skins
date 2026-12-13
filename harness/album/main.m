@@ -1340,6 +1340,20 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
         UIControl *leading = [info valueForKey:@"shuffle"], *capsule = [info valueForKey:@"play"], *trailing = trailingButton(page);
         HARNESS_CHECK(![leading.accessibilityLabel isEqual:@"설정"] && !capsule.hidden);
         root.spt_pageURI = [NSURL URLWithString:@"spotify:show:0sf12qNH5qcw8qpgymFOqD"];
+        UICollectionViewCell *cell = trackCells[1];
+        [cell prepareForReuse];
+        if (@available(iOS 17.0, *)) cell.traitOverrides.displayScale = 3;
+        UILabel *title = (id)byIdentifier(cell, @"EncoreConsumerMobile.View.Granular.Title-internal");
+        UIView *episode = title.superview.superview;
+        title.superview.frame = CGRectMake(144, 0, 200, 40);
+        title.frame = title.superview.bounds;
+        UIView *thumbnail = box(episode, UIView.class, CGRectMake(16, 0, 112, 64), nil);
+        UIView *episodePlay = box(episode, _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView.class,
+                                  CGRectMake(334, 80, 48, 48), @"header-play-button");
+        [cell setNeedsLayout];
+        [cell layoutIfNeeded];
+        HARNESS_CHECK(title && !CGRectIntersectsRect(thumbnail.frame, [title convertRect:title.bounds toView:episode]));
+        HARNESS_CHECK(!episodePlay.layer.hidden && !episodePlay.layer.mask);
         [row setNeedsLayout]; [row layoutIfNeeded];
         HARNESS_CHECK(pinned.window && !pinned.hidden);
         HARNESS_CHECK([leading.accessibilityLabel isEqual:@"설정"] && capsule.hidden && !trailing.hidden);
