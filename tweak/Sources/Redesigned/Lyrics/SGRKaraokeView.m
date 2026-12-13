@@ -140,6 +140,7 @@ typedef struct {
     double _backingFrom, _backingUntil;
     BOOL _progressiveBacking;
     CADisplayLink *_link;
+    CFTimeInterval _displayTarget;
     NSTimer *_boundaryWake;      // instead of polling when an advancing clock has a known static interval
     NSTimer *_plainRelease;      // the one screen-awake deadline of a stationary sheet
     BOOL _holdingAwake;
@@ -1179,16 +1180,22 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
 // Smooth lyrics asks for 80–120 Hz by default; switching it off asks for 30–60 Hz, preferring 60.
 - (void)startLink {
     if (_renderingSuspended || _link || !SGViewForegroundActive(self)) return;
-    _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
+    _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
     _link.preferredFrameRateRange = lyricsFrameRate();
     _stirredAt = CACurrentMediaTime();
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     [self queueAutomaticTranslation];
 }
 
-// The frame being drawn, or now while the link is paused.
+// An unpaused link can still have no target or the previous frame's target between callbacks.
+- (void)displayTick:(CADisplayLink *)link {
+    _displayTarget = link.targetTimestamp;
+    [self tick];
+    _displayTarget = 0;
+}
+
 - (CFTimeInterval)frameTime {
-    return _link && !_link.paused ? _link.targetTimestamp : CACurrentMediaTime();
+    return _displayTarget ?: CACurrentMediaTime();
 }
 
 // Something is about to move: the link back at the display's rate before its next frame.
