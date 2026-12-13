@@ -208,6 +208,7 @@ static void runSolve(void) {
 // A solid source, the player's field, with the ink's views over it.
 @interface InkSource : UIView
 @property (nonatomic) NSUInteger snapshots;
+@property (nonatomic) CGSize snapshotSize;
 @property (nonatomic) CFTimeInterval lastSnapshot;
 @property (nonatomic, copy) UIColor *(^frameColor)(BOOL updates);
 @property (nonatomic) BOOL waitingForDraw;
@@ -215,6 +216,7 @@ static void runSolve(void) {
 @end
 @implementation InkSource
 - (BOOL)drawViewHierarchyInRect:(CGRect)rect afterScreenUpdates:(BOOL)updates {
+    self.snapshotSize = rect.size;
     self.snapshots++;
     self.lastSnapshot = CACurrentMediaTime();
     if (self.frameColor) {
@@ -401,6 +403,8 @@ static void scriptedFrames(UIWindow *window) {
 
     SGRBackdropInkSetSource(sg_source, YES);
     nextDraw(sg_source, YES, @"moving source draws a committed frame");
+    check(CGSizeEqualToSize(sg_source.snapshotSize, CGSizeMake(kInkColumns, kInkRows)),
+          @"moving source snapshots only at the ink grid resolution");
     checkGray(sg_source, 0, @"committed black");
     check(!inkChanges, @"hidden observers receive no ink changes");
     observer.hidden = NO;
