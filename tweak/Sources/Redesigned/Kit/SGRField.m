@@ -677,6 +677,13 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     [self applyColor:SGRFieldColorFor(color) animated:_color && self.window != nil];
 }
 
+- (void)setMainColor:(BOOL)mainColor {
+    if (_mainColor == mainColor) return;
+    _mainColor = mainColor;
+    _paletteCurrent = NO;
+    [self readPaletteAnimated:YES];
+}
+
 - (void)setArtwork:(UIImage *)image identity:(NSString *)identity animated:(BOOL)animated {
     if (!image || image == _image || (identity && [identity isEqualToString:_identity])) return;
     _image = image;

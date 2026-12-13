@@ -40,7 +40,7 @@ static void SGRPlayerSetCoverAccent(UIColor *color) { accents++; }
     if (request.flow) [accentRequests addObject:image];
     else [fieldRequests addObject:image];
     SGRPalette *palette = [SGRPalette new];
-    palette.fieldColor = request.flow ? UIColor.cyanColor : UIColor.redColor;
+    palette.fieldColor = request.flow ? UIColor.cyanColor : request.mainColor ? UIColor.blueColor : UIColor.redColor;
     if (request.backdropSize.width > 0) {
         palette.backdrop = image;
         palette.fieldColor = UIColor.greenColor;
@@ -320,6 +320,14 @@ int main(void) {
         deliver(oldFlow);
         check(!showsFlow(returning) && [returning.fieldColor isEqual:UIColor.redColor],
               "leaving Colours retires its pending palette and applies the still-mode palette");
+
+        returning.mainColor = YES;
+        [returning setArtwork:image identity:@"cover" animated:NO];
+        deliver(takeReplies());
+        check([returning.fieldColor isEqual:UIColor.blueColor], "same cover switches from edge to dominant color");
+        returning.mainColor = NO;
+        deliver(takeReplies());
+        check([returning.fieldColor isEqual:UIColor.redColor], "same cover switches back to its edge color");
 
         SGRArtworkField *fluid = [[SGRArtworkField alloc] initWithFrame:CGRectMake(0, 0, 300, 500)];
         fluid.showsBackdrop = YES;

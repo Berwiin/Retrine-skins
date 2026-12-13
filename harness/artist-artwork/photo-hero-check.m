@@ -319,21 +319,14 @@ static void checkLowerBandChannel(SGRStretchHero *hero, CGFloat width, CGFloat h
     checkLowerBandChannelAt(hero, width, heroH, 40, sampleY, channel, label);
 }
 
-static void checkLowerStrokesSharpIn(SGRStretchHero *hero, CGFloat width, CGFloat heroH, int startX, int endX, NSInteger sampleY, int minContrast, NSString *label) {
+static void checkFade(SGRStretchHero *hero, CGFloat width, CGFloat heroH) {
     NSData *band = pixels((size_t)lround(width), (size_t)lround(heroH), 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
-    const uint8_t *row = (const uint8_t *)band.bytes + ((size_t)lround(width) * (size_t)sampleY) * 4;
-    int minR = 255, maxR = 0, minG = 255, maxG = 0;
-    for (int x = startX; x < endX; x++) {
-        minR = MIN(minR, row[x * 4 + 0]); maxR = MAX(maxR, row[x * 4 + 0]);
-        minG = MIN(minG, row[x * 4 + 1]); maxG = MAX(maxG, row[x * 4 + 1]);
-    }
-    if (maxR - minR < minContrast || maxG - minG < minContrast)
-        HARNESS_FAIL(@"%@: lower strokes at y=%ld/%.0fpt lost contrast (r=%d..%d, g=%d..%d, min=%d)",
-                     label, (long)sampleY, heroH, minR, maxR, minG, maxG, minContrast);
-}
-
-static void checkLowerStrokesSharp(SGRStretchHero *hero, CGFloat width, CGFloat heroH, NSInteger sampleY, int minContrast, NSString *label) {
-    checkLowerStrokesSharpIn(hero, width, heroH, 124, 264, sampleY, minContrast, label);
+    const uint8_t *px = band.bytes;
+    size_t stride = (size_t)width * 4;
+    size_t center = stride / 2 + 3;
+    int upper = px[stride * (size_t)(heroH * 0.75) + center];
+    int lower = px[stride * (size_t)(heroH * 0.9) + center];
+    HARNESS_CHECK(upper < 255 && upper > lower && lower > 0 && px[band.length - stride + center] < 10);
 }
 
 static NSData *renderRegionIn(UIView *view, CGRect rect) {
@@ -347,21 +340,22 @@ static NSData *renderRegionIn(UIView *view, CGRect rect) {
 static void checkTitleUnoccluded(UIView *stack, SGRStretchHero *hero, UIView *titleMark, CGFloat collapseY, NSString *label) {
     CGRect heroInStack = [stack convertRect:hero.bounds fromView:hero];
     CGRect titleInStack = [stack convertRect:titleMark.bounds fromView:titleMark];
-    if (CGRectGetMaxY(heroInStack) > CGRectGetMinY(titleInStack) - 7.5)
-        HARNESS_FAIL(@"%@: hero bottom %.1f overlapped/crowded title top %.1f at +%.0f",
+    if (CGRectGetMaxY(heroInStack) <= CGRectGetMinY(titleInStack))
+        HARNESS_FAIL(@"%@: hero bottom %.1f did not reach title top %.1f at +%.0f",
                      label, CGRectGetMaxY(heroInStack), CGRectGetMinY(titleInStack), collapseY);
     NSData *withHero = renderRegionIn(stack, titleInStack);
-    hero.hidden = YES;
-    NSData *withoutHero = renderRegionIn(stack, titleInStack);
-    hero.hidden = NO;
+    CGFloat stickyZ = hero.superview.layer.zPosition;
+    hero.superview.layer.zPosition = 0;
+    NSData *behindTitle = renderRegionIn(stack, titleInStack);
+    hero.superview.layer.zPosition = stickyZ;
     // Verify title pixels actually drew bright ink (not faded away) and hero did not overwrite any pixel of it.
-    const uint8_t *px = (const uint8_t *)withoutHero.bytes;
+    const uint8_t *px = (const uint8_t *)behindTitle.bytes;
     BOOL bright = NO;
-    for (NSUInteger i = 0; i + 3 < withoutHero.length; i += 4) {
+    for (NSUInteger i = 0; i + 3 < behindTitle.length; i += 4) {
         if (px[i] > 100 && px[i + 1] > 100 && px[i + 2] > 100) { bright = YES; break; }
     }
     HARNESS_CHECK(bright);
-    if (![withHero isEqual:withoutHero])
+    if (![withHero isEqual:behindTitle])
         HARNESS_FAIL(@"%@: visible title/logo pixels occluded by hero at +%.0f (hero %@, title %@)",
                      label, collapseY, NSStringFromCGRect(heroInStack), NSStringFromCGRect(titleInStack));
 }
@@ -497,11 +491,10 @@ static void checkLayout(void) {
     HARNESS_CHECK(info.superview == stack);
     [info layoutIfNeeded];
 
-    // 1. JAY-Z W390/H432 rest geometry: full-width 390pt hero, 32pt dissolve, title/actions below hero, list shifted below info.
-    CGFloat contentH = [info contentHeightForWidth:W]; // 132
-    CGFloat expectedTotal = 390 + 8 + contentH + SGRHeaderInfoBottom; // 544
-    CGFloat expectedExtra = expectedTotal - nativeH; // 112
-    HARNESS_CHECK(hero.restHeight == 390 && CGRectGetMaxY(hero.frame) == 390 && hero.dissolveHeight == 32);
+    // 1. JAY-Z W390/H432: title over the photo and space for initial tracks below the actions.
+    CGFloat expectedTotal = 480;
+    CGFloat expectedExtra = expectedTotal - nativeH;
+    HARNESS_CHECK(hero.restHeight == 390 && CGRectGetMaxY(hero.frame) == 390);
     HARNESS_CHECK(CGAffineTransformIsIdentity(info.transform));
     HARNESS_CHECK(CGRectEqualToRect(info.frame, CGRectMake(0, 0, W, expectedTotal)));
     HARNESS_CHECK(fabs(tabs.transform.ty - expectedExtra) < 0.5);
@@ -518,11 +511,8 @@ static void checkLayout(void) {
     HARNESS_CHECK(hero.restHeight == 390 && CGRectEqualToRect(info.frame, CGRectMake(0, 0, W, expectedTotal)));
     HARNESS_CHECK(fabs(tabs.transform.ty - expectedExtra) < 0.5);
 
-    // 3. Square still lower detail: 89% (y=350) and 95% (y=370) stay bright blue and bottom strokes keep crisp contrast.
-    checkLowerBandChannel(hero, W, 390, 350, 2, @"artist square still 89%");
-    checkLowerBandChannel(hero, W, 390, 370, 2, @"artist square still 95%");
-    checkLowerStrokesSharp(hero, W, 390, 350, 160, @"artist square still strokes 89%");
-    checkLowerStrokesSharp(hero, W, 390, 365, 100, @"artist square still strokes 94%");
+    checkLowerBandChannel(hero, W, 390, 310, 2, @"artist square still");
+    checkFade(hero, W, 390);
 
     // 4. Advancing square motion video: fills 390x390 without stretch, advances frames, and keeps lower red band visible
     // over the blue still underneath.
@@ -550,12 +540,12 @@ static void checkLayout(void) {
     clip.layer.opacity = 1;
     [clip updateVisible:NO active:YES mayPlay:YES];
     HARNESS_CHECK(clip.layer.contents != nil && clip.layer.opacity == 1);
-    checkLowerBandChannel(hero, W, 390, 350, 0, @"artist square motion 89%");
-    checkLowerBandChannel(hero, W, 390, 370, 0, @"artist square motion 95%");
+    checkLowerBandChannel(hero, W, 390, 310, 0, @"artist square motion");
+    checkFade(hero, W, 390);
     [motion showFile:nil];
     [NSFileManager.defaultManager removeItemAtURL:movieURL error:nil];
 
-    // 5. Native 9.2.2 collapse (text and JAY-Z +131 logo heights) with HeaderContainer elevated above siblings
+    // 5. Native 9.2.2 collapse with HeaderContainer elevated above siblings
     // (zPosition = 1 as Spotify's sticky bar uses): hero transitions in lockstep with info so neither name nor
     // logo is occluded at +100/+200/+260, full collapse restores tabs to native y, and return to rest is exact.
     UIView *titleMark = nil;
@@ -566,8 +556,8 @@ static void checkLayout(void) {
     // ArtistHeadline leaves the top half of the 9.2.2 row inside the forwarded header at rest.
     currentNativeH = 496;
     info.tag = 122;
-    UIControl *shuffle = [[UIControl alloc] initWithFrame:CGRectMake(56, 472, 48, 48)];
-    UIControl *follow = [[UIControl alloc] initWithFrame:CGRectMake(286, 472, 48, 48)];
+    UIControl *shuffle = [[UIControl alloc] initWithFrame:CGRectMake(56, 434, 48, 48)];
+    UIControl *follow = [[UIControl alloc] initWithFrame:CGRectMake(286, 434, 48, 48)];
     [info addSubview:shuffle];
     [info addSubview:follow];
     for (NSNumber *offset in @[@0, @60]) {
@@ -592,9 +582,9 @@ static void checkLayout(void) {
     container.layer.zPosition = 1;
     for (NSNumber *modeContentH in @[@118, @151]) {
         info.tag = modeContentH.integerValue;
-        CGFloat modeTotal = 390 + 8 + modeContentH.doubleValue + SGRHeaderInfoBottom;
+        CGFloat modeTotal = 334 + modeContentH.doubleValue + SGRHeaderInfoBottom;
         CGFloat modeExtra = modeTotal - nativeH;
-        NSString *modeName = modeContentH.integerValue >= 145 ? @"logo(+131)" : @"text(+98)";
+        NSString *modeName = modeContentH.integerValue >= 145 ? @"logo" : @"text";
         relayout(0);
         [info layoutIfNeeded];
         CGRect restHero = hero.frame, restInfo = info.frame, restTabs = tabs.frame;
@@ -628,8 +618,8 @@ static void checkLayout(void) {
             HARNESS_CHECK(CGRectEqualToRect(tabs.frame, restTabs));
             HARNESS_CHECK(fabs(tabs.transform.ty - modeExtra) < 0.5 && info.alpha == 1);
             CGPoint restoredPlay = [stack convertPoint:CGPointMake(CGRectGetMidX(playHit.frame), CGRectGetMidY(playHit.frame)) fromView:info];
-            HARNESS_CHECK(restoredPlay.y > nativeH && [stack hitTest:restoredPlay withEvent:nil] == playHit);
-            checkLowerBandChannel(hero, W, 390, 350, 2, [modeName stringByAppendingString:@" returned still 89%"]);
+            HARNESS_CHECK(restoredPlay.y < CGRectGetMinY(tabs.frame) && [stack hitTest:restoredPlay withEvent:nil] == playHit);
+            checkLowerBandChannel(hero, W, 390, 310, 2, [modeName stringByAppendingString:@" returned still"]);
         }
     }
     info.tag = 132;
@@ -647,7 +637,7 @@ static void checkLayout(void) {
     currentNativeH = 432;
     currentW = 430; // wider phone
     relayout(0);
-    HARNESS_CHECK(hero.restHeight == 430 && fabs(tabs.transform.ty - (430 + 8 + 132 + 14 - 432)) < 0.5);
+    HARNESS_CHECK(hero.restHeight == 430 && fabs(tabs.transform.ty - 88) < 0.5);
 
     // Landscape 844x390 (compact height): hero stays capped at 234pt so controls & list remain reachable,
     // while 1:1 square still and advancing motion fit to hero height (centered 234x234) so lower quarter is visible.
@@ -656,20 +646,17 @@ static void checkLayout(void) {
     [hero layoutIfNeeded];
     [info layoutIfNeeded];
     CGFloat landArt = 234;
-    CGFloat landTotal = landArt + 8 + 132 + SGRHeaderInfoBottom; // 388 <= 390
-    CGFloat landExtra = landTotal - currentNativeH; // 128
+    CGFloat landTotal = 324;
+    CGFloat landExtra = landTotal - currentNativeH;
     CGRect expectedLandMedia = CGRectMake(round((844 - landArt) / 2), 0, landArt, landArt); // (305, 0, 234, 234)
     UIImageView *heroPicture = [hero valueForKey:@"picture"];
-    HARNESS_CHECK(hero.restHeight == landArt && CGRectGetMaxY(hero.frame) == landArt && hero.dissolveHeight == 32);
+    HARNESS_CHECK(hero.restHeight == landArt && CGRectGetMaxY(hero.frame) == landArt);
     HARNESS_CHECK(CGRectEqualToRect(heroPicture.frame, expectedLandMedia) && CGRectEqualToRect(motion.frame, expectedLandMedia));
     HARNESS_CHECK(fabs(tabs.transform.ty - landExtra) < 0.5);
     CGPoint landPlayPoint = [stack convertPoint:CGPointMake(CGRectGetMidX(playHit.frame), CGRectGetMidY(playHit.frame)) fromView:info];
     HARNESS_CHECK(landPlayPoint.y > landArt && landPlayPoint.y < currentPageH && [stack hitTest:landPlayPoint withEvent:nil] == playHit);
-    // Landscape square still: 83% (y=195) and 91% (y=212) inside centered square stay bright blue, strokes at 89% (y=208) sharp.
-    checkLowerBandChannelAt(hero, 844, landArt, 305 + 24, 195, 2, @"landscape square still 83%");
-    checkLowerBandChannelAt(hero, 844, landArt, 305 + 24, 212, 2, @"landscape square still 91%");
-    checkLowerStrokesSharpIn(hero, 844, landArt, 305 + 75, 305 + 160, 208, 100, @"landscape square still strokes 89%");
-    // Landscape advancing square motion: real H.264 red lower band visible at 83% and 91% inside centered 234x234.
+    checkLowerBandChannelAt(hero, 844, landArt, 305 + 24, 185, 2, @"landscape square still");
+    checkFade(hero, 844, landArt);
     NSURL *landMovie = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
         [NSString stringWithFormat:@"artist-land-%@.mp4", NSUUID.UUID.UUIDString]]];
     writeSquareMotionMovie(landMovie);
@@ -689,8 +676,7 @@ static void checkLayout(void) {
     landClip.layer.opacity = 1;
     [landClip updateVisible:NO active:YES mayPlay:YES];
     HARNESS_CHECK(landClip.layer.contents != nil);
-    checkLowerBandChannelAt(hero, 844, landArt, 305 + 24, 195, 0, @"landscape square motion 83%");
-    checkLowerBandChannelAt(hero, 844, landArt, 305 + 24, 212, 0, @"landscape square motion 91%");
+    checkLowerBandChannelAt(hero, 844, landArt, 305 + 24, 185, 0, @"landscape square motion");
     [motion showFile:nil];
     [NSFileManager.defaultManager removeItemAtURL:landMovie error:nil];
     // Landscape collapse restores tabs transform to identity and returns cleanly to portrait.
@@ -758,7 +744,7 @@ static void checkLayout(void) {
     relayout(0);
     [tabs removeFromSuperview];
     relayout(0);
-    HARNESS_CHECK(info.superview == container && hero.restHeight > 0 && hero.dissolveHeight == 32);
+    HARNESS_CHECK(info.superview == container && hero.restHeight > 0);
     [info layoutIfNeeded];
     HARNESS_CHECK(container.userInteractionEnabled);
     CGPoint fallbackPoint = [info convertPoint:playHit.center toView:tab];

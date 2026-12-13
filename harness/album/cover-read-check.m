@@ -126,14 +126,25 @@ int main(void) {
         expectKind(@"tiny logo", logo, SGRCoverKindSolidDark);
         expectFamily(@"tiny logo", logo, 0, 0, 0.2);
 
-        // Dark with a large orange accent: the orange, not the dark.
+        // Orange above a dark foot must not tint the page orange.
         givenFaces = @[];
         SGRCoverReadTestClusterings = 0;
         NSArray<SGRCoverReading *> *accentReadings = readAll(darkAccentCover());
         if (SGRCoverReadTestClusterings != 1) HARNESS_FAIL(@"dark accent: clustered %lu times, not once", (unsigned long)SGRCoverReadTestClusterings);
         SGRCoverReading *accent = accentReadings.lastObject;
-        expectKind(@"dark accent", accent, SGRCoverKindDarkAccent);
-        expectFamily(@"dark accent", accent, 40, 85, 0.44 + 0.005);
+        expectFamily(@"dark accent", accent, 270, 340, 0.32);
+        UIImage *poster = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(300, 400)]
+            imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                fill(context.CGContext, CGRectMake(0, 0, 300, 350), 1, 0.4, 0);
+                fill(context.CGContext, CGRectMake(0, 350, 300, 50), 0, 0, 0);
+            }];
+        expectFamily(@"3:4 black foot", readFinal(poster), 0, 0, 0.05);
+        givenFaces = @[[NSValue valueWithCGRect:CGRectMake(0.2, 0.2, 0.4, 0.5)]];
+        UIImage *square = fixture(^(CGContextRef c, CGFloat side) {
+            fill(c, CGRectMake(0, 0, side, side * 0.875), 1, 0.4, 0);
+            fill(c, CGRectMake(0, side * 0.875, side, side * 0.125), 0, 0, 0);
+        });
+        HARNESS_CHECK(readFinal(square).subjectBottom == 0.7);
         // Not solid, so the pixel reading came first and the final one after it.
         if (accentReadings.count != 2 || accentReadings[0].final || !accentReadings[1].final)
             HARNESS_FAIL(@"dark accent: %lu readings, not a pixel one then a final one", (unsigned long)accentReadings.count);
