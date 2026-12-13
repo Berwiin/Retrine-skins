@@ -29,6 +29,7 @@ if mode == "seams":
     # Only the current hero runs the identifier scenarios. Baselines draw the off hero with their own API.
     if sys.argv[3] == "0":
         replace("SGMotionPageIdentifierCover(", "SGRAlbumTestIdentifierCover(")
+        replace("SGMotionPageStill(", "SGRAlbumTestPageStill(")
     if "SGMotionPageStillEditionCover(" in source:
         replace("SGMotionPageStillEditionCover(", "SGRAlbumTestStillEditionCover(")
     replace("SGMotionPoster(file,", "SGRAlbumTestPoster(file,")

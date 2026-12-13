@@ -264,6 +264,11 @@ static void waitFor(BOOL (^ready)(void)) {
         } else if ([url.path hasSuffix:@"media.m3u8"]) {
             mediaHits++;
             data = [@"#EXTM3U\nclip.mp4" dataUsingEncoding:NSUTF8StringEncoding];
+        } else if ([url.path isEqual:@"/portrait.png"]) {
+            UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+            format.scale = 1;
+            data = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(30, 40) format:format]
+                PNGDataWithActions:^(UIGraphicsImageRendererContext *context) { UIRectFill(CGRectMake(0, 0, 30, 40)); }];
         } else {
             CHECK([url.path isEqual:@"/logo.png"]);
             data = blue ? blueLogo : redLogo;
@@ -1578,11 +1583,43 @@ int main(int argc, char **argv) {
 
         editorialVideos = @{
             @"motionTallVideo3x4": @{@"video": @"https://fixture.invalid/tall/master.m3u8"},
-            @"motionDetailTall": @{@"video": @"https://fixture.invalid/detail-tall/master.m3u8"},
+            @"motionDetailTall": @{@"video": @"https://fixture.invalid/detail-tall/master.m3u8", @"previewFrame": @{@"bgColor": @"6a244f"}},
             @"motionSquareVideo1x1": @{@"video": @"https://fixture.invalid/square/master.m3u8"},
             @"motionDetailSquare": @{@"video": @"https://fixture.invalid/detail-square/master.m3u8"},
         };
-        CHECK([album(@"All formats").absoluteString isEqual:@"https://fixture.invalid/tall/clip.mp4"]);
+        NSURL *playerFile = album(@"All formats");
+        CHECK([playerFile.absoluteString isEqual:@"https://fixture.invalid/tall/clip.mp4"]);
+        fixtureLocale = @"ko_KR";
+        storefrontSearches = @{
+            @"kr": @[@{@"attributes": @{@"name": @"All formats", @"artistName": @"Artist", @"editorialVideo": @{
+                @"motionTallVideo3x4": @{@"video": @"https://fixture.invalid/clean/master.m3u8"},
+                @"motionDetailTall": @{@"video": @"https://fixture.invalid/clean-detail/master.m3u8"}}}}],
+            @"us": @[@{@"attributes": @{@"name": @"All formats", @"artistName": @"Artist", @"editorialVideo": editorialVideos}}],
+        };
+        __block BOOL pageReady = NO;
+        SGMotionPageDetail(@"Artist", @"All formats", playerFile, 720, ^(NSURL *clip, UIColor *color) {
+            CHECK([clip.absoluteString isEqual:@"https://fixture.invalid/detail-tall/clip.mp4"]);
+            CGFloat r, g, b, a;
+            CHECK([color getRed:&r green:&g blue:&b alpha:&a]);
+            CHECK(lround(r * 255) == 106 && lround(g * 255) == 36 && lround(b * 255) == 79);
+            pageReady = YES;
+        });
+        waitFor(^BOOL { return pageReady; });
+        storefrontSearches = @{
+            @"kr": @[@{@"attributes": @{@"name": @42, @"artistName": @"Artist"}},
+                     @{@"attributes": @{@"name": @"Portrait", @"artistName": @42}}],
+            @"us": @[@{@"attributes": @{@"name": @"Portrait", @"artistName": @"Artist",
+                @"editorialArtwork": @{@"staticDetailTall": @{@"url": @"https://fixture.invalid/portrait.png",
+                    @"width": @30, @"height": @40, @"bgColor": @"070823"}}}}],
+        };
+        __block BOOL stillReady = NO;
+        SGMotionPageStill(@"Artist", @"Portrait", @"spotify:album:0000000000000000000021", 720, ^(UIImage *image, UIColor *color) {
+            CHECK(image.size.height == 40 && image.size.width == 30 && color);
+            stillReady = YES;
+        });
+        waitFor(^BOOL { return stillReady; });
+        fixtureLocale = @"en_US";
+        storefrontSearches = nil;
         editorialVideos = @{
             @"motionDetailTall": @{@"video": @"https://fixture.invalid/detail-tall/master.m3u8"},
             @"motionSquareVideo1x1": @{@"video": @"https://fixture.invalid/square/master.m3u8"},

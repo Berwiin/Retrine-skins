@@ -267,6 +267,91 @@ static BOOL fieldIsGreen(Page page) {
     return g > r + 0.15 && g > b + 0.15;
 }
 
+static void checkTallStill(UIWindow *window) {
+    pinHeroDisplayScale(NSClassFromString(@"SGRAlbumHero"));
+    setAlbumLaunchFlag(SGRKeyAlbumMotion, YES, NO);
+    setAlbumLaunchFlag(SGRKeyCoverBeside, YES, NO);
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    UIImage *art = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(300, 400) format:format]
+        imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            fill(context.CGContext, CGRectMake(0, 0, 300, 400), 0, 0, 0);
+            fill(context.CGContext, CGRectMake(0, 65, 300, 40), 1, 1, 0);
+            fill(context.CGContext, CGRectMake(140, 220, 20, 60), 1, 0, 0);
+        }];
+    BOOL arriveBeside = NO;
+    for (UIColor *background in @[[UIColor colorWithRed:7/255.0 green:8/255.0 blue:35/255.0 alpha:1],
+                                  [UIColor colorWithRed:19/255.0 green:18/255.0 blue:21/255.0 alpha:1]]) {
+        AlbumPageFixture f = makeAlbumPageFixture(bottomBandedStaticCover());
+        f.title.text = @"Fixture Album";
+        ((UILabel *)f.group.subviews.lastObject).text = @"Artist";
+        __attribute__((objc_precise_lifetime)) UIViewController *owner = [UIViewController new];
+        owner.restorationIdentifier = fixtureURI;
+        owner.view = f.page;
+        [window addSubview:f.page];
+        void (^place)(BOOL) = ^(BOOL beside) {
+            f.header.regularPad = beside;
+            f.page.frame = beside ? CGRectMake(0, 0, 820, 1000) : CGRectMake(0, 0, 390, 844);
+            layoutAlbumFixture(f); layoutAlbumFixture(f);
+        };
+        place(arriveBeside);
+        SGRHeaderInfo *info = nil;
+        SGRStretchHero *hero = nil;
+        findHeaderOverlays(f.header, &info, &hero);
+        UIView *name = [info valueForKey:@"title"];
+        Page page = {.page = f.page, .hero = hero};
+        if (!window) HARNESS_AWAIT(fieldIsBlue(page));
+        HARNESS_CHECK(identifierResult);
+        identifierResult(nil, SGMotionIdentifierStill);
+        identifierResult = nil;
+        HARNESS_CHECK(pageStillResult);
+        CGFloat row = f.firstRow.frame.origin.y;
+        UIColor *squareColor = fieldColorOf(page);
+        if (window) {
+            f.scroll.contentOffset = CGPointMake(0, 200);
+            layoutAlbumFixture(f);
+        }
+        pageStillResult(art, background);
+        pageStillResult = nil;
+        layoutAlbumFixture(f); layoutAlbumFixture(f);
+        if (window) {
+            HARNESS_CHECK([fieldColorOf(page) isEqual:squareColor]);
+            HARNESS_CHECK(f.firstRow.frame.origin.y == row && f.scroll.contentOffset.y == 200);
+            f.scroll.contentOffset = CGPointZero;
+            layoutAlbumFixture(f); layoutAlbumFixture(f);
+            HARNESS_CHECK(f.firstRow.frame.origin.y > row && f.scroll.contentOffset.y == 0);
+            [f.page removeFromSuperview];
+            break;
+        }
+        if (!arriveBeside) {
+            HARNESS_CHECK(!fieldIsBlue(page));
+            place(YES);
+        }
+        HARNESS_AWAIT(fieldIsBlue(page));
+        HARNESS_CHECK(hero.bounds.size.width == hero.bounds.size.height);
+        NSData *square = pixels(100, 100, 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
+        const uint8_t *greenPixel = (const uint8_t *)square.bytes + (100 * 50 + 50) * 4;
+        HARNESS_CHECK(greenPixel[1] > 150 && greenPixel[0] < 50);
+        place(NO);
+        HARNESS_CHECK(CGRectGetMinY(name.frame) > 375);
+        NSData *band = pixels(390, hero.bounds.size.height, 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
+        const uint8_t *px = band.bytes;
+        for (NSInteger x = 10; x < 390; x += 370) {
+            const uint8_t *letter = px + (390 * 110 + x) * 4;
+            HARNESS_CHECK(letter[0] > 150 && letter[1] > 150 && letter[2] < 30);
+        }
+        const uint8_t *signature = px + (390 * 360 + 195) * 4;
+        HARNESS_CHECK(signature[0] > 200 && signature[1] < 30 && signature[2] < 30);
+        CGFloat r, g, b, a, red, green, blue;
+        [background getRed:&red green:&green blue:&blue alpha:&a];
+        HARNESS_CHECK([fieldColorOf(page) getRed:&r green:&g blue:&b alpha:&a]);
+        HARNESS_CHECK(fabs(r - red) + fabs(g - green) + fabs(b - blue) < 0.04);
+        arriveBeside = YES;
+    }
+    setAlbumLaunchFlag(SGRKeyAlbumMotion, NO, NO);
+    setAlbumLaunchFlag(SGRKeyCoverBeside, NO, NO);
+}
+
 static void checkLiveCoverLayout(AlbumPageFixture f, SGRStretchHero *hero, BOOL full, BOOL adaptive, BOOL motion) {
     Page page = {.page = f.page, .hero = hero};
     for (NSNumber *mode in @[@(!full), @(full)]) {
@@ -461,6 +546,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         setAlbumLaunchFlag(SGRKeyCoverBeside, NO, NO);
 
         [f.page removeFromSuperview];
+        if (fullCover) checkTallStill(window);
         printf("[harness] PASS windowed ElementView (%s): rest, scroll, hit-test, collapse, tall motion, reuse, live pref toggle and resize\n",
                fullCover ? "full-screen" : "card-mode");
         return;
@@ -562,6 +648,30 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
 
     checkLiveCoverLayout(p, pHero, fullCover, adaptive, NO);
     checkBase();
+
+    if (fullCover) {
+        Page page = {.page = p.page, .hero = pHero};
+        for (NSNumber *rgb in @[@0x702619, @0x6a244f, @0x261436, @0x19181a, @0]) {
+            unsigned value = rgb.unsignedIntValue;
+            UIColor *background = [UIColor colorWithRed:(value >> 16) / 255.0 green:((value >> 8) & 255) / 255.0
+                                                   blue:(value & 255) / 255.0 alpha:1];
+            [pHero sgr_installMotion:tall background:background];
+            [(PageClip *)[pHero valueForKey:@"clip"] playInFixture];
+            checkTallMotion();
+            if (adaptive) HARNESS_AWAIT([(SGRCoverReading *)[pHero valueForKey:@"stillReading"] final]);
+            CGFloat r, g, b, a;
+            HARNESS_CHECK([fieldColorOf(page) getRed:&r green:&g blue:&b alpha:&a]);
+            switch (value) {
+                case 0x702619: HARNESS_CHECK(r > 3 * g && r > 3 * b); break;
+                case 0x6a244f: HARNESS_CHECK(r > b && b > 2 * g && r > 3 * g); break;
+                case 0x261436: HARNESS_CHECK(b > r && r > 2 * g); break;
+                case 0x19181a: HARNESS_CHECK(r > 0.08 && r < 0.12 && fabs(r - g) + fabs(r - b) < 0.02); break;
+                case 0: HARNESS_CHECK(r + g + b < 0.01); break;
+            }
+            [pHero sgr_dropMotion];
+            checkBase();
+        }
+    }
 
     // 1. Square animation overlaps the title, including from Card mode.
     [pHero showMotion:square];
@@ -831,6 +941,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     HARNESS_CHECK(CGRectIsEmpty([[padHero valueForKey:@"besideFrame"] CGRectValue]) && pad.header.bounds.size.width == 820);
     if (padHero.restHeight != stackedHero)
         HARNESS_FAIL(@"same-width CoverBeside toggle raised two-line static hero from %.0f to %.0f", stackedHero, padHero.restHeight);
+    if (fullCover) checkTallStill(nil);
     printf("[harness] PASS %s full-bleed album layout, bottom detail, motion transitions, reuse and preservation\n",
            fullCover ? (adaptive ? "full-screen adaptive" : "full-screen") : "card-mode");
 }

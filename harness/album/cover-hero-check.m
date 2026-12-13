@@ -81,6 +81,7 @@ static void pinHeroDisplayScale(Class heroClass) {
 - (void)followCover:(UIImageView *)source;
 - (void)playMotionForArtist:(NSString *)artist album:(NSString *)album;
 - (void)showMotion:(NSURL *)file;
+- (void)sgr_installMotion:(NSURL *)file background:(UIColor *)background;
 - (void)sgr_dropMotion;
 - (CGRect)sgr_coverArea;
 @end
@@ -264,6 +265,7 @@ static void (^identifierResult)(NSURL *, SGMotionIdentifierOutcome);
 static BOOL holdPageIdentifiers;
 #endif
 static NSURL *stillEditionFile;
+static void (^pageStillResult)(UIImage *, UIColor *);
 static NSString *const fixtureURI = @"spotify:album:0000000000000000000021";
 
 @interface SGAlbumQueuePage : NSObject @end
@@ -274,6 +276,10 @@ static NSString *const fixtureURI = @"spotify:album:0000000000000000000021";
 void SGRAlbumTestStillEditionCover(NSString *uri, NSString *artist, NSString *album, CGFloat pixels, void (^done)(NSURL *)) {
     HARNESS_CHECK([uri isEqual:fixtureURI] && [artist isEqual:@"Artist"] && [album isEqual:@"Fixture Album"]);
     done(stillEditionFile);
+}
+
+void SGRAlbumTestPageStill(NSString *artist, NSString *album, NSString *uri, CGFloat pixels, void (^done)(UIImage *, UIColor *)) {
+    pageStillResult = [done copy];
 }
 
 #if !SGR_COVER_BASELINE

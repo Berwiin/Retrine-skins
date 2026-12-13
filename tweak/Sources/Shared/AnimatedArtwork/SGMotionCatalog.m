@@ -384,9 +384,7 @@ static void lookUp(NSString *key, void (^done)(id value), void (^look)(void (^an
 // Both consumers join this lookup, even when notes are requested before motion
 // or motion is disabled. The complete search result preserves edition ambiguity.
 static NSString *albumRecordsKeyInStorefront(NSString *storefront, NSString *artist, NSString *album) {
-    if ([storefront isEqualToString:@"us"])
-        return [NSString stringWithFormat:@"album-records\n%@\n%@", SGMotionNameKey(artist), SGMotionNameKey(album)];
-    return [NSString stringWithFormat:@"album-records\n%@\n%@\n%@", storefront, SGMotionNameKey(artist), SGMotionNameKey(album)];
+    return [NSString stringWithFormat:@"album-records\nartwork\n%@\n%@\n%@", storefront, SGMotionNameKey(artist), SGMotionNameKey(album)];
 }
 
 static void albumRecordsInStorefront(NSString *storefront, NSString *artist, NSString *album, void (^done)(NSArray *records)) {
@@ -396,7 +394,7 @@ static void albumRecordsInStorefront(NSString *storefront, NSString *artist, NSS
         [NSString stringWithFormat:@"shared record lookup=%@", sg_kept[key] ? @"cached" : sg_waiting[key] ? @"in flight" : @"absent; search"]);
     lookUp(key, done, ^(void (^answer)(id, BOOL)) {
         searchInStorefront(storefront, @"albums", [NSString stringWithFormat:@"%@ %@", artist, SGMotionSearchName(album)],
-                           @"editorialVideo,editorialNotes", YES, ^(NSArray *found, BOOL answered) { answer(found, answered); });
+                           @"editorialVideo,editorialArtwork,editorialNotes", YES, ^(NSArray *found, BOOL answered) { answer(found, answered); });
     });
 }
 
@@ -447,6 +445,69 @@ static void songCoverRecordsInStorefront(NSString *storefront, NSString *term, v
 static void masterFile(NSString *video, CGFloat pixels, void (^done)(NSURL *)) {
     lookUp([NSString stringWithFormat:@"master\n%@\n%g", video, pixels], done,
            ^(void (^resolve)(id, BOOL)) { wholeFileOf([NSURL URLWithString:video], pixels, resolve); });
+}
+
+// The player and the album page have separately composed tall movies. A title
+// match alone must never replace the release already proved by the player.
+static void pageDetailInStorefront(NSString *store, NSString *artist, NSString *album, NSURL *address,
+                                   CGFloat pixels, void (^done)(NSDictionary *)) {
+    NSUInteger generation = sg_generation;
+    albumRecordsInStorefront(store, artist, album, ^(NSArray *records) {
+        if (generation != sg_generation || !records) { done(nil); return; }
+        void (^miss)(void) = ^{
+            if ([store isEqual:@"us"]) done(nil);
+            else pageDetailInStorefront(@"us", artist, album, address, pixels, done);
+        };
+        NSMutableDictionary *details = [NSMutableDictionary dictionary];
+        NSString *title = coverKey(album);
+        for (id record in records) {
+            if (!sameRelease(record, title)) continue;
+            id videos = dig(record, @"attributes/editorialVideo");
+            NSString *master = videoOf(videos);
+            id detail = dig(videos, @"motionDetailTall");
+            id video = dig(detail, @"video");
+            if (master && [video isKindOfClass:NSString.class] && [video length]) details[master] = detail;
+        }
+        if (!details.count) { miss(); return; }
+        __block NSUInteger remaining = details.count;
+        for (NSString *master in details) {
+            if (!remaining) break;
+            masterFile(master, pixels, ^(NSURL *remote) {
+                if (!remaining) return;
+                if (generation == sg_generation && ![remote isEqual:address]) {
+                    if (!--remaining) miss();
+                    return;
+                }
+                remaining = 0;
+                done(generation == sg_generation ? details[master] : nil);
+            });
+        }
+    });
+}
+
+static UIColor *detailBackground(NSDictionary *artwork) {
+    NSString *hex = dig(artwork, @"bgColor");
+    if (![hex isKindOfClass:NSString.class] || hex.length != 6 ||
+        [hex rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"].invertedSet].location != NSNotFound) return nil;
+    unsigned rgb = (unsigned)strtoul(hex.UTF8String, NULL, 16);
+    return [UIColor colorWithRed:(rgb >> 16) / 255.0 green:((rgb >> 8) & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
+}
+
+void SGMotionPageDetail(NSString *artist, NSString *album, NSURL *address, CGFloat pixels,
+                        void (^done)(NSURL *, UIColor *)) {
+    NSUInteger generation = sg_generation;
+    pageDetailInStorefront(deviceStorefront(), artist, album, address, pixels, ^(NSDictionary *detail) {
+        if (!detail) { done(nil, nil); return; }
+        masterFile(detail[@"video"], pixels, ^(NSURL *url) {
+            if (!url || generation != sg_generation) { done(nil, nil); return; }
+            UIColor *background = detailBackground(detail[@"previewFrame"]);
+            if ([url isEqual:address]) { done(nil, background); return; }
+            SGMotionRequestFile(url, ^(NSURL *file) {
+                if (!file || generation != sg_generation) { done(nil, nil); return; }
+                done(file, background);
+            });
+        });
+    });
 }
 
 #import "Shared/AnimatedArtwork/SGMotionCatalogIdentifiers.inc"
@@ -715,6 +776,46 @@ void SGMotionPageIdentifierCover(NSString *albumURI, NSString *artist, NSString 
 }
 
 #import "Shared/AnimatedArtwork/SGMotionCatalogArtists.inc"
+
+static void pageStillInStorefront(NSString *store, NSString *artist, NSString *album, NSString *uri, CGFloat pixels,
+                                  void (^done)(UIImage *, UIColor *)) {
+    NSUInteger generation = sg_generation;
+    albumRecordsInStorefront(store, artist, album, ^(NSArray *records) {
+        if (generation != sg_generation || !records) { done(nil, nil); return; }
+        NSMutableArray *matches = [NSMutableArray array];
+        NSNumber *tracks = albumFact(uri, @"tracks"), *year = albumFact(uri, @"year");
+        for (id record in records) {
+            id name = dig(record, @"attributes/name"), credit = dig(record, @"attributes/artistName");
+            if (![name isKindOfClass:NSString.class] || ![credit isKindOfClass:NSString.class] ||
+                ![plain(name) isEqual:plain(album)] || ![plain(credit) isEqual:plain(artist)]) continue;
+            if (tracks.integerValue && ![tracks isEqual:dig(record, @"attributes/trackCount")]) continue;
+            if (year.integerValue && ![year isEqual:releaseDateYear(dig(record, @"attributes/releaseDate"))]) continue;
+            [matches addObject:record];
+        }
+        id match = matches.count == 1 ? matches.firstObject : explicitCleanPair(matches, NULL);
+        id art = dig(match, @"attributes/editorialArtwork/staticDetailTall");
+        NSURL *url = logoURL(art, pixels);
+        UIColor *background = detailBackground(art);
+        if (!url || !background) {
+            if (![store isEqual:@"us"] && (!matches.count || match))
+                pageStillInStorefront(@"us", artist, album, uri, pixels, done);
+            else done(nil, nil);
+            return;
+        }
+        lookUp([@"album-still\n" stringByAppendingString:url.absoluteString], ^(UIImage *image) {
+            if (generation != sg_generation || image.size.height <= image.size.width) { done(nil, nil); return; }
+            done(image, background);
+        }, ^(void (^answer)(id, BOOL)) {
+            fetch(requestFor(url), ^id(NSData *data) { return [UIImage imageWithData:data]; },
+                  ^(UIImage *value, NSInteger status) { answer(value, status == 200); });
+        });
+    });
+}
+
+void SGMotionPageStill(NSString *artist, NSString *album, NSString *uri, CGFloat pixels,
+                       void (^done)(UIImage *, UIColor *)) {
+    pageStillInStorefront(deviceStorefront(), artist, album, uri, pixels, done);
+}
 
 #pragma mark - recordings
 

@@ -4,6 +4,10 @@
 BOOL SGMotionValidEdition(id storefront, id identifier);
 NSURL *SGMotionCachedAlbumAddress(NSString *albumURI, NSDictionary *edition, CGFloat pixels);
 SGMotionTicket *SGMotionExactEdition(NSString *storefront, NSString *identifier, CGFloat pixels, void (^done)(NSURL *));
+void SGMotionPageDetail(NSString *artist, NSString *album, NSURL *address, CGFloat pixels,
+                        void (^done)(NSURL *file, UIColor *background));
+void SGMotionPageStill(NSString *artist, NSString *album, NSString *uri, CGFloat pixels,
+                       void (^done)(UIImage *image, UIColor *background));
 
 // Main queue. Only an unambiguous, exact artist AND edition match supplies notes.
 // The dictionary contains plain-text "short" and "standard", or is nil.
