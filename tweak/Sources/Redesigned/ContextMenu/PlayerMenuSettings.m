@@ -10,10 +10,13 @@
 @implementation SGRPlayerMenuPage {
     NSArray<NSMutableArray<NSString *> *> *_sections;
     NSDictionary<NSString *, NSString *> *_titles;
+    NSDictionary<NSString *, NSString *> *_spotifyTitles;
 }
 
 - (void)loadLayout {
-    SGRMenuLayout *layout = SGRPlayerMenuLayout();
+    NSMutableDictionary *titles = [NSMutableDictionary dictionary];
+    SGRMenuLayout *layout = SGRPlayerMenuEditorLayout(titles);
+    _spotifyTitles = titles;
     _sections = @[[layout[@"main"] mutableCopy], [layout[@"more"] mutableCopy]];
 }
 
@@ -66,12 +69,16 @@
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section { return SGSectionHeaderHeight(); }
 
 - (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
-    return section ? nil : SGL(@"menu.edit_hint", @"Tap an item to move it between menus. Drag the handle to change its order.");
+    if (!section) return SGL(@"menu.edit_hint", @"Tap an item to move it between menus. Drag the handle to change its order.");
+    return _spotifyTitles.count ? nil : SGL(@"menu.spotify_discover_hint", @"Open the ⋯ menu on a song once to list individual Spotify options here.");
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell = SGDequeueCell(table, @"menuItem");
-    SGFillCell(cell, _titles[_sections[path.section][path.row]], nil, nil, path.section ? @"plus.circle" : @"minus.circle");
+    NSString *key = _sections[path.section][path.row];
+    NSString *title = _spotifyTitles[key] ?: _titles[key];
+    if (_spotifyTitles.count && [key isEqual:@"spotify"]) title = SGL(@"menu.spotify_other", @"Other Spotify options");
+    SGFillCell(cell, title, nil, nil, path.section ? @"plus.circle" : @"minus.circle");
     cell.showsReorderControl = YES;
     cell.accessibilityTraits |= UIAccessibilityTraitButton;
     return cell;

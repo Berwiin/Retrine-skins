@@ -54,8 +54,6 @@ static NSString *const kQuickMenu = @"com.retrine.systemmenu.quick";
 static NSString *const kLeadMenu = @"com.retrine.systemmenu.lead";
 static NSString *const kMoreMenu = @"com.retrine.systemmenu.more";
 static NSString *const kUserMore = @"com.retrine.systemmenu.userMore";
-// The last complete set of Spotify's rows for each kind of sheet, for More to show before the live ones come.
-static NSString *const kStoredRowsKey = @"spotifyglass.redesign.player.menuRows";
 
 static char kAnchorKey, kFrontKey, kSessionKey, kDismissedFocus, kSuccessorWatchKey;
 static char kCreateCache, kDimmerMask;
@@ -757,6 +755,10 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
         NSMutableArray *kept = [NSMutableArray array];
         for (UIAction *action in group.children) {
             NSString *slot = [action.identifier isEqual:@"18"] ? @"save" : [action.identifier isEqual:@"7"] ? @"hide" : nil;
+            if (custom && !slot && ([_layout[@"main"] containsObject:action.identifier] || [_layout[@"more"] containsObject:action.identifier])) {
+                if (!slots[action.identifier]) slots[action.identifier] = action;
+                continue;
+            }
             if (slot && (_groups || (!_failed && !_rowsExhausted))) {
                 if (!(action.attributes & UIMenuElementAttributesDisabled)) {
                     if (custom && SGRShowMenuIcons() && !action.image) action.image = ((UIAction *)slots[slot]).image;
@@ -832,6 +834,7 @@ static UIMenu *findMenu(UIMenu *menu, NSString *identifier) {
 - (UIMenu *)visibleMenu:(UIMenu *)visible withRows:(NSArray *)rows {
     if (!self.items) return [visible menuByReplacingChildren:rows];
     UIMenu *replacement = findMenu([self playerMenuWithRows:rows], visible.identifier);
+    if (!replacement && [visible.identifier isEqual:kUserMore]) return [visible menuByReplacingChildren:@[]];
     return replacement ? [visible menuByReplacingChildren:replacement.children] : visible;
 }
 
@@ -875,12 +878,32 @@ static UIMenu *findMenu(UIMenu *menu, NSString *identifier) {
     }];
 }
 
+static NSString *playerActionID(NSString *title, NSString *identifier, NSCountedSet *counts, NSMutableSet *used) {
+    NSString *key = SGRSpotifyMenuKey(title, identifier, counts) ?: identifier;
+    if (!key || [used containsObject:key]) return nil;
+    [used addObject:key];
+    return key;
+}
+
+- (NSCountedSet *)liveIdentifiers {
+    NSCountedSet *counts = SGRPlayerMenuIdentifiers();
+    for (NSArray *group in _groups) for (SGRSheetRow *row in group) {
+        if (!row.quick && row.identifier.length)
+            [counts addObject:[row.identifier stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]];
+    }
+    return counts;
+}
+
 - (NSArray<UIMenuElement *> *)rowElements {
     NSMutableArray<UIMenuElement *> *groups = [NSMutableArray array];
+    NSCountedSet *counts = self.items ? [self liveIdentifiers] : nil;
+    NSMutableSet *used = [NSMutableSet set];
     for (NSArray<SGRSheetRow *> *group in _groups) {
         NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
         for (SGRSheetRow *row in group) {
-            if (!row.quick) [actions addObject:[self actionFor:row]];
+            if (row.quick) continue;
+            NSString *identifier = counts ? playerActionID(row.title, row.identifier, counts, used) : nil;
+            [actions addObject:[self actionFor:row identifier:identifier]];
         }
         if (actions.count) [groups addObject:inlineGroup(actions)];
     }
@@ -895,17 +918,20 @@ static UIMenu *findMenu(UIMenu *menu, NSString *identifier) {
 }
 
 static NSString *storedKey(NSString *kind) {
-    return [NSString stringWithFormat:@"%@.%@", kStoredRowsKey, kind.length ? kind : @"track"];
+    return [NSString stringWithFormat:@"%@.%@", SGRKeyPlayerMenuRows, kind.length ? kind : @"track"];
 }
 
 // The rows the last sheet of this kind had, as stored: title, subtitle, enabled and glyph, but for the quick ones.
-// Picking one waits for the live rows and fires the row of that title (fireTitle).
+// Picking one waits for the live rows before resolving its title or stable player ID.
 - (NSArray<UIMenuElement *> *)storedElements {
     NSArray<NSArray<NSDictionary *> *> *groups = self.libraryCreate && !self.kind ? objc_getAssociatedObject(self.spotify, &kCreateCache)
         : [NSUserDefaults.standardUserDefaults arrayForKey:storedKey(self.kind)];
     if (![groups isKindOfClass:NSArray.class]) return nil;
     __weak SGRMenuSession *weakSelf = self;
     NSMutableArray<UIMenuElement *> *elements = [NSMutableArray array];
+    NSCountedSet *titles = self.items ? [NSCountedSet new] : nil;
+    NSCountedSet *counts = self.items ? SGRStoredMenuIdentifiers(groups, titles) : nil;
+    NSMutableSet *used = [NSMutableSet set];
     for (NSArray<NSDictionary *> *group in groups) {
         if (![group isKindOfClass:NSArray.class]) continue;
         NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
@@ -913,8 +939,11 @@ static NSString *storedKey(NSString *kind) {
             NSString *title = [row isKindOfClass:NSDictionary.class] ? row[@"title"] : nil;
             if (![title isKindOfClass:NSString.class]) continue;
             NSString *identifier = [row[@"identifier"] isKindOfClass:NSString.class] ? row[@"identifier"] : nil;
+            if (counts) identifier = playerActionID(title, identifier, counts, used);
+            NSString *stableKey = counts && [identifier hasPrefix:SGRSpotifyIDPrefix] ? identifier : nil;
+            BOOL sharedTitle = [titles countForObject:[title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]] > 1;
             UIAction *action = [UIAction actionWithTitle:title image:SGRShowMenuIcons() ? SGRContextMenuStoredGlyph(row) : nil identifier:identifier handler:^(UIAction *picked) {
-                weakSelf.pick = ^{ [weakSelf fireTitle:title]; };
+                weakSelf.pick = ^{ [weakSelf fireTitle:title stableKey:stableKey sharedTitle:sharedTitle]; };
             }];
             NSString *subtitle = row[@"subtitle"];
             if ([subtitle isKindOfClass:NSString.class]) action.subtitle = subtitle;
@@ -947,6 +976,10 @@ static NSString *storedKey(NSString *kind) {
         objc_setAssociatedObject(self.spotify, &kCreateCache, groups.copy, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
+    if (self.direct && self.items) {
+        SGRRecordPlayerMenuRows(groups);
+        _layout = SGRPlayerMenuLayout();
+    }
     if (!groups.count || [[defaults arrayForKey:storedKey(self.kind)] isEqual:groups]) return;
     [defaults setObject:groups forKey:storedKey(self.kind)];
 }
@@ -968,9 +1001,9 @@ static NSString *storedKey(NSString *kind) {
     }];
 }
 
-- (UIAction *)actionFor:(SGRSheetRow *)row {
+- (UIAction *)actionFor:(SGRSheetRow *)row identifier:(NSString *)identifier {
     __weak SGRMenuSession *weakSelf = self;
-    UIAction *action = [UIAction actionWithTitle:row.title image:SGRShowMenuIcons() ? row.image : nil identifier:self.items ? row.identifier : nil handler:^(UIAction *picked) {
+    UIAction *action = [UIAction actionWithTitle:row.title image:SGRShowMenuIcons() ? row.image : nil identifier:identifier handler:^(UIAction *picked) {
         weakSelf.pick = ^{ [weakSelf fire:row]; };
     }];
     action.subtitle = row.subtitle;
@@ -1184,23 +1217,46 @@ static NSString *storedKey(NSString *kind) {
     [self waitForRowsNamed:quick requestSheet:self.direct then:^{ [weakSelf fireQuickNow:quick]; }];
 }
 
-// A stored row picked: the live row of that title is fired once the rows are in.
-- (void)fireTitle:(NSString *)title {
+static BOOL sameToggle(NSString *cached, NSString *live) {
+    NSRange separator = [cached rangeOfString:@" • "];
+    if (separator.location == NSNotFound || !separator.location) return NO;
+    return [live hasPrefix:[cached substringToIndex:NSMaxRange(separator)]];
+}
+
+- (void)fireTitle:(NSString *)title stableKey:(NSString *)stableKey sharedTitle:(BOOL)sharedTitle {
     if (_failed) return;
     if (!_groups) {
         SGLog(@"system menu: %@ picked from the stored rows, waiting up to %.0f s for Spotify's", title, kQuickWait);
         __weak SGRMenuSession *weakSelf = self;
-        [self waitForRowsNamed:title requestSheet:YES then:^{ [weakSelf fireTitle:title]; }];
+        [self waitForRowsNamed:title requestSheet:YES then:^{ [weakSelf fireTitle:title stableKey:stableKey sharedTitle:sharedTitle]; }];
         return;
     }
     _waiting = NO;
+    NSCountedSet *counts = stableKey ? [self liveIdentifiers] : nil;
+    SGRSheetRow *match = nil;
+    NSUInteger matches = 0;
     for (NSArray<SGRSheetRow *> *group in _groups) {
         for (SGRSheetRow *row in group) {
-            if ([row.title isEqualToString:title]) {
+            BOOL exact = [row.title isEqualToString:title];
+            if (!self.items && exact) {
                 [self fire:row];
                 return;
             }
+            if (row.quick) continue;
+            if (stableKey && [stableKey isEqual:SGRSpotifyMenuKey(row.title, row.identifier, counts)]) {
+                if (exact || sameToggle(title, row.title)) [self fire:row];
+                else [self reveal];
+                return;
+            }
+            if (exact && !sharedTitle) {
+                match = row;
+                matches++;
+            }
         }
+    }
+    if (matches == 1) {
+        [self fire:match];
+        return;
     }
     SGLog(@"system menu: Spotify's rows no longer have %@, its sheet shown", title);
     [self reveal];

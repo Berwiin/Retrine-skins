@@ -17,6 +17,9 @@
 "menu.reset" = "기본값으로 재설정";
 "menu.section" = "메뉴";
 "menu.spotify" = "Spotify 옵션";
+"menu.spotify_discover_hint" = "곡의 ⋯ 메뉴를 한 번 열면 여기에 Spotify 옵션이 개별 항목으로 표시됩니다.";
+"menu.spotify_item_fallback" = "Spotify 옵션 (%@)";
+"menu.spotify_other" = "기타 Spotify 옵션";
 
 "settings.lyrics.load_failed" = "가사를 불러오지 못했어요 · 다시 시도";
 "settings.lyrics.retry" = "다시 시도";

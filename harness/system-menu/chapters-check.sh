@@ -19,6 +19,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     -iquote "$SRC/Core" -Wall -Wno-unused-parameter -Wno-deprecated-declarations \
     "$OUT/ContextMenu.m" "$OUT/PlayerLyricLine.m" "$HERE/chapters-check.m" \
     "$SRC/Redesigned/Player/PlayerMenu.m" "$SRC/Redesigned/ContextMenu/MenuLayout.m" \
+    "$SRC/Redesigned/ContextMenu/PlayerMenuSettings.m" \
     "$SRC/Redesigned/ContextMenu/FireControl.m" "$SRC/Redesigned/ContextMenu/SGRContextMenuRows.m" \
     "$SRC/Redesigned/Player/PlayerLyricFit.m" "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/AdBlock/Protobuf.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLocalize.m" \
