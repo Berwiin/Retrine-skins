@@ -1562,13 +1562,6 @@ static UIView *informationUnitLaidOut(UIViewController *unit) {
     if (!unitAttachedToLivePlayer(unit)) return nil;
     sg_info = unit;
     UIView *host = unit.viewIfLoaded;
-    if (!SGViewForegroundActive(host)) {
-        static char kInfoUnitRefreshKey;
-        SGViewDeferRefresh(host, &kInfoUnitRefreshKey, ^(UIView *h) {
-            [h setNeedsLayout];
-        });
-        return nil;
-    }
     // The title and the artist are two labels of one arranged element view, which is what moves.
     UIView *label = SGRFindByIdentifier(host, @"now-playing-title-label", &kTitleKey);
     UIView *element = nil;

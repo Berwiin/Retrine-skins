@@ -19,7 +19,7 @@ mkdir -p "$OUT/gen" "$OUT/PlayerHarness.app"
 
 for f in Redesigned/Player/PlayerLyrics.x Redesigned/Player/PlayerLyricLine.x Redesigned/Player/PlayerArtwork.x Redesigned/Player/PlayerCoverSlot.x Redesigned/Player/PlayerMorph.x Redesigned/Player/PlayerFooter.x \
          Redesigned/Player/PlayerScroll.x Redesigned/Player/PlayerField.x Redesigned/Player/PlayerMotion.x Redesigned/Player/PlayerLandscape.x Redesigned/Player/PlayerControls.x Redesigned/Player/PlayerHeader.x Redesigned/Player/PlayerCoverAccent.x Redesigned/Player/DJPlayer.x Redesigned/Player/PlayerMix.x Redesigned/Kit/SGRBridges.x \
-         Redesigned/NowPlayingBar/BarTransition.x Shared/Player/AudioQuality.x Shared/Player/VideoSwitch.x Shared/AnimatedArtwork/SGListCoverHook.x; do
+         Redesigned/Kit/SGRAmoled.x Redesigned/NowPlayingBar/BarTransition.x Shared/Player/AudioQuality.x Shared/Player/VideoSwitch.x Shared/AnimatedArtwork/SGListCoverHook.x; do
     name=$(basename "$f" .x)
     {
         if [ "$name" = PlayerControls ]; then printf '#import "seek-deadline.inc"\n'; fi

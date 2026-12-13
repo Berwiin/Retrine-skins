@@ -28,6 +28,7 @@ static NSMutableArray<UIImage *> *fieldRequests, *accentRequests;
 static BOOL active = YES;
 static BOOL sg_resigned = NO;
 static BOOL sg_enteringForeground = NO;
+static SGRArtworkField *sg_field;
 BOOL SGRArtworkAppIsActive(void) { return active; }
 static NSUInteger accents;
 static BOOL SGRPlayerFollowsCover(void) { return YES; }
@@ -190,6 +191,16 @@ static void checkSceneOnlyBackgroundAndMove(UIImage *image, UIImage *second) {
     [field setArtwork:second identity:@"scene2" animated:NO];
     check(accentRequests.count == 0, "backgrounded scene defers field palette work");
 
+    sceneA.activationState = UISceneActivationStateBackground;
+    [NSNotificationCenter.defaultCenter postNotificationName:UISceneWillEnterForegroundNotification object:sceneA];
+    check(accentRequests.count == 1 && accentRequests.firstObject == second && !field.artworkMoving,
+          "scene entry reads the current palette without motion before the scene accessor advances");
+    deliver(takeReplies());
+    [accentRequests removeAllObjects];
+    [NSNotificationCenter.defaultCenter postNotificationName:UISceneDidEnterBackgroundNotification object:sceneA];
+    [field setArtwork:image identity:@"scene3" animated:NO];
+    [field setArtwork:second identity:@"scene4" animated:NO];
+
     // Moving field to an active scene flushes deferred palette and resumes motion without app activation.
     field.hostWindow = windowB;
     [field didMoveToWindow];
@@ -339,6 +350,11 @@ int main(void) {
         deliver(takeReplies());
         check(covered && showsBackdrop(fluid, image),
               "a completed still backdrop returns after another Fluid round trip");
+        fluid.fluid = YES;
+        [fluid clearArtwork];
+        [fluid setProvisionalColor:UIColor.blueColor];
+        check([fluid.fieldColor isEqual:UIColor.blueColor],
+              "a field cleared after a background skip shows Spotify's color while waiting for new artwork");
         // A still-only field never registered the motion observers. It must resume too.
         SGRArtworkField *still = [[SGRArtworkField alloc] initWithFrame:field.bounds];
         still.showsBackdrop = YES;

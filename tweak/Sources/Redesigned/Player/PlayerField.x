@@ -253,7 +253,7 @@ static NSString *sg_followedCoverID;
 static NSUInteger sg_coverGeneration;
 
 static BOOL fieldAppIsActive(void) {
-    return (!sg_resigned && SGRArtworkAppIsActive()) || (sg_enteringForeground && SGRArtworkAppCanPrepare());
+    return SGRArtworkAppCanPrepare(sg_resigned, sg_enteringForeground) && SGRArtworkSceneCanPrepare(sg_field.window);
 }
 
 static void readCoverAccent(UIImage *image) {
@@ -303,12 +303,14 @@ static void showArtwork(SGRArtworkField *field, BOOL animated) {
     NSString *owner = nil, *identity = nil;
     UIImage *image = SGRNowPlayingArtwork(&owner, &identity);
     NSString *playing = SGURIString(SGPlayerState().track.URI);
-    if ((SGRPlayerPageOpen() || SGRPlayerTwoColumns()) && playing && ![owner isEqualToString:playing]) {
+    BOOL waitingForOwner = (SGRPlayerPageOpen() || SGRPlayerTwoColumns()) && playing && ![owner isEqualToString:playing];
+    if (waitingForOwner) {
         image = nil;
         identity = nil;
     }
     if (image) [field setArtwork:image identity:identity animated:animated];
     else [field clearArtwork];
+    if (!waitingForOwner) [field setProvisionalColor:sg_spotifyColor];
     followCover(image, identity);
 }
 
@@ -337,7 +339,6 @@ static SGRArtworkField *fieldIn(UIView *plane) {
         SGRBackdropInkFollow(duration);
     };
     SGRObserveVisibility(field, ^{ visibilityChanged(); });
-    [field setProvisionalColor:sg_spotifyColor];
     // Made while the player is about to open: whatever is read lands in the first frames of the
     // animation, where a crossfade would only add work.
     showArtwork(field, NO);
@@ -379,6 +380,7 @@ static SGRArtworkField *fieldIn(UIView *plane) {
     if (!plane || plane.bounds.size.height < 200) return;
     SGRArtworkField *field = fieldIn(plane);
     sg_field = field;
+    SGRSetNowPlayingArtworkHost(field);
     if (field.superview != plane) {
         // didMoveToWindow can resume a deferred cover during addSubview:. Give the field
         // its opaque backdrop (or the clip's actual fade state) before it reaches the window.

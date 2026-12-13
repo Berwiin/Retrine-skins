@@ -1372,6 +1372,11 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
             if (NSThread.isMainThread) stop();
             else dispatch_async(dispatch_get_main_queue(), stop);
         }];
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            if (!atomic_load(&sg_backgrounded)) return;
+            for (SGRGlyphButton *button in sg_routeButtons.allObjects) [button.superview setNeedsLayout];
+        }];
     for (NSString *name in @[AVAudioSessionRouteChangeNotification, SGPlayerPlaybackLocationDidChangeNotification,
                              UIApplicationDidBecomeActiveNotification, @"MPAVRoutingControllerActiveSystemRouteDidChangeNotification"])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -1394,6 +1399,7 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
                 if (!unchanged) SGRAppleProductsInvalidate();
             }
             dispatch_async(dispatch_get_main_queue(), ^{
+                if (foreground) for (SGRGlyphButton *button in sg_routeButtons.allObjects) [button.superview setNeedsLayout];
                 if (!foreground || sg_routeOwner.window || sg_sheet) requestRoute(YES);
                 else if (sg_connectDrawDeferred) SGRPlayerRefreshConnect();
             });

@@ -525,7 +525,7 @@ static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *l
     if (@available(iOS 26.0, *)) {
     id supplied = info[MPMediaItemPropertyArtwork], native = nativeArtwork(supplied);
     id animated = info[MPNowPlayingInfoProperty3x4AnimatedArtwork];
-    MPMediaItemArtwork *still = objc_getAssociatedObject(animated, &sg_stillKey);
+    MPMediaItemArtwork *still = objc_getAssociatedObject(animated, &sg_stillKey) ?: SGLockMotionStillForInfo(info);
     if (!still && native == supplied) {
         %orig;
         return;
@@ -758,6 +758,10 @@ static NSTimeInterval update(void) {
             clearDeferredOrShown(sg_shownURI && ![uri isEqualToString:sg_shownURI], NO, state.track.trackTitle);
             recordArtArmed(state, trackID, lines, NO, -1, SGKaraokeDelayMs(), CFAbsoluteTimeGetCurrent());
             SGLockMotionShowPlain(YES);
+            if (sg_widgetCoverChanged && SGLockScreenArtwork() == SGLockArtworkMotionLyrics) {
+                sg_widgetCoverChanged = NO;
+                SGNowPlayingResend(nil, nil);
+            }
             return -1;
         }
         CFAbsoluteTime sampledAt = CFAbsoluteTimeGetCurrent();

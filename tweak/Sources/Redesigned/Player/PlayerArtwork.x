@@ -44,13 +44,10 @@ static BOOL sg_reservingCover;
 static __weak UIView *sg_emptyStripHost;
 static char kStripFillKey;
 static NSHashTable<UIView *> *sg_tilts;
-static NSHashTable<UIView *> *sg_deferredTilts;
-static NSHashTable<UIView *> *sg_deferredProxies;
 static BOOL sg_artworkInactive, sg_artworkForegrounding, sg_styleDeferred;
 static BOOL coverActive(void) {
-    UIApplication *app = UIApplication.sharedApplication;
-    if (sg_artworkForegrounding) return !app || app.applicationState != UIApplicationStateBackground;
-    return !sg_artworkInactive && (!app || app.applicationState == UIApplicationStateActive);
+    return SGRArtworkAppCanPrepare(sg_artworkInactive, sg_artworkForegrounding) &&
+        SGRArtworkSceneCanPrepare(SGRPlayerField().window);
 }
 // The cover of each tilt view once found. A frame Spotify sets on a scaled view becomes its scaled
 // size, leaving bounds that no longer match the tilt view's, so the cover is not looked for by size again.
@@ -111,12 +108,21 @@ static char kPageGeometry, kConfiguration, kReceipt;
 @end
 static SGRArtworkLease *sg_lease;
 
-// The child of the tilt view the size of the cover.
+// A reused sleeve can still have its previous size on the first layout.
+static Class imageProxyClass;
 static UIView *coverIn(UIView *tilt) {
     UIView *cover = [sg_covers objectForKey:tilt];
     if (cover.superview == tilt) return cover;
     for (UIView *sub in tilt.subviews) {
         if (![sub isKindOfClass:SGRShadowPlate.class] && sub != cdIn(tilt) && CGSizeEqualToSize(sub.bounds.size, tilt.bounds.size)) {
+            [sg_covers setObject:sub forKey:tilt];
+            return sub;
+        }
+    }
+    if (!imageProxyClass || !SGClassNamed(tilt.class, @"CoverArtTiltView")) return nil;
+    for (UIView *sub in tilt.subviews) {
+        for (UIView *child in sub.subviews) {
+            if (![child isKindOfClass:imageProxyClass]) continue;
             [sg_covers setObject:sub forKey:tilt];
             return sub;
         }
@@ -514,12 +520,12 @@ static void scaleCover(UIView *tilt, CGFloat scale) {
 static UIScrollView *coverPagerOf(UIView *view);
 static BOOL centeredCell(UIView *cell, UIScrollView *pager);
 
-static UIView *showingTiltIn(NSHashTable<UIView *> *tilts) {
+static UIView *showingTilt(void) {
     UIView *visible = nil;
-    for (UIView *tilt in tilts) {
+    for (UIView *tilt in sg_tilts) {
         UIWindow *window = tilt.window;
         if (!window) continue;
-        if (tilts == sg_deferredTilts && (tilt.bounds.size.width < kCoverMinWidth || !coverCellOf(tilt) || !coverIn(tilt))) continue;
+        if (tilt.bounds.size.width < kCoverMinWidth || !coverCellOf(tilt) || !coverIn(tilt)) continue;
         if (!SGShownUnder(tilt, nil)) continue;
         CGFloat middle = CGRectGetMidX([tilt convertRect:tilt.bounds toView:nil]);
         if (middle < 0 || middle > CGRectGetWidth(window.bounds)) continue;
@@ -527,11 +533,6 @@ static UIView *showingTiltIn(NSHashTable<UIView *> *tilts) {
         if (!visible) visible = tilt;
     }
     return visible;
-}
-
-static UIView *showingTilt(void) {
-    // A consumer can bind the pager before activation. Defer decorating new tilts, not their identity.
-    return showingTiltIn(sg_tilts) ?: showingTiltIn(sg_deferredTilts);
 }
 
 static UIScrollView *coverPagerOf(UIView *view) {
@@ -1251,8 +1252,6 @@ static CGRect coverPlaceIn(UIView *tilt) {
     return CGRectMake(cover.center.x - size.width / 2, cover.center.y - size.height / 2, size.width, size.height);
 }
 
-static Class imageProxyClass;
-
 static void fillParts(UIView *holder) {
     for (UIView *part in holder.subviews)
         if (!CGRectEqualToRect(part.frame, holder.bounds)) part.frame = holder.bounds;
@@ -1302,7 +1301,10 @@ static void retirePlaceholderTilt(UIView *tilt) {
 - (void)didAddSubview:(UIView *)view {
     %orig;
     UIView *tilt = (id)self;
-    if ([sg_tilts containsObject:tilt] && view == coverIn(tilt)) SGRPlayerRefreshCoverSlot(view, nil);
+    if (view == coverIn(tilt)) {
+        [tilt setNeedsLayout];
+        if ([sg_tilts containsObject:tilt]) SGRPlayerRefreshCoverSlot(view, nil);
+    }
 }
 - (void)willRemoveSubview:(UIView *)view {
     SGRPlayerRefreshCoverSlot(view, view);
@@ -1311,6 +1313,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
 - (void)didMoveToSuperview {
     %orig;
     UIView *tilt = (id)self;
+    if (tilt.superview) [tilt setNeedsLayout];
     if ([sg_tilts containsObject:tilt]) SGRPlayerRefreshCoverSlot(coverIn(tilt), nil);
 }
 // A cover laid out out of a window had no safe area to be lifted under.
@@ -1346,11 +1349,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
 - (void)layoutSubviews {
     UIView *tilt = (UIView *)self;
     %orig;
-    if (!coverActive()) {
-        if (!sg_deferredTilts) sg_deferredTilts = [NSHashTable weakObjectsHashTable];
-        [sg_deferredTilts addObject:tilt];
-        return;
-    }
+    // UIKit can finish a reused cell's only layout before activation. Binding pixels still waits for coverActive.
     UIView *cell = coverCellOf(tilt);
     UIView *placeholder = !cell ? placeholderCoverCellOf(tilt) : nil;
     BOOL eligiblePlaceholder = placeholder && tilt.bounds.size.width >= kCoverMinWidth && placeholderLayoutEligible(placeholder);
@@ -1578,7 +1577,9 @@ static UIView *coverOfImage(UIView *image) {
 }
 - (void)didMoveToSuperview {
     %orig;
-    SGRPlayerRefreshCoverSlot(SGRPlayerEncoreSlot((id)self, NULL), nil);
+    UIView *slot = SGRPlayerEncoreSlot((id)self, NULL);
+    [slot.superview setNeedsLayout];
+    SGRPlayerRefreshCoverSlot(slot, nil);
 }
 - (void)setFrame:(CGRect)frame {
     UIView *box = coverOfImage((UIView *)self);
@@ -1597,11 +1598,6 @@ static UIView *coverOfImage(UIView *image) {
 - (void)layoutSubviews {
     %orig;
     UIView *proxy = (UIView *)self;
-    if (!coverActive()) {
-        if (!sg_deferredProxies) sg_deferredProxies = [NSHashTable weakObjectsHashTable];
-        [sg_deferredProxies addObject:proxy];
-        return;
-    }
     if (!coverOfImage(proxy)) return;
     fillParts(proxy);
 }
@@ -1762,12 +1758,11 @@ static SGRPlayerArtworkWatcher *sg_artworkWatcher;
     sg_placeholderTilts = [NSHashTable weakObjectsHashTable];
     sg_covers = [NSMapTable weakToWeakObjectsMapTable];
     sg_artworkWatcher = [SGRPlayerArtworkWatcher new];
-    for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification, UIApplicationWillEnterForegroundNotification, UIApplicationDidBecomeActiveNotification])
+    for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification, SGRNowPlayingArtworkWillResumeNotification, UIApplicationDidBecomeActiveNotification])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-            BOOL foregrounding = [note.name isEqual:UIApplicationWillEnterForegroundNotification];
+            BOOL foregrounding = [note.name isEqual:SGRNowPlayingArtworkWillResumeNotification];
             BOOL active = [note.name isEqual:UIApplicationDidBecomeActiveNotification];
-            if (foregrounding && !sg_artworkInactive) return;
-            sg_artworkForegrounding = foregrounding;
+            sg_artworkForegrounding = foregrounding && sg_artworkInactive;
             if (!foregrounding && !active) {
                 sg_artworkInactive = YES;
                 return;
@@ -1776,13 +1771,6 @@ static SGRPlayerArtworkWatcher *sg_artworkWatcher;
             if (sg_styleDeferred) SGRPlayerCoverStyleChanged();
             for (UIView *tilt in sg_tilts) [tilt setNeedsLayout];
             for (UIView *tilt in sg_placeholderTilts) [tilt setNeedsLayout];
-            for (UIView *tilt in sg_deferredTilts) {
-                [tilt setNeedsLayout];
-                if (tilt.window) [tilt layoutIfNeeded];
-            }
-            sg_deferredTilts = nil;
-            for (UIView *proxy in sg_deferredProxies) [proxy setNeedsLayout];
-            sg_deferredProxies = nil;
             if (foregrounding) {
                 bindPlayerHost();
                 scaleEveryCover(NO);

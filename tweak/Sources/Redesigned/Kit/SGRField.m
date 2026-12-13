@@ -313,6 +313,8 @@ static _Atomic BOOL sg_fieldAppResigned;
 static _Atomic BOOL sg_fieldEnteringForeground;
 static NSHashTable<SGRArtworkField *> *sg_liveFields;
 static NSHashTable *sg_backgroundedScenes;
+static NSHashTable *sg_enteringScenes;
+NSNotificationName const SGRArtworkSceneDidChangeNotification = @"spotifyglass.redesign.artworkSceneDidChange";
 
 static void runOnMainSyncOrAsync(dispatch_block_t work) {
     if (NSThread.isMainThread) work();
@@ -330,9 +332,15 @@ static BOOL sceneIsBackgrounded(id scene) {
         [(UIWindowScene *)scene activationState] == UISceneActivationStateBackground;
 }
 
+BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
+    id scene = fieldWindowScene(window);
+    return [sg_enteringScenes containsObject:scene] || !sceneIsBackgrounded(scene);
+}
+
 + (void)load {
     sg_liveFields = [NSHashTable weakObjectsHashTable];
     sg_backgroundedScenes = [NSHashTable weakObjectsHashTable];
+    sg_enteringScenes = [NSHashTable weakObjectsHashTable];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
         [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -362,14 +370,13 @@ static BOOL sceneIsBackgrounded(id scene) {
             id scene = note.object;
             if (!scene) return;
             BOOL backgrounded = [note.name isEqualToString:UISceneDidEnterBackgroundNotification];
-            if ([note.name isEqualToString:UISceneWillEnterForegroundNotification]) {
-                if (atomic_load(&sg_fieldAppResigned)) atomic_store(&sg_fieldEnteringForeground, YES);
-            } else if ([note.name isEqualToString:UISceneDidActivateNotification]) {
-                atomic_store(&sg_fieldEnteringForeground, NO);
-            }
             runOnMainSyncOrAsync(^{
+                if ([note.name isEqualToString:UISceneWillEnterForegroundNotification]) [sg_enteringScenes addObject:scene];
+                else [sg_enteringScenes removeObject:scene];
                 if (backgrounded) [sg_backgroundedScenes addObject:scene];
                 else [sg_backgroundedScenes removeObject:scene];
+                // Reconcile the scene's wanted artwork before resuming deferred palette and blur work.
+                [NSNotificationCenter.defaultCenter postNotificationName:SGRArtworkSceneDidChangeNotification object:scene];
                 for (SGRArtworkField *live in sg_liveFields.allObjects) {
                     if (fieldWindowScene(live.window) != scene) continue;
                     live->_sceneBackgrounded = backgrounded;
@@ -456,7 +463,7 @@ static BOOL sceneIsBackgrounded(id scene) {
     if (_fluid && !_fluidLayer) {
         _fluidLayer = [SGRFluidLayer layer];
         _fluidLayer.backdropChanged = _backdropChanged;
-        _fluidLayer.inactive = ![self isFrontActive];
+        _fluidLayer.activity = SGRFluidActivityInactive;
         _fluidLayer.hidden = YES;
         [self.layer insertSublayer:_fluidLayer above:_solid];
         [self setNeedsLayout];
@@ -546,13 +553,13 @@ static BOOL sceneIsBackgrounded(id scene) {
 
 - (BOOL)isFrontActive {
     if (atomic_load(&sg_fieldAppResigned) || !SGRArtworkAppIsActive() || _sceneBackgrounded) return NO;
-    return !sceneIsBackgrounded(fieldWindowScene(self.window));
+    id scene = fieldWindowScene(self.window);
+    return ![sg_enteringScenes containsObject:scene] && !sceneIsBackgrounded(scene);
 }
 
 - (BOOL)canPrepareArtwork {
-    if ([self isFrontActive]) return YES;
-    if (!atomic_load(&sg_fieldEnteringForeground) || !SGRArtworkAppCanPrepare() || _sceneBackgrounded) return NO;
-    return !sceneIsBackgrounded(fieldWindowScene(self.window));
+    return SGRArtworkAppCanPrepare(atomic_load(&sg_fieldAppResigned), atomic_load(&sg_fieldEnteringForeground)) &&
+        SGRArtworkSceneCanPrepare(self.window);
 }
 
 - (void)becameActive {
@@ -607,9 +614,9 @@ static BOOL sceneIsBackgrounded(id scene) {
     if (prep) {
         _fluidLayer.hidden = !_fluid || covered || !visible;
         _fluidLayer.moving = may && _fluid && !covered;
-        _fluidLayer.inactive = NO;
+        _fluidLayer.activity = front ? SGRFluidActivityActive : SGRFluidActivityPreparing;
     } else {
-        _fluidLayer.inactive = YES;
+        _fluidLayer.activity = SGRFluidActivityInactive;
         _fluidLayer.moving = NO;
         _fluidLayer.hidden = !_fluid || covered || !visible;
     }
@@ -667,7 +674,7 @@ static BOOL sceneIsBackgrounded(id scene) {
 
 - (void)setProvisionalColor:(UIColor *)color {
     if (_read || !color) return;
-    [self applyColor:SGRFieldColorFor(color) animated:self.window != nil];
+    [self applyColor:SGRFieldColorFor(color) animated:_color && self.window != nil];
 }
 
 - (void)setArtwork:(UIImage *)image identity:(NSString *)identity animated:(BOOL)animated {
@@ -686,14 +693,14 @@ static BOOL sceneIsBackgrounded(id scene) {
     ++_generation;
     _image = nil;
     _identity = nil;
+    _read = NO;
     _paletteColor = nil;
     _paletteCurrent = _deferredPalette = NO;
     _flow.moving = NO;
     _fluidLayer.moving = NO;
     [_flow removeFromSuperlayer];
-    [_fluidLayer removeFromSuperlayer];
     _flow = nil;
-    _fluidLayer = nil;
+    [_fluidLayer setArtwork:nil animated:NO];
     [_backdrop removeAllAnimations];
     _backdrop.contents = nil;
     _backdrop.hidden = YES;

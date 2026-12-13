@@ -163,6 +163,7 @@ static BOOL loadAheadStored(void) {
     [_aheadTicket cancel];
     _aheadTicket = nil;
     _ahead = nil;
+    if (_prepareAhead) _prepareAhead(allowed && !state.isPaused ? track : nil);
     if (!allowed || state.isPaused) return;
     _ahead = uri;
     NSDictionary *metadata = [track.metadata isKindOfClass:NSDictionary.class] ? track.metadata : nil;

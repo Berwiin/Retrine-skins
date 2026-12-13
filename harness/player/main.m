@@ -1386,12 +1386,12 @@ static void loadLyrics(void) {
     if (!mix) cover.image = picture;
     _cover = cover;
     cover.contentMode = UIViewContentModeScaleAspectFill;
-    if (stripCheck || [@[@"lyric-line-compact", @"lyric-line-ownership", @"artwork-unowned", @"artwork", @"still", @"motion", @"cd", @"lyrics-open-offline", @"lyrics-wide-offline"] containsObject:scenario()]) {
+    if (stripCheck || [@[@"lyric-line-compact", @"lyric-line-ownership", @"artwork-unowned", @"artwork", @"still", @"motion", @"cd", @"lyrics-open-offline", @"lyrics-wide-offline", @"renderer"] containsObject:scenario()]) {
         UIView *proxy = box(coverElement, NSClassFromString(@"_TtC22NowPlaying_ElementsKitP33_1D6A1393FEB35D7207F503DA17E7748E14ImageViewProxy"), coverElement.bounds, nil);
         UIView *image = box(proxy, NSClassFromString(@"_TtCE15Encore_MediaKitO16EncoreFoundation6Encore9ImageView"), proxy.bounds, @"Encore.ImageView");
         [image addSubview:cover];
         cover.autoresizingMask = UIViewAutoresizingNone;
-        if ([scenario() isEqual:@"lyrics-open-offline"] || [scenario() isEqual:@"lyrics-wide-offline"])
+        if ([scenario() isEqual:@"lyrics-open-offline"] || [scenario() isEqual:@"lyrics-wide-offline"] || [scenario() isEqual:@"renderer"])
             ((_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl *)cell).coverArtView = coverElement;
     } else if (!mix) [coverElement addSubview:cover];
     UIView *previewShell = mix ? inner.subviews.lastObject : box(inner, _TtC22Lyrics_NPVContainerKit19LyricsContainerView.class, CGRectMake(0, inner.bounds.size.height, coverSide, 0), nil);
@@ -2773,8 +2773,8 @@ static void loadLyrics(void) {
     else if ([scenario() isEqualToString:@"renderer"]) [self runRendererChecks];
     else if ([scenario() isEqualToString:@"automix"]) SGRHarnessRunAutoMix(self.window, _units[2], _tilt, _background);
     else if ([scenario() isEqualToString:@"background"]) {
-        extern void SGRHarnessRunBackground(UIWindow *, UIViewController *, UIView *);
-        dispatch_async(dispatch_get_main_queue(), ^{ SGRHarnessRunBackground(self.window, _background, _tilt); });
+        extern void SGRHarnessRunBackground(UIWindow *, UIViewController *, UIView *, UIViewController *, UIImageView *);
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRHarnessRunBackground(self.window, _background, _tilt, footer, _connectImage); });
     }
     // Opened, closed and opened again, so a screenshot can be taken of each state and of the move itself.
     else if (!stripCheck) for (NSNumber *at in @[@2, @6, @10]) {
@@ -8293,8 +8293,10 @@ static double bandDiff(NSData *a, NSData *b) {
     step(1, ^{
         // Hold Metal submissions through the screenshot so a later drawable cannot satisfy it.
         [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+        [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
         probe.covered = NO;
         [self expect:gpu.superlayer.hidden step:@"old cover stays concealed during preparation" detail:state()];
+        [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillEnterForegroundNotification object:nil];
     });
     when(PLAYER_GATE(!gpu.superlayer.hidden), ^{
         NSData *surface = fieldBand(probe);
@@ -8620,6 +8622,124 @@ static double bandDiff(NSData *a, NSData *b) {
         [self expect:presentedPixel[2] > MAX(presentedPixel[0], presentedPixel[1]) && !portraitFluid.hidden &&
                      fluidPreparations(portraitFluid) == portraitBefore + 1
                 step:@"portrait returns on the latest blue frame" detail:state()];
+    });
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    __block SGRHarnessPicture *delayed, *upgrade;
+    UIImage *native = solid(UIColor.greenColor);
+    __block dispatch_block_t releaseNative;
+    void (^backgroundSkip)(NSString *, NSString *) = ^(NSString *track, NSString *picture) {
+        [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+        lifecycleState = UIApplicationStateBackground;
+        [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+        [self playTrack:track image:picture];
+    };
+    void (^checkBand)(NSString *, int) = ^(NSString *description, int channel) {
+        UIView *field = SGRPlayerField();
+        NSData *band = fieldBand(field);
+        NSUInteger width = lround(field.bounds.size.width);
+        const uint8_t *p = (const uint8_t *)band.bytes + 4 * (width / 2 + 28 * width);
+        BOOL matches = channel < 0 ? p[0] > 0 && p[0] == p[1] && p[1] == p[2] :
+            p[channel] > MAX(p[(channel + 1) % 3], p[(channel + 2) % 3]);
+        [self expect:matches step:description detail:[NSString stringWithFormat:@"field RGB %u,%u,%u", p[0], p[1], p[2]]];
+    };
+    step(0, ^{
+        lifecycleState = UIApplicationStateActive;
+        simulatedState = imp_implementationWithBlock(^UIApplicationState(id app) { return lifecycleState; });
+        originalState = method_setImplementation(appState, simulatedState);
+        delayed = serve(imageURI(@"187a"), solid(UIColor.redColor), 0, NO);
+        delayed.held = YES;
+        portraitBefore = fluidPreparations(portraitFluid);
+        UIScene *scene = SGRPlayerField().window.windowScene;
+        HARNESS_CHECK(scene);
+        [center postNotificationName:UISceneDidEnterBackgroundNotification object:scene];
+        backgroundSkip(@"spotify:track:delayed", imageURI(@"187a"));
+        [self expect:!pictureReady(delayed) && fluidPreparations(portraitFluid) == portraitBefore &&
+                     !SGRPlayerField().artworkMoving step:@"background skip starts no fetch, blur or motion" detail:state()];
+        [center postNotificationName:UIApplicationWillEnterForegroundNotification object:nil];
+        [self expect:!pictureReady(delayed) && fluidPreparations(portraitFluid) == portraitBefore &&
+                     [colorName(SGRNowPlayingArtwork(NULL, NULL)) isEqual:@"blue"]
+                step:@"app entry alone cannot resume an explicitly backgrounded player scene" detail:state()];
+        [center postNotificationName:UISceneWillEnterForegroundNotification object:scene];
+        [self expect:!SGRNowPlayingArtwork(NULL, NULL) && !SGRPlayerField().paletteColor
+                step:@"foreground entry withdraws the old blue owner and palette" detail:state()];
+        checkBand(@"delayed foreground cover has a lit backing, not black or stale blue", -1);
+    });
+    when(PLAYER_GATE(pictureReady(delayed)), ^{
+        [self expect:UIApplication.sharedApplication.applicationState == UIApplicationStateBackground
+                step:@"foreground fetch reaches the server before applicationState advances" detail:state()];
+        deliverPicture(delayed);
+    });
+    when(PLAYER_GATE([colorName(SGRNowPlayingArtwork(NULL, NULL)) isEqual:@"red"] && SGRPlayerField().paletteColor &&
+                     ![[fluidLayerIn(SGRPlayerField().layer) valueForKey:@"preparing"] boolValue]), ^{
+        checkBand(@"the delayed red cover renders before activation", 0);
+        lifecycleState = UIApplicationStateActive;
+        [center postNotificationName:UISceneDidActivateNotification object:SGRPlayerField().window.windowScene];
+        [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+        upgrade = serve(imageURI(@"187d"), solid(UIColor.greenColor), 0, NO);
+        upgrade.held = YES;
+        portraitBefore = fluidPreparations(portraitFluid);
+        backgroundSkip(@"spotify:track:native", imageURI(@"187d"));
+        setFixtureContent(self->_cover.superview, fixtureURL(SGPlayerState().track));
+        self->_cover.image = native;
+        [self expect:[colorName(SGRNowPlayingArtwork(NULL, NULL)) isEqual:@"red"] &&
+                     fluidPreparations(portraitFluid) == portraitBefore && !pictureReady(upgrade)
+                step:@"a background native receipt cannot publish or start preparation" detail:state()];
+        publishProbe = ^BOOL(UIImage *image, dispatch_block_t publish) {
+            if (image != native) return NO;
+            releaseNative = publish;
+            return YES;
+        };
+        [center postNotificationName:UIApplicationWillEnterForegroundNotification object:nil];
+        NSString *owner = nil;
+        [self expect:SGRNowPlayingArtwork(&owner, NULL) == native && [owner isEqual:@"spotify:track:native"] &&
+                     fluidPreparations(portraitFluid) > portraitBefore && !SGRPlayerField().artworkMoving
+                step:@"foreground entry replays a verified Encore receipt and prepares its still immediately" detail:state()];
+        checkBand(@"native cover's first frame is neither black nor old red", -1);
+    });
+    when(PLAYER_GATE(releaseNative && pictureReady(upgrade) && SGRPlayerField().paletteColor), ^{
+        publishProbe = nil;
+        releaseNative();
+        releaseNative = nil;
+        checkBand(@"native green is visible before HTTP and activation", 1);
+        lifecycleState = UIApplicationStateActive;
+        [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+        deliverPicture(upgrade);
+    });
+    __block SGRHarnessPicture *scenePicture;
+    __block NSUInteger sceneSubmissions = 0;
+    when(PLAYER_GATE(SGRNowPlayingArtwork(NULL, NULL) != native &&
+                     [colorName(SGRNowPlayingArtwork(NULL, NULL)) isEqual:@"green"]), ^{
+        UIScene *scene = SGRPlayerField().window.windowScene;
+        HARNESS_CHECK(scene && SGRFluidRendererChosen() == SGRFluidRendererSmooth);
+        frameProbe = ^(CAMetalLayer *layer, id<CAMetalDrawable> drawable, id<MTLCommandBuffer> command) {
+            if (layer.superlayer == portraitFluid) sceneSubmissions++;
+        };
+        scenePicture = serve(imageURI(@"187b"), solid(UIColor.blueColor), 0, NO);
+        scenePicture.held = YES;
+        [center postNotificationName:UISceneDidEnterBackgroundNotification object:scene];
+        SGRHarnessSetTrack(@"spotify:track:scene-only", imageURI(@"187b"), YES);
+        [center postNotificationName:UISceneWillEnterForegroundNotification object:scene];
+    });
+    when(PLAYER_GATE(pictureReady(scenePicture)), ^{ deliverPicture(scenePicture); });
+    when(PLAYER_GATE(SGRPlayerField().paletteColor && [colorName(SGRNowPlayingArtwork(NULL, NULL)) isEqual:@"blue"] &&
+                     ![[portraitFluid valueForKey:@"preparing"] boolValue] &&
+                     [(SGRFluidGPULayer *)portraitFluid.sublayers.firstObject ready]), ^{
+        gpu = (SGRFluidGPULayer *)portraitFluid.sublayers.firstObject;
+        checkBand(@"scene entry prepares the blue Light still while the app stays active", 2);
+        [self expect:UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+                     !sceneSubmissions && !gpu.rendering
+                step:@"scene entry submits no Smooth frame before scene activation"
+              detail:[NSString stringWithFormat:@"%lu submissions, rendering %d", (unsigned long)sceneSubmissions, gpu.rendering]];
+        frameProbe = nil;
+        captureNextFrame(gpu);
+        [center postNotificationName:UISceneDidActivateNotification object:SGRPlayerField().window.windowScene];
+    });
+    when(PLAYER_GATE(capturedPixel && gpu.hasPresentedCover), ^{
+        [self expect:presentedPixel[2] > MAX(presentedPixel[0], presentedPixel[1])
+                step:@"first Smooth submission after scene activation shows the replacement blue"
+              detail:[NSString stringWithFormat:@"first drawable RGB %d,%d,%d", presentedPixel[0], presentedPixel[1], presentedPixel[2]]];
+        method_setImplementation(appState, originalState);
+        imp_removeBlock(simulatedState);
     });
     step(0, ^{
         HARNESS_CHECK(SGRNowPlayingArtwork(NULL, NULL));

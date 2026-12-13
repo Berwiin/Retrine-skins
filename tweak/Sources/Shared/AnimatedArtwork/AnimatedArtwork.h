@@ -26,6 +26,8 @@ void SGLockMotionShowPlain(BOOL plain);
 // Records recent lock-screen animated artwork demand (from LockScreenMotion or LyricsArtwork)
 // so speculative next-track motion prefetch only runs when the lock screen is actively asking.
 void SGLockMotionNoteDemand(void);
+@class MPMediaItemArtwork;
+MPMediaItemArtwork *SGLockMotionStillForInfo(NSDictionary *info) API_AVAILABLE(ios(26.0));
 static inline BOOL SGLockArtworkShowsLyrics(SGLockArtwork artwork) {
     return artwork == SGLockArtworkLyrics || artwork == SGLockArtworkMotionLyrics;
 }
@@ -137,13 +139,14 @@ SGMotionTicket *SGMotionRequestAlbumSongClip(NSString *uri, NSURL *canvas, NSStr
 // showing came from a source above Canvas. `begin` runs as a walk starts, to take the last clip off, and
 // says whether to walk at all; `found` gets the walk's clip, nil for none, and never runs for a walk a newer
 // one overtook. The next track's clip follows queue changes independently of the current walk. Main queue.
-@class SPTPlayerState;
+@class SPTPlayerState, SPTPlayerTrack;
 @interface SGMotionFollower : NSObject
 // Valid inside found, including when the selected cover supplied no file.
 @property (nonatomic, readonly) BOOL foundChosenCover;
 @property (nonatomic, readonly) NSString *foundSource;
 // Optional gate for speculative next-track prefetch; nil preserves the default policy.
 @property (nonatomic, copy) BOOL (^allowFetchAhead)(void);
+@property (nonatomic, copy) void (^prepareAhead)(SPTPlayerTrack *track);
 - (instancetype)initWithBegin:(BOOL (^)(NSString *uri, SPTPlayerState *state))begin
                         found:(void (^)(NSString *uri, NSURL *file))found;
 // The track is walked again from the player's last state: a setting it depends on changed.

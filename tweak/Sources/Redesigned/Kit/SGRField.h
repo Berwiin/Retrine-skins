@@ -15,17 +15,19 @@
 // Standalone artwork harnesses have no UIApplication.
 #ifdef SGR_ARTWORK_PREPARE_PROBE
 BOOL SGRArtworkAppIsActive(void);
-static inline BOOL SGRArtworkAppCanPrepare(void) { return YES; }
 #else
 static inline BOOL SGRArtworkAppIsActive(void) {
     UIApplication *app = UIApplication.sharedApplication;
     return !app || app.applicationState == UIApplicationStateActive;
 }
-static inline BOOL SGRArtworkAppCanPrepare(void) {
-    UIApplication *app = UIApplication.sharedApplication;
-    return !app || app.applicationState != UIApplicationStateBackground;
-}
 #endif
+
+// UIKit can still report Background inside WillEnterForeground. Entry authorizes static work only.
+static inline BOOL SGRArtworkAppCanPrepare(BOOL resigned, BOOL enteringForeground) {
+    return enteringForeground || (!resigned && SGRArtworkAppIsActive());
+}
+BOOL SGRArtworkSceneCanPrepare(UIWindow *window);
+extern NSNotificationName const SGRArtworkSceneDidChangeNotification;
 
 // Posted on the main thread by a field whose color changed, with the field as the object and the
 // new color under "color".
