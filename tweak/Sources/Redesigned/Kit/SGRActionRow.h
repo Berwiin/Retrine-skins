@@ -89,6 +89,7 @@ static inline UIImage *SGRCutOutMask(UIView *view, CGRect shape, UIImageView *gl
 // firing it, for a control the row cannot reach: the album page's shuffle floats over the page rather
 // than scrolling with its header, so it is left where it is, concealed, and this stands in for it.
 @interface SGRMirrorButton : UIControl
+@property (nonatomic, copy) NSString *menuLayoutKey;
 @property (nonatomic, weak, readonly) UIView *source;
 // Drawn, in white, when Spotify's button has no image view to copy (a glyph it draws itself).
 @property (nonatomic, strong) UIImage *fallbackGlyph;

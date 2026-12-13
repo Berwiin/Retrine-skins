@@ -45,6 +45,18 @@ static void chooseColor(NSInteger rgb) {
     SGRAccentPreferencesChanged();
 }
 
+static SGModRow *menuEditor(NSString *layoutKey, NSString *title) {
+    SGModRow *row = SGPageRow(title, ^{ return SGRMenuSettingsPage(layoutKey, title); });
+    row.value = ^NSString *{
+        SGRMenuLayout *layout = SGRMenuLayoutForKey(layoutKey);
+        if (SGRMenuLayoutIsDefault(layoutKey, layout)) return SGL(@"menu.default", @"Default");
+        if ([layout[@"more"] containsObject:@"spotify"]) layout = SGRMenuEditorLayout(layoutKey, [NSMutableDictionary dictionary]);
+        return [NSString stringWithFormat:SGL(@"menu.more_count", @"%lu in More"), (unsigned long)layout[@"more"].count];
+    };
+    row.searchKeywords = SGL(@"menu.keywords", @"reorder\nmore\nSpotify options");
+    return SGWithSymbol(SGSearchIdentified(row, layoutKey), @"ellipsis.circle");
+}
+
 // The redesign's rows of the Appearance page (App/Pages.m): the preset from a menu, then the color in effect,
 // which opens the sheet of recent colors and the picker; a color stored from there is Custom. AMOLED has no row:
 // the redesign is always black.
@@ -129,18 +141,14 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         SGWithSymbol(touch, @"hand.tap"),
     ]];
     [sections addObject:SGSection(SGL(@"settings.appearance.glass.header", @"Glass"), glass)];
-    SGModRow *player = SGPageRow(SGL(@"menu.player", @"Player menu"), ^{ return SGRPlayerMenuSettingsPage(); });
-    player.value = ^NSString *{
-        SGRMenuLayout *layout = SGRPlayerMenuLayout();
-        return SGRPlayerMenuLayoutIsDefault(layout) ? SGL(@"menu.default", @"Default")
-            : [NSString stringWithFormat:SGL(@"menu.more_count", @"%lu in More"), (unsigned long)layout[@"more"].count];
-    };
-    player.searchKeywords = SGL(@"menu.keywords", @"reorder\nmore\nSpotify options");
     SGModRow *icons = SGSwitchRow(SGL(@"menu.icons", @"Show menu icons"),
         SGL(@"menu.icons_hint", @"Show icons beside menu items. Changes apply immediately."), SGRKeyMenuIcons);
     icons.readSwitch = ^BOOL { return SGRShowMenuIcons(); };
     [sections addObject:SGSection(SGL(@"menu.section", @"Menus"), @[
-        SGWithSymbol(SGSearchIdentified(player, SGRKeyPlayerMenuLayout), @"ellipsis.circle"), SGWithSymbol(icons, @"list.bullet")
+        menuEditor(SGRKeyPlayerMenuLayout, SGL(@"menu.player", @"Player menu")),
+        menuEditor(SGRKeyAlbumMenuLayout, SGL(@"menu.album", @"Album menu")),
+        menuEditor(SGRKeyPlaylistMenuLayout, SGL(@"menu.playlist", @"Playlist menu")),
+        SGWithSymbol(icons, @"list.bullet")
     ])];
     SGModRow *beside = SGSwitchRow(SGL(@"settings.pages.cover_beside", @"Cover beside the title"),
         SGL(@"settings.pages.cover_beside.subtitle", @"Albums and playlists in wide iPad windows. Applies immediately."), SGRKeyCoverBeside);

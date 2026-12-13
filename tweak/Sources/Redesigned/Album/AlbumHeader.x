@@ -28,6 +28,7 @@
 #import <CoreImage/CoreImage.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/ContextMenu/MenuLayout.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRHeaderClip.h"
 #import "Redesigned/Player/Player.h"
@@ -1492,13 +1493,13 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
 
     // More, pinned over the page rather than left in the header, which is blanked and scrolls away.
     UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
-    SGRPinnedMore(page, &kPinnedMoreKey, more);
+    BOOL show = isShowPage(page);
+    SGRPinnedMore(page, &kPinnedMoreKey, more).menuLayoutKey = show ? nil : SGRKeyAlbumMenuLayout;
 
     UIView *play = floatingIn(page, @"header-play-button", &kPlayKey);
     UIView *shuffle = floatingIn(page, @"Components.UI.ShuffleButton", &kShuffleKey);
     UIView *add = SGRFindByIdentifier(header, @"Components.UI.AddToButton", &kAddKey);
     UIView *download = SGRFindByIdentifier(header, @"DownloadButton.Granular*", &kDownloadKey);
-    BOOL show = isShowPage(page);
     UIView *bell = show ? SGRFindByIdentifier(header, @"Components.UI.NotificationButton", &kBellKey) : nil;
     UIView *gear = show ? SGRFindByIdentifier(header, @"SettingsButton", &kSettingsKey) : nil;
     UIView *follow = show ? SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey) : nil;

@@ -46,6 +46,8 @@
 
 "dj.unavailable" = "Next DJ Set unavailable";
 
+"menu.album" = "Album menu";
+"menu.album_discover_hint" = "Open the ⋯ menu on an album to list its Spotify options here.";
 "menu.chapters" = "Chapters";
 
 "menu.default" = "Default";
@@ -72,6 +74,8 @@
 "menu.more_count" = "%lu in More";
 
 "menu.player" = "Player menu";
+"menu.playlist" = "Playlist menu";
+"menu.playlist_discover_hint" = "Open the ⋯ menu on a playlist to list its Spotify options here.";
 
 "menu.reset" = "Reset to default";
 

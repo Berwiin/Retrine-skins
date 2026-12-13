@@ -1,3 +1,3 @@
 #import <UIKit/UIKit.h>
 
-UIViewController *SGRPlayerMenuSettingsPage(void);
+UIViewController *SGRMenuSettingsPage(NSString *layoutKey, NSString *title);

@@ -15,6 +15,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -Os -Wl,-dead_st
     "$HERE/check.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLocalize.m" "$SRC/Core/SGGlass.m" \
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" "$SRC/Core/SGUIMode.m" -framework QuartzCore -framework CoreGraphics \
     "$SRC/Redesigned/Navbar/NavbarLayout.m" \
+    "$SRC/Redesigned/ContextMenu/MenuLayout.m" \
     "$SRC/Shared/AudioEffects/AudioEffectsPresets.m" "$SRC/Shared/AudioEffects/AudioEffectsSettings.m" \
     "$HERE/../scene.m" -framework UIKit -framework Foundation -framework OSLog -framework UniformTypeIdentifiers -o "$APP/Contents/MacOS/Backup"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

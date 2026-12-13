@@ -14,6 +14,10 @@
 "menu.more" = "더 보기";
 "menu.more_count" = "더 보기에 %lu개";
 "menu.player" = "플레이어 메뉴";
+"menu.album" = "앨범 메뉴";
+"menu.album_discover_hint" = "앨범에서 ⋯ 메뉴를 열면 여기에 Spotify 옵션이 개별 항목으로 표시돼요.";
+"menu.playlist" = "플레이리스트 메뉴";
+"menu.playlist_discover_hint" = "플레이리스트에서 ⋯ 메뉴를 열면 여기에 Spotify 옵션이 개별 항목으로 표시돼요.";
 "menu.reset" = "기본값으로 재설정";
 "menu.section" = "메뉴";
 "menu.song_album.title" = "곡 메뉴에 앨범 이름 표시";

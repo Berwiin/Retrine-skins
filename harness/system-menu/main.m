@@ -216,6 +216,10 @@ BOOL SGSongBlocked(NSString *uri) { return NO; }
 void SGSetSongBlocked(NSString *uri, NSString *title, NSString *artist, BOOL blocked) {}
 // A page's pinned ⋯ (Kit/SGRActionRow.m; its own claim is pinned-check.m's): tapped in `pinned`, its claim is what the
 // sheet coming next reads, until the system menu has taken a sheet over for it. None in every other scenario.
+@interface PinnedMenuButton : UIButton
+@property (nonatomic, copy) NSString *menuLayoutKey;
+@end
+@implementation PinnedMenuButton @end
 static __weak UIView *sg_pinnedMore;
 UIView *SGRPinnedMoreRecentButton(void) { return sg_pinnedMore; }
 void SGRPinnedMoreTaken(void) { sg_pinnedMore = nil; }
@@ -1344,7 +1348,9 @@ static BOOL noIcons(UIMenuElement *item) {
     // tapped well within the claim's window (SGRPinnedMoreWindow): its sheet is Spotify's, not the page's menu again.
     if ([run isEqualToString:@"pinned"] || is(@"pinned-icons")) {
         if (is(@"pinned-icons")) [NSUserDefaults.standardUserDefaults setBool:NO forKey:SGRKeyMenuIcons];
-        UIButton *pinned = [UIButton systemButtonWithImage:[UIImage systemImageNamed:@"ellipsis"] target:nil action:nil];
+        PinnedMenuButton *pinned = [PinnedMenuButton new];
+        [pinned setImage:[UIImage systemImageNamed:@"ellipsis"] forState:UIControlStateNormal];
+        pinned.menuLayoutKey = SGRKeyAlbumMenuLayout;
         pinned.frame = CGRectMake(self.view.bounds.size.width - 60, 62, 44, 44);
         [self.view addSubview:pinned];
         sg_pinnedMore = pinned;
@@ -2162,10 +2168,10 @@ static BOOL noIcons(UIMenuElement *item) {
                          @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"background", @"lyricsSource"];
         for (id corrupt in @[@"not a dictionary", @{@"main": @1, @"more": @{}}]) {
             [defaults setObject:corrupt forKey:SGRKeyPlayerMenuLayout];
-            check([SGRPlayerMenuLayout() isEqual:@{@"main":all, @"more":@[]}], @"malformed layout restores default order");
+            check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":all, @"more":@[]}], @"malformed layout restores default order");
         }
         [defaults setObject:@{@"main":@[@"queue", @17, @"invalid", @"queue"], @"more":@[@"queue", @"sound", @"sound", @{}]} forKey:SGRKeyPlayerMenuLayout];
-        check([SGRPlayerMenuLayout() isEqual:@{@"main":@[@"queue", @"save", @"hide", @"chapters", @"spotify", @"audioEffects", @"songCard", @"blockSong",
+        check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":@[@"queue", @"save", @"hide", @"chapters", @"spotify", @"audioEffects", @"songCard", @"blockSong",
              @"lyricsPiP", @"lyricsSearch", @"lyricsStyle", @"background", @"lyricsSource"], @"more":@[@"sound"]}], @"main wins duplicates and missing known items return in default order");
         exit(0);
     }

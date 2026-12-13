@@ -17,6 +17,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
+#import "Redesigned/ContextMenu/MenuLayout.h"
 #import "Shared/Player/DJQueue.h"
 #import "Shared/Player/SpeedPitchSongs.h"
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -272,6 +273,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
         stringLists = [NSSet setWithArray:@[@"motion.sources", @"lyricsProviders", @"lyrics.knownProviders", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split"]];
         numberLists = [NSSet setWithArray:@[@"accent.recent", @"redesign.accent.recent", @"redesign.lyrics.autoTranslationOrder"]];
     });
+    if ([key isEqual:SGRKeyAlbumMenuLayout] || [key isEqual:SGRKeyPlaylistMenuLayout]) return NSDictionary.class;
     if ([strings containsObject:name]) return NSString.class;
     if ([numberLists containsObject:name] || [stringLists containsObject:name] ||
         [@[@"artistBlock.list", @"navbar.layout", @"redesign.navbar.layout", @"redesign.navbar.apart"] containsObject:name]) return NSArray.class;
@@ -358,7 +360,9 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     }
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
-    if ([key isEqual:SGKeySpeedPitchSongs]) {
+    if ([key isEqual:SGRKeyAlbumMenuLayout] || [key isEqual:SGRKeyPlaylistMenuLayout]) {
+        if (!SGRMenuLayoutValid(key, value)) return NO;
+    } else if ([key isEqual:SGKeySpeedPitchSongs]) {
         if (!songRecords(value)) return NO;
     } else if ([key isEqual:SGKeyLyricsPins] || [key isEqual:SGKeyLyricsAlsongPins]) {
         for (NSString *track in value) {
@@ -391,7 +395,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
             } else if ([key isEqual:@"spotifyglass.lyrics.languageRules"]) {
                 if (![entry isKindOfClass:NSDictionary.class] || ![entry[@"translation"] isKindOfClass:NSNumber.class] ||
                     ![entry[@"pronunciation"] isKindOfClass:NSNumber.class]) return NO;
-            } else if ([key isEqual:@"spotifyglass.redesign.playerMenuLayout"]) {
+            } else if ([key isEqual:SGRKeyPlayerMenuLayout]) {
                 if (!listOf(entry, NSString.class)) return NO;
             } else if ([key isEqual:SGRKeyVisualiserParams]) {
                 if (![entry isKindOfClass:NSDictionary.class]) return NO;

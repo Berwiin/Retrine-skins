@@ -8,7 +8,7 @@
 
 @implementation SGModRow @end
 @implementation SGModSection @end
-UIViewController *SGRPlayerMenuSettingsPage(void) { return nil; }
+UIViewController *SGRMenuSettingsPage(NSString *layoutKey, NSString *title) { return nil; }
 SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
     SGModRow *row = [SGModRow new]; row.title = title; row.page = page; return row;
 }
@@ -172,6 +172,22 @@ int main(void) {
         values = [@{SGRKeyAccent: @0x123456} mutableCopy];
         NSArray *nativeSections = SGNativeAppearanceSections(), *redesignSections = SGRAppearanceSections();
         expect([[redesignSections valueForKey:@"title"] isEqual:@[@"Accent", @"Glass", @"Menus", @"Pages & badges"]], @"redesigned look groups");
+        NSArray *menus = [redesignSections[2] rows];
+        expect([[menus valueForKey:@"title"] isEqual:@[@"Player menu", @"Album menu", @"Playlist menu", @"Show menu icons"]],
+               @"Redesign menu editors share the icon switch");
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{
+            @"spotifyglass.redesign.albumMenuLayout": @{@"main":@[], @"more":@[@"spotify"]},
+            @"spotifyglass.redesign.playlistMenuLayout": @{@"main":@[@"spotify"], @"more":@[@"spotify.id:19", @"spotify.title:Share"]}
+        }];
+        expect([named(menus, @"Player menu").value() isEqual:@"Default"] &&
+               [named(menus, @"Album menu").value() isEqual:@"1 in More"] &&
+               [named(menus, @"Playlist menu").value() isEqual:@"2 in More"], @"independent live menu summaries");
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{
+            @"spotifyglass.redesign.album.menuCatalog":@[@{@"key":@"spotify.id:9", @"title":@"Share"},
+                                                        @{@"key":@"spotify.id:40", @"title":@"Download"}]
+        }];
+        expect([named(menus, @"Album menu").value() isEqual:@"3 in More"],
+               @"More includes newly discovered rows and the remaining Spotify options");
         NSArray *native = [nativeSections valueForKeyPath:@"@unionOfArrays.rows"], *redesign = [redesignSections valueForKeyPath:@"@unionOfArrays.rows"];
         SGModRow *mode = named(redesign, @"Accent source");
         SGModRow *bars = named([redesignSections.lastObject rows], @"Playing bars in lists");

@@ -4,10 +4,11 @@
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 
-@interface SGRPlayerMenuPage : SGPage
+@interface SGRMenuPage : SGPage
+@property (nonatomic, copy) NSString *layoutKey;
 @end
 
-@implementation SGRPlayerMenuPage {
+@implementation SGRMenuPage {
     NSArray<NSMutableArray<NSString *> *> *_sections;
     NSDictionary<NSString *, NSString *> *_titles;
     NSDictionary<NSString *, NSString *> *_spotifyTitles;
@@ -15,14 +16,13 @@
 
 - (void)loadLayout {
     NSMutableDictionary *titles = [NSMutableDictionary dictionary];
-    SGRMenuLayout *layout = SGRPlayerMenuEditorLayout(titles);
+    SGRMenuLayout *layout = SGRMenuEditorLayout(self.layoutKey, titles);
     _spotifyTitles = titles;
     _sections = @[[layout[@"main"] mutableCopy], [layout[@"more"] mutableCopy]];
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = SGL(@"menu.player", @"Player menu");
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:SGL(@"menu.reset", @"Reset to default")
         style:UIBarButtonItemStylePlain target:self action:@selector(reset)];
     self.tableView.allowsSelectionDuringEditing = YES;
@@ -53,7 +53,7 @@
 }
 
 - (void)reset {
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPlayerMenuLayout];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:self.layoutKey];
     [self loadLayout];
     [self.tableView reloadData];
 }
@@ -70,7 +70,12 @@
 
 - (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
     if (!section) return SGL(@"menu.edit_hint", @"Tap an item to move it between menus. Drag the handle to change its order.");
-    return _spotifyTitles.count ? nil : SGL(@"menu.spotify_discover_hint", @"Open the ⋯ menu on a song once to list individual Spotify options here.");
+    if (_spotifyTitles.count) return nil;
+    if ([self.layoutKey isEqual:SGRKeyAlbumMenuLayout])
+        return SGL(@"menu.album_discover_hint", @"Open the ⋯ menu on an album to list its Spotify options here.");
+    if ([self.layoutKey isEqual:SGRKeyPlaylistMenuLayout])
+        return SGL(@"menu.playlist_discover_hint", @"Open the ⋯ menu on a playlist to list its Spotify options here.");
+    return SGL(@"menu.spotify_discover_hint", @"Open the ⋯ menu on a song once to list individual Spotify options here.");
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
@@ -94,7 +99,7 @@
     NSString *item = _sections[from.section][from.row];
     [_sections[from.section] removeObjectAtIndex:from.row];
     [_sections[to.section] insertObject:item atIndex:to.row];
-    [NSUserDefaults.standardUserDefaults setObject:@{@"main": _sections[0], @"more": _sections[1]} forKey:SGRKeyPlayerMenuLayout];
+    [NSUserDefaults.standardUserDefaults setObject:@{@"main": _sections[0], @"more": _sections[1]} forKey:self.layoutKey];
 }
 
 - (void)tableView:(UITableView *)table moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
@@ -112,6 +117,9 @@
 }
 @end
 
-UIViewController *SGRPlayerMenuSettingsPage(void) {
-    return [[SGRPlayerMenuPage alloc] initWithStyle:UITableViewStyleInsetGrouped];
+UIViewController *SGRMenuSettingsPage(NSString *layoutKey, NSString *title) {
+    SGRMenuPage *page = [[SGRMenuPage alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    page.layoutKey = layoutKey;
+    page.title = title;
+    return page;
 }
