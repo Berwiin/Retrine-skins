@@ -32,9 +32,14 @@ void SGRequireClasses(NSArray *names) {
 @end
 
 @interface LayoutOnlyView : UIView
+@property (nonatomic) BOOL fadedOut;
 @end
 @implementation LayoutOnlyView
 + (Class)layerClass { return CATransformLayer.class; }
+- (void)setAlpha:(CGFloat)alpha {
+    [super setAlpha:alpha];
+    if (alpha == 0) self.fadedOut = YES;
+}
 @end
 
 @interface ContentList : UICollectionView <UICollectionViewDataSource>
@@ -102,7 +107,6 @@ void SGRequireClasses(NSArray *names) {
 - (void)completeTransition:(BOOL)complete {
     HARNESS_CHECK(complete == !self.cancelled);
     HARNESS_CHECK(self.from.view.superview == self.containerView);
-    HARNESS_CHECK(CGRectEqualToRect(self.from.view.frame, self.containerView.bounds));
     self.completed();
 }
 @end
@@ -146,6 +150,7 @@ void SGRequireClasses(NSArray *names) {
     [context.containerView addSubview:context.from.view];
     CFTimeInterval start = CACurrentMediaTime();
     context.completed = ^{
+        HARNESS_CHECK(CGRectEqualToRect(self.view.frame, self.testContainer.bounds));
         HARNESS_CHECK(self.destination.view.alpha == 1);
         HARNESS_CHECK(self.destination.view.superview == (stage == 2 ? nil : self.testContainer));
         HARNESS_CHECK(chrome.alpha == 0.75 && chrome.hidden == chromeHidden);
@@ -181,13 +186,19 @@ void SGRequireClasses(NSArray *names) {
 }
 - (void)checkPop:(NSUInteger)stage {
     NSLog(@"[harness] page zoom pop %lu", (unsigned long)stage);
-    if (stage == 3) {
-        fprintf(stderr, "PASS page zoom on: uncapped readiness, destination chrome reveal/restoration/cancel, artwork push, content/cap reveal, interactive fallback, delegate forwarding, source frame, removal and reuse\n");
+    if (stage == 5) {
+        fprintf(stderr, "PASS page zoom on: uncapped readiness, destination chrome reveal/restoration/cancel, artwork push, content/cap reveal, interactive fallback, delegate forwarding, rounded cover pop, page restoration/cancel, removal and reuse\n");
         fflush(stderr);
         exit(0);
     }
-    if (stage == 1) [self.cell removeFromSuperview];
+    BOOL landscape = stage == 1 || stage == 2;
+    BOOL cancelled = stage == 2;
     if (stage == 2) {
+        self.artwork.superview.frame = CGRectMake(0, 0, 100, 80);
+        self.artwork.frame = self.artwork.superview.bounds;
+    }
+    if (stage == 3) [self.cell removeFromSuperview];
+    if (stage == 4) {
         [self.view addSubview:self.cell];
         [self.cell prepareForReuse];
     }
@@ -195,9 +206,32 @@ void SGRequireClasses(NSArray *names) {
     context.containerView = self.testContainer;
     context.from = self.destination;
     context.to = self;
-    context.from.view.frame = context.containerView.bounds;
-    [context.containerView addSubview:context.from.view];
-    context.completed = ^{ dispatch_async(dispatch_get_main_queue(), ^{ [self checkPop:stage + 1]; }); };
+    context.cancelled = cancelled;
+    LayoutOnlyView *page = (id)self.destination.view;
+    page.fadedOut = NO;
+    CGRect pageFrame = landscape ? CGRectMake(0, 10, 1024, 768) : CGRectInset(context.containerView.bounds, 0, 10);
+    CGFloat pageAlpha = landscape ? 1 : 0.75;
+    UIViewAutoresizing mask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    page.frame = pageFrame;
+    page.autoresizingMask = mask;
+    page.alpha = pageAlpha;
+    UIView *backdrop = [[UIView alloc] initWithFrame:page.bounds];
+    backdrop.backgroundColor = UIColor.blueColor;
+    [page insertSubview:backdrop atIndex:0];
+    [context.containerView addSubview:page];
+    context.completed = ^{
+        [backdrop removeFromSuperview];
+        if (stage < 2) HARNESS_CHECK(page.fadedOut);
+        HARNESS_CHECK(CGAffineTransformIsIdentity(page.transform));
+        HARNESS_CHECK(CGRectEqualToRect(page.frame, pageFrame));
+        HARNESS_CHECK(page.alpha == pageAlpha && page.autoresizingMask == mask);
+        HARNESS_CHECK(self.view.superview == (cancelled ? nil : self.testContainer));
+        HARNESS_CHECK(self.testContainer.subviews.count == (cancelled ? 1 : 2));
+        dispatch_async(dispatch_get_main_queue(), ^{
+            HARNESS_CHECK(page.alpha == pageAlpha);
+            [self checkPop:stage + 1];
+        });
+    };
     id<UIViewControllerAnimatedTransitioning> animator = [self.testedNavigation.delegate
         navigationController:self.testedNavigation animationControllerForOperation:UINavigationControllerOperationPop
         fromViewController:self.destination toViewController:self];
@@ -205,11 +239,23 @@ void SGRequireClasses(NSArray *names) {
     [animator animateTransition:context];
     // Inspect the rendered page's animated carrier, not a copied geometry calculation.
     UIView *carrier = self.destination.view.superview;
-    if (stage == 0) {
-        HARNESS_CHECK(CGRectEqualToRect(carrier.frame, CGRectMake(20, 150, 100, 100)));
+    if (stage < 3) {
+        HARNESS_CHECK(CGRectEqualToRect(carrier.frame, CGRectMake(20, 150, 100, stage == 2 ? 80 : 100)));
         HARNESS_CHECK(carrier.alpha == 1);
+        HARNESS_CHECK(CGAffineTransformIsIdentity(carrier.transform));
+        HARNESS_CHECK(carrier.clipsToBounds && carrier.layer.cornerRadius == 12);
+        HARNESS_CHECK(CGSizeEqualToSize(page.bounds.size, pageFrame.size));
+        HARNESS_CHECK(page.transform.a == page.transform.d);
+        HARNESS_CHECK(CGRectContainsRect([backdrop convertRect:backdrop.bounds toView:carrier], carrier.bounds));
+        UIImageView *cover = (id)carrier.subviews.lastObject;
+        HARNESS_CHECK([cover isKindOfClass:UIImageView.class] && cover.image == self.artwork.image);
+        HARNESS_CHECK(CGRectEqualToRect(cover.frame, carrier.bounds));
+        HARNESS_CHECK(cover.contentMode == UIViewContentModeScaleAspectFill && cover.clipsToBounds);
+        HARNESS_CHECK(page.alpha == pageAlpha && cover.alpha == 1);
+        CAAnimation *fade = [cover.layer animationForKey:@"opacity"];
+        HARNESS_CHECK(fade.duration > 0 && fade.duration <= 0.12 && fade.duration < [animator transitionDuration:context]);
     } else {
-        HARNESS_CHECK(CGRectEqualToRect(carrier.frame, self.testContainer.bounds));
+        HARNESS_CHECK(CGRectEqualToRect(carrier.frame, pageFrame));
         HARNESS_CHECK(carrier.alpha == 0);
     }
 }
