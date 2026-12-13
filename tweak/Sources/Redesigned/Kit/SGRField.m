@@ -738,7 +738,7 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
 #pragma mark - holding a page
 
 - (void)holdPage:(UIView *)page {
-    if (_shown || _read || !page) return;
+    if (_shown || (_read && !_veil) || !page) return;
     if (!_veil) {
         _veil = [[SGRFieldVeil alloc] initWithFrame:page.bounds];
         _heldSince = CACurrentMediaTime();
@@ -765,6 +765,12 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     }
 }
 
+- (void)setAwaitingArtwork:(BOOL)awaiting {
+    if (!_veil || _awaitingArtwork == awaiting) return;
+    _awaitingArtwork = awaiting;
+    if (!awaiting && _read) [self sgr_showPage:@"its replacement artwork is ready"];
+}
+
 - (void)showPage {
     [self sgr_showPage:@"it has no artwork"];
 }
@@ -772,6 +778,7 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
 - (void)sgr_showPage:(NSString *)why {
     if (_shown) return;
     _shown = YES;
+    _awaitingArtwork = NO;
     SGRFieldVeil *veil = _veil;
     _veil = nil;
     if (!veil) return;
@@ -812,7 +819,7 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     _paletteColor = palette.fieldColor;
     _paletteCurrent = YES;
     if (!_overrideColor) [self applyColor:palette.fieldColor animated:animated];
-    [self sgr_showPage:@"its artwork was read"];
+    if (!_awaitingArtwork) [self sgr_showPage:@"its artwork was read"];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldPaletteDidChangeNotification object:self];
 }
 
@@ -824,10 +831,11 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     if (color == _overrideColor || [color isEqual:_overrideColor]) return;
     _overrideColor = [color copy];
     BOOL animated = self.window != nil && !_veil;
+    if (_veil) [_solid removeAnimationForKey:@"backgroundColor"];
     if (color) {
         _read = YES;
         [self applyColor:color animated:animated];
-        [self sgr_showPage:@"its owner gave it its color"];
+        if (!_awaitingArtwork) [self sgr_showPage:@"its owner gave it its color"];
     } else {
         [self applyColor:_paletteColor animated:animated];
     }

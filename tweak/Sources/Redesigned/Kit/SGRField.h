@@ -104,6 +104,9 @@ extern NSNotificationName const SGRFieldPaletteDidChangeNotification;
 // one that knows it has none releases itself (-showPage). Called from the page's own pass, which keeps the
 // veil on top; nothing once the page has been shown, so a page coming back is never held again.
 - (void)holdPage:(UIView *)page;
+// A cached replacement is loading. Keep the original veil through its first frame,
+// never beyond the existing hold limit or over a page already shown.
+@property (nonatomic) BOOL awaitingArtwork;
 - (void)showPage;
 @end
 

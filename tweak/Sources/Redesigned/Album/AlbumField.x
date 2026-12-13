@@ -112,8 +112,8 @@ void SGRAlbumSetCoverColor(UIView *view, UIColor *color) {
     SGRPageFieldOn(view, &kFieldKey).overrideColor = color;
 }
 
-void SGRAlbumHoldPage(UIView *page) {
-    [SGRPageFieldOn(page, &kFieldKey) holdPage:page];
+SGRArtworkField *SGRAlbumField(UIView *view) {
+    return SGRPageFieldOn(view, &kFieldKey);
 }
 
 %hook _TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView

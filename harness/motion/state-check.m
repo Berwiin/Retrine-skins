@@ -51,6 +51,7 @@ static NSURL *editionAsset, *downloadedEdition;
 static NSString *editionRequest;
 static NSString *edition = @"first";
 static NSDictionary *editorialVideos;
+static NSArray *artistReleases;
 static NSDictionary *barcodeReply;
 static NSString *spotifyUPC;
 static NSString *expectedTrack;
@@ -89,6 +90,7 @@ static NSUInteger masterHits, mediaHits;
 @end
 
 BOOL SGMotionAppleMusicOn(void) { return appleOn; }
+void SGSpclientHeaders(void (^use)(NSDictionary *)) { CHECK(NO); }
 void SGListCoverPublish(NSDictionary<NSString *, NSURL *> *files) {}
 dispatch_block_t SGSpotifyMetadataRequestAllowConstrained(NSString *path, NSData *body, BOOL allow, SGSpotifyMetadataReply done) {
     if ([path isEqual:SGSpotifyExtendedMetadataPath]) {
@@ -163,13 +165,18 @@ SGMotionTicket *SGMotionRequestAlbumSongClip(NSString *uri, NSURL *canvas, NSStr
     return ticket;
 }
 void SGMotionFile(NSURL *remote, void (^done)(NSURL *)) { done(remote); }
+static SGMotionTicket *pendingCanvas;
 SGMotionTicket *SGMotionRequestFile(NSURL *remote, void (^done)(NSURL *)) {
     SGMotionTicket *ticket = [SGMotionTicket new];
+    if ([remote.path isEqual:@"/held-canvas.mp4"]) {
+        pendingCanvas = ticket;
+        return ticket;
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
         if (ticket.cancelled) return;
+        if (!remote || [remote.path isEqual:expiredMediaPath]) { done(nil); return; }
         if (!editionAsset) { done(remote); return; }
         editionRequest = remote.path;
-        if ([editionRequest isEqual:expiredMediaPath]) { done(nil); return; }
         if (![NSFileManager.defaultManager fileExistsAtPath:downloadedEdition.path])
             CHECK([NSFileManager.defaultManager copyItemAtURL:editionAsset toURL:downloadedEdition error:nil]);
         done(downloadedEdition);
@@ -215,6 +222,9 @@ static void waitFor(BOOL (^ready)(void)) {
             if (overrideStatus) {
                 statusCode = overrideStatus.integerValue;
                 data = [@"{}" dataUsingEncoding:NSUTF8StringEncoding];
+            } else if ([url.path isEqual:@"/v1/catalog/us/artists/812/albums"]) {
+                CHECK(artistReleases);
+                data = [NSJSONSerialization dataWithJSONObject:@{@"data":artistReleases} options:0 error:nil];
             } else if ([url.path isEqual:@"/v1/catalog/us/albums/456"]) {
                 CHECK([query[@"extend"] isEqual:@"editorialVideo"] && !self.request.allowsConstrainedNetworkAccess);
                 data = [NSJSONSerialization dataWithJSONObject:@{@"data":exactRecords} options:0 error:nil];
@@ -681,6 +691,28 @@ static void clearCatalog(void) {
     SGMotionCacheClear(^(BOOL complete) { cleared = YES; });
     waitFor(^BOOL { return cleared; });
 }
+static void checkCachedMissWalk(void) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    NSDictionary *prior = [prefs volatileDomainForName:NSArgumentDomain];
+    [prefs setVolatileDomain:@{SGKeyMotionSources:@[@"canvas", @"applemusic"]} forName:NSArgumentDomain];
+    __block BOOL returned = NO, finished = NO;
+    SGMotionRequestClip(@"spotify:local:fixture", nil, @"Artist", @"Cached Still", 720, ^(NSURL *file, NSString *source) {
+        CHECK(returned && !file && !source);
+        finished = YES;
+    });
+    returned = YES;
+    waitFor(^BOOL { return finished; });
+    [prefs setVolatileDomain:@{SGKeyMotionSources:@[@"applemusic", @"canvas"]} forName:NSArgumentDomain];
+    NSURL *canvas = [NSURL URLWithString:@"https://fixture.invalid/held-canvas.mp4"];
+    SGMotionTicket *walk = SGMotionRequestClip(@"spotify:track:held", canvas, @"Artist", @"Cached Still", 720,
+        ^(NSURL *file, NSString *source) { CHECK(NO); });
+    CHECK(!pendingCanvas);
+    waitFor(^BOOL { return pendingCanvas != nil; });
+    [walk cancel];
+    CHECK(pendingCanvas.cancelled);
+    pendingCanvas = nil;
+    [prefs setVolatileDomain:prior forName:NSArgumentDomain];
+}
 static NSURL *playerCover(NSString *artist, NSString *album, NSString *song, NSString *uri, NSString *track) {
     __block BOOL finished = NO;
     __block NSURL *result;
@@ -712,6 +744,86 @@ static NSDictionary *ratedEdition(NSString *name, NSString *artist, NSNumber *tr
     attrs[@"releaseDate"] = date;
     attrs[@"contentRating"] = rating;
     return record;
+}
+
+static void checkArtistReleases(BOOL seed) {
+    coverResults = @[@{@"id":@"812", @"attributes":@{@"name":@"Fixture Artist", @"artwork":@{
+        @"url":@"https://fixture.invalid/portrait.png", @"width":@30, @"height":@40}}}];
+    artistReleases = seed ? @[@{@"attributes":@{@"name":@"First"}}, @{@"attributes":@{@"name":@"Second"}}] : nil;
+    __block BOOL finished = NO;
+    SGMotionArtistArtwork(@"Fixture Artist", @[@"First", @"Second"], 720, YES, NO,
+        ^(UIImage *image, NSURL *file, SGMotionArtistArtworkOutcome outcome) {
+            CHECK(image && outcome == SGMotionArtistArtworkFinished);
+            finished = YES;
+        });
+    waitFor(^BOOL { return finished; });
+    if (seed) waitFor(^BOOL { return [NSDictionary dictionaryWithContentsOfURL:store][@"artist-albums\n812"] != nil; });
+    coverResults = nil;
+    artistReleases = nil;
+}
+
+static void checkPageRelaunch(BOOL seed) {
+    NSString *uri = @"spotify:album:0000000000000000000811";
+    NSString *artist = @"Artist", *title = @"Portrait";
+    NSString *key = [NSString stringWithFormat:@"page-still\nus\n%@\nartist\nportrait", uri];
+    NSString *address = @"https://fixture.invalid/player/clip.mp4";
+    NSString *detailKey = [@"page-detail\nus\nportrait\n720\n" stringByAppendingString:address];
+    if (seed) {
+        spotifyUPC = @"00196589805232";
+        spotifyArtists = @[artist]; spotifyReleaseYear = @2020; spotifyTrackCount = 2;
+        barcodeReply = @{@"data":@[@{@"id":@"101", @"attributes":@{@"upc":spotifyUPC}}]};
+        coverResults = @[@{@"attributes":@{@"name":title, @"artistName":artist, @"trackCount":@2, @"releaseDate":@"2020-01-01",
+            @"editorialArtwork":@{@"staticDetailTall":@{@"url":@"https://fixture.invalid/portrait.png", @"width":@30, @"height":@40, @"bgColor":@"070823"}},
+            @"editorialVideo":@{@"motionTallVideo3x4":@{@"video":@"https://fixture.invalid/player/master.m3u8"},
+                @"motionDetailTall":@{@"video":@"https://fixture.invalid/page/master.m3u8", @"previewFrame":@{@"bgColor":@"070823"}}}}}];
+    }
+    NSUInteger reads = metadataGets, masters = masterHits;
+    if (!seed) CHECK(SGMotionPageHasArtwork(uri, artist, title, YES));
+    __block BOOL identified = NO;
+    SGMotionPageIdentifierCover(uri, artist, title, 720, ^(NSURL *file, SGMotionIdentifierOutcome outcome) {
+        CHECK(!file && outcome == SGMotionIdentifierStill);
+        identified = YES;
+    });
+    waitFor(^BOOL { return identified; });
+    __block BOOL portrait = NO, detail = NO;
+    SGMotionPageStill(artist, title, uri, SGMotionIdentifierStill, 720, ^(UIImage *image, UIColor *color) {
+        CHECK(image.size.height == 40 && color);
+        portrait = YES;
+    });
+    SGMotionPageDetail(artist, title, [NSURL URLWithString:address], 720, ^(NSURL *file, UIColor *color) {
+        CHECK([file.path isEqual:@"/page/clip.mp4"] && color);
+        detail = YES;
+    });
+    waitFor(^BOOL { return portrait && detail; });
+    if (seed) {
+        waitFor(^BOOL {
+            NSDictionary *answers = [NSDictionary dictionaryWithContentsOfURL:store];
+            return answers[key] && answers[detailKey];
+        });
+        return;
+    }
+    CHECK(metadataGets == reads && masterHits == masters && !coverSearches.count);
+    expiredMediaPath = @"/page/clip.mp4";
+    detail = NO;
+    SGMotionPageDetail(artist, title, [NSURL URLWithString:address], 720, ^(NSURL *file, UIColor *color) {
+        CHECK(!file && !color);
+        detail = YES;
+    });
+    waitFor(^BOOL { return detail && ![NSDictionary dictionaryWithContentsOfURL:store][detailKey]; });
+    expiredMediaPath = nil;
+    spotifyUPC = @"00196589805232";
+    spotifyArtists = @[artist]; spotifyReleaseYear = @2024; spotifyTrackCount = 12;
+    barcodeReply = @{@"data":@[@{@"id":@"102", @"attributes":@{@"upc":spotifyUPC}},
+                                @{@"id":@"103", @"attributes":@{@"upc":spotifyUPC}}]};
+    CHECK(!playerCover(artist, title, @"Song", uri, @"spotify:track:0000000000000000000001"));
+    SGMotionIdentifierOutcome outcome;
+    CHECK(!pageCover(artist, title, uri, &outcome) && outcome == SGMotionIdentifierAmbiguous);
+    portrait = NO;
+    SGMotionPageStill(artist, title, uri, SGMotionIdentifierStill, 720, ^(UIImage *image, UIColor *color) {
+        CHECK(!image && !color);
+        portrait = YES;
+    });
+    waitFor(^BOOL { return portrait && ![NSDictionary dictionaryWithContentsOfURL:store][key]; });
 }
 
 static void checkIssue133(void) {
@@ -1475,6 +1587,12 @@ int main(int argc, char **argv) {
         if (argc != 3) CHECK(([@{@"album\n4\nartist\nexpired": @{@"url": @"https://fixture.invalid/expired.mp4",
             @"at": [NSDate dateWithTimeIntervalSinceNow:-8 * 24 * 3600]},
             @"album\n1\nartist\noriginal": @{@"url": @"https://fixture.invalid/wrong-edition.mp4", @"at": NSDate.date},
+            @"album\n8\nus\nartist\ncached still": @{@"url":@"", @"identified":@YES, @"at":NSDate.date},
+            @"album\n8\nus\nartist\nmalformed": @{@"url":@"", @"identified":@[], @"at":NSDate.date},
+            @"artist-albums\n812": @{@"records":@[@{@"attributes":@{@"name":@42}}], @"at":NSDate.date},
+            @"page-detail\nus\nmalformed\n720\nhttps://fixture.invalid/test.mp4": @{@"records":@[@42], @"at":NSDate.date},
+            @"page-still\nus\nspotify:album:0000000000000000000812\nartist\nmalformed":
+                @{@"records":@[@{@"identified":@[], @"facts":@{@"tracks":@[]}}], @"at":NSDate.date},
             @"album\nsong4\npink floyd\nlegacy still\none": @{@"url": @"", @"identified": @NO, @"at": NSDate.date},
             @"album\nsong4\npink floyd\nlegacy clip\none": @{@"url": @"https://fixture.invalid/legacy-clip.mp4", @"at": NSDate.date},
             @"album\nsong7\npink floyd\nupgrade\none": @{@"url": @"https://fixture.invalid/song-seven.mp4", @"at": NSDate.date},
@@ -1536,10 +1654,20 @@ int main(int argc, char **argv) {
                 waitFor(^BOOL { return opened; });
                 CHECK(!metadataGets && !barcodeGets && !coverSearches.count && !masterHits && !mediaHits);
             }
+            checkPageRelaunch(first);
+            checkArtistReleases(first);
             if (prior) [defaults setObject:prior forKey:tokenKey]; else [defaults removeObjectForKey:tokenKey];
             CHECK([NSFileManager.defaultManager removeItemAtURL:root error:nil]);
             return 0;
         }
+        checkCachedMissWalk();
+        CHECK(!SGMotionPageHasArtwork(@"spotify:album:0000000000000000000812", @"Artist", @"Malformed", YES));
+        CHECK(album(@"Malformed"));
+        __block BOOL recovered = NO;
+        SGMotionPageDetail(@"Artist", @"Malformed", [NSURL URLWithString:@"https://fixture.invalid/test.mp4"], 720,
+            ^(NSURL *file, UIColor *color) { CHECK(!file && !color); recovered = YES; });
+        waitFor(^BOOL { return recovered; });
+        checkArtistReleases(YES);
         checkSoundtrack();
         checkBarcode();
         // HR-7: Non-US storefronts must not import legacy US positive keys; US keeps its fast path.
@@ -1613,7 +1741,7 @@ int main(int argc, char **argv) {
                     @"width": @30, @"height": @40, @"bgColor": @"070823"}}}}],
         };
         __block BOOL stillReady = NO;
-        SGMotionPageStill(@"Artist", @"Portrait", @"spotify:album:0000000000000000000021", 720, ^(UIImage *image, UIColor *color) {
+        SGMotionPageStill(@"Artist", @"Portrait", @"spotify:album:0000000000000000000021", SGMotionIdentifierStill, 720, ^(UIImage *image, UIColor *color) {
             CHECK(image.size.height == 40 && image.size.width == 30 && color);
             stillReady = YES;
         });

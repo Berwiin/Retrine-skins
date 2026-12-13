@@ -83,6 +83,7 @@ static void pinHeroDisplayScale(Class heroClass) {
 - (void)showMotion:(NSURL *)file;
 - (void)sgr_installMotion:(NSURL *)file background:(UIColor *)background;
 - (void)sgr_dropMotion;
+- (void)setBesideFrame:(CGRect)frame;
 - (CGRect)sgr_coverArea;
 @end
 
@@ -263,6 +264,7 @@ static void (^rowResult)(NSURL *);
 #if !SGR_COVER_BASELINE
 static void (^identifierResult)(NSURL *, SGMotionIdentifierOutcome);
 static BOOL holdPageIdentifiers;
+static BOOL controlledOpening;
 #endif
 static NSURL *stillEditionFile;
 static void (^pageStillResult)(UIImage *, UIColor *);
@@ -278,13 +280,13 @@ void SGRAlbumTestStillEditionCover(NSString *uri, NSString *artist, NSString *al
     done(stillEditionFile);
 }
 
-void SGRAlbumTestPageStill(NSString *artist, NSString *album, NSString *uri, CGFloat pixels, void (^done)(UIImage *, UIColor *)) {
+void SGRAlbumTestPageStill(NSString *artist, NSString *album, NSString *uri, SGMotionIdentifierOutcome outcome, CGFloat pixels, void (^done)(UIImage *, UIColor *)) {
     pageStillResult = [done copy];
 }
 
 #if !SGR_COVER_BASELINE
 void SGRAlbumTestIdentifierCover(NSString *uri, NSString *artist, NSString *album, CGFloat pixels, void (^done)(NSURL *, SGMotionIdentifierOutcome)) {
-    HARNESS_CHECK([uri isEqual:fixtureURI] && [album isEqual:@"Fixture Album"]);
+    HARNESS_CHECK((controlledOpening || [uri isEqual:fixtureURI]) && [album isEqual:@"Fixture Album"]);
     if (!holdPageIdentifiers && [NSProcessInfo.processInfo.arguments containsObject:@"motion-verified"]) {
         SGMotionPageIdentifierCover(uri, artist, album, pixels, done);
         return;
@@ -317,6 +319,10 @@ void SGRAlbumTestIdentifierCover(NSString *uri, NSString *artist, NSString *albu
 }
 @end
 #if !SGR_COVER_BASELINE
+@interface OpeningClip : CoverReadyClip @end
+@implementation OpeningClip
+- (void)updateVisible:(BOOL)visible active:(BOOL)active mayPlay:(BOOL)mayPlay {}
+@end
 static BOOL tallPageTest(void) { return [NSProcessInfo.processInfo.arguments containsObject:@"tall-page"]; }
 @interface WindowedTallClip : CoverReadyClip @end
 @implementation WindowedTallClip
@@ -343,6 +349,7 @@ static BOOL tallPageTest(void) { return [NSProcessInfo.processInfo.arguments con
 #endif
 Class SGRAlbumTestClipClass(void) {
 #if !SGR_COVER_BASELINE
+    if (controlledOpening) return OpeningClip.class;
     if ([NSProcessInfo.processInfo.arguments containsObject:@"tall-window"]) return WindowedTallClip.class;
     if (tallPageTest()) return PageClip.class;
 #endif
@@ -531,11 +538,64 @@ static void checkRowSettle(void) {
     NSLog(@"[harness] PASS separator on the settled row's bottom");
 }
 
+static void setAlbumLaunchFlag(NSString *key, BOOL on, BOOL notify);
+
+static void checkOpeningPixel(Page p, BOOL hidden, BOOL moving) {
+    [p.page layoutIfNeeded];
+    NSData *image = pixels(kWidth, 874, 1, ^(CGContextRef c) { [p.page.layer renderInContext:c]; });
+    const uint8_t *pixel = (const uint8_t *)image.bytes + (170 * (NSUInteger)kWidth + (NSUInteger)kWidth / 2) * 4;
+    BOOL matches = hidden ? !(pixel[0] || pixel[1] || pixel[2]) : moving ? pixel[1] > pixel[0] : pixel[0] > pixel[1];
+    if (!matches) HARNESS_FAIL(@"Opening expected %@ but displayed RGB %d,%d,%d",
+        hidden ? @"black" : moving ? @"first frame" : @"square", pixel[0], pixel[1], pixel[2]);
+}
+
+static void checkOpening(NSString *uri, BOOL full, BOOL beside, NSString *result, NSURL *local) {
+    setAlbumLaunchFlag(SGRKeyAlbumFullCover, full, NO);
+    Page p = makePage(nil);
+    __attribute__((objc_precise_lifetime)) UIViewController *owner = [UIViewController new];
+    owner.restorationIdentifier = uri;
+    owner.view = p.page;
+    if (beside) [p.hero setBesideFrame:CGRectMake(0, 0, kWidth, kWidth)];
+    [fieldOf(p) holdPage:p.page];
+    identifierResult = nil;
+    [p.hero playMotionForArtist:@"Artist" album:@"Fixture Album"];
+    HARNESS_CHECK(identifierResult);
+    p.source.image = fixture(^(CGContextRef c, CGFloat side) { fill(c, CGRectMake(0, 0, side, side), 1, 0, 0); });
+    HARNESS_AWAIT(fieldOf(p).paletteColor);
+    BOOL portrait = [result isEqual:@"portrait"];
+    checkOpeningPixel(p, !portrait, NO);
+    if (portrait) return;
+    if ([result isEqual:@"failure"]) {
+        identifierResult(nil, SGMotionIdentifierUnavailable);
+        checkOpeningPixel(p, NO, NO);
+    } else if ([result isEqual:@"timeout"]) {
+        HARNESS_AWAIT(!fieldOf(p).awaitingArtwork);
+        checkOpeningPixel(p, NO, NO);
+    } else {
+        identifierResult(local, SGMotionIdentifierClip);
+        OpeningClip *clip = [p.hero valueForKey:@"clip"];
+        HARNESS_CHECK(clip && clip.ready);
+        checkOpeningPixel(p, YES, NO);
+        clip.layer.backgroundColor = UIColor.greenColor.CGColor;
+        clip.layer.opacity = 1;
+        clip.ready(YES, YES);
+        checkOpeningPixel(p, NO, YES);
+    }
+}
+
 static void checkVerifiedEdition(void) {
     NSURL *folder = [SGDataRoot(NSCachesDirectory) URLByAppendingPathComponent:@"Motion"];
     HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil]);
     NSString *address = @"https://fixture.invalid/edition-b.mp4";
+    NSString *portrait = @"spotify:album:0000000000000000000022";
+    NSString *scoped = @"spotify:album:0000000000000000000023";
+    NSString *store = NSLocale.currentLocale.countryCode.lowercaseString ?: @"us";
+    NSString *portraitKey = [NSString stringWithFormat:@"page-still\n%@\n%@\nartist\nfixture album", store, portrait];
+    NSString *scopedKey = [NSString stringWithFormat:@"album\n8\n%@\nartist\nfixture album\nyear\n2024\ntracks\n12", store];
     NSDictionary *answers = @{[@"album\nverified4\n" stringByAppendingString:fixtureURI]: @{@"url":address, @"at":NSDate.date},
+                              portraitKey: @{@"records":@[@{@"facts":@{@"artists":@[@"Artist"], @"tracks":@8, @"year":@2021},
+                                                             @"identified":@YES}], @"at":NSDate.date},
+                              scopedKey: @{@"url":address, @"at":NSDate.date, @"scopeURI":scoped},
                               @"album\n6\nartist\nfixture album": @{@"url":@"", @"identified":@YES, @"at":NSDate.date}};
     HARNESS_CHECK([answers writeToURL:[folder URLByAppendingPathComponent:@"album answers.plist"] atomically:YES]);
     unsigned char digest[CC_SHA1_DIGEST_LENGTH];
@@ -545,11 +605,18 @@ static void checkVerifiedEdition(void) {
     for (size_t i = 0; i < sizeof digest; i++) [name appendFormat:@"%02x", digest[i]];
     NSURL *local = [folder URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"mp4"]];
     HARNESS_CHECK([bytes writeToURL:local atomically:YES]);
+    holdPageIdentifiers = controlledOpening = YES;
+    checkOpening(portrait, NO, NO, @"portrait", local);
+    checkOpening(portrait, YES, YES, @"portrait", local);
+    checkOpening(fixtureURI, YES, NO, @"failure", local);
+    checkOpening(fixtureURI, YES, NO, @"timeout", local);
+    checkOpening(fixtureURI, YES, NO, @"frame", local);
+    checkOpening(scoped, NO, NO, @"frame", local);
+    controlledOpening = NO;
     Page waiting = makePage(solidDarkCover());
     __attribute__((objc_precise_lifetime)) UIViewController *first = [UIViewController new];
     first.restorationIdentifier = fixtureURI;
     first.view = waiting.page;
-    holdPageIdentifiers = YES;
     [waiting.hero playMotionForArtist:@"Artist" album:@"Fixture Album"];
     HARNESS_CHECK(identifierResult);
     holdPageIdentifiers = NO;

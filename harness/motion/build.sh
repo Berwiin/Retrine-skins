@@ -21,13 +21,21 @@ xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi -isysroot "$(xc
     -iframework "$(xcrun --sdk macosx --show-sdk-path)/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -I ../../tweak/Sources -DSGLyricsSimplifiedTitle=fixtureSimplifiedTitle \
     -c ../../tweak/Sources/Shared/Lyrics/LyricsLanguage.m -o "$OUT/language.o"
+# Keep the follower fixture independent while the clip walk exercises the real catalog.
+xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi \
+    -isysroot "$(xcrun --sdk macosx --show-sdk-path)" \
+    -iframework "$(xcrun --sdk macosx --show-sdk-path)/System/iOSSupport/System/Library/Frameworks" \
+    -fobjc-arc -I ../../tweak/Sources -DSGMotionRequestAlbumSongClip=walkAlbumSongClip \
+    -DSGMotionSourceOrder=walkOrder -DSGMotionCanvasIn=walkCanvasIn -DSGMotionAppleMusicOn=walkAppleMusicOn \
+    -c ../../tweak/Sources/Shared/AnimatedArtwork/MotionSources.m -o "$OUT/walk.o"
 xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi \
     -isysroot "$(xcrun --sdk macosx --show-sdk-path)" \
     -iframework "$(xcrun --sdk macosx --show-sdk-path)/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -DSG_MOTION_TEST_STORE -I ../../tweak/Sources -I ../../tweak/Sources/Shared/Player -I "$OUT" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework AVFoundation -framework CoreMedia -framework CoreVideo \
     -framework Network \
-    state-check.m -I ../../tweak/Sources/Shared/Haptics "$OUT/spotify-isrc.m" ../../tweak/Sources/Shared/Haptics/SGHapticTrack.m \
+    state-check.m "$OUT/walk.o" ../../tweak/Sources/Shared/LyricsSources/SGBoundedRequest.m \
+    -I ../../tweak/Sources/Shared/Haptics "$OUT/spotify-isrc.m" ../../tweak/Sources/Shared/Haptics/SGHapticTrack.m \
     ../../tweak/Sources/Shared/AnimatedArtwork/SGMotionFollower.m ../../tweak/Sources/Shared/AnimatedArtwork/SGMotionTicket.m ../../tweak/Sources/Core/SGLog.m \
     ../../tweak/Sources/Shared/AnimatedArtwork/SGMotionCatalog.m "$OUT/language.o" -framework NaturalLanguage -Wl,-dead_strip \
     ../../tweak/Sources/Shared/AnimatedArtwork/SGMotionClip.m ../../tweak/Sources/Shared/AdBlock/Protobuf.m \

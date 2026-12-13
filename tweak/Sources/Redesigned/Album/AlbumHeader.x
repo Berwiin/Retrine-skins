@@ -618,6 +618,7 @@ static char kScrollContext;
     if (CGRectEqualToRect(_besideFrame, frame)) return;
     BOOL wasTall = self.stillAspect > 0;
     _besideFrame = frame;
+    if (!CGRectIsEmpty(frame)) SGRAlbumField(self).awaitingArtwork = NO;
     if (wasTall != (self.stillAspect > 0)) {
         [self sgr_syncStillColor];
         if (self.sgr_adaptive) [self sgr_readCover:_shownPicture];
@@ -1054,9 +1055,9 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     BOOL changedRelease = release.length && _motionRelease.length && ![_motionRelease isEqual:release];
     if (!_motionInvalidated && _motionPage == page && !changedRelease && (_motionAlbum == key || [key isEqualToString:_motionAlbum])) {
         BOOL sameURI = _motionURI == albumURI || [_motionURI isEqual:albumURI];
-        BOOL lateURI = !_motionURI && albumURI.length && !_clip;
+        if (!albumURI) return;
         NSError *error = nil;
-        if (sameURI || (!lateURI && !_choiceTicket && !SGAlbumCoverChoice(albumURI, &error) && !error)) {
+        if (sameURI || (!_motionURI && _clip && !_choiceTicket && !SGAlbumCoverChoice(albumURI, &error) && !error)) {
             _motionURI = [albumURI copy];
             if (release) _motionRelease = [release copy];
             return;
@@ -1073,7 +1074,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     _motionAlbum = [key copy];
     // Stop owning A immediately, not only when B supplies a replacement clip.
     [self sgr_dropMotion];
-    if (!SGEnabled(SGRKeyAlbumMotion)) return;
+    if (!SGEnabled(SGRKeyAlbumMotion)) { SGRAlbumField(self).awaitingArtwork = NO; return; }
     // The player's size: at the screen's full width a square cover ran to the 1920 stream, tens of MB.
     CGFloat pixels = SGMotionPixels();
     __weak SGRAlbumHero *weakSelf = self;
@@ -1082,26 +1083,34 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
         SGRAlbumHero *hero = weakSelf;
         if (file && hero && hero->_motionGeneration == generation && SGRAlbumPageOf(hero) == weakPage) [hero showMotion:file];
     });
-    if (_choiceTicket || !key || !SGMotionAppleMusicOn()) return;
-    void (^still)(void) = ^{
+    BOOL lookup = !_choiceTicket && key && SGMotionAppleMusicOn();
+    SGRAlbumField(self).awaitingArtwork = lookup && albumURI && CGRectIsEmpty(_besideFrame) &&
+        SGMotionPageHasArtwork(albumURI, artist, album, _fullCover && !_overlayImage);
+    if (!lookup) return;
+    void (^still)(SGMotionIdentifierOutcome) = ^(SGMotionIdentifierOutcome outcome) {
         SGRAlbumHero *hero = weakSelf;
-        if (!hero || hero->_overlayImage || !albumURI || !SGMotionAppleMusicOn()) return;
-        SGMotionPageStill(artist, album, albumURI, pixels, ^(UIImage *image, UIColor *background) {
+        if (!hero || hero->_overlayImage || !albumURI || !SGMotionAppleMusicOn()) {
+            SGRAlbumField(hero).awaitingArtwork = NO;
+            return;
+        }
+        if (!hero->_fullCover || !CGRectIsEmpty(hero->_besideFrame)) SGRAlbumField(hero).awaitingArtwork = NO;
+        SGMotionPageStill(artist, album, albumURI, outcome, pixels, ^(UIImage *image, UIColor *background) {
             SGRAlbumHero *target = weakSelf;
-            if (!image || !target || target->_motionGeneration != generation || target->_overlayImage ||
-                SGRAlbumPageOf(target) != weakPage || target->_clip) return;
+            if (!target || target->_motionGeneration != generation || SGRAlbumPageOf(target) != weakPage || target->_clip) return;
+            if (!image || target->_overlayImage) { SGRAlbumField(target).awaitingArtwork = NO; return; }
             [target sgr_installStill:image background:background];
         });
     };
     // Tall, as the Music app's album page: the hero runs past the title, taller than wide, and a square clip
     // filled into it lost its sides. An album with only a square clip gets that one.
-    void (^byTitle)(BOOL) = ^(BOOL persist) {
-        SGMotionPageAlbumCover(artist, album, albumURI, persist, pixels, ^(NSURL *file, BOOL identified) {
+    void (^byTitle)(SGMotionIdentifierOutcome) = ^(SGMotionIdentifierOutcome outcome) {
+        SGMotionPageAlbumCover(artist, album, albumURI, outcome != SGMotionIdentifierMetadataUnavailable, pixels, ^(NSURL *file, BOOL identified) {
             SGRAlbumHero *hero = weakSelf;
             UIView *owner = weakPage;
             if (!hero || hero->_motionGeneration != generation || SGRAlbumPageOf(hero) != owner) return;
             if (file) { [hero showMotion:file]; return; }
-            if (identified) { still(); return; }
+            if (identified) { still(outcome); return; }
+            SGRAlbumField(hero).awaitingArtwork = NO;
             if (!SGMotionAppleMusicOn()) return;
             // Only one row clip may take ownership of this hero.
             __block BOOL shown = NO;
@@ -1137,18 +1146,18 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     // answer; a still edition they name may not be the one of Apple's that moves (a reissue's barcode), so the title
     // is asked then too, among Apple's releases of the album's year only (SGMotionPageStillEditionCover). Only an album
     // they cannot name goes to the title of every year and the rows.
-    if (!albumURI) { byTitle(YES); return; }
+    if (!albumURI) { byTitle(SGMotionIdentifierMiss); return; }
     SGMotionPageIdentifierCover(albumURI, artist, album, pixels, ^(NSURL *file, SGMotionIdentifierOutcome outcome) {
         SGRAlbumHero *hero = weakSelf;
         if (!hero || hero->_motionGeneration != generation || SGRAlbumPageOf(hero) != weakPage) return;
         if (file) { [hero showMotion:file]; return; }
-        if (SGMotionIdentifierPermitsTitleFallback(outcome)) { byTitle(outcome != SGMotionIdentifierMetadataUnavailable); return; }
-        if (outcome != SGMotionIdentifierStill) return;
+        if (SGMotionIdentifierPermitsTitleFallback(outcome)) { byTitle(outcome); return; }
+        if (outcome != SGMotionIdentifierStill) { SGRAlbumField(hero).awaitingArtwork = NO; return; }
         SGMotionPageStillEditionCover(albumURI, artist, album, pixels, ^(NSURL *clip) {
             SGRAlbumHero *target = weakSelf;
             if (!target || target->_motionGeneration != generation || SGRAlbumPageOf(target) != weakPage) return;
             if (clip) [target showMotion:clip];
-            else still();
+            else still(outcome);
         });
     });
 }
@@ -1197,6 +1206,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     _tallStill.zPosition = 0.5;
     [_artwork.layer addSublayer:_tallStill];
     if (self.stillAspect) [self sgr_syncStillColor];
+    SGRAlbumField(self).awaitingArtwork = NO;
     [self sgr_fitVeil];
     [self setNeedsLayout];
     [self.superview setNeedsLayout];
@@ -1288,7 +1298,8 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     NSArray<CALayer *> *fading = _fullCover ? @[_motion] : @[_motion, self.scrim];
     if (shown) self.scrim.hidden = NO;
     [self setNeedsLayout];
-    if (entrance && self.window && !SGRReduceMotion()) {
+    SGRArtworkField *field = SGRAlbumField(self);
+    if (entrance && self.window && !field.awaitingArtwork && !SGRReduceMotion()) {
         CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
         fade.fromValue = @0;
         fade.toValue = @1;
@@ -1301,6 +1312,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     if (self.sgr_adaptive) [self sgr_showReading];
     else if (_detailBackground && _fullCover) SGRAlbumSetCoverColor(self, shown ? _detailBackground : nil);
     else if (_poster) SGRAlbumSetArtwork(self, shown ? _poster : _shownPicture);
+    if (shown) field.awaitingArtwork = NO;
 }
 
 // The power state is reported off the main thread.
@@ -1837,7 +1849,7 @@ static void applyHeader(UIView *header, UIView *page) {
         clearHeightRequest(header);
         return;
     }
-    SGRAlbumHoldPage(page);
+    [SGRAlbumField(page) holdPage:page];
     applyWash(page);
     NSString *artist, *album;
     SGRHeaderInfo *info = applyInfo(header, page, &artist, &album);
