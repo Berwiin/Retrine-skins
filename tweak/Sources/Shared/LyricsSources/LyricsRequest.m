@@ -1,4 +1,5 @@
 #import "LyricsSources.h"
+#import "RetryAfter.h"
 #import <os/lock.h>
 
 static os_unfair_lock sg_hostRateLimitLock = OS_UNFAIR_LOCK_INIT;
@@ -57,7 +58,7 @@ BOOL SGLyricsHostCooldownActive(NSString *host, BOOL exempt) {
 }
 
 BOOL SGLyricsSkipRateLimitedHost(SGLyricsRequestContext *context, NSURL *url) {
-    if (context.bulk || context.userInitiated) return NO;
+    if (context.batch == SGLyricsBatchPixie || context.userInitiated) return NO;
     NSTimeInterval until = SGLyricsHostRateLimitUntil(url.host);
     if (until <= 0) return NO;
     [context noteFailure:YES];
@@ -91,7 +92,7 @@ BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error) {
 }
 + (SGLyricsRequestContext *)childOf:(SGLyricsRequestContext *)parent {
     SGLyricsRequestContext *child = [SGLyricsRequestContext new];
-    child.bulk = parent.bulk;
+    child.batch = parent.batch;
     child.userInitiated = parent.userInitiated;
     return child;
 }
@@ -150,24 +151,12 @@ BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error) {
     NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
     if (error || (status && (status < 200 || status >= 300) && status != 404))
         @synchronized (self) { _nameSearchFailed = YES; }
-    if (!error && (status == 429 || (!self.bulk && status >= 500 && status < 600))) {
-        NSString *value = [(NSHTTPURLResponse *)response valueForHTTPHeaderField:@"Retry-After"];
-        NSTimeInterval now = NSDate.date.timeIntervalSince1970, deadline = now + 60;
-        if (value.length) {
-            NSScanner *scanner = [NSScanner scannerWithString:value];
-            long long seconds;
-            if ([scanner scanLongLong:&seconds] && scanner.isAtEnd && seconds >= 0) deadline = now + seconds;
-            else {
-                NSDateFormatter *format = NSDateFormatter.new;
-                format.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-                format.dateFormat = @"EEE, dd MMM yyyy HH:mm:ss zzz";
-                NSDate *date = [format dateFromString:value];
-                if (date) deadline = date.timeIntervalSince1970;
-            }
-        }
-        NSTimeInterval until = MAX(now + 1, deadline);
+    BOOL pixie = self.batch == SGLyricsBatchPixie;
+    if (!error && (status == 429 || (!pixie && status >= 500 && status < 600))) {
+        NSTimeInterval seconds = SGRetryAfterSeconds((NSHTTPURLResponse *)response, 60);
+        NSTimeInterval until = NSDate.date.timeIntervalSince1970 + MAX(1, seconds);
         self.rateLimitUntil = MAX(self.rateLimitUntil, until);
-        if (!self.bulk) noteHostRateLimit(response.URL.host, until);
+        if (!pixie) noteHostRateLimit(response.URL.host, until);
     }
 }
 @end

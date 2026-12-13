@@ -218,10 +218,12 @@ void SGSetSongBlocked(NSString *uri, NSString *title, NSString *artist, BOOL blo
 // sheet coming next reads, until the system menu has taken a sheet over for it. None in every other scenario.
 @interface PinnedMenuButton : UIButton
 @property (nonatomic, copy) NSString *menuLayoutKey;
+@property (nonatomic, copy) NSString *menuURI;
 @end
 @implementation PinnedMenuButton @end
 static __weak UIView *sg_pinnedMore;
 UIView *SGRPinnedMoreRecentButton(void) { return sg_pinnedMore; }
+void SGRPresentBulkTranslation(UIViewController *presenter, NSString *uri) {}
 void SGRPinnedMoreTaken(void) { sg_pinnedMore = nil; }
 void SGRAnimate(NSInteger motion, void (^animations)(void), void (^completion)(BOOL finished)) {
     [UIView animateWithDuration:0.2 animations:animations completion:completion];
@@ -1351,6 +1353,7 @@ static BOOL noIcons(UIMenuElement *item) {
         PinnedMenuButton *pinned = [PinnedMenuButton new];
         [pinned setImage:[UIImage systemImageNamed:@"ellipsis"] forState:UIControlStateNormal];
         pinned.menuLayoutKey = SGRKeyAlbumMenuLayout;
+        pinned.menuURI = @"spotify:album:0000000000000000000001";
         pinned.frame = CGRectMake(self.view.bounds.size.width - 60, 62, 44, 44);
         [self.view addSubview:pinned];
         sg_pinnedMore = pinned;

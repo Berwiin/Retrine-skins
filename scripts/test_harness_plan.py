@@ -116,6 +116,11 @@ class BuildInputSelection(unittest.TestCase):
                                             for key, value in entry.items()})
                           for entry in planner.build_index())
 
+    def test_bulk_translation_session_and_page_layout_select_host_check(self):
+        for source in ("BulkTranslation/BulkSession.m", "BulkTranslation/BulkTracks.m", "ContextMenu/MenuLayout.m"):
+            selected, _, _ = planner.plan(self.index, ["tweak/Sources/Redesigned/" + source], False)
+            self.assertIn("Bulk lyrics translation", {entry["name"] for entry in selected}, source)
+
     def test_local_cover_election_inputs(self):
         for name in ("Kit/SGRAnimatedCovers.m", "Kit/SGRPlayingBarsView.m", "Kit/SGRHeaderClip.m", "Library/LibraryRows.x",
                      "NowPlayingBar/NowPlayingBar.x", "Player/PlayerQueue.m", "Player/PlayerMorph.x"):

@@ -31,6 +31,7 @@
         @"hide": SGL(@"menu.hide", @"Hide song"),
         @"chapters": SGL(@"menu.chapters", @"Chapters"),
         @"spotify": SGL(@"menu.spotify", @"Spotify options"),
+        SGRMenuBulkTranslate: SGL(@"bulk.title", @"Translate Lyrics in Bulk"),
         @"sound": SGL(@"settings.player.sound_menu", @"Speed, Pitch & Reverb"),
         @"audioEffects": SGL(@"settings.main.audio_effects.title", @"Audio effects"),
         @"songCard": SGL(@"settings.player.song_card.menu", @"Share Song Card"),

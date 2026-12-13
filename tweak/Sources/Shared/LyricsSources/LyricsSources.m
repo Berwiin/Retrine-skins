@@ -133,11 +133,11 @@ SGLyricsRequestContext *SGLyricsInvoke(SGLyricsProvider *provider, SGLyricsQuery
     });
 }
 
-SGLyricsRequestContext *SGLyricsAskDownloaded(NSString *key, SGLyricsQuery *query,
+SGLyricsRequestContext *SGLyricsAskBatch(SGLyricsBatch batch, NSString *key, SGLyricsQuery *query,
     void (^done)(SGBulkReply, SGLyricsResult *, NSTimeInterval)) {
     SGLyricsProvider *provider = SGLyricsProviderFor(key);
     SGLyricsRequestContext *context = SGLyricsRequestContext.new;
-    context.bulk = YES;
+    context.batch = batch;
     return invoke(context, provider, query, nil, ^(SGLyricsResult *result, BOOL failed) {
         SGBulkReply reply = SGBulkTemporary;
         if (result.doubtful) reply = SGBulkMiss;

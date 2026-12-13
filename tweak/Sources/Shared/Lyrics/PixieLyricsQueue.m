@@ -283,7 +283,7 @@ static void askNext(NSString *t, NSUInteger epoch, SGLyricsQuery *query, BOOL na
             mark(t,key,namedResponse ? @(-1) : @(now + day)); continue;
         }
         NSUInteger next = index + 1;
-        request = SGLyricsAskDownloaded(key,query,^(SGBulkReply reply, SGLyricsResult *result, NSTimeInterval retryAt) {
+        request = SGLyricsAskBatch(SGLyricsBatchPixie,key,query,^(SGBulkReply reply, SGLyricsResult *result, NSTimeInterval retryAt) {
             // Even an in-memory provider answer is delivered on the next turn so cancellation is installed first.
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (epoch != jobEpoch) return;

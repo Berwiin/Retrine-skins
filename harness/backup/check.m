@@ -592,6 +592,9 @@ static void runChecks(void) {
         NSMutableDictionary *restored = [choices mutableCopy];
         restored[stock] = @[@"Local install"];
         HARNESS_CHECK([full isEqual:choices] && [[store persistentDomainForName:suite] isEqual:restored]);
+        NSDictionary *bulk = @{@"main":@[@"spotify"], @"more":@[@"bulkTranslate"]};
+        NSDictionary *menus = @{SGRKeyAlbumMenuLayout:bulk, SGRKeyPlaylistMenuLayout:bulk};
+        HARNESS_CHECK([exportSettings(menus) isEqual:menus]);
         NSDictionary *oldPlayer = @{@"main":@[@"spotify"], @"more":@[@"queue"]};
         importSettings(@{SGRKeyPlayerMenuLayout:oldPlayer}, store, choices);
         HARNESS_CHECK([[store objectForKey:SGRKeyPlayerMenuLayout] isEqual:oldPlayer] &&

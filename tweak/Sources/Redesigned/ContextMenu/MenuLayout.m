@@ -149,7 +149,7 @@ void SGRRecordMenuRows(NSString *layoutKey, NSArray *groups) {
 }
 
 static NSArray *defaultOrder(NSString *layoutKey) {
-    if (![layoutKey isEqual:SGRKeyPlayerMenuLayout]) return @[@"spotify"];
+    if (![layoutKey isEqual:SGRKeyPlayerMenuLayout]) return @[@"spotify", SGRMenuBulkTranslate];
     return @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", @"blockSong",
              @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"background", @"lyricsSource"];
 }
@@ -181,7 +181,13 @@ SGRMenuLayout *SGRMenuLayoutForKey(NSString *layoutKey) {
 }
 
 BOOL SGRMenuLayoutValid(NSString *layoutKey, NSDictionary *layout) {
-    return [normalizedLayout(layoutKey, layout) isEqual:layout];
+    SGRMenuLayout *normalized = normalizedLayout(layoutKey, layout);
+    if ([normalized isEqual:layout]) return YES;
+    // Older page backups can lack only the new built-in. Keep rejecting duplicate or missing Spotify slots.
+    if ([layoutKey isEqual:SGRKeyPlayerMenuLayout] || ![normalized[@"main"].lastObject isEqual:SGRMenuBulkTranslate]) return NO;
+    NSMutableArray *legacy = [normalized[@"main"] mutableCopy];
+    [legacy removeLastObject];
+    return [layout isEqual:@{@"main":legacy, @"more":normalized[@"more"]}];
 }
 
 BOOL SGRMenuLayoutIsDefault(NSString *layoutKey, SGRMenuLayout *layout) {

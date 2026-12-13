@@ -24,7 +24,8 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
-#import "Shared/WireGuard/SGWGABI.h"
+#import "PageURI.h"
+#import "Redesigned/BulkTranslation/BulkTranslation.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/PlayerState.h"
@@ -67,11 +68,8 @@ static NSString *createKind(UIView *source) {
         if (![r isKindOfClass:UIViewController.class]) continue;
         if (!page) page = NSStringFromClass(r.class);
         for (NSString *key in @[@"spt_pageURI", @"URI"]) {
-            SEL selector = NSSelectorFromString(key);
-            if (!SGWGMethodMatches(class_getInstanceMethod(object_getClass(r), selector), "@", @[])) continue;
-            id uri = ((id (*)(id, SEL))objc_msgSend)(r, selector);
-            if ([uri isKindOfClass:NSURL.class]) uri = [uri absoluteString];
-            if ([uri isKindOfClass:NSString.class] && [uri length]) { identity = uri; break; }
+            identity = SGRPageURI(r, key);
+            if (identity) break;
         }
         if (identity) break;
     }
@@ -231,6 +229,8 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 // and the menu is opened over it, hidden (takeOver, open).
 @interface SGRMenuSession : NSObject
 @property (nonatomic, copy) NSString *pageLayoutKey;
+@property (nonatomic, copy) NSString *pageURI;
+@property (nonatomic) BOOL bulkSelected;
 @property (nonatomic) BOOL direct;
 @property (nonatomic) BOOL libraryCreate;
 // Spotify's ⋯ (direct), whose action brings its sheet up, and the controller Spotify presented that sheet from.
@@ -808,7 +808,14 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
 - (UIMenu *)menuWithRows:(NSArray *)rows {
     if (self.pageLayoutKey && !_groups) return [UIMenu menuWithChildren:rows];
     BOOL defaultLayout = SGRMenuLayoutIsDefault(self.layoutKey, _layout);
-    if (self.pageLayoutKey && defaultLayout) return [UIMenu menuWithChildren:rows];
+    if (self.pageLayoutKey && self.pageURI && !_modItems) {
+        __weak SGRMenuSession *weak = self;
+        _modItems = @[[UIAction actionWithTitle:SGL(@"bulk.title", @"Translate Lyrics in Bulk")
+            image:SGRShowMenuIcons() ? [UIImage systemImageNamed:@"character.book.closed"] : nil
+            identifier:SGRMenuBulkTranslate handler:^(UIAction *action) { weak.bulkSelected = YES; }]];
+    }
+    if (self.pageLayoutKey && defaultLayout) return [UIMenu menuWithChildren:_modItems.count ?
+        [rows arrayByAddingObject:inlineGroup(_modItems)] : rows];
     NSMutableDictionary *slots = [NSMutableDictionary dictionary];
     for (UIAction *item in _leadItems) slots[item.identifier] = item;
     NSArray *spotify = rows ? [self arrangeRows:rows slots:slots] : @[[self deferredRows]];
@@ -1404,9 +1411,11 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
         if (!presented.presentingViewController) return;
         UIView *trigger = SGBelowiOS26() && (!self.direct || self.libraryCreate) ? self.anchor.superview : nil;
         if (!pick) {
-            [presented.presentingViewController dismissViewControllerAnimated:NO completion:^{
+            UIViewController *presenter = presented.presentingViewController;
+            [presenter dismissViewControllerAnimated:NO completion:^{
                 [self restorePresenterDimmers];
-                SGRDropdownReturnFocus(trigger);
+                if (self.bulkSelected) SGRPresentBulkTranslation(presenter, self.pageURI);
+                else SGRDropdownReturnFocus(trigger);
             }];
             // Never a hidden sheet left behind: should UIKit have turned the dismissal down, it is asked again.
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -1684,6 +1693,7 @@ static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
     session.touchedAt = touchedAt;
     session.libraryCreate = create;
     if (!create && [button respondsToSelector:@selector(menuLayoutKey)]) session.pageLayoutKey = ((SGRMirrorButton *)button).menuLayoutKey;
+    if (session.pageLayoutKey && [button respondsToSelector:@selector(menuURI)]) session.pageURI = ((SGRMirrorButton *)button).menuURI;
     if (create && SGBelowiOS26()) {
         session.spotify = (UIControl *)button;
         session.kind = createKind(button);

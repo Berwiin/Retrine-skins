@@ -40,6 +40,7 @@
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Album.h"
 #import "AlbumNotes.h"
+#import "Redesigned/ContextMenu/PageURI.h"
 #import "SGRCoverBeside.h"
 
 @interface SGAlbumQueuePage : NSObject
@@ -1468,16 +1469,13 @@ static void followHeaderPrefs(UIView *header) {
     [headers addObject:header];
 }
 
-static BOOL isShowPage(UIView *page) {
+static NSString *creativeWorkURI(UIView *page) {
     for (UIResponder *r = page.nextResponder; r; r = r.nextResponder) {
         if (![r isKindOfClass:UIViewController.class]) continue;
-        id uri = [r respondsToSelector:@selector(spt_pageURI)] ? [r performSelector:@selector(spt_pageURI)] : nil;
-        if (!uri && [r respondsToSelector:@selector(URI)]) uri = [r performSelector:@selector(URI)];
-        if (!uri) continue;
-        NSArray *parts = [uri isKindOfClass:NSURL.class] ? [[uri absoluteString] componentsSeparatedByString:@":"] : nil;
-        return parts.count == 3 && [parts[0] isEqual:@"spotify"] && [parts[1] isEqual:@"show"] && [parts[2] length] > 0;
+        NSString *uri = SGRPageURI(r, @"spt_pageURI") ?: SGRPageURI(r, @"URI");
+        if ([uri hasPrefix:@"spotify:show:"] || SGSpotifyValidURI(uri, @"album")) return uri;
     }
-    return NO;
+    return nil;
 }
 
 // The Kit's view over the whole header, its content on the header's bottom edge; Spotify's own column goes.
@@ -1529,8 +1527,11 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
 
     // More, pinned over the page rather than left in the header, which is blanked and scrolls away.
     UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
-    BOOL show = isShowPage(page);
-    SGRPinnedMore(page, &kPinnedMoreKey, more).menuLayoutKey = show ? nil : SGRKeyAlbumMenuLayout;
+    NSString *uri = creativeWorkURI(page) ?: SGRAlbumCoverURI(header);
+    BOOL show = [uri hasPrefix:@"spotify:show:"];
+    SGRMirrorButton *pinned = SGRPinnedMore(page, &kPinnedMoreKey, more);
+    pinned.menuLayoutKey = show ? nil : SGRKeyAlbumMenuLayout;
+    pinned.menuURI = SGSpotifyValidURI(uri, @"album") ? uri : nil;
 
     UIView *play = floatingIn(page, @"header-play-button", &kPlayKey);
     UIView *shuffle = floatingIn(page, @"Components.UI.ShuffleButton", &kShuffleKey);
@@ -1769,7 +1770,7 @@ static void applyHeader(UIView *header, UIView *page) {
 
     UIView *headerItem = arrangedHeaderItem(header);
     CGFloat artworkAspect = 0;
-    if (headerItem && cover && !isShowPage(page) && CGRectIsEmpty(beside)) {
+    if (headerItem && cover && ![creativeWorkURI(page) hasPrefix:@"spotify:show:"] && CGRectIsEmpty(beside)) {
         if (existingHero.motionAspect > 0) artworkAspect = existingHero.motionAspect;
         else if (SGRPageFullCover(SGRKeyAlbumFullCover)) artworkAspect = 1.0;
     }

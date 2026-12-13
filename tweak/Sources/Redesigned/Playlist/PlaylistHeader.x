@@ -31,6 +31,8 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/ContextMenu/MenuLayout.h"
+#import "Redesigned/ContextMenu/PageURI.h"
+#import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Redesigned/Kit/SGRCoverViewer.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
 #import "Playlist.h"
@@ -494,6 +496,19 @@ static BOOL isCollectionArtist(UIView *root) {
     return SGClassEndsWith(SGRPlaylistHeaderOf(root).class, @"CollectionArtistHeaderViewController");
 }
 
+static NSString *playlistURI(UIView *page, UIView *root, id model, UIView *more) {
+    for (id owner in @[model ?: NSNull.null, SGRPlaylistHeaderOf(root) ?: NSNull.null, page.nextResponder ?: NSNull.null]) {
+        for (NSString *key in @[@"playlistURL", @"playlistURI", @"spt_pageURI", @"URI"]) {
+            NSString *uri = SGRPageURI(owner, key);
+            if (SGSpotifyValidURI(uri, @"playlist")) return uri;
+        }
+    }
+    NSString *identifier = more.accessibilityIdentifier;
+    if (![identifier hasPrefix:SGAlbumQueueButtonPrefix]) return nil;
+    NSString *uri = [@"spotify:playlist:" stringByAppendingString:[identifier substringFromIndex:SGAlbumQueueButtonPrefix.length]];
+    return SGSpotifyValidURI(uri, @"playlist") ? uri : nil;
+}
+
 // The name on the songs liked by one artist: the page's big label. Not the first text of the block, which is the
 // word on Spotify's Follow button for as long as the name has not been filled in.
 static NSString *artistTitle(UIView *block) {
@@ -549,7 +564,9 @@ static void showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id mo
     // Spotify's own Sort, from the find-on-page toolbar this header conceals, for the ⋯ sheet to fire.
     UIView *page = SGRPlaylistPageOf(root);
     UIView *more = SGRFindByIdentifier(block, @"Components.UI.ContextMenuButton*", &kMoreKey);
-    SGRPinnedMore(page, &kPinnedMoreKey, more).menuLayoutKey = artistPage ? nil : SGRKeyPlaylistMenuLayout;
+    SGRMirrorButton *pinned = SGRPinnedMore(page, &kPinnedMoreKey, more);
+    pinned.menuLayoutKey = artistPage ? nil : SGRKeyPlaylistMenuLayout;
+    pinned.menuURI = artistPage || liked ? nil : playlistURI(page, root, model, more);
     SGRPinnedDownload(page, &kPinnedDownloadKey, independent ? download : nil);
     SGRPlaylistTakeSort(page, SGRFindByIdentifier(root, @"Components.Header.UI.Toolbar.Button", &kSortKey));
 

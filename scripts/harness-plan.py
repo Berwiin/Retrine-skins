@@ -181,6 +181,8 @@ HARNESSES = [
      "run": "sh harness/lyrics-sources/state-build.sh"},
     {"name": "Lyrics translation and AI", "dir": "lyrics-translation",
      "run": "sh harness/lyrics-translation/build.sh && harness/lyrics-translation/build/check --auto-retry-only"},
+    {"name": "Bulk lyrics translation", "dir": "bulk-translate",
+     "run": "sh harness/bulk-translate/build.sh"},
     {"name": "On-device kept translation", "dir": "lyrics-translation",
      "run": "bash harness/lyrics-translation/ondevice-kept-check.sh"},
     {"name": "Moving artwork", "dir": "motion",

@@ -321,6 +321,10 @@ static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
     }
 }
 
+NSDictionary<NSString *, NSString *> *SGSpclientCurrentHeaders(void) {
+    return [sg_spclientHeaders[@"authorization"] isEqual:sg_refusedAuthorization] ? nil : sg_spclientHeaders;
+}
+
 void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers)) {
     if (sg_spclientHeaders) {
         use(sg_spclientHeaders);

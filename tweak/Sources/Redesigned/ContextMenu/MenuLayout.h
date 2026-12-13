@@ -9,6 +9,7 @@
 #define SGRKeyAlbumMenuCatalog @"spotifyglass.redesign.album.menuCatalog"
 #define SGRKeyPlaylistMenuCatalog @"spotifyglass.redesign.playlist.menuCatalog"
 #define SGRSpotifyIDPrefix @"spotify.id:"
+#define SGRMenuBulkTranslate @"bulkTranslate"
 
 typedef NSDictionary<NSString *, NSArray<NSString *> *> SGRMenuLayout;
 SGRMenuLayout *SGRMenuLayoutForKey(NSString *layoutKey);

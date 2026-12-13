@@ -174,6 +174,7 @@ UIMenu *SGRLyricsStyleMenu(NSString *title) { return [UIMenu menuWithTitle:title
 void SGRPlayerShowQueue(UIView *from, BOOL fromBar) {}
 void SGAlbumQueueInstall(UIViewController *menu) {}
 SGRMirrorButton *SGRPinnedMoreRecentButton(void) { return nil; }
+void SGRPresentBulkTranslation(UIViewController *presenter, NSString *uri) {}
 void SGRPinnedMoreTaken(void) {}
 void SGRGlassGroupMenuOpened(UIView *source, id<UIContextMenuInteractionAnimating> animator) {}
 void SGRGlassGroupDropdownOpened(UIView *source, void (*hold)(UIView *, BOOL)) {}
@@ -196,6 +197,7 @@ NSArray<UIMenuElement *> *SGRAlbumCoverMenuItems(UIViewController *sheet) { retu
 
 @interface SGRMenuSession : NSObject
 @property (nonatomic, copy) NSString *pageLayoutKey;
+@property (nonatomic, copy) NSString *pageURI;
 @property (nonatomic) BOOL direct;
 @property (nonatomic, copy) SGRMenuItems items;
 @property (nonatomic, copy) dispatch_block_t pick;
@@ -529,6 +531,7 @@ static void checkPageMenus(void) {
               @"new page editor explains discovery for its own menu");
         TestPlayerSession *session = [TestPlayerSession new];
         session.pageLayoutKey = key;
+        session.pageURI = album ? @"spotify:album:0000000000000000000001" : @"spotify:playlist:0000000000000000000002";
         UITableView *table = [[UITableView alloc] initWithFrame:CGRectMake(0, 0, 390, 600) style:UITableViewStylePlain];
         [session setValue:table forKey:@"table"];
         SGInjectedControl *control = [[SGInjectedControl alloc] initWithFrame:CGRectMake(0, 0, 390, 56)];
@@ -544,11 +547,12 @@ static void checkPageMenus(void) {
         else table.tableHeaderView = control;
         [session rowsChanged];
         [session rowsChanged];
-        check([actionTitles(anchor.menu.children) isEqual:album ? @[stock.title, control.accessibilityLabel] : @[control.accessibilityLabel, stock.title]],
+        NSString *bulk = @"Translate Lyrics in Bulk";
+        check([actionTitles(anchor.menu.children) isEqual:album ? @[stock.title, control.accessibilityLabel, bulk] : @[control.accessibilityLabel, stock.title, bulk]],
               @"late controls refresh the open menu once in their header or footer position");
         page = (UITableViewController *)SGRMenuSettingsPage(key, page.title);
         [page loadViewIfNeeded];
-        check([editorTitles(page, 0) isEqual:@[stock.title, control.accessibilityLabel, @"Other Spotify options"]],
+        check([editorTitles(page, 0) isEqual:@[stock.title, control.accessibilityLabel, @"Other Spotify options", bulk]],
               @"each page discovers only its own native and injected actions");
         [page.tableView.delegate tableView:page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
         stock.identifier = @"114";
@@ -557,7 +561,7 @@ static void checkPageMenus(void) {
         [session storeRows];
         UIMenu *menu = [session menu];
         UIMenu *more = findSubmenu(menu.children, @"More");
-        check([actionTitles(menu.children) isEqual:@[stock.title, @"New", control.accessibilityLabel]] &&
+        check([actionTitles(menu.children) isEqual:@[stock.title, @"New", bulk, control.accessibilityLabel]] &&
               [actionTitles(more.children) isEqual:@[control.accessibilityLabel]], @"ID migration preserves main order, remainder and More");
         invokeAction(findAction(menu.children, @"spotify.id:114"));
         if (session.pick) session.pick();
@@ -580,6 +584,11 @@ static void checkPageMenus(void) {
         invokeAction(updated.children.firstObject);
         if (session.pick) session.pick();
         check(session.fired.control == replacement, @"updated action targets the replacement control");
+        [prefs setObject:@{@"main":@[@"spotify"], @"more":@[@"bulkTranslate"]} forKey:key];
+        [session storeRows];
+        UIMenu *custom = [session menu];
+        check([actionTitles(findSubmenu(custom.children, @"More").children) isEqual:@[bulk]],
+              @"bulk translation can be the only action in More");
     }
     check(![prefs objectForKey:SGRKeyPlayerMenuCatalog] && ![prefs objectForKey:SGRKeyPlayerMenuRows @".track"],
           @"page discovery leaves the player catalog and row cache untouched");

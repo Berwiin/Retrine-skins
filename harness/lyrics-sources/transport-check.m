@@ -512,7 +512,7 @@ static void checkBackgroundHostRateLimit(void) {
     CHECK(unisonHits == 2);
     transportApp.applicationState = UIApplicationStateBackground;
     SGLyricsRequestContext *uBulk = [SGLyricsRequestContext new];
-    uBulk.bulk = YES;
+    uBulk.batch = SGLyricsBatchPixie;
     probeAnswer(SGUnisonAsk, uBulk);
     CHECK(unisonHits == 3);
 

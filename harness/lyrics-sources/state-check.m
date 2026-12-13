@@ -1024,7 +1024,7 @@ static void checkWalkTypes(void) {
         SGKaraokeForgetLyrics(track);
     }
     __block SGBulkReply bulk = SGBulkTemporary;
-    SGLyricsAskDownloaded(keys[0], SGLyricsQuery.new, ^(SGBulkReply status, SGLyricsResult *result, NSTimeInterval retry) {
+    SGLyricsAskBatch(SGLyricsBatchPixie, keys[0], SGLyricsQuery.new, ^(SGBulkReply status, SGLyricsResult *result, NSTimeInterval retry) {
         bulk = status;
     });
     CHECK(bulk == SGBulkMiss);

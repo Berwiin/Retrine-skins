@@ -5,9 +5,11 @@
 //
 // SGTTML.m reads the TTML that Apple Music's own lyrics are written in, which is what BiniLyrics and
 // Unison serve. It carries a second voice and the (oh, aye) sung under a line, as LyricsPlus can too.
-#import <UIKit/UIKit.h>
+#import <Foundation/Foundation.h>
 #import <math.h>
 #import "Shared/Lyrics/Lyrics.h"
+
+@class UIView, UIViewController;
 
 // The sources in priority order, as their keys. Unset uses the current default order;
 // saved orders gain newly introduced sources once; disabled known sources and empty orders stay off.
@@ -51,12 +53,14 @@ void SGLyricsCancelPrefetch(NSString *trackID);
 void SGLyricsResumeDeferred(void);
 // Calls back on the main queue, nil when the source has nothing for the track.
 typedef void (^SGLyricsAsk)(SGLyricsQuery *query, void (^done)(SGLyricsResult *result));
+typedef NS_ENUM(NSInteger, SGLyricsBatch) { SGLyricsBatchNone, SGLyricsBatchPixie, SGLyricsBatchTranslation };
 // One invocation, never a provider-wide or track-wide counter. Subrequests OR their outcomes.
 @interface SGLyricsRequestContext : NSObject
 @property (atomic, readonly) BOOL failed;
 @property (atomic, readonly) BOOL cancelled;
 @property (atomic) BOOL definiteMiss, credentialRejected;
-@property (nonatomic) BOOL bulk, userInitiated;
+@property (nonatomic) SGLyricsBatch batch;
+@property (nonatomic) BOOL userInitiated;
 + (SGLyricsRequestContext *)childOf:(SGLyricsRequestContext *)parent;
 @property (atomic) NSTimeInterval rateLimitUntil;
 // Set only for a successful, genuinely empty name search, before matching or fetching lyrics.
@@ -192,7 +196,7 @@ SGLyricsRequestContext *SGLyricsInvoke(SGLyricsProvider *provider, SGLyricsQuery
 typedef NS_ENUM(NSInteger, SGBulkReply) {
     SGBulkFound, SGBulkMiss, SGBulkTemporary, SGBulkRateLimited, SGBulkCredentialRejected, SGBulkFiltered
 };
-SGLyricsRequestContext *SGLyricsAskDownloaded(NSString *key, SGLyricsQuery *query,
+SGLyricsRequestContext *SGLyricsAskBatch(SGLyricsBatch batch, NSString *key, SGLyricsQuery *query,
     void (^done)(SGBulkReply, SGLyricsResult *, NSTimeInterval retryAt));
 BOOL SGLyricsPlaybackRequestsActive(void);
 extern NSNotificationName const SGLyricsPlaybackRequestsDidIdleNotification;

@@ -165,7 +165,7 @@ static void withToken(SGLyricsRequestContext *context, void (^use)(NSString *tok
         SGLog(@"musixmatch: token %@ (status %@, hint %@)", usable ? @"received" : @"refused", dig(message, @"header/status_code"), dig(message, @"header/hint"));
         if (usable) [NSUserDefaults.standardUserDefaults setObject:fresh forKey:kTokenKey];
         else if (!SGLyricsRemotePathBlocked() &&
-                 (request.rateLimitUntil <= 0 || !SGLyricsHostCooldownActive(@"apic-appmobile.musixmatch.com", request.bulk))) {
+                 (request.rateLimitUntil <= 0 || !SGLyricsHostCooldownActive(@"apic-appmobile.musixmatch.com", request.batch == SGLyricsBatchPixie))) {
             sg_tokenRefused = NSDate.date;
             sg_tokenFailed = request.failed;
         }

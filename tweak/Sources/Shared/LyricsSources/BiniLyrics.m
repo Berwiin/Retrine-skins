@@ -98,7 +98,7 @@ SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
         return;
     }
     // The playback ISRC service logs the URI on failure. Bulk already has validated names.
-    if (query.trackID.length != 22 || query.requestContext.bulk) {
+    if (query.trackID.length != 22 || query.requestContext.batch != SGLyricsBatchNone) {
         searchByName(query, done);
         return;
     }

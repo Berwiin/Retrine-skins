@@ -1,5 +1,30 @@
 /* Retrine's English, written by scripts/check-strings.py --sync from SGL(...) and SAPL(...) source calls. Historical license and Pixie lookup keys remain stable. */
 
+"bulk.all_saved" = "All songs already have a saved translation in this language.";
+"bulk.auth" = "The translator refused access. Check your API key or account.";
+"bulk.busy" = "The service is still busy. Please try again later.";
+"bulk.cancelled" = "Translation cancelled";
+"bulk.changed" = "The translator, API key or language changed. Check your settings and start again.";
+"bulk.complete" = "Translation complete";
+"bulk.confirm" = "Unique songs: %lu\nTo translate: %lu\nAlready saved: %lu (skipped)";
+"bulk.cost" = "API usage: Lyrics for up to %lu songs will be sent to this provider. Each song may require multiple requests, use quota and incur charges.";
+"bulk.empty" = "No Spotify songs were found.";
+"bulk.kept" = "Translations already saved are kept.";
+"bulk.load_error" = "Spotify could not load the complete track list. Try again.";
+"bulk.loading" = "Loading tracks…";
+"bulk.pages" = "Pages: %lu · Unique songs: %lu";
+"bulk.pause" = "Service busy. Retrying in %.0f seconds…";
+"bulk.progress" = "Translating %lu / %lu";
+"bulk.provider" = "%@ · %@";
+"bulk.quota" = "Your translation quota or credit is used up. Check your provider account.";
+"bulk.read_error" = "Saved translations could not be checked. Try again after unlocking your iPhone.";
+"bulk.setup" = "Enable or configure a translator for this language in Settings › Lyrics › Translation & AI.";
+"bulk.spotify" = "Spotify access is unavailable. Play a song online, then try again.";
+"bulk.start" = "Start Translation";
+"bulk.storage" = "Could not save the translation. Check free space and retry unsaved results in Saved Translations.";
+"bulk.summary" = "Translated: %lu · Failed: %lu\nAlready saved: %lu\nSkipped (no lyrics or no translation needed): %lu";
+"bulk.title" = "Translate Lyrics in Bulk";
+
 "common.add" = "Add";
 
 "common.cancel" = "Cancel";
