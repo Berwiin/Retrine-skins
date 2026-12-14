@@ -1311,6 +1311,7 @@ static void replace(void) {
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
     UIView *host = ((UIViewController *)self).viewIfLoaded;
+    SGRPlayerMorphLeavingPage(nil);
     if (host) SGViewFlushPendingRefresh(host, &kLyricsHostRefreshKey);
 }
 - (void)viewDidLayoutSubviews {
@@ -1348,9 +1349,7 @@ static void replace(void) {
     if (pending & SGRLyricsPendingTrackCheck) reconcileLyricsWatcher();
 }
 
-// The bar morphs back out of a full size cover as the player closes, so the thumbnail is put away first. The two
-// columns have no morph (a regular width has none, PlayerMorph.x) and close as they are; only the side column's pick
-// is forgotten, so the next player opens on its default.
+// Preserve the visible page for the compact close before putting the thumbnail away.
 - (void)viewWillDisappear:(BOOL)animated {
     forgetPreview();
     if (sg_open && !sg_wide) {
@@ -1358,6 +1357,7 @@ static void replace(void) {
         UIViewController *player = (UIViewController *)self;
         id<UIViewControllerTransitionCoordinator> coordinator = player.transitionCoordinator;
         UIView *host = player.viewIfLoaded;
+        SGRPlayerMorphLeavingPage(host);
         SGRPlayerLyricsOverlay *page = objc_getAssociatedObject(host, &kOverlayKey);
         if (coordinator.initiallyInteractive && page.superview == sg_host &&
             host.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone && host.bounds.size.height > host.bounds.size.width) {

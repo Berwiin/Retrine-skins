@@ -51,7 +51,7 @@ CGRect SGRPlayerCoverFrameIn(UIView *host) {
 }
 void SGRPlayerSetCoverHidden(BOOL hidden) {
     sg_coverHeld = hidden;
-    sg_cover.alpha = hidden ? 0 : 1;
+    sg_cover.alpha = hidden || sg_stage ? 0 : 1;
     sg_liveDisc.alpha = hidden ? 0 : 1;
 }
 CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) {

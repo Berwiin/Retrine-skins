@@ -157,6 +157,7 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase);
 - (void)retire;
 @end
 BOOL SGRCompactMorphSupported(Class compact);
+void SGRPlayerMorphLeavingPage(UIView *player);
 // The scale the cover is drawn at: 1 while playing, its shrink while paused, so a stand-in can draw its
 // corners the size the cover's are.
 CGFloat SGRPlayerCoverScale(void);
