@@ -2,6 +2,7 @@
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "../harness-fail.h"
+#import "../album/motion-player-double.h"
 
 static NSUInteger labels;
 static BOOL minimized;
@@ -14,6 +15,7 @@ void SGRHomeProbeEnd(SGRHomeProbe probe, CFTimeInterval began) { if (probe == SG
 const CGFloat SGRRadiusCover = 8, SGRRadiusCard = 16, SGRHomeTileRadius = 8;
 UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *key) { return nil; }
 void SGRSuppress(UIView *view) {}
+void SGRObserveVisibilityForKey(UIView *view, const void *key, dispatch_block_t changed) {}
 BOOL SGRHomeStyleLargeCard(UIView *card) { return NO; }
 void SGRHomeStyleTile(UIView *tile) {}
 void SGRHomeUnstyleTile(UIView *tile) {}

@@ -1067,6 +1067,11 @@ static BOOL shouldWakeForTouch(UITouch *touch) {
 }
 @end
 
+static void controlsFaded(BOOL finished) {
+    SGRPlayerInkHidden(finished && !keepsTitle());
+    SGRProgressControlsFaded(finished);
+}
+
 static void setAlone(BOOL alone, BOOL animated) {
     UIView *host = sg_host;
     // The two columns deliberately keep the cover and controls beside the lines, even while browsing.
@@ -1083,7 +1088,7 @@ static void setAlone(BOOL alone, BOOL animated) {
         SGRLyricsLayout moved = layoutIn(host, sg_wide);
         if (moved.ok) l = moved;
     }
-    if (!alone) SGRProgressControlsFaded(NO);
+    if (!alone) controlsFaded(NO);
     if (alone) {
         [sg_rest invalidate];
         sg_rest = nil;
@@ -1116,12 +1121,12 @@ static void setAlone(BOOL alone, BOOL animated) {
         // Going, the controls take their time, since nobody waits on them; coming back at a touch, they answer at
         // once, from wherever the fade out has got to.
         SGRAnimate(alone ? SGRMotionFade : SGRMotionRespond, fade, ^(BOOL finished) {
-            if (alone && finished && generation == fadeGeneration) SGRProgressControlsFaded(YES);
+            if (alone && finished && generation == fadeGeneration) controlsFaded(YES);
         });
     } else {
         move();
         fade();
-        if (alone) SGRProgressControlsFaded(YES);
+        if (alone) controlsFaded(YES);
     }
     SGLog(@"redesign player: the lines %@", alone ? @"on their own" : @"with the controls");
 }

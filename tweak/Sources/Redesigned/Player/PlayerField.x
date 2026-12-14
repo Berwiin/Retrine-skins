@@ -37,6 +37,7 @@ static UIColor *sg_spotifyColor;
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"SGRPlayerVisibilityDidChangeNotification";
 static BOOL sg_disappeared, sg_wasVisible;
 static BOOL sg_appeared, sg_resigned, sg_enteringForeground;
+static BOOL sg_inkHidden;
 static NSHashTable *sg_backgroundedScenes;
 static __weak id sg_followedMorph;
 static __weak UIWindow *sg_coveredWindow;
@@ -82,11 +83,17 @@ static void updateFieldVisibility(BOOL visible) {
     // the field leaving its window), each of which calls visibilityChanged again. A separate window can hide the
     // portrait player while its own view stays onscreen.
     sg_field.offscreen = (!visible && !SGRPlayerClosePending()) || SGRPlayerLandscapeCovers(sg_field.window);
-    BOOL sampling = visible && !sg_field.offscreen && sg_appeared && !sg_resigned &&
+    BOOL sampling = visible && !sg_field.offscreen && sg_appeared && !sg_resigned && !sg_inkHidden &&
         !fieldSceneBackgrounded(sg_field.window) &&
         UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     SGRBackdropInkSetSource(sampling ? sg_field : nil, sampling && !sg_field.backdropCovered &&
         (sg_field.artworkMoving || SGRPlayerMotionMoving() || SGRPlayerVisualiserMoving()));
+}
+
+void SGRPlayerInkHidden(BOOL hidden) {
+    if (sg_inkHidden == hidden) return;
+    sg_inkHidden = hidden;
+    updateFieldVisibility(SGRPlayerIsVisible());
 }
 
 static void visibilityChanged(void) {

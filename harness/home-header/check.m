@@ -53,6 +53,10 @@ extern BOOL harnessTopPicksColour;
 @end
 @implementation _TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton
 @end
+@interface _TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView : UIView
+@end
+@implementation _TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView
+@end
 @interface _TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton : UIButton
 @end
 @implementation _TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton
@@ -906,6 +910,38 @@ static void checkFridayHomes(void) {
     answerWeekday(0);
 }
 
+extern __weak UIView *harnessSettledPlayerField;
+static void checkCoveredShortcut(void) {
+    HarnessHomePage *page = openPage(kPortrait, NO);
+    UIImageView *cover = [UIImageView new];
+    arrive(page, @[tileRow(kOtherCard, cover)]);
+    UIView *tile = cover.superview.superview;
+    UIView *indicator = [[_TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView alloc] initWithFrame:CGRectMake(0, 0, 12, 12)];
+    [tile addSubview:indicator];
+    UIView *field = [[UIView alloc] initWithFrame:tile.window.bounds];
+    [tile.window addSubview:field];
+    void (^settlePlayer)(UIView *) = ^(UIView *player) {
+        harnessSettledPlayerField = player;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
+    };
+    settlePlayer(field);
+    HARNESS_CHECK(indicator.layer.speed == 0);
+    UIView *replacement = [_TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton new];
+    replacement.accessibilityIdentifier = @"Shortcut.Card.Home";
+    [replacement addSubview:indicator];
+    HARNESS_CHECK(indicator.layer.speed == 1);
+    [tile addSubview:replacement];
+    HARNESS_CHECK(indicator.layer.speed == 0);
+    settlePlayer(nil);
+    HARNESS_CHECK(indicator.layer.speed == 1);
+    indicator.layer.speed = 0;
+    settlePlayer(field);
+    settlePlayer(nil);
+    HARNESS_CHECK(indicator.layer.speed == 0);
+    [field removeFromSuperview];
+    closePage(page);
+}
+
 // One Spotify image view taken from a large New Music Friday card in Top picks into a shortcut tile, then into an
 // ordinary-width New Music Friday card; Top picks and the tile each watch it in the view's one default place (stubs.m).
 // The ring reads Spotify's image view, which Top picks has made transparent, never its copy, by a watcher of its own
@@ -1390,6 +1426,7 @@ static void run(void) {
     withPage(^{ checkHorizontalInsets(); });
     withPage(^{ checkFriday(); });
     withPage(^{ checkFridayHomes(); });
+    withPage(^{ checkCoveredShortcut(); });
     withPage(^{ checkFridayCoverShared(YES); });
     withPage(^{ checkFridayCoverShared(NO); });
     withPage(^{ checkFridayFilterSwap(); });
