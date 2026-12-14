@@ -1,5 +1,6 @@
 #import "Redesigned/Home/Home.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Core/SGPrefs.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "../harness-fail.h"
 #import "../album/motion-player-double.h"
@@ -21,9 +22,7 @@ void SGRHomeStyleTile(UIView *tile) {}
 void SGRHomeUnstyleTile(UIView *tile) {}
 void SGRHomeContentChanged(UIView *view) {}
 NSString *const SGPlayerTransitionNotification = @"transition";
-BOOL SGEnabled(NSString *key) { return YES; }
-BOOL SGHidden(NSString *key) { return NO; }
-BOOL SGRedesignAvailable(void) { return YES; }
+BOOL SGRedesignAvailable(void) { return ![NSProcessInfo.processInfo.arguments containsObject:@"legacy"]; }
 BOOL SGRLegacyNowPlayingHeld(void) { return NO; }
 BOOL SGRTabBarMinimized(void) { return minimized; }
 void SGRSetTabBarMinimized(BOOL on, BOOL animated) { minimized = on; }
@@ -80,6 +79,17 @@ int main(int argc, char **argv) {
             scroll.contentOffset = CGPointMake(0, 50);
             scroll.contentOffset = CGPointMake(0, 100);
             HARNESS_CHECK(minimized);
+            scroll.contentOffset = CGPointMake(0, 600);
+            scroll.contentOffset = CGPointMake(0, 576);
+            HARNESS_CHECK(!minimized);
+            scroll.contentOffset = CGPointMake(0, 620);
+            HARNESS_CHECK(minimized);
+            if (!SGRedesignAvailable()) {
+                SGSetEnabled(SGRKeyNavbarExpandOnScrollUp, NO);
+                scroll.contentOffset = CGPointMake(0, 300);
+                HARNESS_CHECK(minimized);
+                [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyNavbarExpandOnScrollUp];
+            }
             scroll.contentOffset = CGPointZero;
             HARNESS_CHECK(!minimized);
         }

@@ -143,7 +143,7 @@ static UIColor *paintedPill(UIView *view) {
 
 static BOOL followingChosen(UIStackView *stack) {
     __block BOOL music = NO, following = NO;
-    BOOL legacy = SGBelowiOS26() && SGUseLegacyGlass();
+    BOOL legacy = SGBelowiOS26();
     SGForEachView(stack, ^(UIView *v) {
         BOOL parent = [v.accessibilityIdentifier isEqual:@"home-feed-music-chip"];
         if (!parent && ![v.accessibilityIdentifier isEqual:@"home-feed-music-following-chip"]) return;

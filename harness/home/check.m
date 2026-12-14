@@ -7,7 +7,9 @@ void CheckPlayingColour(void (^expect)(UIColor *), void (^scroll)(void));
 void CheckRetainedHomeColour(void (^show)(BOOL second), void (^expect)(UIColor *));
 
 BOOL SGRedesignAvailable(void) { return ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.legacy"]; }
-SGPaneKind SGGlassPaneKind(void) { return SGRedesignAvailable() ? SGPaneSystem : SGPaneLegacy; }
+SGPaneKind SGGlassPaneKind(void) {
+    return [NSUserDefaults.standardUserDefaults boolForKey:@"harness.material"] ? SGPaneLegacy : SGPaneSystem;
+}
 void SGRedesignForceFlags(NSString *owner, NSDictionary *flags) {}
 
 @interface SGRHomeFeed : NSObject
