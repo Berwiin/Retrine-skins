@@ -531,7 +531,7 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
     // How bright the texts set apart are, waiting and sung, from the style.
     CGFloat _translationDim, _translationLit, _spokenDim, _spokenLit, _noteDim, _noteLit;
     BOOL _blurs;              // made to blur with its distance from what is sung
-    NSUInteger _blurTurn;     // counts the blur's changes, so a sharpening cut short leaves the filter on
+    NSUInteger _blurTurn;     // only the last ease may retire the filter or cache its output
 }
 
 // VoiceOver's actions on the line: Meaning first where it has one, then Copy line, Share line, Share as card and Edit
@@ -779,17 +779,22 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     }
     NSUInteger turn = ++_blurTurn;
     [CATransaction begin];
-    if (blur == 0) {
-        __weak SGRKaraokeLineView *weakSelf = self;
-        [CATransaction setCompletionBlock:^{
-            SGRKaraokeLineView *line = weakSelf;
-            if (!line || line->_blurTurn != turn) return;
-            [CATransaction begin];
-            [CATransaction setDisableActions:YES];
-            line.layer.filters = nil;
-            [CATransaction commit];
-        }];
-    }
+    // A dim row moves over the backdrop without changing its pixels. Reuse the filtered
+    // surface between eases, but never rasterize the sweep or a sharpening line.
+    self.layer.shouldRasterize = NO;
+    __weak SGRKaraokeLineView *weakSelf = self;
+    [CATransaction setCompletionBlock:^{
+        SGRKaraokeLineView *line = weakSelf;
+        if (!line || line->_blurTurn != turn) return;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        if (blur == 0) line.layer.filters = nil;
+        else {
+            line.layer.rasterizationScale = line.traitCollection.displayScale;
+            line.layer.shouldRasterize = YES;
+        }
+        [CATransaction commit];
+    }];
     [self.layer setValue:@(blur) forKeyPath:kBlurPath];
     CABasicAnimation *ease = [CABasicAnimation animationWithKeyPath:kBlurPath];
     ease.fromValue = @(from);
