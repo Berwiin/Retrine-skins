@@ -11,7 +11,7 @@
 // id=Components.UI.SideDrawerButton) and LiquidGlass.LeadingFadeMaskView {48, 1} 354x32 around
 // Home_PillUIKit.PillScrollView.
 //
-// The avatar moves by the stack's layout direction rather than by a frame of ours. Right to left, the stack
+// The avatar moves by the stack's layout direction rather than by a frame of ours. Opposite the header, the stack
 // lays its first view out at the trailing edge itself on every pass, whatever width the face container
 // takes when friends listening show beside the avatar; its leading margin, 16pt, is the one Spotify gives
 // the header in a right to left language. The pills stay in the stack with no alpha rather than hidden,
@@ -21,6 +21,7 @@
 // so it follows the app's language.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRPlayingColour.h"
 #import "Redesigned/Player/Player.h"
@@ -1063,24 +1064,24 @@ static void probeFriday(UIView *page, UICollectionView *list) {
     takeFridayArtwork(page, art);
 }
 
-static CGFloat layoutPill(UIView *header, UIStackView *stack, UIView *face) {
+static CGRect layoutPill(UIView *header, UIStackView *stack, UIView *face, CGRect faceFrame, CGRect safe, BOOL rtl) {
     SGRHomePillButtons *buttons = buttonsIn(header);
     UIView *glass = glassIn(header);
-    CGRect faceFrame = face ? facePlace(stack, face) : CGRectZero;
     CGFloat width = kPillPad + kPillButton + (face ? faceFrame.size.width + kPillPad * 2 : kPillPad);
-    CGFloat maxX = face ? CGRectGetMaxX(faceFrame) + kPillPad : header.bounds.size.width - SGRSideMargin;
+    CGFloat x = face ? (rtl ? CGRectGetMinX(faceFrame) - kPillPad : CGRectGetMaxX(faceFrame) + kPillPad - width)
+                     : SGRHeaderX(safe, !rtl, SGRSideMargin, width);
     CGFloat midY = face ? CGRectGetMidY(faceFrame) : CGRectGetMidY(untransformed(stack));
-    CGRect pill = CGRectMake(round(maxX - width), round(midY - kPillHeight / 2), width, kPillHeight);
+    CGRect pill = CGRectMake(round(x), round(midY - kPillHeight / 2), width, kPillHeight);
     place(glass, pill);
     place(buttons, pill);
-    CGRect filter = CGRectMake(kPillPad, 0, kPillButton, kPillHeight);
+    CGRect filter = CGRectMake(rtl ? width - kPillPad - kPillButton : kPillPad, 0, kPillButton, kPillHeight);
     if (!CGRectEqualToRect(buttons.filter.frame, filter)) buttons.filter.frame = filter;
     // The glass sits in its holder beside the buttons, so it is told the Filter button it backs (touch response). The
     // button and the avatar are one group, which the Filter menu takes away while it is up.
     UIView *shape = SGRGlassGroupPillInside(glass, face ? @[buttons.filter, face] : @[buttons.filter], &kPillGlassKey, pill.size);
     SGRGlassBacks(shape, buttons.filter);
     layoutFriday(glass, pill.size);
-    return CGRectGetMinX(pill);
+    return pill;
 }
 
 #pragma mark - the page's color
@@ -1297,6 +1298,7 @@ static void followScroll(UIScrollView *scroll) {
     rise(objc_getAssociatedObject(sg_header, &kButtonsKey), up, alpha);
     UIView *face = sg_face;
     if ([face isDescendantOfView:sg_header]) {
+        up.tx = face.transform.tx;
         if (!CGAffineTransformEqualToTransform(face.transform, up)) face.transform = up;
         // While the Filter menu holds the avatar out, the alpha it comes back at.
         SGRGlassGroupSetAlpha(face, alpha);
@@ -1422,11 +1424,31 @@ static void layoutHeader(UIViewController *page);
 // The title row around the avatar where the stack has laid it out. With the Home look off, the avatar stands alone in
 // the stack and the title ends before it; it rises and fades with the title either way.
 static void placeRow(UIView *header, UIStackView *stack, UIView *face, UILabel *title) {
-    CGFloat pillLeading = face ? CGRectGetMinX(facePlace(stack, face)) : header.bounds.size.width - SGRSideMargin + SGRGrid;
-    if (SGRHomeLook()) pillLeading = layoutPill(header, stack, face);
-    CGFloat trailing = pillLeading - SGRGrid;
+    CGRect safe = SGRHeaderBounds(header);
+    // Keep the original right-hand Home stack on phones without side exclusions.
+    BOOL inset = !CGRectEqualToRect(safe, header.bounds);
+    BOOL rtl = inset && header.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    UISemanticContentAttribute direction = rtl ? UISemanticContentAttributeForceLeftToRight : UISemanticContentAttributeForceRightToLeft;
+    if (stack.semanticContentAttribute != direction) {
+        stack.semanticContentAttribute = direction;
+        [stack setNeedsLayout];
+    }
+    CGRect group = CGRectZero;
+    if (face) {
+        group = facePlace(stack, face);
+        // Preserve the stack's own margin when UIKit already included the safe area.
+        CGFloat dx = !inset ? 0 : rtl ? MAX(0, CGRectGetMinX(safe) + SGRSideMargin - CGRectGetMinX(group))
+                         : MIN(0, CGRectGetMaxX(safe) - SGRSideMargin - CGRectGetMaxX(group));
+        CGAffineTransform move = face.transform;
+        if (move.tx != dx) { move.tx = dx; face.transform = move; }
+        group = CGRectOffset(group, dx, 0);
+    }
+    if (SGRHomeLook()) group = layoutPill(header, stack, face, group, safe, rtl);
+    CGFloat trailing = CGRectIsEmpty(group) ? safe.size.width - SGRSideMargin :
+        (rtl ? CGRectGetMaxX(safe) - CGRectGetMaxX(group) : CGRectGetMinX(group) - CGRectGetMinX(safe)) - SGRGrid;
+    CGFloat width = MAX(0, trailing - SGRSideMargin);
     CGFloat height = ceil(title.font.lineHeight);
-    place(title, CGRectMake(SGRSideMargin, round(CGRectGetMidY(untransformed(stack)) - height / 2), MAX(0, trailing - SGRSideMargin), height));
+    place(title, CGRectMake(SGRHeaderX(safe, rtl, SGRSideMargin, width), round(CGRectGetMidY(untransformed(stack)) - height / 2), width, height));
 }
 
 static UIView *faceIn(UIStackView *stack) {
@@ -1505,11 +1527,6 @@ static void layoutHeader(UIViewController *page) {
         face.userInteractionEnabled = YES;
         face.accessibilityElementsHidden = NO;
     }
-    if (stack.semanticContentAttribute != UISemanticContentAttributeForceRightToLeft) {
-        stack.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
-        [stack setNeedsLayout];
-    }
-
     UILabel *title = SGRLargeTitleIn(header, &kTitleKey);
     NSString *text = tabName(header.window);
     if (SGBelowiOS26()) {

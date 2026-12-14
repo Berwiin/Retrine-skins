@@ -12,6 +12,7 @@
 #import "SGRAccent.h"
 #import "SGRDownload.h"
 #import "SGRHeaderInfo.h"
+#import "SGRHeaderLayout.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
 
@@ -967,10 +968,7 @@ static void keepOnTop(UIView *page, UIView *button) {
 // its pages in a card inset from the window (40) with the bar 10 down inside it, and ⋯ sat 18pt above the back
 // button (issue #41). Without a bar shown, the window's safe area. Never the page's own safe area: a page under a
 // navigation bar counts the bar into its inset, so the playlist's read 116 where the window's reads 62 and the
-// button sat a bar's height below the back button. The inset from the side is taken from
-// the page's own bounds and not converted from the window: the swipe back slides the page across the
-// window, and a frame converted from the window's x would hold the button still while the page left under
-// it, over the screen below, until the page was gone and took it along.
+// button sat a bar's height below the back button. Horizontal insets are page-relative (SGRHeaderBounds).
 // `along` moves the button that much further in from the trailing edge, for a second button beside ⋯.
 //
 // Right to left (Arabic, Hebrew) the page mirrors, the back button to the right with it, so ⋯ takes the left corner,
@@ -1011,6 +1009,14 @@ static void fitPinnedTitle(UIView *page, UIView *title, UILabel *text) {
     CGRect frame = original;
     BOOL rtl = laidOutRightToLeft(page);
     CGFloat start = CGRectGetMinX(frame), end = CGRectGetMaxX(frame);
+    if (page) {
+        CGRect safe = SGRHeaderBounds(page);
+        if (!CGRectEqualToRect(safe, page.bounds)) {
+            CGRect span = [page convertRect:safe toView:bar];
+            start = MAX(start, CGRectGetMinX(span));
+            end = MIN(end, CGRectGetMaxX(span));
+        }
+    }
     for (UIView *button in page.subviews) {
         if (![button isKindOfClass:SGRMirrorButton.class] || button.hidden) continue;
         CGRect corner = SGFrameIn(button, bar);
@@ -1093,7 +1099,7 @@ static void placePinned(UIView *page, SGRMirrorButton *button, CGFloat along, UI
     UIWindow *window = page.window;
     UIView *space = window ?: page;
     CGFloat side = SGRGlassCircleSize;
-    CGFloat x = laidOutRightToLeft(page) ? kCornerSide + along : page.bounds.size.width - kCornerSide - side - along;
+    CGFloat x = SGRHeaderX(SGRHeaderBounds(page), !laidOutRightToLeft(page), kCornerSide + along, side);
     UINavigationBar *bar = shownBarOver(page);
     CGFloat y = space.safeAreaInsets.top;
     if (bar) y = [page convertPoint:CGPointZero fromView:bar].y;

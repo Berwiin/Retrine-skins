@@ -58,7 +58,7 @@ static CGFloat spotifyHeaderHeight(UIView *view) {
 @interface _TtC21YourLibrary_CommonKit25YourLibraryCollectionView : UICollectionView @end
 @implementation _TtC21YourLibrary_CommonKit25YourLibraryCollectionView @end
 
-// Encore's button: a 48pt box with its 24pt glyph in the middle.
+// Encore's 24pt glyph in a 48pt button, 40pt for Download Center.
 @interface MockEncoreButton : UIControl @end
 @implementation MockEncoreButton @end
 
@@ -243,14 +243,15 @@ static void pinSize(UIView *view, CGFloat width, CGFloat height) {
 }
 
 static UIView *button(NSString *identifier, NSString *symbol) {
-    UIView *control = box(nil, MockEncoreButton.class, CGRectMake(0, 0, 48, 48), identifier);
+    CGFloat side = [identifier isEqual:@"YourLibraryHeader.downloadCenter"] ? 40 : 48;
+    UIView *control = box(nil, MockEncoreButton.class, CGRectMake(0, 0, side, side), identifier);
     UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular];
     UIImageView *glyph = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol withConfiguration:config]];
-    glyph.frame = CGRectMake(12, 12, 24, 24);
+    glyph.frame = CGRectMake((side - 24) / 2, (side - 24) / 2, 24, 24);
     glyph.contentMode = UIViewContentModeCenter;
     glyph.tintColor = UIColor.whiteColor;
     [control addSubview:glyph];
-    pinSize(control, 48, 48);
+    pinSize(control, side, side);
     return control;
 }
 
@@ -696,7 +697,7 @@ void SGRRunSettingsChecks(UIWindow *window);
 // What the header's model says: which buttons it shows. Setting them is all Spotify's header does on a render;
 // the stack places what changed on its own, later.
 - (void)render:(NSArray<NSString *> *)shown {
-    for (NSString *name in @[@"recents", @"search", @"plus"]) {
+    for (NSString *name in @[@"recents", @"download", @"search", @"plus"]) {
         BOOL hidden = ![shown containsObject:name];
         UIView *control = self.controls[name];
         if (control.hidden != hidden) control.hidden = hidden;
@@ -707,7 +708,7 @@ void SGRRunSettingsChecks(UIWindow *window);
 - (void)report:(NSString *)moment {
     UIView *header = self.page.header;
     NSMutableArray<NSString *> *parts = [NSMutableArray array];
-    for (NSString *name in @[@"recents", @"search", @"plus", @"face"]) {
+    for (NSString *name in @[@"recents", @"download", @"search", @"plus", @"face"]) {
         UIView *control = self.controls[name];
         if (control.hidden) {
             [parts addObject:[NSString stringWithFormat:@"%@ hidden", name]];
@@ -751,6 +752,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     NSArray<NSString *> *model = @[@"recents", @"search", @"plus"];
     if ([args containsObject:@"nocreate"]) model = @[@"recents", @"search"];
     if ([args containsObject:@"norecents"]) model = @[@"search", @"plus"];
+    if ([args containsObject:@"download"]) model = @[@"download", @"search", @"plus"];
 
     UIViewController *root = [UIViewController new];
 
@@ -818,14 +820,15 @@ void SGRRunSettingsChecks(UIWindow *window);
     [spacer setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     [spacer setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     UIView *recents = button(@"YourLibraryHeader.recents", @"clock.arrow.circlepath");
+    UIView *download = button(@"YourLibraryHeader.downloadCenter", @"arrow.down.circle");
     UIView *search = button(@"YourLibraryHeader.search", @"magnifyingglass");
     UIView *plus = button(@"YourLibraryHeader.plus", @"plus");
-    self.controls = @{@"recents": recents, @"search": search, @"plus": plus, @"face": avatarBox, @"title": title};
+    self.controls = @{@"recents": recents, @"download": download, @"search": search, @"plus": plus, @"face": avatarBox, @"title": title};
 
     // Built with what the header knows before its model arrives -- Search alone -- unless `steady`.
     NSArray<NSString *> *initial = steady ? model : @[@"search"];
-    for (NSString *name in @[@"recents", @"search", @"plus"]) self.controls[name].hidden = ![initial containsObject:name];
-    stack.arrangedSubviews = @[avatarBox, title, spacer, recents, search, plus];
+    [self render:initial];
+    stack.arrangedSubviews = @[avatarBox, title, spacer, recents, download, search, plus];
 
     root.view = page;
     self.window.rootViewController = root;
@@ -909,7 +912,7 @@ void SGRRunSettingsChecks(UIWindow *window);
 
 // The header's row in reading order from its leading edge -- the title, the menu button, the controls shown, the
 // avatar flush with the trailing edge's 8pt inset -- each starting where the one before it ends, mirrored right to
-// left (`rtl`); the menu as tall as the controls; read out by VoiceOver.
+// left (`rtl`); the menu as tall as the row; read out by VoiceOver.
 - (void)expectMenuButton:(NSString *)moment {
     UIView *header = self.page.header;
     UIButton *menu = menuButtonIn(header);
@@ -918,7 +921,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     if (rtl != [NSProcessInfo.processInfo.arguments containsObject:@"rtl"]) HARNESS_FAIL(@"%@: the header reads %@", moment, rtl ? @"right to left" : @"left to right");
     NSMutableArray<NSValue *> *row = [NSMutableArray arrayWithObject:[NSValue valueWithCGRect:menu.frame]];
     NSMutableArray<NSString *> *names = [NSMutableArray arrayWithObject:@"menu"];
-    for (NSString *name in @[@"recents", @"search", @"plus", @"face"]) {
+    for (NSString *name in @[@"recents", @"download", @"search", @"plus", @"face"]) {
         UIView *control = self.controls[name];
         if (control.hidden) continue;
         [row addObject:[NSValue valueWithCGRect:SGFrameIn(control, header)]];
@@ -931,11 +934,12 @@ void SGRRunSettingsChecks(UIWindow *window);
         CGFloat gap = rtl ? CGRectGetMinX(before) - CGRectGetMaxX(next) : CGRectGetMinX(next) - CGRectGetMaxX(before);
         if (!near(gap, 0)) HARNESS_FAIL(@"%@: %@ does not follow %@ in reading order:%@", moment, names[i], names[i - 1], read);
     }
-    CGRect last = row.lastObject.CGRectValue, first = row[1].CGRectValue;
+    CGRect last = row.lastObject.CGRectValue;
     CGFloat inset = rtl ? CGRectGetMinX(last) : header.bounds.size.width - CGRectGetMaxX(last);
     if (!near(inset, 8)) HARNESS_FAIL(@"%@: the avatar %.1fpt from the trailing edge:%@", moment, inset, read);
-    if (!near(menu.frame.size.height, first.size.height) || !near(CGRectGetMidY(menu.frame), CGRectGetMidY(first))) {
-        HARNESS_FAIL(@"%@: menu %@, first control %@", moment, NSStringFromCGRect(menu.frame), NSStringFromCGRect(first));
+    UIView *controlRow = [header valueForKey:@"row"];
+    if (!near(menu.frame.size.height, controlRow.frame.size.height) || !near(CGRectGetMidY(menu.frame), CGRectGetMidY(controlRow.frame))) {
+        HARNESS_FAIL(@"%@: menu %@, row %@", moment, NSStringFromCGRect(menu.frame), NSStringFromCGRect(controlRow.frame));
     }
     UILabel *title = titleIn(header);
     BOOL clear = rtl ? CGRectGetMinX(title.frame) >= CGRectGetMaxX(menu.frame) - 0.5 : CGRectGetMaxX(title.frame) <= CGRectGetMinX(menu.frame) + 0.5;
@@ -965,7 +969,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     CGRect face = SGFrameIn(self.controls[@"face"], header);
     CGFloat inset = header.bounds.size.width - CGRectGetMaxX(face);
     if (!near(inset, 8)) HARNESS_FAIL(@"%@: the avatar %.1fpt from the trailing edge", moment, inset);
-    for (NSString *name in @[@"recents", @"search", @"plus"]) {
+    for (NSString *name in @[@"recents", @"download", @"search", @"plus"]) {
         UIView *control = self.controls[name];
         if (control.hidden) continue;
         CGRect frame = SGFrameIn(control, header);
@@ -1150,6 +1154,15 @@ void SGRRunSettingsChecks(UIWindow *window);
     }
     [self expectChipsFolded:@"loaded"];
     [self expectMenuButton:@"loaded"];
+    if ([args containsObject:@"download"]) {
+        UIView *row = [page.header valueForKey:@"row"];
+        CGRect download = SGFrameIn(self.controls[@"download"], page.header);
+        HARNESS_CHECK(self.controls[@"recents"].hidden && !self.controls[@"download"].hidden);
+        HARNESS_CHECK(near(CGRectGetMaxY(row.frame) - CGRectGetMaxY(download), 4));
+        HARNESS_CHECK(near(page.list.contentInset.top, CGRectGetMaxY(row.frame)));
+        printf("PASS Download Center first, compact %s\n", page.wrapper ? "wrapped" : "unwrapped");
+        exit(0);
+    }
     [self expectCreateMenuKeepsPlaces];
     expectMenu(page, @"Sort (Recents) | List, Grid*", @"loaded");
     // Spotify states the list's inset again on every pass of its page.

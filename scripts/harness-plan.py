@@ -103,6 +103,8 @@ HARNESSES = [
      "run": "bash harness/home-podcasts/check.sh"},
     {"name": "Home header", "dir": "home-header", "theos": True,
      "run": "sh harness/home-header/check.sh"},
+    {"name": "Library and page headers", "dir": "library", "theos": True,
+     "run": "sh harness/library/header-check.sh"},
     {"name": "Settings bars inset", "dir": "settings-bars",
      "run": "sh harness/settings-bars/build.sh"},
     {"name": "Ad block hubs", "dir": "adblock", "theos": True,
