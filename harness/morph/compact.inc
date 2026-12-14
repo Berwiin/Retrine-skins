@@ -40,6 +40,7 @@ static void recordContinue(id object, SEL selector, id<UITimingCurveProvider> ti
 @property (nonatomic) BOOL cancelled, completed, result;
 @property (nonatomic) NSInteger completions;
 @property (nonatomic) BOOL captureClaim;
+@property (nonatomic, copy) dispatch_block_t atSetup;
 @property (nonatomic) BOOL reenterOnRelease;
 @property (nonatomic) BOOL missingMini, detachedMini;
 @property (nonatomic, copy) dispatch_block_t atCompletion;
@@ -101,6 +102,7 @@ static void recordContinue(id object, SEL selector, id<UITimingCurveProvider> ti
     atCapture();
 #else
     context.captureClaim = sg_claims.count > 0;
+    if (context.atSetup) context.atSetup();
 #endif
     transitionContext = context;
     BOOL presenting = context.to.isBeingPresented;
@@ -355,6 +357,22 @@ static void afterFrames(void (^block)(void)) {
         }
     }
     context.interactive = interactive;
+    if (!opening && !interactive && self.cropCheck && !sg_reduced && !self.regular) {
+        container.traitOverrides.displayScale = 1;
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+        format.scale = 1;
+        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:container.bounds format:format];
+        UIImage *(^frame)(BOOL) = ^UIImage *(BOOL updates) {
+            return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+                HARNESS_CHECK([container drawViewHierarchyInRect:container.bounds afterScreenUpdates:updates]);
+            }];
+        };
+        frame(YES);
+        context.atSetup = ^{
+            UIImageView *screen = [[UIImageView alloc] initWithImage:frame(NO)];
+            checkCoverPixel(screen.layer,CGPointMake(195,286),0,0,255,@"tap lost the sleeve before the first flying frame");
+        };
+    }
     self.context = context;
     self.transition = [_TtC19MainUI_TabBarUIImpl24CompactOverlayTransition new];
     self.declaredDuration = [self.transition transitionDuration:context]; // UIKit asks before setup.

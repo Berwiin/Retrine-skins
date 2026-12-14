@@ -512,21 +512,33 @@ static BOOL hasSnapshotFields(id transition) {
 // A tap can commit the overlay's transparent endpoint inside Spotify's setup. Capture
 // the controls before starting it, without the sleeve. A page has already been put away
 // in the model, so preserve the last displayed window instead.
-static void captureStage(SGRMorphRoute *route) {
+static UIView *captureStage(SGRMorphRoute *route) {
     UIView *overlay = route.overlay;
+    UIView *presented = nil;
     route.leavingPage |= SGRPlayerCoverHidden();
-    if (!route.leavingPage && SGRNowPlayingArtwork(NULL,NULL) && !CGRectIsNull(SGRNowPlayingArtworkFrameIn(overlay,NULL))) {
-        SGRPlayerSetCoverHidden(YES);
-        route.coverHeld = YES;
-    }
     UIView *source = route.leavingPage ? overlay.window : overlay;
     CGRect bounds = source.bounds;
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:bounds];
-    __block BOOL drawn;
-    UIImage *stage = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        drawn = [source drawViewHierarchyInRect:bounds afterScreenUpdates:!route.leavingPage];
-    }];
-    if (drawn) route.stage = stage;
+    UIImage *(^capture)(BOOL) = ^UIImage *(BOOL updates) {
+        __block BOOL drawn;
+        UIImage *frame = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            drawn = [source drawViewHierarchyInRect:bounds afterScreenUpdates:updates];
+        }];
+        return drawn ? frame : nil;
+    };
+    if (!route.leavingPage && SGRNowPlayingArtwork(NULL,NULL) && !CGRectIsNull(SGRNowPlayingArtworkFrameIn(overlay,NULL))) {
+        // Drawing with updates commits the hidden sleeve before the flyer exists.
+        // Keep the displayed player above, but outside, the captured hierarchy.
+        UIImage *current = capture(YES);
+        if (!current) return nil;
+        presented = [[UIImageView alloc] initWithImage:current];
+        presented.frame = overlay.frame;
+        [overlay.superview insertSubview:presented aboveSubview:overlay];
+        SGRPlayerSetCoverHidden(YES);
+        route.coverHeld = YES;
+    }
+    route.stage = capture(!route.leavingPage);
+    return presented;
 }
 
 static void followTransition(id transition, id<UIViewControllerContextTransitioning> context, SGRMorphRoute *route) {
@@ -616,18 +628,20 @@ static void compactTransition(id transition, id<UIViewControllerContextTransitio
     route.leavingPage = !opening && [sLeavingPage isDescendantOfView:overlay];
     sLeavingPage = nil;
     NSObject *setup = [NSObject new];
+    UIView *presented = nil;
     [SGRExtraCovers() claim:setup active:YES];
     @try {
         if (route.closing && !SGRReduceMotion() && overlay.window && !CGRectIsEmpty(overlay.bounds) &&
             context.containerView.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular &&
             hasSnapshotFields(transition) && [SGStoredField supportsField:@"overlayView" on:transition ofClass:UIView.class])
-            captureStage(route);
+            presented = captureStage(route);
         original();
         if (objc_getAssociatedObject(overlay, &kMorphOwner) == route) {
             followTransition(transition, context, route);
             syncRoute(route,transition);
         }
     } @finally {
+        [presented removeFromSuperview];
         route.stage = nil;
         if (route.coverHeld) SGRPlayerSetCoverHidden(NO);
         [SGRExtraCovers() claim:setup active:NO];
