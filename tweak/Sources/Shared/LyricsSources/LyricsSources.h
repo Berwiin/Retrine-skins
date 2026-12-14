@@ -59,10 +59,13 @@ typedef NS_ENUM(NSInteger, SGLyricsBatch) { SGLyricsBatchNone, SGLyricsBatchPixi
 @property (atomic, readonly) BOOL failed;
 @property (atomic, readonly) BOOL cancelled;
 @property (atomic) BOOL definiteMiss, credentialRejected;
+// A refusal is not a catalog miss, but retrying it cannot improve a fallback sheet.
+@property (nonatomic) BOOL recoveryUnavailable;
 @property (nonatomic) SGLyricsBatch batch;
 @property (nonatomic) BOOL userInitiated;
 + (SGLyricsRequestContext *)childOf:(SGLyricsRequestContext *)parent;
 @property (atomic) NSTimeInterval rateLimitUntil;
+@property (atomic) BOOL originUnavailable;
 // Set only for a successful, genuinely empty name search, before matching or fetching lyrics.
 // The continuation must search by name only, never repeat an ID or ISRC lookup.
 @property (atomic, copy) SGLyricsAsk emptyNameSearch;
@@ -186,6 +189,7 @@ void SGLyricsPageLines(NSArray<SGKaraokeLine *> *lines, NSArray<NSNumber *> **st
 // Has only untimed lines, which never replace lines already found, so it is asked only while there are none
 // and Spotify has none of its own.
 @property (nonatomic) BOOL untimed;
+@property (nonatomic) BOOL lineTimingOnly;
 @property (nonatomic, copy) SGLyricsAsk ask;
 @end
 

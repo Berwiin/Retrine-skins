@@ -1,5 +1,6 @@
 // BiniLyrics, the widest of the sources that serve Apple Music's own TTML: over a million recordings,
-// word timed, and no key to ask for. Its API now redirects to lrc.red, which files each TTML under the
+// word timed, and no key to ask for. Ask lrc.red directly: cross-host redirects are not followed.
+// It files each TTML under the
 // recording's ISRC: with Spotify's ISRC for the track, that file is asked for first, the exact recording.
 // Else, or when it has none, the search by title, artist and length, so it needs a source before it in
 // the order — or the player — to have named the track. The search answers with metadata and a link; the
@@ -9,7 +10,7 @@
 #import "LyricsSources.h"
 #import "LyricsHosts.h"
 
-static NSString *const kAPI = @"https://lyrics-api.binimum.org/";
+static NSString *const kAPI = @"https://lrc.red/api/v1";
 static NSString *const kByISRC = @"https://lrc.red/s/%@.ttml";
 // A recording is only taken when its length is this close to the track's, so the words fall on the
 // same beat. The search is by name, and a live or sped up cut of the same song is a different take.

@@ -96,7 +96,7 @@ static id transportSharedApplication(id self, SEL _cmd) { return transportApp; }
     task.work = ^{
         TransportTask *activeTask = weakTask;
         NSData *data = reply(request);
-        __block NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:request.URL statusCode:replyStatus HTTPVersion:@"HTTP/1.1" headerFields:@{@"Retry-After": @"7"}];
+        __block NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:request.URL statusCode:replyStatus HTTPVersion:@"HTTP/1.1" headerFields:replyStatus == 530 ? nil : @{@"Retry-After": @"7"}];
         [self.queue addOperationWithBlock:^{
             CHECK(!NSThread.isMainThread);
             if (redirectTarget) {
@@ -359,7 +359,7 @@ static void checkProbeShapes(void) {
     reply = ^NSData *(NSURLRequest *request) {
         if ([request.URL.path isEqual:@"/s/FIXTUREISRC.ttml"]) { replyStatus = 404; return nil; }
         replyStatus = 200;
-        if ([request.URL.host isEqual:@"lyrics-api.binimum.org"]) return json(@{@"results": @[
+        if ([request.URL.host isEqual:@"lrc.red"] && [request.URL.path isEqual:@"/api/v1"]) return json(@{@"results": @[
             @{@"lyricsUrl": @"https://lrc.red/s/name-fallback.ttml", @"timing_type": @"word", @"duration": @200}]});
         return [@"<tt timing=\"Word\"><body><div><p begin=\"1s\" end=\"2s\"><span begin=\"1s\" end=\"2s\">Name fallback</span></p></div></body></tt>"
             dataUsingEncoding:NSUTF8StringEncoding];
@@ -370,6 +370,16 @@ static void checkProbeShapes(void) {
         SGBiniLyricsAsk(query, done);
     }, context);
     CHECK(!context.failed && [SGKaraokeLineText(named.karaokeLines.firstObject) isEqual:@"Name fallback"]);
+    reply = ^NSData *(NSURLRequest *request) {
+        CHECK([request.URL.path isEqual:@"/s/FIXTUREISRC.ttml"]);
+        return [@"<tt xmlns:lrc=\"http://lrc.red/lyric-ttml-internal\" lrc:timing=\"None\"><body><div><p>Exact words</p></div></body></tt>" dataUsingEncoding:NSUTF8StringEncoding];
+    };
+    context = SGLyricsRequestContext.new;
+    SGLyricsResult *plain = probeAnswer(^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) {
+        query.trackID = @"1234567890123456789012";
+        SGBiniLyricsAsk(query, done);
+    }, context);
+    CHECK(!context.failed && !plain.synced && !plain.wordTimed && [plain.texts.firstObject isEqual:@"Exact words"]);
     fixtureISRC = nil;
     [probeDefaults setObject:@"fixture-token" forKey:@"spotifyglass.musixmatch.token"];
     replyStatus=429;
@@ -524,7 +534,7 @@ static void checkBackgroundHostRateLimit(void) {
     isrcLookups = 0;
     replyStatus = 200;
     reply = ^NSData *(NSURLRequest *request) {
-        if ([request.URL.host isEqual:@"lyrics-api.binimum.org"]) return json(@{@"results": @[
+        if ([request.URL.host isEqual:@"lrc.red"] && [request.URL.path isEqual:@"/api/v1"]) return json(@{@"results": @[
             @{@"lyricsUrl": @"https://lrc.red/s/bini-bg.ttml", @"timing_type": @"word", @"duration": @200}]});
         return [@"<tt timing=\"Word\"><body><div><p begin=\"1s\" end=\"2s\"><span begin=\"1s\" end=\"2s\">Name wins</span></p></div></body></tt>" dataUsingEncoding:NSUTF8StringEncoding];
     };
@@ -626,6 +636,41 @@ static void checkSubrequestCancellation(void) {
 }
 
 static void checkDefinitiveMissClassification(void) {
+    SGLyricsResetHostRateLimits();
+    reply = ^NSData *(NSURLRequest *request) {
+        if ([request.URL.host isEqual:@"lyricsplus.prjktla.my.id"]) { replyStatus = 429; return nil; }
+        replyStatus = 404;
+        return json(@{@"error": @{@"status": @404}});
+    };
+    for (NSUInteger i = 0; i < 2; i++) {
+        SGLyricsRequestContext *limited = SGLyricsRequestContext.new;
+        CHECK(!probeAnswer(SGLyricsPlusAsk, limited) && limited.failed && !limited.emptyNameSearch &&
+              limited.rateLimitUntil > NSDate.date.timeIntervalSince1970);
+    }
+    SGLyricsResetHostRateLimits();
+    reply = ^NSData *(NSURLRequest *request) {
+        if ([request.URL.host isEqual:@"lyricsplus.prjktla.my.id"]) { replyStatus = 530; return nil; }
+        replyStatus = 404;
+        return json(@{@"error": @{@"status": @404}, @"processingTime": @{@"sourcesStatus": @{@"qq": @{@"status": @"NOT_FOUND"}}}});
+    };
+    for (NSUInteger i = 0; i < 2; i++) {
+        SGLyricsRequestContext *clean = SGLyricsRequestContext.new;
+        CHECK(!probeAnswer(SGLyricsPlusAsk, clean) && !clean.failed && clean.emptyNameSearch && !clean.rateLimitUntil);
+    }
+    reply = ^NSData *(NSURLRequest *request) {
+        replyStatus = 404;
+        return json(@{@"error": @{@"status": @404}, @"processingTime": @{@"sourcesStatus": @{@"qq": @{@"status": @"BAD"}}}});
+    };
+    SGLyricsRequestContext *down = SGLyricsRequestContext.new;
+    CHECK(!probeAnswer(SGLyricsPlusAsk, down) && down.failed && down.recoveryUnavailable && !down.emptyNameSearch);
+    reply = ^NSData *(NSURLRequest *request) {
+        replyStatus = 200;
+        return json(@{@"type": @"None", @"lyrics": @[@{@"text": @"A verse", @"time": @0, @"duration": @0}],
+                      @"processingTime": @{@"sourcesStatus": @{@"qq": @{@"status": @"BAD"}}}});
+    };
+    SGLyricsRequestContext *hit = SGLyricsRequestContext.new;
+    SGLyricsResult *verse = probeAnswer(SGLyricsPlusAsk, hit);
+    CHECK([verse.texts.firstObject isEqual:@"A verse"] && !verse.synced && !hit.failed);
     SGLyricsResetHostRateLimits();
     // Generic HTML 404 is NEVER a definitive miss for LyricsPlus, Unison, or LRCLIB search.
     replyStatus = 404;
@@ -1659,7 +1704,7 @@ int main(void) {
                         @{@"text": @"Hello", @"time": @1000, @"duration": @1000}]}]});
                 if ([host isEqual:@"www.genie.co.kr"]) return [@"<tr class='list' songid='7'><a class='title' title='Fixture'>Fixture</a><a class='artist'>Singer</a></tr>" dataUsingEncoding:NSUTF8StringEncoding];
                 if ([host isEqual:@"dn.genie.co.kr"]) return [@"callback({\"1000\":\"Hello\",\"2000\":\"\"})" dataUsingEncoding:NSUTF8StringEncoding];
-                if ([host isEqual:@"lyrics-api.binimum.org"]) return json(@{@"results": @[
+                if ([host isEqual:@"lrc.red"] && [path isEqual:@"/api/v1"]) return json(@{@"results": @[
                     @{@"lyricsUrl": @"https://lrc.red/s/unknown.ttml", @"timing_type": @"word", @"duration": NSNull.null},
                     @{@"lyricsUrl": @"https://lrc.red/s/lyrics.ttml", @"timing_type": @"word", @"duration": @202}]});
                 CHECK([path hasSuffix:@".ttml"]);

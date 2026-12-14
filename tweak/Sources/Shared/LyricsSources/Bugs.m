@@ -96,6 +96,7 @@ SGLyricsAsk SGBugsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) 
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(), ^{ SGBugsAsk(query, done); }); return; }
     if (!SGLyricsMatchKey(query.title).length || !SGLyricsMatchKey(query.artist).length) { done(nil); return; }
     if (NSProcessInfo.processInfo.systemUptime < sg_searchRefusedUntil) {
+        query.requestContext.recoveryUnavailable = YES;
         [query.requestContext noteFailure:YES];
         done(nil);
         return;
@@ -107,6 +108,7 @@ SGLyricsAsk SGBugsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) 
     SGLyricsSourceRequestIn(query.requestContext, url, nil, nil, ^(NSData *data, NSInteger status) {
         if (status == 403) {
             sg_searchRefusedUntil = NSProcessInfo.processInfo.systemUptime + SGLyricsCredentialPauseSeconds;
+            query.requestContext.recoveryUnavailable = YES;
             [query.requestContext noteFailure:YES];
             done(nil);
             return;

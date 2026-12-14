@@ -154,6 +154,7 @@ static void checkBugsSearchCooldown(void) {
         query.requestContext = [SGLyricsRequestContext new];
         CHECK(!awaitReply(^(void (^done)(id)) { SGBugsAsk(query, done); }, nil));
         CHECK(query.requestContext.failed == (attempt < 2));
+        CHECK(query.requestContext.recoveryUnavailable == (attempt < 2));
         CHECK(sg_sourceRequests == initial + (attempt < 2 ? 1 : 2));
         now += attempt == 0 ? SGLyricsCredentialPauseSeconds - 1 : 1;
     }

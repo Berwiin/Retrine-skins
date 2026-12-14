@@ -231,7 +231,19 @@ static NSString *sg_providerTrack;
 static SGLyricsRequestContext *sg_providerContext;
 SGLyricsAsk SGMusixmatchAsk = ^(SGLyricsQuery *q, void (^done)(SGLyricsResult *)) { sg_providerReply = done; sg_providerTrack = q.trackID; sg_providerContext = q.requestContext; };
 SGLyricsAsk SGBiniLyricsAsk, SGUnisonAsk, SGNetEaseAsk, SGQQMusicAsk, SGKuGouAsk;
-SGLyricsAsk SGBugsAsk, SGGenieAsk, SGLyricsPlusAsk, SGImportedLRCAsk, SGGeniusAsk;
+SGLyricsAsk SGBugsAsk, SGGenieAsk, SGImportedLRCAsk, SGGeniusAsk;
+static NSString *limitedMirror;
+static void mirrorRequest(SGLyricsRequestContext *context, NSURL *url, NSDictionary *headers, NSData *body,
+                          void (^done)(NSData *, NSInteger)) {
+    NSInteger status = [url.host isEqual:limitedMirror] ? 429 : 404;
+    NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:url statusCode:status HTTPVersion:@"HTTP/2"
+        headerFields:status == 429 ? @{@"Retry-After": @"30"} : nil];
+    [context noteResponse:response error:nil];
+    done(status == 429 ? nil : [@"{\"error\":{\"status\":404}}" dataUsingEncoding:NSUTF8StringEncoding], status);
+}
+#define SGLyricsSourceRequestIn mirrorRequest
+#import "Shared/LyricsSources/LyricsPlus.m"
+#undef SGLyricsSourceRequestIn
 SGLyricsAsk SGPetitLyricsAsk, SGAlsongAsk;
 static void (^sg_alsongSheetReply)(SGLyricsResult *);
 static NSString *sg_alsongAskedID;
@@ -894,6 +906,33 @@ static void checkDirectInstrumentalFallback(void) {
     puts("direct instrumental fallback: sources disabled, local empty sheet and completion notification passed");
 }
 
+static void checkExhaustedProviderReplies(void) {
+    SGLyricsProvider *provider = SGLyricsProviderFor(@"musixmatch");
+    SGLyricsAsk saved = provider.ask;
+    SGLyricsSetOrder(@[@"musixmatch"]);
+    for (NSNumber *filtered in @[@YES, @NO]) {
+        SGLyricsSetSourceTypes(provider.key, filtered.boolValue ? SGLyricsTypesWords : SGLyricsTypesAny);
+        provider.ask = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) {
+            if (filtered.boolValue) {
+                done(madeUpLyrics(@"Line only", SGKaraokeTimingLine));
+            } else {
+                SGLyricsResult *metadata = [SGLyricsResult new];
+                metadata.title = @"Song";
+                metadata.artist = @"Singer";
+                query.requestContext.definiteMiss = YES;
+                done(metadata);
+            }
+        };
+        NSString *track = NSUUID.UUID.UUIDString;
+        __block BOOL completed = NO;
+        SGLyricsFetch(track, ^(SGLyricsResult *result) { CHECK(!result); completed = YES; });
+        pumpUntil(^BOOL { return completed; });
+        CHECK(!SGLyricsMayHave(track));
+        SGKaraokeForgetLyrics(track);
+    }
+    provider.ask = saved;
+}
+
 static void checkMissingRecovery(void) {
     for (NSNumber *early in @[@NO, @YES]) {
         NSString *track = NSUUID.UUID.UUIDString;
@@ -1190,7 +1229,7 @@ static void drainReplies(void) {
     self.held = [NSMutableDictionary dictionary]; self.saved = [NSMutableDictionary dictionary];
     self.starts = [NSMutableArray array];
     __weak RecoveryFixture *weak = self;
-    for (NSString *key in @[@"musixmatch", @"netease", @"unison", @"genius", SGSpicyLyricsKey, @"lrclib"]) {
+    for (NSString *key in @[@"musixmatch", @"netease", @"unison", @"genius", SGSpicyLyricsKey, @"lrclib", @"bugs", @"genie", @"alsong", @"qqmusic"]) {
         SGLyricsProvider *provider = SGLyricsProviderFor(key);
         self.saved[key] = (id)provider.ask ?: NSNull.null;
         provider.ask = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) {
@@ -4206,6 +4245,106 @@ static void checkInactiveInOrderDelivery(void) {
     [fixture restore];
 }
 
+static void checkRefusalDoesNotBlockTimedFallback(void) {
+    RefinementFixture *f = [RefinementFixture new];
+    SGLyricsProviderFor(@"bugs").ask = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) {
+        query.requestContext.recoveryUnavailable = YES;
+        [query.requestContext noteFailure:YES];
+        done(nil);
+    };
+    [f launch:1 keys:@[@"bugs", @"genie"] retireOnDelivery:NO];
+    [f reply:@"genie" track:f.track result:madeUpLyrics(@"Fallback", SGKaraokeTimingLine) failed:NO];
+    CHECK([recoveryDisk(f.track)[@"text"] isEqual:@"Fallback"]);
+    SGLyricsQuery *manual = [SGLyricsQuery new];
+    manual.userInitiated = YES;
+    __block BOOL refused = NO;
+    SGLyricsInvoke(SGLyricsProviderFor(@"bugs"), manual, nil, ^(SGLyricsResult *result, BOOL failed) {
+        refused = failed && !result;
+    });
+    CHECK(refused);
+    [f restore];
+}
+
+static void checkWordRefinementSkipsLowerLineCatalogs(void) {
+    RefinementFixture *f = [RefinementFixture new];
+    [f launch:1 keys:@[@"musixmatch", @"bugs", @"genie", @"alsong", @"qqmusic"] retireOnDelivery:NO];
+    [f reply:@"musixmatch" track:f.track result:madeUpLyrics(@"Timed", SGKaraokeTimingLine) failed:NO];
+    CHECK([f.delivery.provider isEqual:@"Timed"]);
+    [f reply:@"qqmusic" track:f.track result:madeUpLyrics(@"Words", SGKaraokeTimingWords) failed:NO];
+    CHECK([[SGLyricsKeptAnswer(f.track) provider] isEqual:@"Words"]);
+    [f restore];
+}
+
+static void checkMixedMirrorRateLimit(void) {
+    for (NSString *host in @[@"lyricsplus.prjktla.my.id", @"lyricsplus.binimum.org"]) {
+        limitedMirror = host;
+        SGLyricsQuery *query = [SGLyricsQuery new];
+        query.title = @"Song"; query.artist = @"Singer";
+        NSTimeInterval start = NSDate.date.timeIntervalSince1970;
+        __block BOOL finished = NO;
+        SGLyricsAskBatch(SGLyricsBatchPixie, @"lyricsplus", query, ^(SGBulkReply status, SGLyricsResult *result, NSTimeInterval retry) {
+            CHECK(status == SGBulkRateLimited && !result && retry >= start + 30);
+            finished = YES;
+        });
+        pumpUntil(^BOOL { return finished; });
+        finished = NO;
+        query.userInitiated = YES;
+        SGLyricsRequestContext *manual = SGLyricsInvoke(SGLyricsProviderFor(@"lyricsplus"), query, nil, ^(SGLyricsResult *result, BOOL failed) {
+            CHECK(failed && !result);
+            finished = YES;
+        });
+        pumpUntil(^BOOL { return finished; });
+        CHECK(!manual.emptyNameSearch && manual.rateLimitUntil >= start + 30);
+    }
+    limitedMirror = nil;
+    SGLyricsResetHostRateLimits();
+}
+
+static void checkExpiredPrefetchDoesNotCacheHitAsMiss(NSInteger mode) {
+    RecoveryFixture *f = [RecoveryFixture new];
+    SGSetEnabled(SGKeyLyricsOffline, NO);
+    SGSetInt(SGKeyLyricsAskMode, mode);
+    SGLyricsSetOrder(@[@"musixmatch"]);
+    NSString *track = fixtureTrackID();
+    SGKaraokeRememberTrack((id)admissionTrack(track), track);
+    __block BOOL eligible = YES;
+    SGLyricsPrefetchReportedTrack(SGLyricsNewInterest(track, [NSObject new], ^BOOL { return eligible; }));
+    drainReplies();
+    eligible = NO;
+    [f reply:@"musixmatch" track:track result:madeUpLyrics(@"Expired", SGKaraokeTimingWords) failed:NO];
+    __block SGLyricsResult *delivery;
+    SGLyricsFetch(track, ^(SGLyricsResult *answer) { delivery = answer; });
+    drainReplies();
+    [f reply:@"musixmatch" track:track result:madeUpLyrics(@"Recovered", SGKaraokeTimingWords) failed:NO];
+    CHECK([delivery.provider isEqual:@"Recovered"]);
+    SGKaraokeForgetLyrics(track);
+    [f restore];
+}
+
+static void checkIncompleteWalkResumesAfterConfirmedMiss(BOOL cancel) {
+    RecoveryFixture *f = [RecoveryFixture new];
+    SGSetEnabled(SGKeyLyricsOffline, NO);
+    SGSetInt(SGKeyLyricsAskMode, 1);
+    SGLyricsSetOrder(@[@"musixmatch", @"unison"]);
+    NSString *track = fixtureTrackID();
+    SGKaraokeRememberTrack((id)admissionTrack(track), track);
+    SGLyricsPrefetchReportedTrack(SGLyricsNewInterest(track, nil, nil));
+    drainReplies();
+    [f reply:@"musixmatch" track:track result:nil failed:NO];
+    if (cancel) {
+        SGLyricsCancelPrefetch(track);
+        [f.held removeObjectForKey:[track stringByAppendingString:@"unison"]];
+    } else [f reply:@"unison" track:track result:nil failed:YES];
+    CHECK(SGLyricsMayHave(track));
+    __block SGLyricsResult *delivery;
+    SGLyricsFetch(track, ^(SGLyricsResult *answer) { delivery = answer; });
+    drainReplies();
+    [f reply:@"unison" track:track result:madeUpLyrics(@"Recovered", SGKaraokeTimingWords) failed:NO];
+    CHECK([delivery.provider isEqual:@"Recovered"]);
+    SGKaraokeForgetLyrics(track);
+    [f restore];
+}
+
 static void checkCancelledTimedPrefetch(BOOL inactiveConsumer, BOOL higherPriority) {
     RecoveryFixture *fixture = [RecoveryFixture new];
     SGSetInt(SGKeyLyricsAskMode, 1);
@@ -5586,6 +5725,12 @@ static void checkIssue151Gates(void) {
         // Seed track A lines, then unlock and resolve B's foreground donor response -> B gets B's lines, never donor or A's.
         SGKaraokeKeepLines(trackA, madeUpLyrics(@"Track A lines", SGKaraokeTimingLine).karaokeLines);
         sg_testApplication.applicationState = UIApplicationStateActive;
+        BOOL previousLook = sg_testTranslations;
+        sg_testTranslations = YES;
+        CHECK(forcedTrackMetadata((id)trB, rawMeta) == rawMeta);
+        CHECK(!donorFor(lyricsRequestFor([NSURLRequest requestWithURL:bURL])));
+        CHECK(!cardListHasLyricsSection(amendedCardList(plainCards, trackB)));
+        sg_testTranslations = previousLook;
         NSDictionary *fgMeta = forcedTrackMetadata((id)trB, rawMeta);
         CHECK([@"true" isEqual:fgMeta[@"has_lyrics"]]);
         NSURLRequest *rewritten = lyricsRequestFor([NSURLRequest requestWithURL:bURL]);
@@ -5665,6 +5810,17 @@ static void checkIssue151Gates(void) {
 
         HarnessTask *task = [HarnessTask new];
         task.originalRequest = task.currentRequest = donorReq;
+        HarnessTask *nativeMissing = [HarnessTask new];
+        nativeMissing.originalRequest = nativeMissing.currentRequest = [NSURLRequest requestWithURL:u];
+        NSHTTPURLResponse *missing = [[NSHTTPURLResponse alloc] initWithURL:u statusCode:404 HTTPVersion:@"HTTP/2" headerFields:nil];
+        __block BOOL passed = NO;
+        receivedResponse(nil, nil, (id)nativeMissing, missing, ^(NSURLSessionResponseDisposition choice) {
+            passed = choice == NSURLSessionResponseAllow;
+        }, ^(NSURLResponse *given, SGDisposition handler) {
+            CHECK(given == missing);
+            handler(NSURLSessionResponseAllow);
+        });
+        CHECK(passed && forwardsData((id)nativeMissing, [@"missing" dataUsingEncoding:NSUTF8StringEncoding]));
         task.state = NSURLSessionTaskStateRunning;
         NSHTTPURLResponse *donor200 = [[NSHTTPURLResponse alloc] initWithURL:donorReq.URL statusCode:200 HTTPVersion:@"HTTP/2" headerFields:nil];
         HarnessDelegate *delegate = [HarnessDelegate new];
@@ -6571,6 +6727,13 @@ int main(void) {
         checkAsyncLRCLIBPick();
         checkBackgroundTimedDelivery();
         checkInactiveInOrderDelivery();
+        checkRefusalDoesNotBlockTimedFallback();
+        checkWordRefinementSkipsLowerLineCatalogs();
+        checkMixedMirrorRateLimit();
+        checkExpiredPrefetchDoesNotCacheHitAsMiss(1);
+        checkExpiredPrefetchDoesNotCacheHitAsMiss(2);
+        checkIncompleteWalkResumesAfterConfirmedMiss(YES);
+        checkIncompleteWalkResumesAfterConfirmedMiss(NO);
         checkCancelledTimedPrefetch(NO, NO);
         checkCancelledTimedPrefetch(YES, NO);
         checkCancelledTimedPrefetch(NO, YES);
@@ -6582,6 +6745,7 @@ int main(void) {
         checkTranslationDelivery();
         checkStoredTranslationLanguage();
         checkLiveTranslations();
+        checkExhaustedProviderReplies();
         checkMissingRecovery();
         checkSpicyCancellation();
         checkCredentialFallback();

@@ -26,6 +26,7 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             // start; the rest wait for the player to name the track before they can search.
             provider.needsName = ![key isEqualToString:@"musixmatch"] && ![key isEqualToString:SGSpicyLyricsKey];
             provider.untimed = [key isEqualToString:@"genius"];
+            provider.lineTimingOnly = [key isEqual:@"bugs"] || [key isEqual:@"genie"] || [key isEqual:@"alsong"];
             provider.ask = ask;
             return provider;
         };
