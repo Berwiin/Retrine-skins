@@ -18,7 +18,7 @@
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
 #import "Core/SGGlass.h"
 #import "../tabbar/touch.h"
-#import "Redesigned/ContextMenu/SGRContextMenuRows.h"
+#import "Shared/ContextMenu/SGRContextMenuRows.h"
 #import "Redesigned/Album/Album.h"
 #import "Core/SGViewTree.h"
 #import "Headers/SPTPlayer.h"
@@ -30,7 +30,7 @@
 // player-menu fixtures do not provide an album page or the shared album footer.
 void SGAlbumQueueInstall(UIViewController *menu) {}
 
-#import "Redesigned/ContextMenu/MenuLayout.h"
+#import "Shared/ContextMenu/MenuLayout.h"
 void SGRPlayerMenuWatch(UIView *button);
 UIMenu *SGRPlayerLyricsHoldMenu(UIView *glyph);
 void SGRPlayerMenuInTitleRow(UIView *title);
@@ -114,7 +114,7 @@ static void checkRowGlyphs(void) {
     }];
     UITableView *table = [[UITableView alloc] initWithFrame:CGRectZero];
     table.dataSource = source;
-    SGRSheetRow *row = SGRContextMenuReadRow(table, [NSIndexPath indexPathForRow:0 inSection:0]);
+    SGRSheetRow *row = SGRContextMenuReadRow(table, [NSIndexPath indexPathForRow:0 inSection:0], YES);
     check([row.title isEqual:@"Hide song"] && row.image.CGImage == source.glyph.CGImage &&
           row.image.renderingMode == UIImageRenderingModeAlwaysTemplate, @"unlaid-out data source glyph reaches the menu as a template");
 
@@ -2171,11 +2171,11 @@ static BOOL noIcons(UIMenuElement *item) {
                          @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"background", @"lyricsSource"];
         for (id corrupt in @[@"not a dictionary", @{@"main": @1, @"more": @{}}]) {
             [defaults setObject:corrupt forKey:SGRKeyPlayerMenuLayout];
-            check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":all, @"more":@[]}], @"malformed layout restores default order");
+            check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":all, @"more":@[], @"hidden":@[]}], @"malformed layout restores default order");
         }
         [defaults setObject:@{@"main":@[@"queue", @17, @"invalid", @"queue"], @"more":@[@"queue", @"sound", @"sound", @{}]} forKey:SGRKeyPlayerMenuLayout];
         check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":@[@"queue", @"save", @"hide", @"chapters", @"spotify", @"audioEffects", @"songCard", @"blockSong",
-             @"lyricsPiP", @"lyricsSearch", @"lyricsStyle", @"background", @"lyricsSource"], @"more":@[@"sound"]}], @"main wins duplicates and missing known items return in default order");
+             @"lyricsPiP", @"lyricsSearch", @"lyricsStyle", @"background", @"lyricsSource"], @"more":@[@"sound"], @"hidden":@[]}], @"main wins duplicates and missing known items return in default order");
         exit(0);
     }
     if (is(@"lyrics-hold")) {

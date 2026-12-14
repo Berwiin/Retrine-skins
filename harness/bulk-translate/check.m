@@ -1,6 +1,6 @@
 #import "Core/SGLocalize.h"
 #import "Redesigned/BulkTranslation/BulkSession.h"
-#import "Redesigned/ContextMenu/MenuLayout.h"
+#import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Lyrics/LyricsStore.h"
 #import "Shared/LyricsTranslation/TranslationInventory.h"
@@ -65,13 +65,13 @@ NSString *SGL(NSString *key, NSString *english) { return english; }
 static void layouts(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     for (NSString *key in @[SGRKeyAlbumMenuLayout, SGRKeyPlaylistMenuLayout]) {
-        NSDictionary *standard = @{@"main":@[@"spotify", @"bulkTranslate"], @"more":@[]};
+        NSDictionary *standard = @{@"main":@[@"spotify", @"bulkTranslate"], @"more":@[], @"hidden":@[]};
         check([SGRMenuLayoutForKey(key) isEqual:standard] && SGRMenuLayoutIsDefault(key, standard), @"reset order");
         NSDictionary *legacy = @{@"main":@[@"spotify.id:9"], @"more":@[@"spotify"]};
         check(SGRMenuLayoutValid(key, legacy), @"old backup accepted");
         [defaults registerDefaults:@{key:legacy}];
-        check([SGRMenuLayoutForKey(key) isEqual:@{@"main":@[@"spotify.id:9", @"bulkTranslate"], @"more":@[@"spotify"]}], @"old layout gains one action without moving stock rows");
-        NSDictionary *custom = @{@"main":@[@"spotify"], @"more":@[@"bulkTranslate", @"spotify.id:9"]};
+        check([SGRMenuLayoutForKey(key) isEqual:@{@"main":@[@"spotify.id:9", @"bulkTranslate"], @"more":@[@"spotify"], @"hidden":@[]}], @"old layout gains one action without moving stock rows");
+        NSDictionary *custom = @{@"main":@[@"spotify"], @"more":@[@"bulkTranslate", @"spotify.id:9"], @"hidden":@[]};
         [defaults registerDefaults:@{key:custom}];
         check(SGRMenuLayoutValid(key, custom) && [SGRMenuEditorLayout(key, [NSMutableDictionary dictionary]) isEqual:custom], @"custom More order");
         check(!SGRMenuLayoutValid(key, @{@"main":@[@"spotify"], @"more":@[@"spotify"]}), @"invalid backup rejected");

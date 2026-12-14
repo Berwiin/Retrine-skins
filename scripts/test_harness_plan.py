@@ -117,8 +117,9 @@ class BuildInputSelection(unittest.TestCase):
                           for entry in planner.build_index())
 
     def test_bulk_translation_session_and_page_layout_select_host_check(self):
-        for source in ("BulkTranslation/BulkSession.m", "BulkTranslation/BulkTracks.m", "ContextMenu/MenuLayout.m"):
-            selected, _, _ = planner.plan(self.index, ["tweak/Sources/Redesigned/" + source], False)
+        for source in ("Redesigned/BulkTranslation/BulkSession.m", "Redesigned/BulkTranslation/BulkTracks.m",
+                       "Shared/ContextMenu/MenuLayout.m"):
+            selected, _, _ = planner.plan(self.index, ["tweak/Sources/" + source], False)
             self.assertIn("Bulk lyrics translation", {entry["name"] for entry in selected}, source)
 
     def test_local_cover_election_inputs(self):

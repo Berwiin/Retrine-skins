@@ -28,7 +28,7 @@
 #import <CoreImage/CoreImage.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
-#import "Redesigned/ContextMenu/MenuLayout.h"
+#import "Shared/ContextMenu/MenuLayout.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRHeaderClip.h"
 #import "Redesigned/Player/Player.h"

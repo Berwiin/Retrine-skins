@@ -32,8 +32,8 @@
 #import "Shared/Player/SongMenu.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "ContextMenu.h"
-#import "MenuLayout.h"
-#import "SGRContextMenuRows.h"
+#import "Shared/ContextMenu/MenuLayout.h"
+#import "Shared/ContextMenu/SGRContextMenuRows.h"
 #import "SGRDropdownController.h"
 
 // After a pick of Spotify's, how long its sheet has to start going, or to push a page of its own (which shows
@@ -787,6 +787,7 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
         NSMutableArray *kept = [NSMutableArray array];
         for (UIAction *action in group.children) {
             NSString *slot = !self.items ? nil : [action.identifier isEqual:@"18"] ? @"save" : [action.identifier isEqual:@"7"] ? @"hide" : nil;
+            if ([_layout[@"hidden"] containsObject:slot ?: action.identifier]) continue;
             if (custom && !slot && ([_layout[@"main"] containsObject:action.identifier] || [_layout[@"more"] containsObject:action.identifier])) {
                 if (!slots[action.identifier]) slots[action.identifier] = action;
                 continue;
@@ -839,6 +840,7 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
         for (NSString *key in _layout[@"more"]) if (slots[key]) [more addObject:slots[key]];
         if (more.count) [main addObject:[UIMenu menuWithTitle:SGL(@"menu.more", @"More")
             image:SGRShowMenuIcons() ? [UIImage systemImageNamed:@"ellipsis.circle"] : nil identifier:kUserMore options:0 children:more]];
+        if (!main.count) [main addObjectsFromArray:rows];
     }
     return self.items ? [UIMenu menuWithTitle:_songHeader ?: @"" image:nil identifier:SGRPlayerMenuID options:0 children:main]
                       : [UIMenu menuWithChildren:main];
@@ -987,7 +989,7 @@ static NSString *storedKey(NSString *kind) {
     __weak SGRMenuSession *weakSelf = self;
     NSMutableArray<UIMenuElement *> *elements = [NSMutableArray array];
     NSCountedSet *titles = self.items ? [NSCountedSet new] : nil;
-    NSCountedSet *counts = self.items ? SGRStoredMenuIdentifiers(groups, titles) : nil;
+    NSCountedSet *counts = self.items ? SGRStoredMenuIdentifiers(self.layoutKey, groups, titles) : nil;
     NSMutableSet *used = [NSMutableSet set];
     for (NSArray<NSDictionary *> *group in groups) {
         if (![group isKindOfClass:NSArray.class]) continue;
@@ -1169,7 +1171,7 @@ static NSString *storedKey(NSString *kind) {
         for (NSInteger section = 0; section < table.numberOfSections; section++) {
             NSMutableArray<SGRSheetRow *> *rows = [NSMutableArray array];
             for (NSInteger index = 0; index < [table numberOfRowsInSection:section]; index++) {
-                SGRSheetRow *row = SGRContextMenuReadRow(table, [NSIndexPath indexPathForRow:index inSection:section]);
+                SGRSheetRow *row = SGRContextMenuReadRow(table, [NSIndexPath indexPathForRow:index inSection:section], YES);
                 if (row) [rows addObject:row];
             }
             read += rows.count;

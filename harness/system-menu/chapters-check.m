@@ -19,10 +19,11 @@
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
-#import "Redesigned/ContextMenu/MenuLayout.h"
-#import "Redesigned/ContextMenu/PlayerMenuSettings.h"
+#import "Shared/ContextMenu/MenuLayout.h"
+#import "Shared/ContextMenu/MenuSettings.h"
+#import "Shared/ContextMenu/SheetMenu.h"
 #import "Settings/SGPage.h"
-#import "Redesigned/ContextMenu/SGRContextMenuRows.h"
+#import "Shared/ContextMenu/SGRContextMenuRows.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Player/PlayerLyricLine.h"
 #import "Redesigned/Lyrics/AutoTranslation.h"
@@ -519,6 +520,36 @@ static void checkSharedIdentifier(void) {
     [prefs removeObjectForKey:SGRKeyPlayerMenuLayout];
 }
 
+static void checkColdTitles(void) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    [prefs removeObjectForKey:SGRKeyPlayerMenuCatalog];
+    [prefs removeObjectForKey:SGRKeyPlayerMenuRows @".track"];
+    [prefs setObject:@{@"main":@[@"spotify.title:C", @"spotify"], @"more":@[], @"hidden":@[@"spotify.title:A"]}
+              forKey:SGRKeyPlayerMenuLayout];
+    SGRSheetRow *a = liveRow(@"A", @"42"), *b = liveRow(@"B", @"42"), *c = liveRow(@"C", @"44");
+    for (NSArray *sheet in @[@[a, c], @[b, c], @[a, b, c]]) {
+        TestPlayerSession *session = playerSession();
+        [session setValue:@[sheet] forKey:@"groups"];
+        [session storeRows];
+        NSArray *visible = [sheet containsObject:b] ? @[@"C", @"B"] : @[@"C"];
+        UIMenu *live = [session menu];
+        for (UIMenu *menu in @[live, [playerSession() menu]]) {
+            NSArray *titles = [actionTitles(menu.children) filteredArrayUsingPredicate:
+                [NSPredicate predicateWithFormat:@"SELF IN %@", @[@"A", @"B", @"C"]]];
+            check([titles isEqual:visible], [NSString stringWithFormat:
+                @"cold restore keeps C first and hides only A in %@ menu (got %@)", menu == live ? @"live" : @"cached", titles]);
+        }
+        UITableViewController *page = editor();
+        NSArray *titles = editorTitles(page, 0);
+        check([editorTitles(page, 2) isEqual:@[@"A"]] && ![titles containsObject:@"A"] &&
+              [titles.firstObject isEqual:@"C"] && [titles indexOfObject:@"C" inRange:NSMakeRange(1, titles.count - 1)] == NSNotFound,
+              @"restored titles appear once in their saved editor sections");
+    }
+    [prefs removeObjectForKey:SGRKeyPlayerMenuRows @".track"];
+    [prefs removeObjectForKey:SGRKeyPlayerMenuCatalog];
+    [prefs removeObjectForKey:SGRKeyPlayerMenuLayout];
+}
+
 static void checkPageMenus(void) {
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
     NSArray *keys = @[SGRKeyAlbumMenuCatalog, SGRKeyPlaylistMenuCatalog, SGRKeyAlbumMenuLayout, SGRKeyPlaylistMenuLayout];
@@ -589,6 +620,10 @@ static void checkPageMenus(void) {
         UIMenu *custom = [session menu];
         check([actionTitles(findSubmenu(custom.children, @"More").children) isEqual:@[bulk]],
               @"bulk translation can be the only action in More");
+        [prefs setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"bulkTranslate", @"spotify.id:114"]} forKey:key];
+        [session storeRows];
+        check([actionTitles([session menu].children) isEqual:album ? @[@"New", @"Updated"] : @[@"Updated", @"New"]],
+              @"hidden page actions stay out of Main and More without moving header or footer controls");
     }
     check(![prefs objectForKey:SGRKeyPlayerMenuCatalog] && ![prefs objectForKey:SGRKeyPlayerMenuRows @".track"],
           @"page discovery leaves the player catalog and row cache untouched");
@@ -609,13 +644,88 @@ static void checkUnavailablePage(void) {
     }
 }
 
+@interface _TtCE24ContextMenu_InternalImplO23ContextMenu_InternalAPI15ContextMenuItem11TableBinder : NSObject <UITableViewDataSource, UITableViewDelegate>
+@property (nonatomic, copy) NSString *jamID, *picked;
+@property (nonatomic, strong) NSIndexPath *displayed;
+@property (nonatomic) BOOL loading;
+@end
+@implementation _TtCE24ContextMenu_InternalImplO23ContextMenu_InternalAPI15ContextMenuItem11TableBinder
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)table { return 3; }
+- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return section == 2 ? 2 : 1; }
+- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
+    UITableViewCell *cell = [UITableViewCell new];
+    NSString *title = path.section == 0 ? @"Share" : path.section == 1 ? @"Notice" : path.row ? @"Credits" : @"Jam";
+    cell.accessibilityIdentifier = path.section == 0 ? @"9" : path.row ? @"39" : self.jamID;
+    cell.accessibilityLabel = title;
+    if (!self.loading) cell.textLabel.text = title;
+    UIControl *control = [UIControl new];
+    [control addAction:[UIAction actionWithHandler:^(UIAction *action) { self.picked = title; }] forControlEvents:UIControlEventTouchUpInside];
+    cell.accessoryView = control;
+    return cell;
+}
+- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
+    self.displayed = path;
+}
+@end
+
+static void checkSheet(void) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    [prefs removeObjectForKey:SGKeyTrackMenuLayout];
+    [prefs removeObjectForKey:SGKeyTrackMenuCatalog];
+    __auto_type binder = [_TtCE24ContextMenu_InternalImplO23ContextMenu_InternalAPI15ContextMenuItem11TableBinder new];
+    [binder setJamID:@"76"];
+    UITableView *table = [[UITableView alloc] initWithFrame:CGRectMake(0, 0, 390, 500) style:UITableViewStylePlain];
+    table.dataSource = binder;
+    table.delegate = binder;
+    binder.loading = YES;
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
+    binder.loading = NO;
+    for (UITableViewCell *cell in table.visibleCells) cell.textLabel.text = cell.accessibilityLabel;
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
+    UITableViewController *page = (UITableViewController *)SGRMenuSettingsPage(SGKeyTrackMenuLayout, @"Track menu");
+    [page loadViewIfNeeded];
+    UITableView *editor = page.tableView;
+    NSArray *discovered = editorTitles(page, 0);
+    if (![discovered isEqual:@[@"Share", @"Jam", @"Credits", @"Other Spotify options"]])
+        HARNESS_FAIL(@"Expected actions after placeholder cells gained titles, got %@", discovered);
+    [editor.delegate tableView:editor didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+    NSIndexPath *top = [NSIndexPath indexPathForRow:0 inSection:0];
+    [editor.dataSource tableView:editor moveRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0] toIndexPath:top];
+    [binder setJamID:@" 99\n"];
+    SGSheetMenuWillReload(table);
+    [table reloadData];
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
+    check([table numberOfRowsInSection:2] == 1 && [table numberOfRowsInSection:1] == 1,
+          @"trimmed ID migration hides the same native item; notice survives");
+    UITableViewCell *first = [table.dataSource tableView:table cellForRowAtIndexPath:top];
+    [table.delegate tableView:table willDisplayCell:first forRowAtIndexPath:top];
+    [(UIControl *)first.accessoryView sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check([first.textLabel.text isEqual:@"Credits"] && [[binder picked] isEqual:@"Credits"] &&
+          [[binder displayed] isEqual:[NSIndexPath indexPathForRow:1 inSection:2]], @"promoted row displays and taps the same original action");
+    SGSheetMenuDidDisappear(table);
+    [prefs removeObjectForKey:SGKeyTrackMenuCatalog];
+    [prefs setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"spotify.title:Share"]} forKey:SGKeyTrackMenuLayout];
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
+    check([[table.dataSource tableView:table cellForRowAtIndexPath:top].textLabel.text isEqual:@"Jam"] &&
+          [table numberOfRowsInSection:2] == 1, @"reused native sheet reads a restored title rule instead of its previous paths");
+    [prefs setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"spotify.id:39", @"spotify.title:Share", @"spotify.id:99"]} forKey:SGKeyTrackMenuLayout];
+    SGSheetMenuWillReload(table);
+    [table reloadData];
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
+    check([table numberOfRowsInSection:2] == 2, @"hiding every available action restores the sheet");
+    [prefs removeObjectForKey:SGKeyTrackMenuLayout];
+    [prefs removeObjectForKey:SGKeyTrackMenuCatalog];
+}
+
 static void runChecks(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    checkSheet();
     checkSpotifyOptions();
     checkSpotifyIDShift();
     checkCachedIdentity();
     checkOpenMigration();
     checkSharedIdentifier();
+    checkColdTitles();
     checkPageMenus();
     checkUnavailablePage();
 

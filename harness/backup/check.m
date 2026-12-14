@@ -595,6 +595,23 @@ static void runChecks(void) {
         NSDictionary *bulk = @{@"main":@[@"spotify"], @"more":@[@"bulkTranslate"]};
         NSDictionary *menus = @{SGRKeyAlbumMenuLayout:bulk, SGRKeyPlaylistMenuLayout:bulk};
         HARNESS_CHECK([exportSettings(menus) isEqual:menus]);
+        NSDictionary *hidden = @{@"main":@[@"spotify.id:39", @"spotify"], @"more":@[], @"hidden":@[@"spotify.id:76"]};
+        NSDictionary *sheets = @{SGKeyTrackMenuLayout:hidden, SGKeyNativeAlbumMenuLayout:hidden, SGKeyNativePlaylistMenuLayout:hidden};
+        importSettings(exportSettings(sheets), store, choices);
+        for (NSString *key in sheets) HARNESS_CHECK([[store objectForKey:key] isEqual:hidden]);
+        NSMutableDictionary *customized = [sheets mutableCopy], *empty = [NSMutableDictionary dictionary];
+        for (NSString *key in @[SGRKeyPlayerMenuLayout, SGRKeyAlbumMenuLayout, SGRKeyPlaylistMenuLayout]) customized[key] = choices[key];
+        for (NSString *key in customized) empty[key] = @{};
+        importSettings(customized, store, sheets);
+        importSettings(empty, store, customized);
+        for (NSString *key in customized) HARNESS_CHECK([[store objectForKey:key] isEqual:customized[key]]);
+        importSettings(sheets, store, customized);
+        for (id invalid in @[@"spotify.id:76", @[@7], @[@"spotify.id:"], @[@"bad"], @[@"spotify"], @[@"spotify.id:39"], @[@"spotify.id:76", @"spotify.id:76"]]) {
+            NSDictionary *bad = @{@"main":@[@"spotify.id:39", @"spotify"], @"more":@[], @"hidden":invalid};
+            importSettings(@{SGKeyTrackMenuLayout:bad}, store, sheets);
+            HARNESS_CHECK([[store objectForKey:SGKeyTrackMenuLayout] isEqual:hidden]);
+        }
+        importSettings(choices, store, sheets);
         NSDictionary *oldPlayer = @{@"main":@[@"spotify"], @"more":@[@"queue"]};
         importSettings(@{SGRKeyPlayerMenuLayout:oldPlayer}, store, choices);
         HARNESS_CHECK([[store objectForKey:SGRKeyPlayerMenuLayout] isEqual:oldPlayer] &&
@@ -616,7 +633,7 @@ static void runChecks(void) {
         importSettings(changedWeights, store, choices);
         for (NSString *key in boolWeights) HARNESS_CHECK([[store objectForKey:key] isEqual:choices[key]]);
         NSDictionary *invalidRoles = @{@"spotifyglass.lyrics.pip.original.size":@23, @"spotifyglass.lyrics.pip.translation.size":@49,
-            @"spotifyglass.redesign.lyricsLook":@{@"size":@"big"}, @"spotifyglass.redesign.playerMenuLayout":@{@"main":@[@1]},
+            @"spotifyglass.redesign.lyricsLook":@{@"size":@"big"}, @"spotifyglass.redesign.playerMenuLayout":@{@"main":@[@"spotify"], @"more":@[@"queue"], @"hidden":@[@"queue"]},
             @"spotifyglass.redesign.albumMenuLayout":@{@"main":@[@"spotify"], @"more":@[@"spotify.id:"]},
             @"spotifyglass.redesign.playlistMenuLayout":@{@"main":@[@"spotify"], @"more":@[@"spotify"]},
             @"spotifyglass.visualizer.params":@{@"builtin:poster":@{@"ink":@"#GGGGGG"}},

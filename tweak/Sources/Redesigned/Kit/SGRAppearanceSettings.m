@@ -10,8 +10,7 @@
 #import "SGRAnimatedCovers.h"
 #import "Redesigned/Navigation/PageZoom.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
-#import "Redesigned/ContextMenu/MenuLayout.h"
-#import "Redesigned/ContextMenu/PlayerMenuSettings.h"
+#import "Shared/ContextMenu/MenuSettings.h"
 
 // The preset is read off the color stored, so the hooks keep the one key they read and a color set before
 // presets existed stays in effect: Apple Music's red reads as Apple Music, Spotify's own (-1) as Spotify, and
@@ -43,18 +42,6 @@ static void chooseColor(NSInteger rgb) {
     SGSetInt(SGRKeyAccent, rgb);
     SGSetInt(SGRKeyAccentCustom, rgb);
     SGRAccentPreferencesChanged();
-}
-
-static SGModRow *menuEditor(NSString *layoutKey, NSString *title) {
-    SGModRow *row = SGPageRow(title, ^{ return SGRMenuSettingsPage(layoutKey, title); });
-    row.value = ^NSString *{
-        SGRMenuLayout *layout = SGRMenuLayoutForKey(layoutKey);
-        if (SGRMenuLayoutIsDefault(layoutKey, layout)) return SGL(@"menu.default", @"Default");
-        if ([layout[@"more"] containsObject:@"spotify"]) layout = SGRMenuEditorLayout(layoutKey, [NSMutableDictionary dictionary]);
-        return [NSString stringWithFormat:SGL(@"menu.more_count", @"%lu in More"), (unsigned long)layout[@"more"].count];
-    };
-    row.searchKeywords = SGL(@"menu.keywords", @"reorder\nmore\nSpotify options");
-    return SGWithSymbol(SGSearchIdentified(row, layoutKey), @"ellipsis.circle");
 }
 
 // The redesign's rows of the Appearance page (App/Pages.m): the preset from a menu, then the color in effect,
@@ -141,15 +128,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         SGWithSymbol(touch, @"hand.tap"),
     ]];
     [sections addObject:SGSection(SGL(@"settings.appearance.glass.header", @"Glass"), glass)];
-    SGModRow *icons = SGSwitchRow(SGL(@"menu.icons", @"Show menu icons"),
-        SGL(@"menu.icons_hint", @"Show icons beside menu items. Changes apply immediately."), SGRKeyMenuIcons);
-    icons.readSwitch = ^BOOL { return SGRShowMenuIcons(); };
-    [sections addObject:SGSection(SGL(@"menu.section", @"Menus"), @[
-        menuEditor(SGRKeyPlayerMenuLayout, SGL(@"menu.player", @"Player menu")),
-        menuEditor(SGRKeyAlbumMenuLayout, SGL(@"menu.album", @"Album menu")),
-        menuEditor(SGRKeyPlaylistMenuLayout, SGL(@"menu.playlist", @"Playlist menu")),
-        SGWithSymbol(icons, @"list.bullet")
-    ])];
+    [sections addObject:SGMenuSection(YES)];
     SGModRow *beside = SGSwitchRow(SGL(@"settings.pages.cover_beside", @"Cover beside the title"),
         SGL(@"settings.pages.cover_beside.subtitle", @"Albums and playlists in wide iPad windows. Applies immediately."), SGRKeyCoverBeside);
     beside.visible = ^BOOL { return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad; };

@@ -57,15 +57,23 @@ NSString *SGRSpotifyMenuKey(NSString *layoutKey, NSString *title, NSString *iden
 
 static NSArray *mergeRows(NSString *layoutKey, NSArray *catalog, NSArray *groups, NSMutableDictionary *replacements) {
     NSMutableArray *incoming = [NSMutableArray array];
-    NSCountedSet *counts = storedIdentifiers(groups, catalog, nil);
+    NSCountedSet *titles = [NSCountedSet new];
+    NSCountedSet *counts = storedIdentifiers(groups, catalog, titles);
+    NSMutableSet *placed = [NSMutableSet set];
+    for (NSArray *items in SGRMenuLayoutForKey(layoutKey).allValues) [placed addObjectsFromArray:items];
     for (NSArray *group in groups) {
         if (![group isKindOfClass:NSArray.class]) continue;
         for (NSDictionary *row in group) {
             if (![row isKindOfClass:NSDictionary.class]) continue;
-            NSString *key = SGRSpotifyMenuKey(layoutKey, row[@"title"], row[@"identifier"], counts);
-            if (!key) continue;
             NSString *identifier = trim(row[@"identifier"]);
             NSString *title = trim(row[@"title"]);
+            // Backups keep title placements but not the catalog's shared-ID evidence.
+            // A singleton must not turn a restored title into a rule for every sibling.
+            if (usableID(identifier) && [counts countForObject:identifier] == 1 && title.length &&
+                [titles countForObject:title] == 1 && [placed containsObject:[kTitlePrefix stringByAppendingString:title]] &&
+                ![placed containsObject:[SGRSpotifyIDPrefix stringByAppendingString:identifier]]) [counts addObject:identifier];
+            NSString *key = SGRSpotifyMenuKey(layoutKey, title, identifier, counts);
+            if (!key) continue;
             if (usableID(identifier) && [counts countForObject:identifier] > 1)
                 [incoming addObject:@{@"key": key, @"title": title, @"sharedID": identifier}];
             else [incoming addObject:@{@"key": key, @"title": title}];
@@ -96,9 +104,24 @@ static NSArray *mergeRows(NSString *layoutKey, NSArray *catalog, NSArray *groups
 }
 
 static NSString *catalogKey(NSString *layoutKey) {
+    if ([layoutKey isEqual:SGKeyTrackMenuLayout]) return SGKeyTrackMenuCatalog;
+    if ([layoutKey isEqual:SGKeyNativeAlbumMenuLayout]) return @"spotifyglass.native.album.menuCatalog";
+    if ([layoutKey isEqual:SGKeyNativePlaylistMenuLayout]) return @"spotifyglass.native.playlist.menuCatalog";
     if ([layoutKey isEqual:SGRKeyAlbumMenuLayout]) return SGRKeyAlbumMenuCatalog;
     if ([layoutKey isEqual:SGRKeyPlaylistMenuLayout]) return SGRKeyPlaylistMenuCatalog;
-    return SGRKeyPlayerMenuCatalog;
+    return [layoutKey isEqual:SGRKeyPlayerMenuLayout] ? SGRKeyPlayerMenuCatalog : nil;
+}
+
+BOOL SGIsMenuLayoutKey(NSString *key) {
+    return catalogKey(key) != nil;
+}
+
+BOOL SGMenuHasMore(NSString *layoutKey) {
+    return [layoutKey isEqual:SGRKeyPlayerMenuLayout] || [layoutKey isEqual:SGRKeyAlbumMenuLayout] || [layoutKey isEqual:SGRKeyPlaylistMenuLayout];
+}
+
+static NSArray *sections(void) {
+    return @[@"main", @"more", @"hidden"];
 }
 
 static NSArray *menuCatalog(NSString *layoutKey) {
@@ -118,8 +141,8 @@ NSCountedSet *SGRMenuIdentifiers(NSString *layoutKey) {
     return sharedIdentifiers(menuCatalog(layoutKey));
 }
 
-NSCountedSet *SGRStoredMenuIdentifiers(NSArray *groups, NSCountedSet *titles) {
-    return storedIdentifiers(groups, menuCatalog(SGRKeyPlayerMenuLayout), titles);
+NSCountedSet *SGRStoredMenuIdentifiers(NSString *layoutKey, NSArray *groups, NSCountedSet *titles) {
+    return storedIdentifiers(groups, menuCatalog(layoutKey), titles);
 }
 
 void SGRRecordMenuRows(NSString *layoutKey, NSArray *groups) {
@@ -130,10 +153,10 @@ void SGRRecordMenuRows(NSString *layoutKey, NSArray *groups) {
         NSDictionary *saved = [defaults dictionaryForKey:layoutKey];
         NSMutableDictionary *layout = [saved mutableCopy];
         NSMutableSet *placed = [NSMutableSet set];
-        for (NSString *section in @[@"main", @"more"]) {
+        for (NSString *section in sections()) {
             if ([saved[section] isKindOfClass:NSArray.class]) [placed addObjectsFromArray:saved[section]];
         }
-        for (NSString *section in @[@"main", @"more"]) {
+        for (NSString *section in sections()) {
             if (![saved[section] isKindOfClass:NSArray.class]) continue;
             NSMutableArray *items = [saved[section] mutableCopy];
             for (NSUInteger i = 0; i < items.count; i++) {
@@ -149,6 +172,7 @@ void SGRRecordMenuRows(NSString *layoutKey, NSArray *groups) {
 }
 
 static NSArray *defaultOrder(NSString *layoutKey) {
+    if (!SGMenuHasMore(layoutKey)) return @[@"spotify"];
     if (![layoutKey isEqual:SGRKeyPlayerMenuLayout]) return @[@"spotify", SGRMenuBulkTranslate];
     return @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", @"blockSong",
              @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"background", @"lyricsSource"];
@@ -158,12 +182,13 @@ static SGRMenuLayout *normalizedLayout(NSString *layoutKey, NSDictionary *stored
     NSMutableArray *missing = [defaultOrder(layoutKey) mutableCopy];
     NSMutableSet *placed = [NSMutableSet set];
     NSMutableDictionary *layout = [NSMutableDictionary dictionary];
-    for (NSString *section in @[@"main", @"more"]) {
+    for (NSString *section in sections()) {
         NSMutableArray *items = [NSMutableArray array];
         NSArray *saved = stored[section];
-        if ([saved isKindOfClass:NSArray.class]) {
+        if ([saved isKindOfClass:NSArray.class] && (![section isEqual:@"more"] || SGMenuHasMore(layoutKey))) {
             for (id item in saved) {
                 if (![item isKindOfClass:NSString.class] || [placed containsObject:item]) continue;
+                if ([section isEqual:@"hidden"] && [item isEqual:@"spotify"]) continue;
                 if (![missing containsObject:item] && !spotifyKey(layoutKey, item)) continue;
                 [placed addObject:item];
                 [items addObject:item];
@@ -181,17 +206,27 @@ SGRMenuLayout *SGRMenuLayoutForKey(NSString *layoutKey) {
 }
 
 BOOL SGRMenuLayoutValid(NSString *layoutKey, NSDictionary *layout) {
-    SGRMenuLayout *normalized = normalizedLayout(layoutKey, layout);
-    if ([normalized isEqual:layout]) return YES;
-    // Older page backups can lack only the new built-in. Keep rejecting duplicate or missing Spotify slots.
-    if ([layoutKey isEqual:SGRKeyPlayerMenuLayout] || ![normalized[@"main"].lastObject isEqual:SGRMenuBulkTranslate]) return NO;
-    NSMutableArray *legacy = [normalized[@"main"] mutableCopy];
-    [legacy removeLastObject];
-    return [layout isEqual:@{@"main":legacy, @"more":normalized[@"more"]}];
+    if (!SGIsMenuLayoutKey(layoutKey) || ![layout isKindOfClass:NSDictionary.class]) return NO;
+    BOOL legacyPlayer = [layoutKey isEqual:SGRKeyPlayerMenuLayout] && !layout[@"hidden"] && (layout[@"main"] || layout[@"more"]);
+    if (!legacyPlayer && (!layout[@"main"] || !layout[@"more"])) return NO;
+    NSArray *builtins = defaultOrder(layoutKey);
+    NSMutableSet *seen = [NSMutableSet set];
+    for (NSString *section in layout) {
+        NSArray *items = layout[section];
+        if (![sections() containsObject:section] || ![items isKindOfClass:NSArray.class]) return NO;
+        if ([section isEqual:@"more"] && !SGMenuHasMore(layoutKey) && items.count) return NO;
+        for (NSString *item in items) {
+            if (![item isKindOfClass:NSString.class] || [seen containsObject:item]) return NO;
+            if (![builtins containsObject:item] && !spotifyKey(layoutKey, item)) return NO;
+            if ([section isEqual:@"hidden"] && [item isEqual:@"spotify"]) return NO;
+            [seen addObject:item];
+        }
+    }
+    return legacyPlayer || [seen containsObject:@"spotify"];
 }
 
 BOOL SGRMenuLayoutIsDefault(NSString *layoutKey, SGRMenuLayout *layout) {
-    return !layout[@"more"].count && [layout[@"main"] isEqualToArray:defaultOrder(layoutKey)];
+    return !layout[@"hidden"].count && !layout[@"more"].count && [layout[@"main"] isEqualToArray:defaultOrder(layoutKey)];
 }
 
 SGRMenuLayout *SGRMenuEditorLayout(NSString *layoutKey, NSMutableDictionary<NSString *, NSString *> *spotifyTitles) {
@@ -201,7 +236,7 @@ SGRMenuLayout *SGRMenuEditorLayout(NSString *layoutKey, NSMutableDictionary<NSSt
     NSUInteger index = [items indexOfObject:@"spotify"];
     for (NSDictionary *entry in menuCatalog(layoutKey)) {
         NSString *key = entry[@"key"];
-        if (!spotifyTitles[key] && ![layout[@"main"] containsObject:key] && ![layout[@"more"] containsObject:key])
+        if (!spotifyTitles[key] && ![layout[@"main"] containsObject:key] && ![layout[@"more"] containsObject:key] && ![layout[@"hidden"] containsObject:key])
             [items insertObject:key atIndex:index++];
         spotifyTitles[key] = entry[@"title"];
     }

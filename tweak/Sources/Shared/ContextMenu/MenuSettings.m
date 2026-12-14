@@ -1,4 +1,4 @@
-#import "PlayerMenuSettings.h"
+#import "MenuSettings.h"
 #import "MenuLayout.h"
 #import "Core/SGLocalize.h"
 #import "Settings/SGPage.h"
@@ -18,7 +18,9 @@
     NSMutableDictionary *titles = [NSMutableDictionary dictionary];
     SGRMenuLayout *layout = SGRMenuEditorLayout(self.layoutKey, titles);
     _spotifyTitles = titles;
-    _sections = @[[layout[@"main"] mutableCopy], [layout[@"more"] mutableCopy]];
+    _sections = SGMenuHasMore(self.layoutKey)
+        ? @[[layout[@"main"] mutableCopy], [layout[@"more"] mutableCopy], [layout[@"hidden"] mutableCopy]]
+        : @[[layout[@"main"] mutableCopy], [layout[@"hidden"] mutableCopy]];
 }
 
 - (void)viewDidLoad {
@@ -64,18 +66,23 @@
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return _sections[section].count; }
 
 - (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
-    return SGSectionHeader(table, section ? SGL(@"menu.more", @"More") : SGL(@"menu.main", @"Main menu"));
+    return SGSectionHeader(table, !section ? SGL(@"menu.main", @"Main menu") :
+        section == _sections.count - 1 ? SGL(@"menu.hidden", @"Hidden") : SGL(@"menu.more", @"More"));
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section { return SGSectionHeaderHeight(); }
 
 - (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
-    if (!section) return SGL(@"menu.edit_hint", @"Tap an item to move it between menus. Drag the handle to change its order.");
-    if (_spotifyTitles.count) return nil;
-    if ([self.layoutKey isEqual:SGRKeyAlbumMenuLayout])
+    if (!section) return SGMenuHasMore(self.layoutKey)
+        ? SGL(@"menu.edit_hint", @"Tap to move an item from Main menu to More, then Hidden, then back. Drag to reorder or move between sections.")
+        : SGL(@"menu.sheet_hint", @"Tap to hide or restore an item. Drag to reorder. If no items remain, the original menu is shown.");
+    if (section != 1 || _spotifyTitles.count) return nil;
+    if ([self.layoutKey isEqual:SGRKeyAlbumMenuLayout] || [self.layoutKey isEqual:SGKeyNativeAlbumMenuLayout])
         return SGL(@"menu.album_discover_hint", @"Open the ⋯ menu on an album to list its Spotify options here.");
-    if ([self.layoutKey isEqual:SGRKeyPlaylistMenuLayout])
+    if ([self.layoutKey isEqual:SGRKeyPlaylistMenuLayout] || [self.layoutKey isEqual:SGKeyNativePlaylistMenuLayout])
         return SGL(@"menu.playlist_discover_hint", @"Open the ⋯ menu on a playlist to list its Spotify options here.");
+    if ([self.layoutKey isEqual:SGKeyTrackMenuLayout])
+        return SGL(@"menu.track_discover_hint", @"Open ⋯ next to a track in an album or playlist to list its options here.");
     return SGL(@"menu.spotify_discover_hint", @"Open the ⋯ menu on a song once to list individual Spotify options here.");
 }
 
@@ -84,7 +91,10 @@
     NSString *key = _sections[path.section][path.row];
     NSString *title = _spotifyTitles[key] ?: _titles[key];
     if (_spotifyTitles.count && [key isEqual:@"spotify"]) title = SGL(@"menu.spotify_other", @"Other Spotify options");
-    SGFillCell(cell, title, nil, nil, path.section ? @"plus.circle" : @"minus.circle");
+    BOOL fixed = [key isEqual:@"spotify"];
+    NSString *symbol = path.section == _sections.count - 1 ? @"plus.circle" :
+        !path.section && SGMenuHasMore(self.layoutKey) ? @"ellipsis.circle" : fixed ? @"arrow.up.arrow.down" : @"eye.slash";
+    SGFillCell(cell, title, nil, nil, symbol);
     cell.showsReorderControl = YES;
     cell.accessibilityTraits |= UIAccessibilityTraitButton;
     return cell;
@@ -100,7 +110,13 @@
     NSString *item = _sections[from.section][from.row];
     [_sections[from.section] removeObjectAtIndex:from.row];
     [_sections[to.section] insertObject:item atIndex:to.row];
-    [NSUserDefaults.standardUserDefaults setObject:@{@"main": _sections[0], @"more": _sections[1]} forKey:self.layoutKey];
+    [NSUserDefaults.standardUserDefaults setObject:@{@"main": _sections[0], @"more": SGMenuHasMore(self.layoutKey) ? _sections[1] : @[],
+                                                    @"hidden": _sections.lastObject} forKey:self.layoutKey];
+}
+
+- (NSIndexPath *)tableView:(UITableView *)table targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from
+       toProposedIndexPath:(NSIndexPath *)to {
+    return to.section == _sections.count - 1 && [_sections[from.section][from.row] isEqual:@"spotify"] ? from : to;
 }
 
 - (void)tableView:(UITableView *)table moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
@@ -109,9 +125,11 @@
 }
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
-    NSInteger section = 1 - path.section;
-    NSIndexPath *to = [NSIndexPath indexPathForRow:_sections[section].count inSection:section];
     [table deselectRowAtIndexPath:path animated:NO];
+    NSUInteger destinations = _sections.count - ([_sections[path.section][path.row] isEqual:@"spotify"] ? 1 : 0);
+    NSInteger section = (path.section + 1) % destinations;
+    if (section == path.section) return;
+    NSIndexPath *to = [NSIndexPath indexPathForRow:_sections[section].count inSection:section];
     [self moveItem:path to:to];
     [table reloadData];
     [table scrollToRowAtIndexPath:to atScrollPosition:UITableViewScrollPositionNone animated:YES];

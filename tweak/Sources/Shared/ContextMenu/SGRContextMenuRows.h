@@ -1,4 +1,4 @@
-// Reading the rows of a sheet of Spotify's the system menu stands in for (ContextMenu.h): a row's words from its labels,
+// Reading the rows of Spotify's sheet: a row's words from its labels,
 // its glyph from its image view or the small view at its leading edge, and whether Spotify has it grayed out; and the
 // glyphs the stored rows carry. Shared by ContextMenu.x's ⋯ sheet and the Library's Create sheet.
 //
@@ -24,7 +24,7 @@ BOOL SGRContextMenuShows(UIView *view);
 UIImage *SGRContextMenuGlyph(UIView *root, NSString *title);
 
 // The row of `table` at `path`, read off its cell; nil for a cell with no words.
-SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path);
+SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path, BOOL systemMenu);
 
 // The Create sheet's rows (Components.UI.CreateMenuItemRow controls) under `root`, top to bottom, each titled by its
 // title whatever badge Spotify sets beside it, in any language.

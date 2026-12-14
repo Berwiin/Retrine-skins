@@ -104,7 +104,10 @@ SGModRow *SGRedesignedUIRow(void) {
 // The words the search finds these rows by besides their titles (SGModRow.searchKeywords): what the settings are
 // called elsewhere, and what people call what they change, in this language.
 static void foundBy(NSArray<SGModRow *> *rows, NSString *keywords) {
-    for (SGModRow *row in rows) SGSearchKeywords(row, keywords);
+    for (SGModRow *row in rows) {
+        NSString *specific = row.searchKeywords;
+        SGSearchKeywords(row, specific.length ? [NSString stringWithFormat:@"%@\n%@", specific, keywords] : keywords);
+    }
 }
 
 // The name the search remembers a page row of these pages as when its results lead there (SGModRow.searchIdentifier):

@@ -1,6 +1,9 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Shared/LocalFiles/LocalFiles.h"
+#import "Shared/ContextMenu/MenuLayout.h"
+#import "Shared/ContextMenu/SheetMenu.h"
+#import "SpeedPitch.h"
 #import "PlayerState.h"
 #import "SongMenuHeader.h"
 #import "SongMenuAlbum.h"
@@ -22,7 +25,7 @@
 static char kSheetHeader;
 
 static void remember(id actions, id uri, id album, id metadata) {
-    if (!SGHidden(SGKeySongMenuAlbum) || ![actions isKindOfClass:NSArray.class]) return;
+    if (![actions isKindOfClass:NSArray.class]) return;
     NSString *name = SGSongMenuText(album);
     if (!name && [metadata isKindOfClass:NSDictionary.class]) name = SGSongMenuText(metadata[@"album_title"]);
     [SGSongMenuModel record:actions uri:SGURIString(uri) album:name];
@@ -46,12 +49,28 @@ static void detach(UIViewController *sheet) {
     objc_setAssociatedObject(sheet, &kSheetHeader, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+static NSString *sheetKey(NSString *uri) {
+    if (SGSongMenuTrack(uri)) return SGKeyTrackMenuLayout;
+    if (!SGNativeUI()) return nil;
+    if (SGSpotifyValidURI(uri, @"album")) return SGKeyNativeAlbumMenuLayout;
+    if (SGSpotifyValidURI(uri, @"playlist")) return SGKeyNativePlaylistMenuLayout;
+    return nil;
+}
+
 static void update(UIViewController *sheet) {
-    if (!sheet.viewIfLoaded.window || !SGHidden(SGKeySongMenuAlbum)) return;
+    if (!sheet.viewIfLoaded.window) return;
+    UITableView *table = SGTableIn(sheet.view, 6);
+    BOOL discover = table && !SGSheetMenuRead(table) && !SGPlayerMenuReplaced(sheet) &&
+        (SGNativeUI() || !SGPlayerMenuIsPlayers(sheet));
+    BOOL showAlbum = SGHidden(SGKeySongMenuAlbum);
+    if (!discover && !showAlbum) return;
+    SGSongMenuModel *model = [SGSongMenuModel model:sheet];
+    NSString *key = discover ? sheetKey(model.uri) : nil;
+    if (key) SGSheetMenuUpdate(table, key);
+    if (!showAlbum) return;
     UIView *root = nil;
     UILabel *label = SGSongMenuArtistLabel(sheet.view, &root);
-    SGSongMenuModel *model = label.text.length ? [SGSongMenuModel model:sheet] : nil;
-    NSString *uri = model.uri;
+    NSString *uri = label.text.length ? model.uri : nil;
     SGSongHeader *active = objc_getAssociatedObject(sheet, &kSheetHeader);
     if (active && (active.label != label || ![active.uri isEqual:uri])) {
         detach(sheet);
@@ -100,7 +119,9 @@ static void update(UIViewController *sheet) {
 }
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
-    detach((UIViewController *)self);
+    UIViewController *sheet = (UIViewController *)self;
+    SGSheetMenuDidDisappear(SGTableIn(sheet.viewIfLoaded, 6));
+    detach(sheet);
 }
 %end
 
@@ -108,8 +129,8 @@ static void update(UIViewController *sheet) {
 // populate tableBinder. Revisit the header when Spotify installs those rows.
 %hook _TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView
 - (void)reloadData {
+    SGSheetMenuWillReload((UITableView *)self);
     %orig;
-    if (!SGHidden(SGKeySongMenuAlbum)) return;
     for (UIResponder *owner = [(UIView *)self nextResponder]; owner; owner = owner.nextResponder) {
         if ([owner isKindOfClass:UIViewController.class]) {
             [((UIViewController *)owner).viewIfLoaded setNeedsLayout];

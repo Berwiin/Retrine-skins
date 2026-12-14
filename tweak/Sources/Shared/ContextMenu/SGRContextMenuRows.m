@@ -110,7 +110,7 @@ static BOOL rowEnabled(UITableView *table, NSIndexPath *path, UITableViewCell *c
     return title.enabled && title.alpha * alpha >= 0.6;
 }
 
-SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path) {
+SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path, BOOL systemMenu) {
     UITableViewCell *cell = [table cellForRowAtIndexPath:path];
     BOOL detached = !cell;
     if (detached && [table.dataSource respondsToSelector:@selector(tableView:cellForRowAtIndexPath:)])
@@ -130,9 +130,11 @@ SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path) {
     row.path = path;
     row.title = labels[0].text;
     if (labels.count > 1) row.subtitle = labels[1].text;
-    row.image = SGRContextMenuGlyph(cell, row.title);
     row.identifier = identifierIn(cell);
-    row.enabled = rowEnabled(table, path, cell, labels[0]);
+    if (systemMenu) {
+        row.image = SGRContextMenuGlyph(cell, row.title);
+        row.enabled = rowEnabled(table, path, cell, labels[0]);
+    }
     return row;
 }
 
