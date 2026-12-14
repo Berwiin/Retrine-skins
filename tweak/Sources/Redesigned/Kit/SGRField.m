@@ -767,8 +767,12 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
 
 - (void)setAwaitingArtwork:(BOOL)awaiting {
     if (!_veil || _awaitingArtwork == awaiting) return;
-    _awaitingArtwork = awaiting;
     if (!awaiting && _read) [self sgr_showPage:@"its replacement artwork is ready"];
+    else _awaitingArtwork = awaiting;
+}
+
+- (BOOL)sgr_readyForPageZoom {
+    return _shown;
 }
 
 - (void)showPage {
@@ -778,13 +782,14 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
 - (void)sgr_showPage:(NSString *)why {
     if (_shown) return;
     _shown = YES;
+    SGRMotion motion = _awaitingArtwork ? SGRMotionRespond : SGRMotionFade;
     _awaitingArtwork = NO;
     SGRFieldVeil *veil = _veil;
     _veil = nil;
     if (!veil) return;
     static NSUInteger logged;
     if (logged++ < 4) SGLog(@"redesign kit: page shown whole after %.0f ms, %@", (CACurrentMediaTime() - _heldSince) * 1000, why);
-    SGRAnimate(SGRMotionFade, ^{ veil.alpha = 0; }, ^(BOOL finished) { [veil removeFromSuperview]; });
+    SGRAnimate(motion, ^{ veil.alpha = 0; }, ^(BOOL finished) { [veil removeFromSuperview]; });
 }
 
 - (void)applyPalette:(SGRPalette *)palette animated:(BOOL)animated {

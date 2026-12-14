@@ -669,6 +669,11 @@ static SGMotionTicket *requestCover(NSString *artist, NSString *album, NSString 
     // The remote file is what is kept: the store may drop its local copy later in the launch.
     void (^deliver)(id, BOOL) = ^(id remote, BOOL verified) {
         NSURL *address = [remote isKindOfClass:NSURL.class] ? remote : nil;
+        // Even a nil file request takes another main-queue turn. A cached page still can lay out now.
+        if (titleOnly && !address && !verifiedClip(albumURI)) {
+            done(nil, generation == sg_generation && isStillAnswer(remote));
+            return;
+        }
         SGMotionIdentifierOutcome result = verified ? SGMotionIdentifierClip : remote ? SGMotionIdentifierKnownTitle : SGMotionIdentifierMiss;
         deliverCoverFile(albumURI, generation, ticket, address, result, ^(NSURL *file, SGMotionIdentifierOutcome outcome) {
             done(file, outcome == SGMotionIdentifierKnownTitle || outcome == SGMotionIdentifierClip);
@@ -912,6 +917,7 @@ void SGMotionPageIdentifierCover(NSString *albumURI, NSString *artist, NSString 
         return;
     }
     identifierCover(albumURI, album, nil, pixels, ^(NSURL *remote, SGMotionIdentifierOutcome outcome) {
+        if (!remote && !verifiedClip(albumURI)) { done(nil, outcome); return; }
         deliverCoverFile(albumURI, generation, nil, remote, outcome, done);
     });
 }
@@ -935,7 +941,8 @@ static void pageStillInStorefront(NSString *store, NSString *artist, NSString *a
         }
         id match = matches.count == 1 ? matches.firstObject : explicitCleanPair(matches, NULL);
         id art = dig(match, @"attributes/editorialArtwork/staticDetailTall");
-        NSURL *url = logoURL(art, pixels);
+        NSString *address = artworkAddress(art, pixels);
+        NSURL *url = address ? [NSURL URLWithString:address] : nil;
         UIColor *background = detailBackground(art);
         if (!url || !background) {
             if (![store isEqual:@"us"] && (!matches.count || match))
@@ -957,8 +964,12 @@ static void pageStillInStorefront(NSString *store, NSString *artist, NSString *a
             }
             done(image, background);
         }, ^(void (^answer)(id, BOOL)) {
-            fetch(requestFor(url), ^id(NSData *data) { return [UIImage imageWithData:data]; },
-                  ^(UIImage *value, NSInteger status) { answer(value, status == 200); });
+            NSMutableURLRequest *request = requestFor(url);
+            request.cachePolicy = NSURLRequestReturnCacheDataElseLoad;
+            fetch(request, ^id(NSData *data) {
+                UIImage *image = [UIImage imageWithData:data];
+                return image.size.height > image.size.width ? [image imageByPreparingForDisplay] : nil;
+            }, ^(UIImage *value, NSInteger status) { answer(value, value != nil); });
         });
     });
 }

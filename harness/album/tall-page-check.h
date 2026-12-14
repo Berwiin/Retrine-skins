@@ -7,6 +7,7 @@
 @property (nonatomic) BOOL regularPad;
 @end
 @implementation PageHeader
+- (void)observeValueForKeyPath:(NSString *)key ofObject:(id)object change:(NSDictionary *)change context:(void *)context {}
 - (UITraitCollection *)traitCollection {
     if (!self.regularPad) return super.traitCollection;
     return [UITraitCollection traitCollectionWithTraitsFromCollections:@[super.traitCollection,
@@ -284,6 +285,7 @@ static void checkTallStill(UIWindow *window) {
                                   [UIColor colorWithRed:19/255.0 green:18/255.0 blue:21/255.0 alpha:1]]) {
         AlbumPageFixture f = makeAlbumPageFixture(bottomBandedStaticCover());
         f.title.text = @"Fixture Album";
+        [f.header addObserver:f.header forKeyPath:@"bounds" options:0 context:NULL];
         ((UILabel *)f.group.subviews.lastObject).text = @"Artist";
         __attribute__((objc_precise_lifetime)) UIViewController *owner = [UIViewController new];
         owner.restorationIdentifier = fixtureURI;
@@ -313,6 +315,14 @@ static void checkTallStill(UIWindow *window) {
         }
         pageStillResult(art, background);
         pageStillResult = nil;
+        if (!window && !arriveBeside) {
+            layoutAlbumFixture(f);
+            UIView *play = [info valueForKey:@"play"];
+            CGRect buttons = [play convertRect:play.bounds toView:f.firstRow.superview];
+            HARNESS_CHECK(f.firstRow.frame.origin.y > row);
+            HARNESS_CHECK(fabs(f.firstRow.frame.origin.y - CGRectGetMaxY(buttons) - 44) <= 0.5);
+        }
+        [f.header removeObserver:f.header forKeyPath:@"bounds"];
         layoutAlbumFixture(f); layoutAlbumFixture(f);
         if (window) {
             HARNESS_CHECK([fieldColorOf(page) isEqual:squareColor]);

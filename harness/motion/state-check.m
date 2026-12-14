@@ -274,6 +274,11 @@ static void waitFor(BOOL (^ready)(void)) {
         } else if ([url.path hasSuffix:@"media.m3u8"]) {
             mediaHits++;
             data = [@"#EXTM3U\nclip.mp4" dataUsingEncoding:NSUTF8StringEncoding];
+        } else if ([url.path isEqual:@"/720x960bb.jpg"]) {
+            UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+            format.scale = 1;
+            data = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(720, 960) format:format]
+                JPEGDataWithCompressionQuality:0.9 actions:^(UIGraphicsImageRendererContext *context) { UIRectFill(CGRectMake(0, 0, 720, 960)); }];
         } else if ([url.path isEqual:@"/portrait.png"]) {
             UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
             format.scale = 1;
@@ -773,7 +778,7 @@ static void checkPageRelaunch(BOOL seed) {
         spotifyArtists = @[artist]; spotifyReleaseYear = @2020; spotifyTrackCount = 2;
         barcodeReply = @{@"data":@[@{@"id":@"101", @"attributes":@{@"upc":spotifyUPC}}]};
         coverResults = @[@{@"attributes":@{@"name":title, @"artistName":artist, @"trackCount":@2, @"releaseDate":@"2020-01-01",
-            @"editorialArtwork":@{@"staticDetailTall":@{@"url":@"https://fixture.invalid/portrait.png", @"width":@30, @"height":@40, @"bgColor":@"070823"}},
+            @"editorialArtwork":@{@"staticDetailTall":@{@"url":@"https://fixture.invalid/{w}x{h}bb.jpg", @"width":@3000, @"height":@4000, @"bgColor":@"070823"}},
             @"editorialVideo":@{@"motionTallVideo3x4":@{@"video":@"https://fixture.invalid/player/master.m3u8"},
                 @"motionDetailTall":@{@"video":@"https://fixture.invalid/page/master.m3u8", @"previewFrame":@{@"bgColor":@"070823"}}}}}];
     }
@@ -787,7 +792,7 @@ static void checkPageRelaunch(BOOL seed) {
     waitFor(^BOOL { return identified; });
     __block BOOL portrait = NO, detail = NO;
     SGMotionPageStill(artist, title, uri, SGMotionIdentifierStill, 720, ^(UIImage *image, UIColor *color) {
-        CHECK(image.size.height == 40 && color);
+        CHECK(image.size.width == 720 && image.size.height == 960 && color);
         portrait = YES;
     });
     SGMotionPageDetail(artist, title, [NSURL URLWithString:address], 720, ^(NSURL *file, UIColor *color) {
@@ -795,6 +800,11 @@ static void checkPageRelaunch(BOOL seed) {
         detail = YES;
     });
     waitFor(^BOOL { return portrait && detail; });
+    portrait = NO;
+    SGMotionPageStill(artist, title, uri, SGMotionIdentifierStill, 720, ^(UIImage *image, UIColor *color) {
+        portrait = image != nil && color != nil;
+    });
+    CHECK(portrait);
     if (seed) {
         waitFor(^BOOL {
             NSDictionary *answers = [NSDictionary dictionaryWithContentsOfURL:store];

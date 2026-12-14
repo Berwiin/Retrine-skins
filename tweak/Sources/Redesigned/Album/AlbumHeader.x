@@ -1206,7 +1206,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     _tallStill.zPosition = 0.5;
     [_artwork.layer addSublayer:_tallStill];
     if (self.stillAspect) [self sgr_syncStillColor];
-    SGRAlbumField(self).awaitingArtwork = NO;
+    if (!self.stillAspect || !arrangedHeaderItem(self.superview)) SGRAlbumField(self).awaitingArtwork = NO;
     [self sgr_fitVeil];
     [self setNeedsLayout];
     [self.superview setNeedsLayout];
@@ -1312,7 +1312,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     if (self.sgr_adaptive) [self sgr_showReading];
     else if (_detailBackground && _fullCover) SGRAlbumSetCoverColor(self, shown ? _detailBackground : nil);
     else if (_poster) SGRAlbumSetArtwork(self, shown ? _poster : _shownPicture);
-    if (shown) field.awaitingArtwork = NO;
+    if (shown && !arrangedHeaderItem(self.superview)) field.awaitingArtwork = NO;
 }
 
 // The power state is reported off the main thread.
@@ -1886,12 +1886,16 @@ static void applyHeader(UIView *header, UIView *page) {
         refresh:^{ if (weakHeader && weakPage) applyHeader(weakHeader, weakPage); }];
     UIView *headerItem = arrangedHeaderItem(header);
     CGFloat artworkAspect = 0;
+    // stillAspect must see this pass's placement when returning from Cover Beside.
+    if (!info.showActions) existingHero.besideFrame = beside;
     if (headerItem && cover && !info.showActions && CGRectIsEmpty(beside)) {
         if (existingHero.motionAspect > 0) artworkAspect = existingHero.motionAspect;
         else if (existingHero.stillAspect) artworkAspect = existingHero.stillAspect;
         else if (SGRPageFullCover(SGRKeyAlbumFullCover)) artworkAspect = 1.0;
     }
     BOOL fullBleed = artworkAspect > 0;
+    // A KVO-observed Spotify header can resize with the stack without reporting layout to us.
+    info.autoresizingMask = fullBleed ? UIViewAutoresizingFlexibleHeight : UIViewAutoresizingNone;
     CGFloat stackedContentHeight = [info stackedContentHeightForWidth:size.width];
     // Spotify's header grows and shrinks as its Play turns to Pause (issue #25), its title row does not;
     // in full-bleed layout the title sits in the dissolve, at most a page width below the top.
@@ -1902,10 +1906,12 @@ static void applyHeader(UIView *header, UIView *page) {
     }
 
     BOOL requestCleared = NO;
+    BOOL waitingForHeight = NO;
     if (fullBleed && size.width >= kMinHero && (requestActive || size.height >= kMinHero)) {
         CGFloat titleTop = MIN(size.width, round(size.width * artworkAspect) + artworkInset(header) - SGRHeaderInfoTitleRise);
         CGFloat targetHeight = titleTop + stackedContentHeight + SGRHeaderInfoBottom;
-        // The arranged item takes the new height after this pass; lay out its info before the next scroll.
+        // The stack takes the new minimum after this pass. Don't reveal a cached cover at the old height.
+        waitingForHeight = size.height + 0.5 < targetHeight;
         if (applyHeightRequest(header, headerItem, targetHeight))
             dispatch_async(dispatch_get_main_queue(), ^{ [weakPage setNeedsLayout]; });
     } else if (!fullBleed) {
@@ -1920,7 +1926,7 @@ static void applyHeader(UIView *header, UIView *page) {
         CGFloat side = MIN(cover.bounds.size.width, live.titleTop - top - kChromeGapPoints);
         if (side > 0) beside = CGRectMake(round((size.width - side) / 2), top, side, side);
     }
-    existingHero.besideFrame = beside;
+    if (info.showActions) existingHero.besideFrame = beside;
     CGFloat rest = [objc_getAssociatedObject(header, &kHeaderHeightKey) doubleValue];
     if (!requestCleared && cover && size.height >= kMinHero && (!requestActive || rest < kMinHero) && size.height > rest) {
         rest = size.height;
@@ -1934,6 +1940,7 @@ static void applyHeader(UIView *header, UIView *page) {
     SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
     hero.besideFrame = beside;
     hero.chrome = pinnedChrome(header, page);
+    if (!waitingForHeight && (hero.displaysMotion || hero.stillAspect)) SGRAlbumField(page).awaitingArtwork = NO;
     header.accessibilityElements = info.sgr_coverBeside ? @[hero, info] : nil;
     // The header scrolls with the page's scroll view, the hero and the info with it. Spotify fades its header
     // element as the page scrolls; over the Music app's layout that left the title, the artist and the row faint

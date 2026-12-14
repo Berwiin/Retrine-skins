@@ -7,14 +7,19 @@ static void artistRecords(NSString *artist, void (^done)(NSArray *records)) {
     });
 }
 
-// The URL is a template ending in {w}x{h}bb.jpg; the same image comes as a PNG with its transparency.
-static NSURL *logoURL(id logo, CGFloat pixels) {
+static NSString *artworkAddress(id logo, CGFloat pixels) {
     id url = dig(logo, @"url"), width = dig(logo, @"width"), height = dig(logo, @"height");
     if (![url isKindOfClass:NSString.class] || ![width isKindOfClass:NSNumber.class] || ![height isKindOfClass:NSNumber.class]) return nil;
     if ([width doubleValue] <= 0 || [height doubleValue] <= 0) return nil;
     long w = MAX(1, lround(pixels)), h = MAX(1, lround(pixels * [height doubleValue] / [width doubleValue]));
-    NSString *filled = [[url stringByReplacingOccurrencesOfString:@"{w}" withString:@(w).stringValue]
+    return [[url stringByReplacingOccurrencesOfString:@"{w}" withString:@(w).stringValue]
                         stringByReplacingOccurrencesOfString:@"{h}" withString:@(h).stringValue];
+}
+
+// The URL is a template ending in {w}x{h}bb.jpg; the same image comes as a PNG with its transparency.
+static NSURL *logoURL(id logo, CGFloat pixels) {
+    NSString *filled = artworkAddress(logo, pixels);
+    if (!filled) return nil;
     if ([filled hasSuffix:@".jpg"]) filled = [[filled substringToIndex:filled.length - 4] stringByAppendingString:@".png"];
     return [NSURL URLWithString:filled];
 }

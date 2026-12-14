@@ -33,6 +33,7 @@ void SGRequireClasses(NSArray *names) {
 
 @interface LayoutOnlyView : UIView
 @property (nonatomic) BOOL fadedOut;
+@property (nonatomic) BOOL sgr_readyForPageZoom;
 @end
 @implementation LayoutOnlyView
 + (Class)layerClass { return CATransformLayer.class; }
@@ -146,6 +147,7 @@ void SGRequireClasses(NSArray *names) {
     context.containerView = self.testContainer;
     context.from = self;
     context.to = self.destination;
+    ((LayoutOnlyView *)context.to.view).sgr_readyForPageZoom = NO;
     context.from.view.frame = context.containerView.bounds;
     [context.containerView addSubview:context.from.view];
     CFTimeInterval start = CACurrentMediaTime();
@@ -168,21 +170,20 @@ void SGRequireClasses(NSArray *names) {
     HARNESS_CHECK(CAFrameRateRangeIsEqualToRange(readiness.preferredFrameRateRange, CAFrameRateRangeDefault));
     HARNESS_CHECK(chrome.alpha == 0 && chrome.hidden == chromeHidden);
     HARNESS_CHECK(sourceChrome.alpha == 0.5);
-    HARNESS_CHECK(self.destination.view.alpha == 0);
+    HARNESS_CHECK(self.destination.view.alpha == 1);
     UIImageView *cover = nil;
-    for (UIView *view in self.destination.view.superview.subviews) {
+    for (UIView *view in self.destination.view.superview.subviews.lastObject.subviews) {
         if ([view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image == self.artwork.image) cover = (id)view;
     }
     HARNESS_CHECK(cover && cover.alpha == 1 && cover.contentMode == UIViewContentModeScaleAspectFill);
     CGFloat width = self.testContainer.bounds.size.width;
     HARNESS_CHECK(CGRectEqualToRect(cover.frame, CGRectMake(0, 0, width, width)));
     HARNESS_CHECK(CGColorEqualToColor(cover.superview.backgroundColor.CGColor, UIColor.blackColor.CGColor));
-    if (stage != 1) {
-        ContentList *list = [ContentList new];
-        [self.destination.view addSubview:list];
-        [list layoutIfNeeded];
-        HARNESS_CHECK(list.visibleCells.count == 1);
-    }
+    ContentList *list = [ContentList new];
+    [self.destination.view addSubview:list];
+    [list layoutIfNeeded];
+    HARNESS_CHECK(list.visibleCells.count == 1);
+    ((LayoutOnlyView *)context.to.view).sgr_readyForPageZoom = stage != 1;
 }
 - (void)checkPop:(NSUInteger)stage {
     NSLog(@"[harness] page zoom pop %lu", (unsigned long)stage);

@@ -1,5 +1,6 @@
 #import "PageZoom.h"
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRField.h"
 
 @interface UIViewController (SGRPageZoomPage)
 - (NSURL *)URI;
@@ -12,6 +13,7 @@
 @property (nonatomic, strong) id generation;
 @property (nonatomic, weak) UINavigationController *navigation;
 @property (nonatomic, weak) UIViewController *page;
+@property (nonatomic) BOOL album;
 - (UIView *)visibleArtwork;
 @end
 
@@ -49,14 +51,16 @@ CGFloat SGRPageZoomChromeAlpha(UIView *chrome, CGFloat alpha) {
 }
 
 // These are destination content, not the navigation bar or PageLoader.LoadingView.
-static BOOL pageContentLaidOut(UIView *view) {
+static BOOL pageContentLaidOut(UIView *view, BOOL album) {
     if (view.hidden || CGRectIsEmpty(view.bounds)) return NO;
-    if ([view isKindOfClass:UICollectionView.class]) {
+    if (album && [view respondsToSelector:@selector(sgr_readyForPageZoom)])
+        return ((SGRArtworkField *)view).sgr_readyForPageZoom;
+    if (!album && [view isKindOfClass:UICollectionView.class]) {
         UICollectionView *list = (UICollectionView *)view;
         if (list.visibleCells.count) return YES;
     }
-    if ([NSStringFromClass(view.class) isEqualToString:@"_TtCO19LegacyUI_ECMCoreKit5Views10HeaderView"]) return YES;
-    for (UIView *child in view.subviews) if (pageContentLaidOut(child)) return YES;
+    if (!album && [NSStringFromClass(view.class) isEqualToString:@"_TtCO19LegacyUI_ECMCoreKit5Views10HeaderView"]) return YES;
+    for (UIView *child in view.subviews) if (pageContentLaidOut(child, album)) return YES;
     return NO;
 }
 
@@ -97,6 +101,7 @@ static CGFloat artworkCornerRadius(UIView *artwork) {
 @property (nonatomic, strong) NSMutableArray<SGRPageZoomChrome *> *chrome;
 @property (nonatomic) BOOL revealing;
 @property (nonatomic, strong) UIImageView *snapshot;
+@property (nonatomic, strong) UIView *albumCover;
 @property (nonatomic, strong) UIView *page;
 @property (nonatomic) CGFloat pageAlpha;
 @property (nonatomic) BOOL springFinished;
@@ -184,7 +189,7 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
     if (now - self.startedAtSeconds < pageZoomContentWaitSeconds) {
         if (now - self.lastInspectionAtSeconds < pageZoomReadinessIntervalSeconds) return;
         self.lastInspectionAtSeconds = now;
-        if (!pageContentLaidOut(self.page)) return;
+        if (!pageContentLaidOut(self.page, self.source.album)) return;
     }
     [self.readinessLink invalidate];
     self.readinessLink = nil;
@@ -192,7 +197,7 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
     for (SGRPageZoomChrome *state in self.chrome) state.revealing = YES;
     [UIView animateWithDuration:pageZoomContentFadeSeconds animations:^{
         self.page.alpha = self.pageAlpha;
-        self.snapshot.alpha = 0;
+        (self.albumCover ?: self.snapshot).alpha = 0;
         for (SGRPageZoomChrome *state in self.chrome) state.view.alpha = state.alpha;
     } completion:^(BOOL finished) {
         self.revealFinished = YES;
@@ -240,7 +245,14 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
         self.snapshot.clipsToBounds = YES;
         self.snapshot.layer.cornerCurve = carrier.layer.cornerCurve;
         self.snapshot.accessibilityElementsHidden = YES;
-        [carrier addSubview:self.snapshot];
+        if (self.pushing && self.source.album) {
+            // A zero-alpha ancestor stops the hero's decoder. Cover the live page instead.
+            self.albumCover = [[UIView alloc] initWithFrame:carrier.bounds];
+            self.albumCover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            self.albumCover.backgroundColor = UIColor.blackColor;
+            [carrier addSubview:self.albumCover];
+        }
+        [(self.albumCover ?: carrier) addSubview:self.snapshot];
     }
     self.revealFinished = YES;
     if (self.pushing) {
@@ -248,7 +260,7 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
         if (artwork) {
             carrier.backgroundColor = UIColor.blackColor;
             self.page = page;
-            page.alpha = 0;
+            if (!self.albumCover) page.alpha = 0;
             self.navigation = to.navigationController;
             self.destinationItem = to.navigationItem;
             self.backItem = [context viewControllerForKey:UITransitionContextFromViewControllerKey].navigationItem.backBarButtonItem;
@@ -423,7 +435,8 @@ void SGRPageZoomPrepare(UINavigationController *navigation, UIViewController *pa
     NSURL *uri = [page URI];
     if (![uri isKindOfClass:NSURL.class]) return;
     NSString *value = uri.absoluteString;
-    if (![value hasPrefix:@"spotify:album:"] && ![value hasPrefix:@"spotify:playlist:"]) return;
+    source.album = [value hasPrefix:@"spotify:album:"];
+    if (!source.album && ![value hasPrefix:@"spotify:playlist:"]) return;
     if (@available(iOS 26.0, *)) {
         objc_setAssociatedObject(page, &sourceKey, source, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGRPageZoomDelegateProxy *proxy = objc_getAssociatedObject(navigation, &proxyKey);
