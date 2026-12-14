@@ -556,6 +556,36 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         setAlbumLaunchFlag(SGRKeyCoverBeside, NO, NO);
 
         [f.page removeFromSuperview];
+        setAlbumLaunchFlag(SGRKeyAlbumMotion, YES, NO);
+        AlbumPageFixture late = makeAlbumPageFixture(bottomBandedStaticCover());
+        late.title.text = @"Fixture Album";
+        ((UILabel *)late.group.subviews.lastObject).text = @"Artist";
+        __attribute__((objc_precise_lifetime)) UIViewController *owner = [UIViewController new];
+        owner.restorationIdentifier = fixtureURI;
+        owner.view = late.page;
+        identifierResult = nil;
+        [window addSubview:late.page];
+        layoutAlbumFixture(late); layoutAlbumFixture(late);
+        SGRHeaderInfo *lateInfo = nil;
+        SGRStretchHero *lateHero = nil;
+        findHeaderOverlays(late.header, &lateInfo, &lateHero);
+        Page page = {.page = late.page, .hero = lateHero};
+        // The window fixture runs on the main queue, so deliver the opening color synchronously.
+        fieldOf(page).overrideColor = UIColor.blueColor;
+        HARNESS_CHECK(fieldOf(page).sgr_readyForPageZoom);
+        UIView *lateTitle = [lateInfo valueForKey:@"title"], *latePlay = [lateInfo valueForKey:@"play"];
+        CGFloat height = late.header.bounds.size.height, row = late.firstRow.frame.origin.y;
+        CGFloat titleY = lateTitle.frame.origin.y, playY = latePlay.frame.origin.y;
+        HARNESS_CHECK(identifierResult);
+        identifierResult(tall, SGMotionIdentifierClip);
+        identifierResult = nil;
+        layoutAlbumFixture(late); layoutAlbumFixture(late);
+        CALayer *clip = [lateHero valueForKey:@"motion"];
+        HARNESS_CHECK(clip.opacity == 1 && !CGRectIsEmpty(clip.frame));
+        HARNESS_CHECK(late.header.bounds.size.height == height && late.firstRow.frame.origin.y == row &&
+                      lateTitle.frame.origin.y == titleY && latePlay.frame.origin.y == playY);
+        [late.page removeFromSuperview];
+        setAlbumLaunchFlag(SGRKeyAlbumMotion, NO, NO);
         if (fullCover) checkTallStill(window);
         printf("[harness] PASS windowed ElementView (%s): rest, scroll, hit-test, collapse, tall motion, reuse, live pref toggle and resize\n",
                fullCover ? "full-screen" : "card-mode");

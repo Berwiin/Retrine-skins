@@ -440,6 +440,7 @@ static SGRCoverRender *renderCover(UIImage *cover, SGRCoverDrawing d) {
 @property (nonatomic) CGRect chrome;
 @property (nonatomic) CGRect besideFrame;
 @property (nonatomic, readonly) CGFloat motionAspect;
+@property (nonatomic, readonly) BOOL motionFitsHeader;
 @property (nonatomic, readonly) CGFloat stillAspect;
 @property (nonatomic, readonly) BOOL displaysMotion;
 @property (nonatomic) CGFloat fullBleedTitleTop;
@@ -1252,6 +1253,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     _motion = nil;
     if (_motionAspect) {
         _motionAspect = 0;
+        _motionFitsHeader = NO;
         [self.superview setNeedsLayout];
     }
     if (_poster && self.superview) SGRAlbumSetArtwork(self, _shownPicture);
@@ -1283,7 +1285,12 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
 // an entrance being quick), on screen; at once off it.
 - (void)sgr_motionShown:(BOOL)shown entrance:(BOOL)entrance {
     CGFloat before = _motionAspect;
+    SGRArtworkField *field = SGRAlbumField(self);
     if (shown) {
+        // A catalog clip decoded after reveal fades into the existing hero. Only a hidden
+        // page can still reserve extra space without moving the controls and tracks.
+        if (!before) _motionFitsHeader = self.window && field.sgr_readyForPageZoom && !_choiceTicket &&
+            CGRectIsEmpty(_besideFrame) && arrangedHeaderItem(self.superview);
         CGSize size = _clip.videoSize;
         CGFloat ratio = (size.width > 0 && size.height > 0) ? size.height / size.width : 0;
         _motionAspect = ratio > 0 ? ratio : 1.0;
@@ -1298,7 +1305,6 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     NSArray<CALayer *> *fading = _fullCover ? @[_motion] : @[_motion, self.scrim];
     if (shown) self.scrim.hidden = NO;
     [self setNeedsLayout];
-    SGRArtworkField *field = SGRAlbumField(self);
     if (entrance && self.window && !field.awaitingArtwork && !SGRReduceMotion()) {
         CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
         fade.fromValue = @0;
@@ -1889,7 +1895,7 @@ static void applyHeader(UIView *header, UIView *page) {
     // stillAspect must see this pass's placement when returning from Cover Beside.
     if (!info.showActions) existingHero.besideFrame = beside;
     if (headerItem && cover && !info.showActions && CGRectIsEmpty(beside)) {
-        if (existingHero.motionAspect > 0) artworkAspect = existingHero.motionAspect;
+        if (existingHero.motionAspect > 0 && !existingHero.motionFitsHeader) artworkAspect = existingHero.motionAspect;
         else if (existingHero.stillAspect) artworkAspect = existingHero.stillAspect;
         else if (SGRPageFullCover(SGRKeyAlbumFullCover)) artworkAspect = 1.0;
     }
