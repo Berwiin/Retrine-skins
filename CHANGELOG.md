@@ -1,5 +1,55 @@
 # Changelog
 
+## [1.0.2-beta.3](https://github.com/oneulddu/Retrine/compare/v1.0.2-beta.2...v1.0.2-beta.3) (2026-12-14)
+
+
+### Features
+
+* **ci:** accept Google Drive links in Build IPA ([#191](https://github.com/oneulddu/Retrine/issues/191)) ([199db4f](https://github.com/oneulddu/Retrine/commit/199db4f45aedbc0306b0d29d6976561853c5368f))
+
+
+### Fixes
+
+* iOS 26 미만 미니플레이어 펼침 기본값 및 홈 팔로잉 인식 수정 ([#201](https://github.com/oneulddu/Retrine/issues/201)) ([1f08587](https://github.com/oneulddu/Retrine/commit/1f08587fa95e2f0d0b8186d44c1b0d904766d44f))
+* 곡·앨범·재생목록 ⋯ 메뉴 숨기기 및 순서 변경 지원 ([#192](https://github.com/oneulddu/Retrine/issues/192)) ([f763aec](https://github.com/oneulddu/Retrine/commit/f763aec7b41a47bd52c553e426abf6d756aa2fef)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 라이브러리 헤더 아이콘 겹침 및 수평 안전 영역 보정 ([#196](https://github.com/oneulddu/Retrine/issues/196)) ([7a4e3ff](https://github.com/oneulddu/Retrine/commit/7a4e3ffec72b01c4f52b8c047491a1b95dbaf44b)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 미캐시 움직이는 앨범 커버 지연 도착 시 헤더 점프 방지 ([#187](https://github.com/oneulddu/Retrine/issues/187)) ([301061a](https://github.com/oneulddu/Retrine/commit/301061ab22192da66b9bfa921a51c91945cbf54a))
+* 앨범 헤더 확장 동기화·세로 정적 JPEG 로딩·진입 전환 개선 ([#194](https://github.com/oneulddu/Retrine/issues/194), [#187](https://github.com/oneulddu/Retrine/issues/187)) ([bc05200](https://github.com/oneulddu/Retrine/commit/bc052002bfc7023fd9e4750d2ba7f59c539d625e)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 재설계 미니 플레이어 전환 시 아트워크 깜빡임 수정 ([#200](https://github.com/oneulddu/Retrine/issues/200)) ([f0dd230](https://github.com/oneulddu/Retrine/commit/f0dd230558f78a965776a36b039f60c200e3c5f0))
+* 재설계 숨김 가사 카드·가사 소스 반복 재시도 수정 ([#188](https://github.com/oneulddu/Retrine/issues/188), [#199](https://github.com/oneulddu/Retrine/issues/199)) ([3549e9a](https://github.com/oneulddu/Retrine/commit/3549e9a0927d7fe352c1fe68f285404928bf1b92))
+* 재설계 플레이어 드래그·탭 닫기 애니메이션 개선 ([#193](https://github.com/oneulddu/Retrine/issues/193)) ([68385cb](https://github.com/oneulddu/Retrine/commit/68385cb81d618375270182b2400cbd603817de6d)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 재설계 플레이어 하단 친구 공유 배지 겹침 수정 ([#197](https://github.com/oneulddu/Retrine/issues/197)) ([b15f72a](https://github.com/oneulddu/Retrine/commit/b15f72a67c8f428805883772265666c2ae595739))
+
+
+### Performance
+
+* 가라오케 비활성 가사 행 블러 래스터화 캐싱 ([#190](https://github.com/oneulddu/Retrine/issues/190)) ([16125c3](https://github.com/oneulddu/Retrine/commit/16125c3d3003a7a9c776529fd1defe3c19aba4ad)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* 가려진 홈 재생 인디케이터·몰입 가사 배경 캡처 중지 ([#190](https://github.com/oneulddu/Retrine/issues/190)) ([6eff0a8](https://github.com/oneulddu/Retrine/commit/6eff0a8c98dca14c1f1e117e557b1dd741f913bf)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+
+<!-- en -->
+**English**
+
+### Features
+
+* **ci:** Accept Google Drive links in Build IPA ([#191](https://github.com/oneulddu/Retrine/issues/191)) ([199db4f](https://github.com/oneulddu/Retrine/commit/199db4f45aedbc0306b0d29d6976561853c5368f))
+
+### Fixes
+
+* Fixed miniplayer default expanded state and Home Following recognition on iOS below 26 ([#201](https://github.com/oneulddu/Retrine/issues/201)) ([1f08587](https://github.com/oneulddu/Retrine/commit/1f08587fa95e2f0d0b8186d44c1b0d904766d44f))
+* Support hiding and reordering the ⋯ menu for songs, albums, and playlists ([#192](https://github.com/oneulddu/Retrine/issues/192)) ([f763aec](https://github.com/oneulddu/Retrine/commit/f763aec7b41a47bd52c553e426abf6d756aa2fef)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Fixed library header icon overlap and adjusted horizontal safe area. ([#196](https://github.com/oneulddu/Retrine/issues/196)) ([7a4e3ff](https://github.com/oneulddu/Retrine/commit/7a4e3ffec72b01c4f52b8c047491a1b95dbaf44b)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Prevent header jumping when uncached animated album covers load with a delay ([#187](https://github.com/oneulddu/Retrine/issues/187)) ([301061a](https://github.com/oneulddu/Retrine/commit/301061ab22192da66b9bfa921a51c91945cbf54a))
+* Improved album header expansion synchronization, portrait static JPEG loading, and entry transitions ([#194](https://github.com/oneulddu/Retrine/issues/194), [#187](https://github.com/oneulddu/Retrine/issues/187)) ([bc05200](https://github.com/oneulddu/Retrine/commit/bc052002bfc7023fd9e4750d2ba7f59c539d625e)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Fixed artwork flickering when switching to the redesigned mini player ([#200](https://github.com/oneulddu/Retrine/issues/200)) ([f0dd230](https://github.com/oneulddu/Retrine/commit/f0dd230558f78a965776a36b039f60c200e3c5f0))
+* Redesigned hidden lyrics card and fixed repeated lyrics source retries. ([#188](https://github.com/oneulddu/Retrine/issues/188), [#199](https://github.com/oneulddu/Retrine/issues/199)) ([3549e9a](https://github.com/oneulddu/Retrine/commit/3549e9a0927d7fe352c1fe68f285404928bf1b92))
+* Improved drag and tap-to-close animations for the redesigned player ([#193](https://github.com/oneulddu/Retrine/issues/193)) ([68385cb](https://github.com/oneulddu/Retrine/commit/68385cb81d618375270182b2400cbd603817de6d)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Fixed friend share badge overlap at the bottom of the redesigned player ([#197](https://github.com/oneulddu/Retrine/issues/197)) ([b15f72a](https://github.com/oneulddu/Retrine/commit/b15f72a67c8f428805883772265666c2ae595739))
+
+### Performance
+
+* Cache blur rasterization for inactive karaoke lyric lines ([#190](https://github.com/oneulddu/Retrine/issues/190)) ([16125c3](https://github.com/oneulddu/Retrine/commit/16125c3d3003a7a9c776529fd1defe3c19aba4ad)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+* Stop capturing obscured home playback indicator and immersive lyrics background ([#190](https://github.com/oneulddu/Retrine/issues/190)) ([6eff0a8](https://github.com/oneulddu/Retrine/commit/6eff0a8c98dca14c1f1e117e557b1dd741f913bf)), closes [#169](https://github.com/oneulddu/Retrine/issues/169)
+
 ## [1.0.2-beta.2](https://github.com/oneulddu/Retrine/compare/v1.0.2-beta.1...v1.0.2-beta.2) (2026-12-13)
 
 
