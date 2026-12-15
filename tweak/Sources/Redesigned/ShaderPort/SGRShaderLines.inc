@@ -4,6 +4,12 @@ static CGRect presentedLine(UIView *row, CALayer *scroll) {
     return CGRectOffset(layer.frame, -scroll.bounds.origin.x, -scroll.bounds.origin.y);
 }
 
+- (void)setHidden:(BOOL)hidden {
+    BOOL changed = self.hidden != hidden;
+    [super setHidden:hidden];
+    if (changed) SGPortLyricsChanged(self);
+}
+
 // The karaoke clock already follows springs and deceleration, then parks when they settle.
 - (void)sg_syncShaderGeometry {
     SGRShaderLyricsState *state = _shaderState;

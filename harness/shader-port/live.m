@@ -29,6 +29,7 @@ void SGPortCoverChanged(UIView *field) {}
 static NSError *injected;
 static dispatch_block_t deliverFailure;
 static NSUInteger submissions;
+static SGPortLineRecord renderedLine;
 @interface OffscreenCommand : NSObject
 @property id<MTLCommandBuffer> buffer;
 @property (copy) MTLCommandBufferHandler reply;
@@ -56,6 +57,7 @@ static NSUInteger submissions;
     OffscreenCommand *command = [OffscreenCommand new];
     command.buffer = [super draw:frame into:texture opaque:opaque];
     HARNESS_CHECK(command.buffer);
+    if (self.lines.count) renderedLine = self.lines.firstObject.record;
     return (id)command;
 }
 @end
@@ -161,16 +163,24 @@ static UIView *SGRPlayerField(void) { return nil; }
 
 - (void)exercise:(SGPortShader *)shader {
     SGRKaraokeLineView *row = [[SGRKaraokeLineView alloc] initWithFrame:CGRectMake(0, 100, 200, 60)];
-    row.line = lineOf(@"夜", 0, 10000);
+    NSInteger originalPosition = SGKaraokePositionMs();
+    harnessPosition(1000);
+    row.line = lineOf(@"夜", 0, 5000);
+    row.line.words = [row.line.words arrayByAddingObjectsFromArray:lineOf(@"空", 5000, 10000).words];
+    row.line.end = 10000;
     UIView *word = [[UIView alloc] initWithFrame:CGRectMake(0, 12, 40, 30)];
     UIView *glyphs = [[UIView alloc] initWithFrame:word.bounds];
     UILabel *reading = [[UILabel alloc] initWithFrame:CGRectMake(0, -12, 40, 12)];
     reading.text = @"よる";
     [word addSubview:glyphs];
     [word addSubview:reading];
-    row.lyricWords = @[word];
-    row.lyricGlyphs = @[glyphs];
+    UIView *second = [[UIView alloc] initWithFrame:CGRectOffset(word.frame, 40, 0)];
+    UIView *secondGlyphs = [[UIView alloc] initWithFrame:second.bounds];
+    [second addSubview:secondGlyphs];
+    row.lyricWords = @[word, second];
+    row.lyricGlyphs = @[glyphs, secondGlyphs];
     [row addSubview:word];
+    [row addSubview:second];
     [row addSubview:[[UILabel alloc] initWithFrame:CGRectMake(0, 42, 100, 18)]];
     _fontSize = 24;
     _lines = @[row.line];
@@ -191,11 +201,30 @@ static UIView *SGRPlayerField(void) { return nil; }
     drainMain();
     HARNESS_CHECK(layer.firstInk == initial - 50*layer.contentsScale && !links);
     NSUInteger settled = submissions;
+    HARNESS_CHECK(renderedLine.activeWord == 0);
+    harnessPosition(7500);
+    [view playerStateDidReport:SGPlayerState()];
+    drainMain();
+    HARNESS_CHECK(renderedLine.activeWord == 1 && renderedLine.progress == .75f && glyphs.layer.mask);
+    HARNESS_CHECK(!links && !readers && submissions == settled + 1);
+    settled = submissions;
+    [view playerStateDidReport:SGPlayerState()];
     [self sg_syncShaderGeometry];
     drainMain();
     HARNESS_CHECK(!links && submissions == settled);
+    self.hidden = YES;
+    HARNESS_CHECK(view.hidden && !glyphs.layer.mask && !secondGlyphs.layer.mask);
+    self.hidden = NO;
+    HARNESS_AWAIT(glyphs.layer.mask || shader.problem);
+    HARNESS_CHECK(!view.hidden && !shader.problem && secondGlyphs.layer.mask && submissions > settled);
+    HARNESS_CHECK(layer.firstInk == initial - 50*layer.contentsScale && !links && !readers);
+    self.hidden = YES;
+    HARNESS_CHECK(view.hidden && !glyphs.layer.mask && !secondGlyphs.layer.mask && !links && !readers);
+    self.hidden = NO;
+    HARNESS_AWAIT(glyphs.layer.mask || shader.problem);
     SGShaderPortAttach(self, SGShaderPortSpotLyrics, NO);
     HARNESS_CHECK(!view.superview && !glyphs.layer.mask && !reading.layer.mask && !reading.hidden);
+    harnessPosition(originalPosition);
 }
 
 - (void)exerciseFailure:(SGPortShader *)shader {

@@ -121,6 +121,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     SGPortRenderer *_renderer;
     CADisplayLink *_link;
     CFTimeInterval _started, _lastFrame, _frozenAt;
+    float _stillPosition;
     uint32_t _index;
     uint64_t _analysis;
     float _levels[3];
@@ -221,6 +222,11 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     [self requestFrame];
+}
+
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (self.hidden || (state.isPlaying && !state.isPaused)) return;
+    if ((float)state.position != _stillPosition) [self requestFrame];
 }
 
 - (void)requestFrame {
@@ -582,6 +588,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     _waitingForPermit = NO;
     CAMetalLayer *metal = (CAMetalLayer *)self.layer;
     SGPortFrame frame = SGPortSnapshot(self.bounds.size, metal.contentsScale);
+    if (!link) _stillPosition = frame.position;
     frame.delta = link ? MIN(.1, now - _lastFrame) : 0;
     frame.time = (_frozenAt ?: now) - _started;
     frame.index = _index;
