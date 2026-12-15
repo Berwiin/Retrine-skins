@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.0.2-beta.4](https://github.com/oneulddu/Retrine/compare/v1.0.2-beta.3...v1.0.2-beta.4) (2026-12-15)
+
+
+### Fixes
+
+* 노래방에서 48/88.2/96 kHz Spotify 출력 지원 ([5aad0e2](https://github.com/oneulddu/Retrine/commit/5aad0e288aa55f24ccdb658804ae128ae3747734))
+* 백엔드 로컬라이제이션 테스트의 구 src 경로 수정 ([#208](https://github.com/oneulddu/Retrine/issues/208)) ([5133f06](https://github.com/oneulddu/Retrine/commit/5133f06d26b1cb862c507ee30605f343e0d799c5))
+* 스페인어·베트남어·러시아어 UI·설정 로컬라이제이션 추가 ([#207](https://github.com/oneulddu/Retrine/issues/207)) ([c4bf7e4](https://github.com/oneulddu/Retrine/commit/c4bf7e4458b72edf8a6d5e768295d95c822bad2f))
+* 앨범 트랙 행 성인 배지 겹침·공백·위치 뒤바뀜 수정 ([#201](https://github.com/oneulddu/Retrine/issues/201)) ([274c19a](https://github.com/oneulddu/Retrine/commit/274c19a026f85736332274ae2336652bd24a0baa))
+* 움직이는 앨범 커버 진입 시 노출·사이징 경합 점프 수정 ([#187](https://github.com/oneulddu/Retrine/issues/187)) ([b3d70a3](https://github.com/oneulddu/Retrine/commit/b3d70a31695d1a16b306d82662d7cbbcd35de694))
+* 이슈 번역 스크립트의 구조 HTML 처리와 타임아웃 재시도 추가 ([db1a4f0](https://github.com/oneulddu/Retrine/commit/db1a4f04c2fc79ab88a696bd109300f7d53695a3))
+* 재설계 메뉴 지연 요소 완료 보장과 시트 레이아웃 재요청 제한 ([#205](https://github.com/oneulddu/Retrine/issues/205)) ([0de995e](https://github.com/oneulddu/Retrine/commit/0de995ebc4a9b3749b1eadd9582c78351ae4c8dc))
+* 재설계 미니 플레이어 착지 핸드오프 깜빡임 수정 ([#203](https://github.com/oneulddu/Retrine/issues/203)) ([bf19790](https://github.com/oneulddu/Retrine/commit/bf19790ec8c973478b1ace88e83b5e1ff34d93df))
+
+<!-- en -->
+**English**
+
+### Fixes
+
+* Added support for 48/88.2/96 kHz Spotify output in Karaoke ([5aad0e2](https://github.com/oneulddu/Retrine/commit/5aad0e288aa55f24ccdb658804ae128ae3747734))
+* Fix legacy src path in backend localization tests ([#208](https://github.com/oneulddu/Retrine/issues/208)) ([5133f06](https://github.com/oneulddu/Retrine/commit/5133f06d26b1cb862c507ee30605f343e0d799c5))
+* Added UI and settings localization for Spanish, Vietnamese, and Russian ([#207](https://github.com/oneulddu/Retrine/issues/207)) ([c4bf7e4](https://github.com/oneulddu/Retrine/commit/c4bf7e4458b72edf8a6d5e768295d95c822bad2f))
+* Fixed explicit badge overlapping, spacing, and swapped positioning in album track rows. ([#201](https://github.com/oneulddu/Retrine/issues/201)) ([274c19a](https://github.com/oneulddu/Retrine/commit/274c19a026f85736332274ae2336652bd24a0baa))
+* Fixed layout jumping caused by display and sizing race conditions when opening animated album covers. ([#187](https://github.com/oneulddu/Retrine/issues/187)) ([b3d70a3](https://github.com/oneulddu/Retrine/commit/b3d70a31695d1a16b306d82662d7cbbcd35de694))
+* Added structured HTML handling and timeout retries to the issue translation script ([db1a4f0](https://github.com/oneulddu/Retrine/commit/db1a4f04c2fc79ab88a696bd109300f7d53695a3))
+* Ensured completion of deferred elements in redesigned menus and limited sheet layout re-requests. ([#205](https://github.com/oneulddu/Retrine/issues/205)) ([0de995e](https://github.com/oneulddu/Retrine/commit/0de995ebc4a9b3749b1eadd9582c78351ae4c8dc))
+* Fixed flickering during the redesigned mini-player landing handoff. ([#203](https://github.com/oneulddu/Retrine/issues/203)) ([bf19790](https://github.com/oneulddu/Retrine/commit/bf19790ec8c973478b1ace88e83b5e1ff34d93df))
+
 ## [1.0.2-beta.3](https://github.com/oneulddu/Retrine/compare/v1.0.2-beta.2...v1.0.2-beta.3) (2026-12-14)
 
 
