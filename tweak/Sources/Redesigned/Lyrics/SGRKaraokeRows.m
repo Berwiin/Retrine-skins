@@ -534,6 +534,10 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
     NSUInteger _blurTurn;     // only the last ease may retire the filter or cache its output
 }
 
+#if SG_CLOVER
+- (NSArray<UIView *> *)lyricWords { return _lyricWords; }
+#endif
+
 // VoiceOver's actions on the line: Meaning first where it has one, then Copy line, Share line, Share as card and Edit
 // line, each the menu's own item. A line with nothing to copy, and a backing row, offer none.
 - (void)buildActions {

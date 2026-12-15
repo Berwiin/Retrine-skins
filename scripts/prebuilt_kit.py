@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INPUTS = (
     "tweak/Sources/", "tweak/Makefile", "tweak/layout/", "extension/", "WireGuard/",
     "NativeDownloads/src/", "NativeDownloads/targets/", "NativeDownloads/tools/",
-    "vendor/audio/", ":(glob)icons/*.png", "scripts/build-extension.sh", "scripts/whats-new.sh",
+    "vendor/audio/", "vendor/clover-wgsl/", ":(glob)icons/*.png", "scripts/build-extension.sh", "scripts/whats-new.sh",
     "scripts/build-appgroups.sh", "scripts/add-icons.sh", "scripts/prebuilt_kit.py",
     "version.txt", "CHANGELOG.md",
     ":(exclude)tweak/Sources/Shared/Flags/SGFlagList.m",
@@ -194,7 +194,9 @@ def verify_kit(kit, check_inputs=False):
     return manifest, "ready"
 
 
-def check_ipa(ipa, kit, enable_pixie, enable_wireguard, check_inputs=False):
+def check_ipa(ipa, kit, enable_pixie, enable_wireguard, check_inputs=False, *, enable_clover=True):
+    if not enable_clover:
+        raise ValueError("prebuilt kits include Clover; CLOVER=0 requires building from source without --prebuilt")
     manifest, outcome = verify_kit(kit, check_inputs)
     if outcome != "ready":
         return outcome
@@ -304,7 +306,7 @@ def build(out, driver=False):
         if driver:
             variants += [("standard-driver", 0, 1), ("wireguard-driver", 1, 1)]
         for variant, wireguard, with_driver in variants:
-            run("gmake", "-C", "tweak", "stage", f"WIREGUARD={wireguard}", f"SG_DRIVER={with_driver}")
+            run("gmake", "-C", "tweak", "stage", "CLOVER=1", f"WIREGUARD={wireguard}", f"SG_DRIVER={with_driver}")
             target = stage / "tweak" / variant
             target.mkdir(parents=True)
             shutil.copy(ROOT / "tweak/.theos/obj/spotifyglass.dylib", target)
@@ -365,6 +367,7 @@ def main():
     check.add_argument("--kit", required=True, type=Path)
     check.add_argument("--enable-pixie", type=int, choices=(0, 1), required=True)
     check.add_argument("--enable-wireguard", type=int, choices=(0, 1), required=True)
+    check.add_argument("--enable-clover", type=int, choices=(0, 1), default=1)
     check.add_argument("--check-inputs", action="store_true")
     args = parser.parse_args()
     if args.command == "build":
@@ -374,7 +377,8 @@ def main():
         if args.command == "verify-extract":
             outcome = verify_extract(args.archive, args.out, args.sha256, args.expected_digest, args.check_inputs)
         else:
-            outcome = check_ipa(args.ipa, args.kit, args.enable_pixie, args.enable_wireguard, args.check_inputs)
+            outcome = check_ipa(args.ipa, args.kit, args.enable_pixie, args.enable_wireguard, args.check_inputs,
+                                enable_clover=args.enable_clover)
     except (OSError, ValueError, KeyError, EOFError, tarfile.TarError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         print(json.dumps({"outcome": "error", "message": str(error)}))
         return 1

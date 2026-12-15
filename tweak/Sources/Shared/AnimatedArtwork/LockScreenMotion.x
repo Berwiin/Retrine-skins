@@ -733,8 +733,7 @@ static void startLockMotion(void) {
         }];
         // Heard on the writing thread and handed to main without waiting: a main-queue observer makes every
         // background defaults write wait for main, which deadlocks launch while main waits on Spotify's CoreThread.
-        [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                    usingBlock:^(NSNotification *note) {
+        SGLockArtworkObserve(^(NSNotification *note) {
             SGPrefsChanged();
             if (SGLockScreenArtwork() == SGLockArtworkOff && atomic_load(&sg_choice) == SGLockArtworkOff) return;
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -768,7 +767,7 @@ static void startLockMotion(void) {
                     }
                 }
             });
-        }];
+        });
     }
 }
 

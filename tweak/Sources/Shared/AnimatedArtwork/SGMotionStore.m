@@ -100,6 +100,8 @@ void SGMotionMakeFile(NSURL *file, BOOL (^write)(void), void (^done)(BOOL)) {
             ok = [NSFileManager.defaultManager createDirectoryAtURL:folder() withIntermediateDirectories:YES attributes:nil error:nil];
             if (ok) { trim(); ok = write(); }
         }
+        // A clear can start during a synchronous encode. Leave that file unpinned for the queued clear.
+        if (generation != atomic_load(&sg_clearGeneration)) ok = NO;
         if (ok) { handOff(file, nil); trim(); }
         done(ok);
     });

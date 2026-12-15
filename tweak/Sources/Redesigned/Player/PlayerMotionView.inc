@@ -1,5 +1,8 @@
 @interface SGRPlayerMotionView : UIView <SGPlayerStateObserver>
 @property (nonatomic, readonly) BOOL inkMoving;
+#if SG_CLOVER
+@property (nonatomic, readonly) AVPlayerItem *shaderItem;
+#endif
 @property (nonatomic) CGFloat screenHeight;
 // Plays inside the cover, filling it: no foot, dim or blur. Set before -playFile:poster:.
 @property (nonatomic) BOOL inCover;
@@ -61,6 +64,10 @@
     BOOL _looperWatched;
     AVPlayerItem *_watchedItem;   // the item the player has, watched for failing
 }
+
+#if SG_CLOVER
+- (AVPlayerItem *)shaderItem { return _player.currentItem; }
+#endif
 
 // What fades is the effect views' effect, never their alpha or an ancestor's: UIKit draws a blur under a
 // fading alpha or a mask wrongly or not at all.

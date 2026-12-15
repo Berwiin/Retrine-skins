@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import plistlib
 import struct
@@ -99,6 +100,20 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual((result.returncode, json.loads(result.stdout)["outcome"]), (3, "source_required"))
         self.assertFalse(self.out.exists())
 
+    def test_translator_sources_but_not_local_archives_invalidate_kit(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        (self.root / ".gitignore").write_bytes((prebuilt_kit.ROOT / ".gitignore").read_bytes())
+        crate = self.root / "vendor/clover-wgsl"
+        (crate / "src").mkdir(parents=True)
+        source = crate / "src/lib.rs"
+        source.write_text("pub fn translate() {}")
+        before = prebuilt_kit.compiled_inputs_sha256(self.root)
+        (crate / "build/ios").mkdir(parents=True)
+        (crate / "build/ios/libclover_wgsl.a").write_bytes(b"local build")
+        self.assertEqual(prebuilt_kit.compiled_inputs_sha256(self.root), before)
+        source.write_text("pub fn translate() -> bool { true }")
+        self.assertNotEqual(prebuilt_kit.compiled_inputs_sha256(self.root), before)
+
 
 class CompatibilityTests(unittest.TestCase):
     def setUp(self):
@@ -129,6 +144,13 @@ class CompatibilityTests(unittest.TestCase):
         if companion:
             self.manifest["pixie_companions"].append({"path": name, **companion})
         (self.kit / "manifest.json").write_text(json.dumps(self.manifest))
+
+    def test_source_only_clover_opt_out_rejected_before_assembly(self):
+        run = subprocess.run(["bash", prebuilt_kit.ROOT / "scripts/pipeline.sh", self.ipa,
+                              "--prebuilt", self.kit, "--no-flex"], capture_output=True, text=True,
+                             env={**os.environ, "CLOVER": "0", "WIREGUARD": "0"})
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("prebuilt kits include Clover; CLOVER=0 requires building from source", run.stdout + run.stderr)
 
     def test_new_identity_needs_source_only_for_profiled_build(self):
         self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, True, False), "source_required")

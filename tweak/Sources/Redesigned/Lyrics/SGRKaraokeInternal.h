@@ -62,6 +62,9 @@ static const double kBreakCollapse = 0.5;
 @end
 
 @interface SGRKaraokeLineView : UIView
+#if SG_CLOVER
+@property (nonatomic, readonly) NSArray<UIView *> *lyricWords;
+#endif
 @property (nonatomic, readonly) SGKaraokeLine *line;
 // Laid against the right edge: a line written right to left, or a second voice's written left to
 // right. A backing row keeps to the edge of the line it hangs under, whatever script each is in.

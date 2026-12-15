@@ -89,6 +89,9 @@ install_name_tool -change /Library/Frameworks/CydiaSubstrate.framework/CydiaSubs
 # The license notice tweak/Makefile stages beside the strings, which a cache unpacked from a build
 # without WireGuard lacks; a build without it carries no notice.
 rsync -a --delete --exclude=flags.plist "$ROOT/tweak/layout/Library/Application Support/Retrine.bundle/" "$APP/Retrine.bundle/"
+if [ "${CLOVER:-1}" = 1 ]; then
+  cp "$ROOT/vendor/clover-wgsl/THIRD_PARTY_LICENSES.txt" "$APP/Retrine.bundle/Clover-THIRD_PARTY_LICENSES.txt"
+fi
 NOTICE="$APP/Retrine.bundle/WireGuard-THIRD_PARTY_LICENSES.txt"
 if [ "$WIREGUARD" = 1 ]; then
   cp "$ROOT/WireGuard/THIRD_PARTY_LICENSES.txt" "$NOTICE"

@@ -31,6 +31,9 @@
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/DJQueue.h"
 #import "Shared/Sing/Sing.h"
+#if SG_CLOVER
+#import "Shared/ShaderPort/SGShaderPort.h"
+#endif
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
@@ -238,6 +241,16 @@ static UIViewController *modSettingsPage(void) {
                                @"search",
                                SGL(@"settings.search.search_library.keywords", @"browse categories chips sort grid compact carousel"));
     SGWithNew(search, @"searchPage");
+#if SG_CLOVER
+    NSString *cloverTitle = SGL(@"clover.settings.title", @"Clover");
+    SGModRow *clover = foundBy(pageRow(cloverTitle, SGCloverSymbol, UIColor.systemGreenColor, ^UIViewController *{
+        SGModPage *page = [[SGModPage alloc] initWithTitle:cloverTitle intro:nil sections:SGShaderPortSections() footer:nil];
+        page.tiles = YES;
+        return page;
+    }), namedFor(@"clover"), SGL(@"clover.settings.search", @"shaders Metal WGSL player lyrics lock screen"));
+    clover.tileImage = SGCloverTile();
+    clover.value = ^{ return SGShaderPortOn() ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off"); };
+#endif
     SGModRow *albums = foundByLook(looked, pageRow(SGL(@"settings.main.albums.title", @"Albums"), @"square.stack.fill", SGColorRGB(0x34C759), ^UIViewController *{ return SGRedesignedUIStored() ? SGRAlbumSettingsPage() : SGAlbumSettingsPage(); }),
                                @"albums",
                                SGL(@"settings.search.albums.keywords", @"album cover notes credits"));
@@ -255,6 +268,9 @@ static UIViewController *modSettingsPage(void) {
         foundByLook(looked, pageRow(SGL(@"settings.main.lyrics.title", @"Lyrics"), @"quote.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsSettingsPage(); }),
                 @"lyrics",
                 SGL(@"settings.search.lyrics.keywords", @"karaoke translation romanization furigana sync delay")),
+#if SG_CLOVER
+        clover,
+#endif
         albums,
         artists,
         playlists,

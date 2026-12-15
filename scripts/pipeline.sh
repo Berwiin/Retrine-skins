@@ -72,7 +72,7 @@ if [ -n "$PREBUILT" ]; then
   [ -f "$PREBUILT/tweak/$KIT_VARIANT/spotifyglass.dylib" ] \
     || { echo "the kit has no $KIT_VARIANT tweak (FLEX builds need a kit built with --driver)" >&2; exit 1; }
   python3 -B "$ROOT/scripts/prebuilt_kit.py" check-ipa "$IN" --kit "$PREBUILT" --check-inputs \
-      --enable-pixie "$PIXIE" --enable-wireguard "$WIREGUARD" \
+      --enable-pixie "$PIXIE" --enable-wireguard "$WIREGUARD" --enable-clover "${CLOVER-1}" \
     || { echo "the kit cannot assemble this IPA from these sources; build on a Mac without --prebuilt" >&2; exit 1; }
 fi
 

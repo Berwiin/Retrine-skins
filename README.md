@@ -175,6 +175,10 @@ uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
 기본 IPA 빌드에는 WireGuard가 포함되며, `WireGuard/go.mod`에 고정된 Go 버전이 정확히 필요합니다.
 `WIREGUARD=0`으로 빌드하면 WireGuard가 빠지고 Go도 필요 없습니다.
 
+기본 빌드에 포함되는 Clover 셰이더는 [SpyGdev/Clover](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1)
+(GPL-3.0)를 기반으로 합니다. 소스 빌드에는 Rust, Cargo와 `aarch64-apple-ios` 타깃이 필요합니다.
+`CLOVER=0`으로 소스에서 빌드하면 Clover와 Rust가 필요 없습니다. 사전 빌드 키트에는 Clover가 포함됩니다.
+
 복호화된 `.ipa`를 `ipa/`에 넣고(`Spotify-9.2.2.ipa`가 있으면 그것을 먼저 쓰며, 다른 파일은 `IPA=`로
 지정) 다음을 실행합니다.
 

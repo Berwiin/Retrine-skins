@@ -181,6 +181,12 @@ class BuildInputSelection(unittest.TestCase):
                 selected, _, _ = planner.plan(self.index, [path], False)
                 self.assertEqual(expected, "Sing model-free" in {entry["name"] for entry in selected})
 
+    def test_clover_host_checks_cover_rust_and_native_inputs(self):
+        for path in ("vendor/clover-wgsl/src/lib.rs", "vendor/clover-wgsl/Cargo.lock",
+                     "tweak/Sources/Shared/ShaderPort/SGPortRenderer.m", "tweak/Sources/Shared/ShaderPort/Draft.m"):
+            with self.subTest(path=path):
+                self.assertIn("Clover shaders", planner.selected_for(path, self.index))
+
     def test_player_python_runner_keeps_its_compiled_inputs(self):
         paths = [
             "tweak/Sources/Redesigned/Player/PlayerMix.x",

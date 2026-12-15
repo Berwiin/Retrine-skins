@@ -176,6 +176,10 @@ uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
 Default IPA builds include WireGuard and need the exact Go release pinned in `WireGuard/go.mod`.
 `WIREGUARD=0` leaves WireGuard out and needs no Go.
 
+Default builds include shaders adapted from [SpyGdev/Clover](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1)
+(GPL-3.0). Source builds need Rust, Cargo and the `aarch64-apple-ios` target.
+Build from source with `CLOVER=0` to omit Clover and avoid the Rust dependency. Prebuilt kits include Clover.
+
 Put the decrypted `.ipa` in `ipa/` (`Spotify-9.2.2.ipa` is picked first if present; choose another with
 `IPA=`), then:
 

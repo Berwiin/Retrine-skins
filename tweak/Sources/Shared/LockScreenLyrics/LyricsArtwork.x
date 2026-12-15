@@ -525,7 +525,11 @@ static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *l
     if (@available(iOS 26.0, *)) {
     id supplied = info[MPMediaItemPropertyArtwork], native = nativeArtwork(supplied);
     id animated = info[MPNowPlayingInfoProperty3x4AnimatedArtwork];
-    MPMediaItemArtwork *still = objc_getAssociatedObject(animated, &sg_stillKey) ?: SGLockMotionStillForInfo(info);
+    MPMediaItemArtwork *still = nil;
+#if SG_CLOVER
+    if (!SGShaderPortLockOverride())
+#endif
+        still = objc_getAssociatedObject(animated, &sg_stillKey) ?: SGLockMotionStillForInfo(info);
     if (!still && native == supplied) {
         %orig;
         return;
@@ -1058,8 +1062,7 @@ static void startLyricsArtwork(BOOL replay) {
         dim = layout == SGLyricsClipOverArtwork && SGFlag(SGKeyLockScreenDimArtwork, NO);
         textSize = lyricsTextSize();
         delay = SGKaraokeDelayMs();
-        [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                    usingBlock:^(NSNotification *note) {
+        SGLockArtworkObserve(^(NSNotification *note) {
             // The style, the layout and the lyrics' delay apply at once, and move the artwork or its next change.
             SGPrefsChanged();
             if (SGLockScreenArtwork() == SGLockArtworkOff && atomic_load(&choice) == SGLockArtworkOff) return;
@@ -1108,7 +1111,7 @@ static void startLyricsArtwork(BOOL replay) {
                 SGLog(@"lock lyrics: %@", !SGLockArtworkShowsLyrics(picked) ? @"no longer picked" : picked == SGLockArtworkLyrics ? @"picked" : @"picked over the moving artwork");
                 [observer playerStateDidChange:SGPlayerState()];
             });
-        }];
+        });
         // The lyrics view applies saved AI readings in its own notification handler. Hash only
         // after all observers have returned, whichever one received the notification first.
         [NSNotificationCenter.defaultCenter addObserverForName:SGLyricsAIResultDidChangeNotification object:nil queue:nil

@@ -2,6 +2,9 @@
 #import <objc/message.h>
 #include <stdatomic.h>
 #import "SGRField.h"
+#if SG_CLOVER
+#import "Redesigned/ShaderPort/SGRShaderPlayer.h"
+#endif
 #import "SGRMotionBudget.h"
 #import "SGRFlow.h"
 #import "SGRFluid.h"
@@ -455,6 +458,9 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     _fluidLayer.visibleRect = CGRectMake(bleed.left, bleed.top, bounds.size.width, visibleHeight);
     [CATransaction commit];
     if (changed && _backdropChanged && [self isFrontActive]) _backdropChanged(0);
+#if SG_CLOVER
+    SGRShaderFieldLayout(self);
+#endif
 }
 
 #pragma mark - the moving field

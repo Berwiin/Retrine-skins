@@ -53,6 +53,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-theos
+      - uses: ./.github/actions/setup-clover
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
           go-version-file: WireGuard/go.mod

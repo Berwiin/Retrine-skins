@@ -1116,7 +1116,7 @@ static BOOL sameText(NSString *a, NSString *b) {
     if (SGAccessibilityTextSize() && row.value) content.secondaryText = stackedValue(row);
     if (row.color) content.secondaryTextProperties.color = row.color;
     BOOL tile = row.symbol && !row.color && self.tiles;
-    if (tile) content.image = row.tint ? SGTileImageTinted(row.symbol, row.tint) : SGTileImage(row.symbol);
+    if (tile) content.image = row.tileImage ?: (row.tint ? SGTileImageTinted(row.symbol, row.tint) : SGTileImage(row.symbol));
     else if (!row.color) content.image = nil;
     showNew(cell, row, content);
     cell.contentConfiguration = content;

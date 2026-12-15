@@ -19,6 +19,9 @@ SGLockArtwork SGLockScreenArtwork(void) {
         // The old switch's YES and NO read as Moving artwork and Off, the enum's first two.
         static dispatch_once_t once;
         dispatch_once(&once, ^{ SGMigrateKey(SGKeyLockScreenMotion, SGKeyLockScreenArtwork); });
+#if SG_CLOVER
+        if (SGShaderPortLockOverride()) return SGLockArtworkOff;
+#endif
         return (SGLockArtwork)SGInt(SGKeyLockScreenArtwork, SGLockArtworkOff);
     }
     return SGLockArtworkOff;

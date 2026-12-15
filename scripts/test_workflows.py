@@ -29,6 +29,16 @@ class WorkflowTests(unittest.TestCase):
         for runner in (self.jobs["prebuilt-kit"]["runs-on"], self.watch["env"]["CURRENT_RUNNER"]):
             self.assertRegex(runner, r"inputs\.runner\s*\|\|\s*'macos-latest'")
 
+    def test_release_kit_can_resolve_actions_from_pre_clover_tags(self):
+        steps = self.jobs["prebuilt-kit"]["steps"]
+        available = {"./.github/actions/setup-theos"}
+        for step in steps:
+            action = step.get("uses", "")
+            if action.startswith("./"):
+                self.assertIn(action, available, "local actions resolve before step conditions")
+            if "rustup" in step.get("run", "") or "CLOVER_CARGO_HOME" in step.get("with", {}).get("path", ""):
+                self.assertEqual(step.get("if"), "hashFiles('vendor/clover-wgsl/Cargo.lock') != ''")
+
     def test_release_limits_write_access_by_job(self):
         self.assertEqual(self.release["permissions"], {})
         self.assertEqual(self.jobs["runner-watchdog"]["permissions"], {"actions": "write"})

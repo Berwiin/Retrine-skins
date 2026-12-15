@@ -17,6 +17,9 @@
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
+#if SG_CLOVER
+#import "Redesigned/ShaderPort/SGRShaderPlayer.h"
+#endif
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/PlayerEvents.h"
@@ -153,6 +156,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [self.view addSubview:_stage];
     _lyrics = [[SGRKaraokeView alloc] initWithFrame:CGRectZero];
     _lyrics.sizePlace = SGRLyricsPlaceFullScreen;
+#if SG_CLOVER
+    _lyrics.shaderCanvas = _field;
+#endif
     _lyrics.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [_stage addSubview:_lyrics];
     __weak SGRLandscapeLyricsController *weakSelf = self;
@@ -211,6 +217,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _stage.frame = CGRectMake(linesLeft, CGRectGetMinY(safe), CGRectGetMaxX(safe) - linesLeft, safe.size.height);
     _lyrics.frame = _stage.bounds;
     BOOL decorate = _bare && SGFlag(SGRKeyPlayerCoverCD, NO);
+#if SG_CLOVER
+    SGRShaderLandscape(_field, _cover, _bare);
+#endif
     if (!decorate && _cd) {
         [_cd removeFromSuperview];
         _cd = nil;

@@ -9,6 +9,8 @@ FLEX ?= 0
 FLEX_ARG := $(if $(filter 0,$(FLEX)),--no-flex,)
 WIREGUARD ?= 1
 export WIREGUARD
+CLOVER ?= 1
+export CLOVER
 PIXIE ?= 1
 export PIXIE
 ifeq ($(origin IPA),file)

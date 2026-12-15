@@ -18,6 +18,11 @@ python3 "$(dirname "$0")/extract-repeat.py" "$SRC" "$OUT/gen"
 
 # main.m first, so its constructor replaces the system's setter before the hooks wrap it.
 SDK=$(xcrun --sdk macosx --show-sdk-path)
+mode=${1:-}
+if [ "$mode" = --clover ]; then
+    set -- -DSG_CLOVER=1 -framework QuartzCore "$SRC/Shared/ShaderPort/SGPortLockOverride.m" \
+        "$SRC/Shared/ShaderPort/SGPortLockScreen.m" "$SRC/Shared/ShaderPort/SGShaderPortStore.m"
+fi
 xcrun clang -target $(uname -m)-apple-ios26.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -g -O0 -Wall -I"$OUT/gen" -I"$SRC" -I"$SRC/Shared/ArtistBlock" -I"$SRC/Shared/LockScreenLyrics" -I"$SRC/Shared/AnimatedArtwork" -I"$SRC/Shared/LiveActivity" \
     "$(dirname "$0")/main.m" "$(dirname "$0")/artwork.m" "$(dirname "$0")/publication-driver.m" "$(dirname "$0")/activity.m" "$(dirname "$0")/motion-dispatch-driver.m" \
@@ -26,10 +31,14 @@ xcrun clang -target $(uname -m)-apple-ios26.0-macabi -isysroot "$SDK" -iframewor
     "$SRC/Shared/Player/SGLastTrack.m" "$SRC/Core/SGFileHash.m" "$SRC/Shared/ArtistBlock/ArtistBlock.m" \
     "$SRC/Shared/LyricsBackground/LyricsBackground.m" \
     "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/Lyrics/Romanise.m" "$SRC/Shared/AdBlock/Protobuf.m" \
-    -framework UIKit -framework MediaPlayer -framework CoreGraphics -framework Accelerate -framework Network "$SRC/Core/SGDataRoot.m" -o "$OUT/now-playing"
+    -framework UIKit -framework MediaPlayer -framework CoreGraphics -framework Accelerate -framework Network "$SRC/Core/SGDataRoot.m" "$@" -o "$OUT/now-playing"
 
 skipHome=$(mktemp -d)
 trap 'rm -rf "$skipHome"' EXIT
+if [ "$mode" = --clover ]; then
+    TMPDIR="$skipHome" CFFIXED_USER_HOME="$skipHome" __CFPREFERENCES_AVOID_DAEMON=1 LSL=1 "$OUT/now-playing"
+    exit
+fi
 TMPDIR="$skipHome" CFFIXED_USER_HOME="$skipHome" __CFPREFERENCES_AVOID_DAEMON=1 ARTIST_SKIP=1 "$OUT/now-playing"
 __CFPREFERENCES_AVOID_DAEMON=1 CFFIXED_USER_HOME="$OUT" "$OUT/now-playing"
 __CFPREFERENCES_AVOID_DAEMON=1 CFFIXED_USER_HOME="$OUT" LSL=1 "$OUT/now-playing"

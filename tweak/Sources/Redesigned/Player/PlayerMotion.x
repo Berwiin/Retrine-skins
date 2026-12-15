@@ -320,6 +320,13 @@ static BOOL seen(UIView *view) {
 static SGRPlayerMotionView *sg_coverClip;   // a square clip, in the cover rather than behind the player
 static NSString *sg_track;   // the track playing
 static NSString *sg_shown;   // the track sg_motion is the clip of
+#if SG_CLOVER
+AVPlayerItem *SGRShaderMotionItem(void) {
+    if (![sg_shown isEqual:SGURIString(SGPlayerState().track.URI)]) return nil;
+    SGRPlayerMotionView *view = sg_coverClip ?: sg_motion;
+    return view.window && !view.hidden ? view.shaderItem : nil;
+}
+#endif
 static NSUInteger sg_begun;   // counts the walks begun, so a poster read for an earlier one is dropped
 static NSString *sg_noClip;   // the track whose walk found no clip, until another track's walk begins or its own finds one
 static NSString *sg_handoverTimedOut;   // track whose handover wait expired, so its still may show while lookup stays pending

@@ -27,6 +27,14 @@
 #import "Shared/Haptics/Haptics.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#if SG_CLOVER
+#import "Shared/ShaderPort/SGPortHost.h"
+#import "Redesigned/Player/Player.h"
+#import "Redesigned/Kit/SGRField.h"
+#import "Redesigned/ShaderPort/SGRShaderAtlas.inc"
+@interface SGRKaraokeView () <SGPortLyricsHost>
+@end
+#endif
 
 // The size of the words and the room between lines are the Lyrics page's (LyricsLook.h). The lines stand the Music
 // app's 32 pt in from the sides, as the player's title and bar do (Redesigned/Player/Player.h, SGRPlayerSideMargin).
@@ -129,6 +137,9 @@ typedef struct {
 @end
 
 @implementation SGRKaraokeView {
+#if SG_CLOVER
+    SGRShaderLyricsState *_shaderState;
+#endif
     UIScrollView *_scroll;
     UITapGestureRecognizer *_tap;
     BOOL _browsing;
@@ -1344,6 +1355,12 @@ static NSInteger plainRestPosition(SPTPlayerState *state) {
         [self placeLinesAnimated:NO];
     }
     _placedHeight = self.bounds.size.height;
+#if SG_CLOVER
+    if (!_sample && _sizePlace != SGRLyricsPlaceNone) {
+        _shaderState.layout++;
+        SGShaderPortAttach(self, SGShaderPortSpotLyrics, NO);
+    }
+#endif
 }
 
 // The lines fade out above the bottom row (the mic and the extras button) and stay clear under
@@ -2395,6 +2412,10 @@ static char kTranslationCoverContext;
 - (CGFloat)restingAnchor {
     return _anchorTop > 0 ? _anchorTop : self.bounds.size.height * kAnchor;
 }
+
+#if SG_CLOVER
+#import "Redesigned/ShaderPort/SGRShaderLines.inc"
+#endif
 
 - (CGFloat)lineAscent {
     return _font.ascender;

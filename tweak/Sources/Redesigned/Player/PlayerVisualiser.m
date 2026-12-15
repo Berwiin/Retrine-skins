@@ -167,7 +167,7 @@ static const float kBehindLyricsRate = 30, kStillRate = 15;
 static NSUInteger sg_readers;
 
 // The reader on while any eligible view follows a playing stream, including silence awaiting new sound.
-static void needReader(BOOL need) {
+void SGRNeedSpectrumReader(BOOL need) {
     if (need) {
         if (sg_readers++ == 0) {
             SGRSpectrumPrepare();
@@ -365,7 +365,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [_link invalidate];
     [_wakeTimer invalidate];
-    if (_reading) needReader(NO);
+    if (_reading) SGRNeedSpectrumReader(NO);
 }
 
 - (void)stopRendering {
@@ -942,7 +942,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         _idle = NO;
         _last = 0;
     }
-    needReader(reading);
+    SGRNeedSpectrumReader(reading);
 }
 
 - (void)setMoving:(BOOL)moving {

@@ -48,6 +48,100 @@
 
 "bulk.title" = "Traducir letras en lote";
 
+"clover.draft.compile" = "Error al compilar WGSL.";
+"clover.draft.export" = "Este borrador necesita una exportación de Workshop con Metal generado. Revisa bibliotecas, imágenes y etiquetas.";
+"clover.draft.feature" = "Función de borrador no compatible: %@. Importa un Workshop JSON generado en su lugar.";
+"clover.draft.params" = "Parámetros o atributos WGSL no válidos. Clover proporciona los puntos de entrada y los enlaces del shader.";
+"clover.draft.source" = "Se esperaba un manifiesto de reproductor de Contract 1 y código fuente WGSL en UTF-8.";
+"clover.draft.zip" = "Elige un ZIP de borrador válido que contenga manifest.json y shader.wgsl (máximo 16 KB y 128 KB).";
+
+"clover.import.added" = "Se añadió %@ a %@.";
+"clover.import.disabled" = "Se añadió %@ a %@. Activa Clover para usarlo.";
+"clover.import.failure" = "Error al importar";
+"clover.import.manifest" = "Un manifiesto por sí solo no puede ejecutarse. Selecciona un ZIP de borrador WGSL o un Workshop JSON con Metal generado.";
+"clover.import.metal" = "Metal no está disponible.";
+"clover.import.size" = "Elige un archivo legible y no vacío de hasta 8 MB.";
+"clover.import.success" = "Importado";
+"clover.import.tabbar" = "Clover no dibuja shaders en la barra de pestañas.";
+"clover.import.unsupported" = "Archivo no compatible. Para WGSL, selecciona todo el ZIP del borrador en lugar de un archivo suelto de su interior.";
+"clover.import.use" = "Usar ahora";
+
+"clover.library.contract" = "Contrato de shader no compatible.";
+"clover.library.fragment" = "No hay función de fragmento en el archivo.";
+"clover.library.image" = "Ranura de imagen o nombre de archivo no válido.";
+"clover.library.images" = "Faltan imágenes: %@";
+"clover.library.kind" = "Tipo de shader desconocido.";
+"clover.library.missing" = "%@ (falta)";
+"clover.library.package" = "Paquete no válido o falta el código fuente Metal generado.";
+"clover.library.prism" = "Prism (integrado)";
+"clover.library.read" = "No se pudo leer el archivo.";
+"clover.library.sidecar" = "Archivo sidecar JSON no válido.";
+"clover.library.style" = "Estilo de pantalla de bloqueo no válido o no compatible.";
+"clover.library.vertex" = "No hay función de vértice en el archivo (el shader debe incluir la suya propia).";
+
+"clover.lock.cache" = "Comprobando caché…";
+"clover.lock.card" = "Tarjeta lista";
+"clover.lock.cards" = "Tarjetas listas";
+"clover.lock.clip" = "Clip listo";
+"clover.lock.clip_failed" = "Error en el clip";
+"clover.lock.encoding" = "Error al codificar la tarjeta";
+"clover.lock.foreground" = "Esperando primer plano";
+"clover.lock.partial" = "Caché parcial";
+"clover.lock.preparing_cards" = "Preparando tarjetas";
+"clover.lock.preparing_clip" = "Preparando clip…";
+"clover.lock.preview" = "Preparando vista previa…";
+"clover.lock.preview_failed" = "Error en la vista previa";
+"clover.lock.support" = "Esperando compatibilidad con portadas 3:4";
+"clover.lock.unavailable" = "Tarjeta no disponible";
+
+"clover.metal.background" = "Enlaces de fondo de letras no compatibles.";
+"clover.metal.binding" = "Enlace de fragmento no compatible: %@";
+"clover.metal.compile" = "El código fuente de Metal no compiló.";
+"clover.metal.decode" = "No se puede decodificar %@";
+"clover.metal.frame" = "No se pudo codificar el fotograma de Metal.";
+"clover.metal.functions" = "Se esperaba una función de vértice y otra de fragmento de Metal.";
+"clover.metal.inputs" = "Solo se admiten entradas texture2d de solo lectura en float o half.";
+"clover.metal.layouts" = "Diseños de fotograma de estado en conflicto.";
+"clover.metal.lines" = "Enlaces de líneas de letras no compatibles.";
+"clover.metal.map" = "No se puede renderizar el mapa de letras.";
+"clover.metal.queue" = "Cola de comandos de Metal no disponible.";
+"clover.metal.reflection" = "Reflexión del pipeline de Metal no disponible.";
+"clover.metal.render" = "Metal no pudo renderizar este shader.";
+"clover.metal.sampler" = "No se pudo asignar un sampler.";
+"clover.metal.scale" = "No se puede escalar el fondo.";
+"clover.metal.stage" = "Falta la etapa de fondo de letras.";
+"clover.metal.state" = "Paso de estado no válido.";
+"clover.metal.texture" = "No se pudo asignar una textura.";
+"clover.metal.textures" = "Enlaces de texturas de estado en conflicto.";
+"clover.metal.uniform" = "Se esperaba una estructura uniform constante en fragment buffer(0).";
+"clover.metal.vertex" = "La función de vértice debe generar un triángulo únicamente a partir de vertex_id.";
+
+"clover.settings.adjust" = "Ajustar shader seleccionado";
+"clover.settings.card" = "Tarjeta sincronizada en pantalla de bloqueo";
+"clover.settings.count" = "Importados: %lu";
+"clover.settings.discord" = "Discord";
+"clover.settings.enable" = "Activar Clover";
+"clover.settings.formats" = "ZIP de borrador WGSL, Workshop JSON o código Metal";
+"clover.settings.github" = "GitHub";
+"clover.settings.import" = "Importar shader desde Archivos";
+"clover.settings.info" = "Importa un ZIP de borrador WGSL, paquete Workshop JSON o archivo Metal desde Archivos. Clover compila los shaders en tu dispositivo. Pueden reaccionar a la música, la posición de reproducción y los colores de la portada. Los vídeos de la pantalla de bloqueo se preparan mientras Spotify está activo.";
+"clover.settings.issues" = "Problemas: %lu";
+"clover.settings.lock" = "Shader de pantalla de bloqueo";
+"clover.settings.lock_note" = "Reemplaza la portada y las letras de la pantalla de bloqueo hasta desactivarlo";
+"clover.settings.lyrics" = "Shader de letras";
+"clover.settings.lyrics_note" = "Estiliza las letras o su fondo en el reproductor, a pantalla completa y en horizontal";
+"clover.settings.no_params" = "Selecciona primero un shader con parámetros ajustables.";
+"clover.settings.player" = "Shader del reproductor";
+"clover.settings.player_note" = "Dibuja sobre el fondo del reproductor";
+"clover.settings.power" = "El modo de bajo consumo pausa los shaders.";
+"clover.settings.redesign" = "Activa Interfaz rediseñada y reinicia Spotify para usar shaders dentro de la app";
+"clover.settings.rescan" = "Volver a escanear biblioteca";
+"clover.settings.reset" = "Restablecer valores predeterminados";
+"clover.settings.search" = "shaders shader Metal WGSL reproductor letras pantalla bloqueo";
+"clover.settings.select" = "Selecciona un shader para cada superficie a continuación";
+"clover.settings.telegram" = "Telegram";
+"clover.settings.title" = "Clover";
+
 "common.add" = "Añadir";
 
 "common.cancel" = "Cancelar";

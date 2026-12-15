@@ -205,6 +205,9 @@ static _Thread_local BOOL stalePoster;
 static BOOL readOnPoster;
 static dispatch_semaphore_t sampledMode, resumePoster;
 SGLockArtwork SGLockScreenArtwork(void) {
+#if SG_CLOVER
+    if (SGShaderPortLockOverride()) return SGLockArtworkOff;
+#endif
     if (stalePoster) {
         if (!readOnPoster) {
             readOnPoster = YES;
@@ -496,6 +499,9 @@ static void finishPosterWith(UIImage *poster) {
     done(poster);
 }
 static void finishPoster(void) { finishPosterWith(blue); }
+#if SG_CLOVER
+#import "../shader-port/lock.inc"
+#endif
 #define await HarnessRunUntil
 static NSString *coverURL(NSString *key) {
     return [@"https://cover.invalid/" stringByAppendingString:key];
