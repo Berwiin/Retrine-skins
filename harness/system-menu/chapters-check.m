@@ -119,6 +119,16 @@ BOOL SGPlayerMenuOffersAnimatedArtwork(void) { return NO; }
 BOOL SGPlayerMenuAnimatedArtwork(void) { return NO; }
 void SGPlayerMenuSetAnimatedArtwork(BOOL on) {}
 void SGPlayerMenuMarkPlayers(void) {}
+static BOOL playerSheet, classified;
+BOOL SGPlayerMenuIsPlayers(UIViewController *menu) { classified = YES; return playerSheet; }
+BOOL SGLocalFileIs(NSString *uri) { return NO; }
+NSDictionary *SGLocalFileInfo(NSString *uri) { return nil; }
+@interface SGSongMenuModel : NSObject @end
+@implementation SGSongMenuModel
++ (id)model:(id)sheet { return nil; }
+@end
+@interface SGSongMenuAlbum : NSObject @end
+@implementation SGSongMenuAlbum @end
 BOOL SGLyricsEnabled(void) { return NO; }
 NSString *SGKaraokePlayingTrack(void) { return nil; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return nil; }
@@ -200,6 +210,14 @@ NSArray<UIMenuElement *> *SGRAlbumCoverMenuItems(UIViewController *sheet) { retu
 @property (nonatomic, copy) NSString *pageLayoutKey;
 @property (nonatomic, copy) NSString *pageURI;
 @property (nonatomic) BOOL direct;
+@property (nonatomic) BOOL displayed;
+@property (nonatomic, weak) UIControl *spotify;
+@property (nonatomic, weak) UIViewController *presented;
+- (void)present;
+- (void)shown;
+- (UIDeferredMenuElement *)deferredRows;
+- (void)menuEnded;
+- (void)waitForRowsNamed:(NSString *)name requestSheet:(BOOL)request then:(dispatch_block_t)pick;
 @property (nonatomic, copy) SGRMenuItems items;
 @property (nonatomic, copy) dispatch_block_t pick;
 - (UIMenu *)menu;
@@ -213,6 +231,7 @@ NSArray<UIMenuElement *> *SGRAlbumCoverMenuItems(UIViewController *sheet) { retu
 - (void)storeRows;
 - (void)completeRowWaiters;
 @end
+#import "deferred-provider.h"
 
 @interface TestPlayerSession : SGRMenuSession
 @property (nonatomic, strong) SGRSheetRow *fired;
@@ -318,6 +337,96 @@ static SGRSheetRow *liveRow(NSString *title, NSString *identifier) {
     row.identifier = identifier;
     row.enabled = YES;
     return row;
+}
+
+static NSMutableArray<dispatch_block_t> *deadlines;
+void menuAfter(dispatch_time_t time, dispatch_queue_t queue, dispatch_block_t block) {
+    if (deadlines) [deadlines addObject:block];
+    else dispatch_after(time, queue, block);
+}
+
+static void checkAbandonedPage(void) {
+    SGRMenuSession *page = [SGRMenuSession new];
+    __attribute__((objc_precise_lifetime)) UIViewController *sheet = [UIViewController new];
+    page.presented = sheet;
+    MenuProvider provider = deferredProvider(page);
+    __block NSUInteger before = 0, after = 0;
+    provider(^(NSArray *rows) { before++; });
+    check(!before, @"page provider waits while presentation is still possible");
+    [page present];
+    check(before == 1, @"losing the page anchor releases the pending provider on reveal");
+    provider(^(NSArray *rows) { after++; });
+    check(after == 1, @"a provider requested after reveal completes immediately");
+    [page setValue:@[@[liveRow(@"Credits", @"39")]] forKey:@"groups"];
+    [page completeRowWaiters];
+    [page menuEnded];
+    check(before == 1 && after == 1, @"late page rows and dismissal cannot repeat either completion");
+}
+
+static void checkDeferredRows(dispatch_block_t done) {
+    deadlines = [NSMutableArray array];
+    UIControl *spotify = [UIControl new];
+    UIView *host = [UIView new];
+    SGRMenuAnchor *front = (id)SGRSystemMenuButtonIn(host, spotify, nil, nil, nil);
+    [front beginSession];
+    SGRMenuSession *first = front.session;
+    __block NSUInteger replaced = 0, cancelled = 0, picks = 0;
+    MenuProvider provider = deferredProvider(first);
+    provider(^(NSArray *rows) { replaced++; });
+    provider(^(NSArray *rows) { replaced++; });
+    [front beginSession];
+    check(replaced == 2, @"replacing the configuration releases both deferred elements");
+    SGRMenuSession *second = front.session;
+    deferredProvider(second)(^(NSArray *rows) { cancelled++; });
+    [second waitForRowsNamed:@"Credits" requestSheet:NO then:^{ picks++; }];
+    [second menuEnded];
+    check(cancelled == 1 && !picks, @"dismissal completes the element without prematurely firing a pending pick");
+    [second completeRowWaiters];
+    [first completeRowWaiters];
+    check(picks == 1 && cancelled == 1 && replaced == 2, @"late rows release only the pending pick");
+
+    [deadlines removeAllObjects];
+    [front beginSession];
+    SGRMenuSession *sync = front.session;
+    sync.displayed = YES;
+    __block NSUInteger live = 0;
+    [spotify addAction:[UIAction actionWithHandler:^(UIAction *action) {
+        check(deadlines.count != 0, @"the sheet fallback is armed when Spotify handles the tap");
+        [sync setValue:@[@[liveRow(@"Credits", @"39")]] forKey:@"groups"];
+        [sync completeRowWaiters];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    deferredProvider(sync)(^(NSArray *rows) {
+        live++;
+        check([actionTitles(rows) isEqual:@[@"Credits"]], @"the deferred element receives live Credits");
+    });
+    check(live == 1, @"synchronously delivered Spotify rows complete with live actions");
+    for (dispatch_block_t block in deadlines.copy) block();
+    check(live == 1, @"the request deadline does not repeat the synchronous completion");
+
+    [front beginSession];
+    [deadlines removeAllObjects];
+    __block NSUInteger expired = 0;
+    ChaptersButton *button = [ChaptersButton new];
+    SGRMenuSession *late = front.session;
+    late.spotify = button;
+    deferredProvider(late)(^(NSArray *rows) {
+        expired++;
+        check([actionTitles(rows) isEqual:@[@"Spotify's options did not load"]], @"missing display supplies the unavailable action");
+    });
+    check(!expired && !button.fires, @"building the menu waits for display without firing Spotify");
+    for (dispatch_block_t block in deadlines.copy) block();
+    check(expired == 1 && !button.fires, @"missing willDisplay ends the loading row without opening a sheet");
+    [late shown];
+    check(!button.fires, @"late display still gives UIKit its first turn");
+    dispatch_async(dispatch_get_main_queue(), ^{
+        check(button.fires == 1, @"late display requests Spotify's sheet on the next turn");
+        [late setValue:@[@[liveRow(@"Credits", @"39")]] forKey:@"groups"];
+        [late completeRowWaiters];
+        for (dispatch_block_t block in deadlines.copy) block();
+        check(expired == 1, @"late display and live rows do not repeat the expired completion");
+        deadlines = nil;
+        done();
+    });
 }
 
 static void checkSpotifyOptions(void) {
@@ -668,15 +777,49 @@ static void checkUnavailablePage(void) {
 }
 @end
 
+@interface _TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView : UITableView @end
+@implementation _TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView
+- (void)reloadData { [super reloadData]; }
+@end
+
+@interface SheetRoot : UIView
+@property (nonatomic) BOOL requested;
+@end
+@implementation SheetRoot
+- (void)setNeedsLayout { self.requested = YES; [super setNeedsLayout]; }
+@end
+
 static void checkSheet(void) {
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
     [prefs removeObjectForKey:SGKeyTrackMenuLayout];
     [prefs removeObjectForKey:SGKeyTrackMenuCatalog];
     __auto_type binder = [_TtCE24ContextMenu_InternalImplO23ContextMenu_InternalAPI15ContextMenuItem11TableBinder new];
     [binder setJamID:@"76"];
-    UITableView *table = [[UITableView alloc] initWithFrame:CGRectMake(0, 0, 390, 500) style:UITableViewStylePlain];
+    UITableView *table = [[_TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView alloc]
+        initWithFrame:CGRectMake(0, 0, 390, 500) style:UITableViewStylePlain];
+    UIViewController *owner = [UIViewController new];
+    SheetRoot *root = [SheetRoot new];
+    owner.view = root;
+    [root addSubview:table];
     table.dataSource = binder;
     table.delegate = binder;
+    id previous = [prefs objectForKey:SGKeySongMenuAlbum];
+    SGSetEnabled(SGKeySongMenuAlbum, NO);
+    classified = root.requested = NO;
+    [table reloadData];
+    check(!classified && !root.requested, @"an off-window reload neither consumes the player tap nor schedules layout");
+    __attribute__((objc_precise_lifetime)) UIWindow *window = [UIWindow new];
+    [window addSubview:root];
+    playerSheet = YES;
+    root.requested = NO;
+    [table reloadData];
+    check(classified && !root.requested, @"a visible redesigned player sheet without an album has no layout work");
+    SGSetEnabled(SGKeySongMenuAlbum, YES);
+    root.requested = NO;
+    [table reloadData];
+    check(root.requested, @"a reload revisits the enabled album header even without discovery");
+    playerSheet = NO;
+    SGSetEnabled(SGKeySongMenuAlbum, NO);
     binder.loading = YES;
     SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
     binder.loading = NO;
@@ -692,9 +835,16 @@ static void checkSheet(void) {
     NSIndexPath *top = [NSIndexPath indexPathForRow:0 inSection:0];
     [editor.dataSource tableView:editor moveRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0] toIndexPath:top];
     [binder setJamID:@" 99\n"];
-    SGSheetMenuWillReload(table);
+    root.requested = NO;
     [table reloadData];
+    check(root.requested, @"new Spotify rows request discovery without the album header");
+    SGSetEnabled(SGKeySongMenuAlbum, YES);
+    root.requested = NO;
     SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
+    check(!root.requested, @"installing the sheet order does not request another layout even with the header enabled");
+    if (previous) [prefs setObject:previous forKey:SGKeySongMenuAlbum];
+    else [prefs removeObjectForKey:SGKeySongMenuAlbum];
+    SGPrefsChanged();
     check([table numberOfRowsInSection:2] == 1 && [table numberOfRowsInSection:1] == 1,
           @"trimmed ID migration hides the same native item; notice survives");
     UITableViewCell *first = [table.dataSource tableView:table cellForRowAtIndexPath:top];
@@ -709,10 +859,10 @@ static void checkSheet(void) {
     check([[table.dataSource tableView:table cellForRowAtIndexPath:top].textLabel.text isEqual:@"Jam"] &&
           [table numberOfRowsInSection:2] == 1, @"reused native sheet reads a restored title rule instead of its previous paths");
     [prefs setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"spotify.id:39", @"spotify.title:Share", @"spotify.id:99"]} forKey:SGKeyTrackMenuLayout];
-    SGSheetMenuWillReload(table);
     [table reloadData];
     SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
     check([table numberOfRowsInSection:2] == 2, @"hiding every available action restores the sheet");
+    [root removeFromSuperview];
     [prefs removeObjectForKey:SGKeyTrackMenuLayout];
     [prefs removeObjectForKey:SGKeyTrackMenuCatalog];
 }
@@ -720,6 +870,7 @@ static void checkSheet(void) {
 static void runChecks(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     checkSheet();
+    checkAbandonedPage();
     checkSpotifyOptions();
     checkSpotifyIDShift();
     checkCachedIdentity();
@@ -988,7 +1139,7 @@ static void runChecks(void) {
 @interface ChaptersCheckApp : UIResponder <UIApplicationDelegate>
 @end
 @implementation ChaptersCheckApp
-- (void)startChecks { runChecks(); }
+- (void)startChecks { checkDeferredRows(^{ runChecks(); }); }
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     [self performSelector:@selector(startChecks) withObject:nil afterDelay:0];
     return YES;

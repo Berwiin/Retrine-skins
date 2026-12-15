@@ -61,6 +61,7 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cach
 - (NSArray<UIMenuElement *> *)rowElements;
 - (void)adoptSheet:(UIViewController *)sheet from:(UIViewController *)presenter completion:(dispatch_block_t)completion;
 @end
+#import "deferred-provider.h"
 
 static NSString *scenario(void) {
     NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
@@ -1183,18 +1184,7 @@ static BOOL noIcons(UIMenuElement *item) {
         SGHarnessBeginBackgroundWork();
         [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
         check(SGHarnessLiveTimers() == 1, @"unresolved rows arm one poll");
-        // Capture UIKit's deferred-provider boundary; the provider and row lifecycle remain production code.
-        Method factory = class_getClassMethod(UIDeferredMenuElement.class, @selector(elementWithUncachedProvider:));
-        IMP original = method_getImplementation(factory);
-        __block void (^provider)(void (^)(NSArray<UIMenuElement *> *));
-        IMP replacement = imp_implementationWithBlock(^id(id cls, void (^supplied)(void (^)(NSArray<UIMenuElement *> *))) {
-            provider = [supplied copy];
-            return ((id (*)(id, SEL, id))original)(cls, @selector(elementWithUncachedProvider:), supplied);
-        });
-        method_setImplementation(factory, replacement);
-        [session deferredRows];
-        method_setImplementation(factory, original);
-        imp_removeBlock(replacement);
+        MenuProvider provider = deferredProvider(session);
         __block NSArray<UIMenuElement *> *received;
         __block NSUInteger completions = 0;
         provider(^(NSArray<UIMenuElement *> *elements) { received = elements; completions++; });

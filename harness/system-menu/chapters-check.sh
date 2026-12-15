@@ -10,15 +10,21 @@ OUT=$(mktemp -d "${TMPDIR:-/tmp}/system-menu-chapters.XXXXXX")
 trap 'rm -rf "$OUT"' EXIT
 APP=$OUT/Check.app
 mkdir -p "$APP/Contents/MacOS"
-"$LOGOS" -c generator=internal "${CONTEXT_MENU_SOURCE:-$SRC/Redesigned/ContextMenu/ContextMenu.x}" > "$OUT/ContextMenu.m"
+cat > "$OUT/ContextMenu.m" <<'CLOCK'
+#import <UIKit/UIKit.h>
+void menuAfter(dispatch_time_t, dispatch_queue_t, dispatch_block_t);
+#define dispatch_after menuAfter
+CLOCK
+"$LOGOS" -c generator=internal "${CONTEXT_MENU_SOURCE:-$SRC/Redesigned/ContextMenu/ContextMenu.x}" >> "$OUT/ContextMenu.m"
 "$LOGOS" -c generator=internal "$SRC/Shared/ContextMenu/SheetMenu.x" > "$OUT/SheetMenu.m"
+"$LOGOS" -c generator=internal "$SRC/Shared/Player/SongMenu.x" > "$OUT/SongMenu.m"
 "$LOGOS" -c generator=internal "${PLAYER_LYRIC_LINE_SOURCE:-$SRC/Redesigned/Player/PlayerLyricLine.x}" > "$OUT/PlayerLyricLine.m"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -I"$SRC" -I"$SRC/Redesigned/ContextMenu" -I"$SRC/Redesigned/Player" -I"$SRC/Shared/Player" -I"$HERE/.." \
     -iquote "$SRC/Core" -Wall -Wno-unused-parameter -Wno-deprecated-declarations \
-    "$OUT/ContextMenu.m" "$OUT/PlayerLyricLine.m" "$HERE/chapters-check.m" \
+    "$OUT/ContextMenu.m" "$OUT/PlayerLyricLine.m" "$OUT/SongMenu.m" "$HERE/chapters-check.m" \
     "$SRC/Redesigned/Player/PlayerMenu.m" "$SRC/Shared/ContextMenu/MenuLayout.m" \
     -I"$SRC/Shared/ContextMenu" "$OUT/SheetMenu.m" "$SRC/Shared/ContextMenu/MenuSettings.m" \
     "$SRC/Redesigned/ContextMenu/FireControl.m" "$SRC/Shared/ContextMenu/SGRContextMenuRows.m" \

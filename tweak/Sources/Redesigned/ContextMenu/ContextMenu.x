@@ -325,6 +325,7 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 @implementation SGRMenuFront
 
 - (void)beginSession {
+    [self.session menuEnded];
     SGRMenuSession *session = [SGRMenuSession new];
     session.direct = YES;
     session.opened = YES;
@@ -440,7 +441,7 @@ static void raiseHost(UIView *container) {
     NSArray<NSArray<SGRSheetRow *> *> *_groups;
     __weak UITableView *_table;
     // Run once the rows are read: More's items, a quick pick waiting for its row.
-    NSMutableArray<dispatch_block_t> *_whenRead;
+    NSMutableArray<dispatch_block_t> *_deferred, *_whenRead;
     // A quick pick is waiting for the rows, which keeps the poll going after the menu has gone.
     BOOL _waiting;
     SGRMenuLayout *_layout;
@@ -462,8 +463,6 @@ static void raiseHost(UIView *container) {
 
 - (instancetype)init {
     if (!(self = [super init])) return nil;
-    // The player's rows are in its menu's first level, so UIKit asks for them as the menu is built, before it is up.
-    _whenRead = [NSMutableArray array];
     _rowsActive = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(rowsResigned) name:UIApplicationWillResignActiveNotification object:nil];
@@ -489,9 +488,16 @@ static void raiseHost(UIView *container) {
     if (_rowsRequested) [self pollRows];
 }
 
+- (void)completeDeferredRows {
+    NSArray<dispatch_block_t> *pending = _deferred;
+    _deferred = nil;
+    for (dispatch_block_t block in pending) block();
+}
+
 - (void)completeRowWaiters {
     NSArray<dispatch_block_t> *waiting = _whenRead;
-    _whenRead = [NSMutableArray array];
+    _whenRead = nil;
+    [self completeDeferredRows];
     for (dispatch_block_t block in waiting) block();
 }
 
@@ -558,7 +564,6 @@ static void raiseHost(UIView *container) {
         [self reveal];
         return;
     }
-    if (!_whenRead) _whenRead = [NSMutableArray array];
     SGRMenuAnchor *anchor = self.anchor;
     if (!anchor.window || !self.presented.presentingViewController) {
         SGLog(@"system menu: the ⋯ left the screen before its menu could open, Spotify's sheet shown");
@@ -614,7 +619,6 @@ static void raiseHost(UIView *container) {
 - (void)shown {
     if (self.displayed) return;
     self.displayed = YES;
-    if (!_whenRead) _whenRead = [NSMutableArray array];
     if (self.direct) {
         SGLog(@"system menu: the player's menu is up %.3f s after the touch down on its ⋯ (Spotify's sheet not asked for yet)",
               CACurrentMediaTime() - self.touchedAt);
@@ -641,15 +645,15 @@ static void raiseHost(UIView *container) {
     // Speed and pitch's sheet test (and Edit info's) counts the ⋯'s touch, which the menu kept from Spotify's ⋯.
     if (self.libraryCreate) noteCreateSource(self.spotify);
     else SGPlayerMenuMarkPlayers();
-    if (self.libraryCreate) sg_dispatchingCreate = self;
-    NSString *how = SGRFireControl(self.spotify);
-    if (sg_dispatchingCreate == self) sg_dispatchingCreate = nil;
-    SGLog(@"system menu: Spotify's sheet asked for, %.3f s after the touch down, by %@", _requestedAt - self.touchedAt, how);
     __weak SGRMenuSession *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRequestWindow * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         SGRMenuSession *session = weakSelf;
         // The sheet up in the mod's window, or a newer request, ended this one; its old timeout must do nothing.
         if (!session || session->_arrived || (!session.libraryCreate && sg_requesting && sg_requesting != session)) return;
+        if (session->_groups) {
+            if (sg_requesting == session) sg_requesting = nil;
+            return;
+        }
         // Taken and being presented there (UIKit gave it a presenting controller), only not done yet: what waits goes
         // on to the rows' own bounded wait, as for a sheet that is up, so a pick made before keeps waiting for its row.
         if (session.presented.presentingViewController) {
@@ -673,6 +677,11 @@ static void raiseHost(UIView *container) {
         [session completeRowWaiters];
         [session refreshPlayerMenu];
     });
+    SGLog(@"system menu: asking for Spotify's sheet, %.3f s after the touch down", _requestedAt - self.touchedAt);
+    if (self.libraryCreate) sg_dispatchingCreate = self;
+    NSString *how = SGRFireControl(self.spotify);
+    if (sg_dispatchingCreate == self) sg_dispatchingCreate = nil;
+    SGLog(@"system menu: Spotify's sheet asked for, %.3f s after the touch down, by %@", _requestedAt - self.touchedAt, how);
 }
 
 // Spotify's sheet, asked for, on its way up from `presenter`: presented in the mod's window instead, unseen.
@@ -904,28 +913,32 @@ static UIMenu *findMenu(UIMenu *menu, NSString *identifier) {
     __weak SGRMenuSession *weakSelf = self;
     return [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
         SGRMenuSession *session = weakSelf;
-        if (!session || session->_groups) {
+        if (!session || session.ended || session.revealed || session->_groups || session->_failed || session->_rowsExhausted) {
             completion([session deferredChildren] ?: @[]);
             return;
         }
-        // Asked as the menu is built, before it is up: the sheet is asked for once it is (shown).
-        if (session.direct && session.displayed) [session requestSheet];
-        if (session->_failed || session->_rowsExhausted) {
-            completion([session unavailable]);
-            return;
+        if (!session->_deferred) {
+            session->_deferred = [NSMutableArray array];
+            // UIKit may wait for the provider before it delivers willDisplay.
+            if (session.direct && !session.displayed) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRequestWindow * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    SGRMenuSession *pending = weakSelf;
+                    if (!pending.displayed) [pending completeDeferredRows];
+                });
+            }
         }
         SGLog(@"system menu: Spotify's rows asked for before the sheet has them");
-        [session->_whenRead addObject:^{
+        [session->_deferred addObject:^{
             SGRMenuSession *read = weakSelf;
             completion([read deferredChildren] ?: @[]);
-            if (SGBelowiOS26()) return;
+            if (read.ended || read.revealed || (read.direct && !read.displayed) || SGBelowiOS26()) return;
             // UIKit can leave its loading row up although the rows were handed to it: the menu it shows is built
             // again after this one, and its deferred element is never asked (the songs liked by one artist, device
             // 2026-10-23). The visible menu is then given the rows in place of it, tried as the menu comes on screen.
             for (NSNumber *after in @[@0.15, @0.45, @0.9]) {
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                     SGRMenuSession *later = weakSelf;
-                    if (!later || later.ended) return;
+                    if (!later || later.ended || later.revealed) return;
                     [later.anchor.contextMenuInteraction updateVisibleMenuWithBlock:^UIMenu *(UIMenu *visible) {
                         UIMenu *group = later.items ? findMenu(visible, kMoreMenu) : visible;
                         return [group.children.firstObject isKindOfClass:UIDeferredMenuElement.class]
@@ -934,6 +947,7 @@ static UIMenu *findMenu(UIMenu *menu, NSString *identifier) {
                 });
             }
         }];
+        if (session.direct && session.displayed) [session requestSheet];
     }];
 }
 
@@ -1400,6 +1414,7 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
     self.ended = YES;
     void (^pick)(void) = self.pick;
     self.pick = nil;
+    [self completeDeferredRows];
     dispatch_async(dispatch_get_main_queue(), ^{
         UIViewController *presented = self.presented;
         if (self.revealed) return;
@@ -1487,8 +1502,10 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 }
 
 - (void)reveal {
-    if (self.revealed || !self.presented) return;
+    if (self.revealed) return;
     self.revealed = YES;
+    [self completeDeferredRows];
+    if (!self.presented) return;
     [self restorePresenterDimmers];
     if (self.libraryCreate && self.direct) {
         SGRDropdownDismissFrom(self.anchor);
