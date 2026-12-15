@@ -64,6 +64,7 @@ static const double kBreakCollapse = 0.5;
 @interface SGRKaraokeLineView : UIView
 #if SG_CLOVER
 @property (nonatomic, readonly) NSArray<UIView *> *lyricWords;
+@property (nonatomic, readonly) NSArray<UIView *> *lyricGlyphs;
 #endif
 @property (nonatomic, readonly) SGKaraokeLine *line;
 // Laid against the right edge: a line written right to left, or a second voice's written left to

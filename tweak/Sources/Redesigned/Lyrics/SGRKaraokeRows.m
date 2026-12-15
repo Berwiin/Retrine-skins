@@ -69,6 +69,7 @@ static UILabel *wordLabel(NSString *text, UIFont *font, UIColor *color, CGRect f
 // from the edge its script starts at.
 @interface SGRKaraokeWordView : UIView
 @property (nonatomic, readonly) SGKaraokeWord *word;
+@property (nonatomic, readonly) UIView *dim;
 @property (nonatomic, readonly) UIView *lit;   // a label, or for a word that waves a view of its letters
 @property (nonatomic) CGFloat offset;   // where the word starts along its line, rows laid end to end
 // Lit with the rest of its line at once rather than swept, and floated up with it over riseStart to
@@ -143,7 +144,7 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
     CGFloat over = sung >= 1 || waiting >= 1 ? 1 : MAX(0, (sung - waiting) / (1 - waiting));
     if (letters.count > 1) {
         NSMutableArray<UILabel *> *dim = [NSMutableArray array], *lit = [NSMutableArray array];
-        [self addSubview:lettersOf(letters, xs, font, [UIColor colorWithWhite:1 alpha:waiting], self.bounds.size, dim)];
+        _dim = lettersOf(letters, xs, font, [UIColor colorWithWhite:1 alpha:waiting], self.bounds.size, dim);
         _lit = lettersOf(letters, xs, font, [UIColor colorWithWhite:1 alpha:over], self.bounds.size, lit);
         _dimLetters = dim;
         _litLetters = lit;
@@ -155,12 +156,13 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
         }
         _waveHeight = font.pointSize * kWaveShare;
     } else {
-        [self addSubview:wordLabel(word.text, font, [UIColor colorWithWhite:1 alpha:waiting], self.bounds, rightToLeft)];
+        _dim = wordLabel(word.text, font, [UIColor colorWithWhite:1 alpha:waiting], self.bounds, rightToLeft);
         _lit = wordLabel(word.text, font, [UIColor colorWithWhite:1 alpha:over], self.bounds, rightToLeft);
     }
     // Hidden until the line is sung: a masked layer is drawn offscreen every frame even when the
     // mask leaves nothing of it, and a song has hundreds of words waiting their turn.
     _lit.hidden = YES;
+    [self addSubview:_dim];
     [self addSubview:_lit];
 
     CGFloat width = self.bounds.size.width + 2 * kGlowReach + kFillEdge;
@@ -213,7 +215,7 @@ static void colorGlyphs(UIView *view, UIColor *color, BOOL outline) {
     _drawingStyle = style;
     _styleAccent = SGRAccent();
     if (style == SGRLyricsDrawingOutline) {
-        for (UIView *view in self.subviews) if (view != _lit) colorGlyphs(view, nil, YES);
+        colorGlyphs(_dim, nil, YES);
         return;
     }
     if (style == SGRLyricsDrawingNeon) {
@@ -535,7 +537,24 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
 }
 
 #if SG_CLOVER
+@synthesize lyricGlyphs = _lyricGlyphs;
 - (NSArray<UIView *> *)lyricWords { return _lyricWords; }
+
+// The lit run owns its sweep mask; ruby labels ride the word, outside both glyph runs.
+- (NSArray<UIView *> *)lyricGlyphs {
+    if (!_lyricGlyphs) {
+        NSMutableArray *runs = [NSMutableArray arrayWithCapacity:_lyricWords.count];
+        for (SGRKaraokeWordView *word in _lyricWords) {
+            UIView *glyphs = [[UIView alloc] initWithFrame:word.bounds];
+            [word insertSubview:glyphs atIndex:0];
+            [glyphs addSubview:word.dim];
+            [glyphs addSubview:word.lit];
+            [runs addObject:glyphs];
+        }
+        _lyricGlyphs = runs;
+    }
+    return _lyricGlyphs;
+}
 #endif
 
 // VoiceOver's actions on the line: Meaning first where it has one, then Copy line, Share line, Share as card and Edit

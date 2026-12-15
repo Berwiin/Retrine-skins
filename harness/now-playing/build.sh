@@ -21,7 +21,11 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 mode=${1:-}
 if [ "$mode" = --clover ]; then
     set -- -DSG_CLOVER=1 -framework QuartzCore "$SRC/Shared/ShaderPort/SGPortLockOverride.m" \
-        "$SRC/Shared/ShaderPort/SGPortLockScreen.m" "$SRC/Shared/ShaderPort/SGShaderPortStore.m"
+        -framework WebKit -framework Metal -framework CoreMotion -framework CoreVideo -framework AVFoundation -framework CoreMedia \
+        -framework CoreText -framework ImageIO "$(dirname "$0")/../shader-port/lock-driver.m" \
+        "$(dirname "$0")/../shader-port/live.m" "$SRC/Shared/ShaderPort/SGShaderPortStore.m" \
+        "$SRC/Shared/ShaderPort/SGPortRenderer.m" "$SRC/Shared/ShaderPort/SGPortLine.m" \
+        "$SRC/Redesigned/ShaderPort/SGRShaderSound.m" "$SRC/Redesigned/Player/SGRSpectrum.m"
 fi
 xcrun clang -target $(uname -m)-apple-ios26.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -g -O0 -Wall -I"$OUT/gen" -I"$SRC" -I"$SRC/Shared/ArtistBlock" -I"$SRC/Shared/LockScreenLyrics" -I"$SRC/Shared/AnimatedArtwork" -I"$SRC/Shared/LiveActivity" \

@@ -33,6 +33,7 @@
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/ShaderPort/SGRShaderAtlas.inc"
 @interface SGRKaraokeView () <SGPortLyricsHost>
+- (void)sg_syncShaderGeometry;
 @end
 #endif
 
@@ -966,6 +967,9 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
     [self stir];    // follow the presentation-layer offset and finish any budgeted rows
     [self showLinesInSight];
+#if SG_CLOVER
+    [self sg_syncShaderGeometry];
+#endif
 }
 
 // The Music app decides on its controls here, by the flick the finger leaves: toward the lines to come hides them, back toward the ones sung brings them back.
@@ -1202,6 +1206,9 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
 - (void)displayTick:(CADisplayLink *)link {
     _displayTarget = link.targetTimestamp;
     [self tick];
+#if SG_CLOVER
+    [self sg_syncShaderGeometry];
+#endif
     _displayTarget = 0;
 }
 

@@ -11,11 +11,15 @@ static void checkSpectrum(void) {
     for (int i=0; i<4096; i++) samples[i] = .7*sin(2*M_PI*440*i/48000.);
     SGRSpectrumPrepare();
     SGRSpectrumFeed(samples,4096,48000);
-    CHECK(SGRShaderSound(bands,bins,wave));
+    uint64_t generation = SGRShaderSound(0,bands,bins,wave);
+    CHECK(generation);
     CHECK(wave[0] == samples[3584] && wave[255] == samples[4092]);
     int peak = 0;
     for (int i=1; i<128; i++) if (bins[i]>bins[peak]) peak = i;
     CHECK(peak >= 47 && peak <= 51 && bins[peak] > .5);
+    bins[peak] = .125;
+    wave[0] = 0;
+    CHECK(SGRShaderSound(generation,bands,bins,wave) == generation && bins[peak] == .125 && wave[0] == 0);
 }
 
 static SGPortLine *fixture(id<MTLDevice> device, NSDictionary *manifest) {
@@ -94,7 +98,7 @@ static void checkBindings(void) {
         "vertex float4 cloverVertex(uint i [[vertex_id]]) {return float4(float2((i<<1)&2u,i&2u)*2-1,0,1);}"
         "fragment float4 other() {return float4(0);}"
         "fragment float4 cloverFragment(constant Frame& f [[buffer(0)]],"
-        "texture2d<float> cloverPreviousTexture [[texture(4)]],texture2d<float> cloverSoundTexture [[texture(3)]]) {"
+        "texture2d<float> cloverPreviousTexture [[texture(4)]],texture2d<float> cloverSoundTexture [[texture(2)]]) {"
         "float4 p=f.paramSlots.inner[3];"
         "float last=cloverPreviousTexture.read(uint2(0)).r;"
         "return float4(last+p.x,p.y+cloverSoundTexture.read(uint2(127,0)).x,"
@@ -102,7 +106,7 @@ static void checkBindings(void) {
     s.params = paramsFromArray(@[@{@"id":@"tint",@"type":@"color",@"default":@"#204010",@"slot":@12},
                                  @{@"id":@"gain",@"default":@.25,@"slot":@15}]);
     SGPortRenderer *r = [[SGPortRenderer alloc] initWithShader:s];
-    CHECK(!r.problem && r.feedback);
+    CHECK(!r.problem && r.feedback && r.wantsAudio && r.wantsSound);
     float spectrum[128] = {}, wave[256] = {};
     spectrum[127] = .25;
     wave[255] = -.125;
@@ -114,6 +118,35 @@ static void checkBindings(void) {
     feed.trackURI = @"another";
     [r takeFeed:feed];
     CHECK([first isEqual:render(r,0,NO)]);
+    MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+        width:1 height:1 mipmapped:NO];
+    desc.usage = MTLTextureUsageRenderTarget;
+    desc.storageMode = MTLStorageModeShared;
+    id<MTLTexture> targets[3];
+    id<MTLCommandBuffer> commands[3];
+    SGPortFrame f = {.size={1,1},.scale=1};
+    for (int i=0; i<3; i++) {
+        CHECK([r beginFrame]);
+        spectrum[127] = i * .125;
+        [r takeSound:spectrum wave:wave];
+        targets[i] = [r.device newTextureWithDescriptor:desc];
+        commands[i] = [r draw:f into:targets[i] opaque:YES];
+        CHECK(commands[i]);
+    }
+    CHECK(![r beginFrame]);
+    for (int i=0; i<3; i++) {
+        [commands[i] commit]; [commands[i] waitUntilCompleted];
+        uint8_t pixel[4];
+        [targets[i] getBytes:pixel bytesPerRow:4 fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
+        CHECK(pixel[1] == 64+i*32);
+        CHECK([r beginFrame]);
+        [r cancelFrame];
+        CHECK(![r draw:f into:nil opaque:NO]);
+    }
+    s.source = [[s.source stringByReplacingOccurrencesOfString:@"cloverSoundTexture" withString:@"artwork"]
+        stringByReplacingOccurrencesOfString:@"texture(2)" withString:@"texture(3)"];
+    SGPortRenderer *silent = [[SGPortRenderer alloc] initWithShader:s];
+    CHECK(!silent.problem && !silent.wantsAudio);
 }
 
 static void checkState(NSString *path) {
@@ -151,6 +184,11 @@ static void checkLineOverlay(SGPortShader *player, SGPortShader *line) {
         if (pixels[(y*160+x)*4+3] == 255) ink = YES;
     CHECK(pixels[3] == 0 && ink);
     CHECK(((const uint8_t *)beneath.bytes)[3] && ![before isEqual:beneath] && ![beneath isEqual:after]);
+    line.source = [line.source stringByReplacingOccurrencesOfString:@"uint i [[vertex_id]]"
+        withString:@"texture2d<float> cloverSoundTexture [[texture(3)]], uint i [[vertex_id]]"];
+    line.source = [line.source stringByReplacingOccurrencesOfString:@"float2 uv = float2(i"
+        withString:@"float2 uv = cloverSoundTexture.read(uint2(0)).xy + float2(i"];
+    CHECK([[SGPortRenderer alloc] initWithShader:line].problem);
 }
 
 int main(int argc, char **argv) { @autoreleasepool {

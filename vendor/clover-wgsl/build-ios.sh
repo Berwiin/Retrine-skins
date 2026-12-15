@@ -8,7 +8,7 @@ lib="$(rustc --print sysroot)/lib/rustlib/$target/lib"
 if compgen -G "$lib/libstd-*.rlib" >/dev/null; then
     cargo build --locked --release --target "$target"
 else
-    RUSTC_BOOTSTRAP=1 cargo build --locked -Zbuild-std=std,panic_abort --release --target "$target"
+    RUSTC_BOOTSTRAP=1 cargo build --locked -Zbuild-std=std,panic_unwind --release --target "$target"
 fi
 mkdir -p build/ios
 archive="$CARGO_TARGET_DIR/$target/release/libclover_wgsl.a"

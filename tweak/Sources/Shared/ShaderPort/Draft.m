@@ -65,7 +65,7 @@ static NSString *const contract =
 " motion:f32, level:f32, bass:f32, mid:f32, treble:f32, beat:f32, beatCount:f32, bpm:f32,\n"
 " energy:f32, brightness:f32, position:f32, duration:f32, progress:f32, playing:f32,\n"
 " sinceTrackChange:f32, trackSeed:f32, tilt:vec2f, clipReady:f32, textReady:f32, textAspect:vec4f,\n"
-" color0:vec4f, color1:vec4f, color2:vec4f, accent:vec4f, key:array<vec4f,3>,\n"
+" color0:vec4f, color1:vec4f, color2:vec4f, accent:vec4f,\n"
 " paramSlots:array<vec4f,4>, paramSlotsMore:array<vec4f,4>, safeArea:vec4f, isTablet:f32,\n"
 " aspectRatio:f32, pixelsPerPoint:f32, landscape:f32, tiltSmooth:vec2f, levelSmooth:f32, bassSmooth:f32,\n"
 " beatPhase:f32, beatConfidence:f32, tap:vec4f, tapElement:i32, sinceTouch:f32, tapCount:f32, newTaps:f32,\n"
@@ -82,7 +82,8 @@ static NSString *const contract =
 "const CLOVER_ELEMENTS=32i; const CLOVER_STATE_SLOTS=16u;\n"
 "fn cloverPoint(uv:vec2f)->vec2f {return (uv-frame.focus)*frame.resolution*cloverPixel();}\n"
 "fn cloverPixel()->f32 {return 2.0/min(frame.resolution.x,frame.resolution.y);}\n"
-"fn cloverSafeArea(uv:vec2f)->f32 {return select(0.,1.,all(uv>=frame.safeArea.wz)&&all(uv<=vec2f(1)-frame.safeArea.yx));}\n"
+"fn cloverSafeArea(uv:vec2f)->f32 {let size=frame.resolution/frame.pixelsPerPoint;"
+"return select(0.,1.,all(uv>=frame.safeArea.wz/size)&&all(uv<=vec2f(1)-frame.safeArea.yx/size));}\n"
 "fn cloverText(p:vec2f,row:i32)->f32 {if(row<0||row>2||any(p<vec2f(0))||p.y>1.||p.x>frame.textAspect[row]){return 0.;}"
 "return textureSampleLevel(cloverTextTexture,cloverSampler,vec2f(p.x/16.,(f32(row)+1.-p.y)/3.),0.).r;}\n"
 "fn cloverHash(p:vec2f)->f32 {var q=fract(p.xyx*0.1031);q+=vec3f(dot(q,q.yzx+vec3f(33.33)));return fract((q.x+q.y)*q.z);}\n"
@@ -96,7 +97,6 @@ static NSString *const contract =
 "fn cloverPrevious(p:vec2f)->vec4f {return textureSampleLevel(cloverPreviousTexture,cloverSampler,cloverUV(p),0.0);}\n"
 "fn cloverSpectrum(x:f32)->f32 {return textureSampleLevel(cloverSoundTexture,cloverSampler,vec2f((clamp(x,0.,1.)*127.+0.5)/256.,0.25),0.).x;}\n"
 "fn cloverWave(x:f32)->f32 {return textureSampleLevel(cloverSoundTexture,cloverSampler,vec2f((clamp(x,0.,1.)*255.+0.5)/256.,0.75),0.).x;}\n"
-"fn cloverKey(i:i32)->f32 {let n=((i%12)+12)%12;return frame.key[n/4][n%4];}\n"
 "fn cloverParam(i:i32)->f32 {let n=clamp(i,0,31);if(n<16){return frame.paramSlots[n/4][n%4];}return frame.paramSlotsMore[(n-16)/4][n%4];}\n"
 "fn cloverState(i:u32)->vec4f {return textureLoad(cloverStateTexture,vec2i(i32(i%16u),0),0);}\n"
 "@vertex fn cloverVertex(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {"
@@ -178,13 +178,14 @@ static NSString *layoutCode(void) {
 static NSString *paramsCode(NSArray *params, NSUInteger capacity) {
     NSMutableString *fields = [NSMutableString string], *assign = [NSMutableString string];
     NSUInteger slot = 0;
-    for (NSDictionary *param in params) {
+    for (NSMutableDictionary *param in params) {
         if (![param isKindOfClass:NSDictionary.class]) return nil;
         NSString *key = param[@"id"], *type = param[@"type"];
         if (![key isKindOfClass:NSString.class] || [key rangeOfString:@"^[a-z][a-zA-Z0-9]{0,31}$"
             options:NSRegularExpressionSearch].length != key.length || !key.length ||
             ![@[@"float",@"toggle",@"choice",@"color"] containsObject:type]) return nil;
         BOOL rgb = [type isEqual:@"color"], choice = [type isEqual:@"choice"];
+        param[@"slot"] = @(slot);
         NSString *scalar = rgb ? @"vec3f" : choice ? @"i32" : @"f32";
         [fields appendFormat:@"%@:%@,\n",key,scalar];
         [assign appendFormat:@"params.%@=%@(cloverParam(%lu)",key,scalar,(unsigned long)slot++];
@@ -202,7 +203,7 @@ static NSString *paramsCode(NSArray *params, NSUInteger capacity) {
 NSData *CloverDraftPackage(NSData *zip, NSString **problem) {
     NSDictionary *files = draftFiles(zip);
     if (!files) { *problem = SGL(@"clover.draft.zip", @"Choose a valid draft ZIP containing manifest.json and shader.wgsl (16 KB and 128 KB maximum)."); return nil; }
-    NSDictionary *meta = [NSJSONSerialization JSONObjectWithData:files[@"manifest.json"] options:0 error:nil];
+    NSDictionary *meta = [NSJSONSerialization JSONObjectWithData:files[@"manifest.json"] options:NSJSONReadingMutableContainers error:nil];
     NSString *source = [[NSString alloc] initWithData:files[@"shader.wgsl"] encoding:NSUTF8StringEncoding];
     if (![meta isKindOfClass:NSDictionary.class] || ![meta[@"contract"] isEqual:@1] ||
         ![meta[@"name"] isKindOfClass:NSString.class] || ![meta[@"name"] length] || [meta[@"name"] length]>40 ||
@@ -232,7 +233,8 @@ NSData *CloverDraftPackage(NSData *zip, NSString **problem) {
         [module appendString:layoutCode()];
     }
     [module appendString:paramsWGSL];
-    [module appendString:SGPortContractSource(source, YES)];
+    source = SGPortContractSource(source, YES);
+    [module appendString:source];
     [module appendString:@"\n@fragment fn cloverFragment(@builtin(position) pixel:vec4f)->@location(0) vec4f {"
         "cloverParams();let c=clover(cloverUV(pixel.xy/frame.resolution));return vec4f(clamp(c.rgb,vec3f(0),vec3f(1)),1);}\n"];
     if ([uses containsObject:@"state"]) [module appendString:
@@ -242,6 +244,8 @@ NSData *CloverDraftPackage(NSData *zip, NSString **problem) {
     char *error = NULL, *metal = clover_msl(module.UTF8String,&error);
     if (!metal) {
         *problem = SGL(@"clover.draft.compile", @"WGSL compilation failed.");
+        if ([source rangeOfString:@"\\b(cloverKey|frame\\s*\\.\\s*key)\\b" options:NSRegularExpressionSearch].length)
+            *problem = [NSString stringWithFormat:SGL(@"clover.draft.feature", @"Unsupported draft feature: %@. Import a generated Workshop JSON instead."), @"cloverKey"];
         if (error) SGLog(@"Clover: %s", error);
         if (error) clover_free(error);
         return nil;

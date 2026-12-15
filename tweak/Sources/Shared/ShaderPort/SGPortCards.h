@@ -2,8 +2,8 @@
 #import "SGShaderPort.h"
 @class SGKaraokeLine;
 
-// Main queue. Returns compressed artwork for this cue once prepared.
+// Main queue. A nil result can be pending; refresh(NO) means the requested cue cannot be supplied.
 NSData *SGPortCardFor(SGPortShader *pick, NSArray<SGKaraokeLine *> *lines, UIImage *cover,
-                      NSInteger index, BOOL resting, void (^refresh)(void));
+                      NSInteger index, BOOL resting, void (^refresh)(BOOL available));
 void SGPortCardsReset(void);
 NSString *SGPortCardGeneration(void);

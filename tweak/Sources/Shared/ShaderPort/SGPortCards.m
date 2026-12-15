@@ -17,14 +17,15 @@
 @property NSDictionary *setup, *meta;
 @property NSMutableDictionary<NSNumber *, NSData *> *images;
 @property NSMutableOrderedSet<NSNumber *> *pending;
-@property (copy) void (^refresh)(void);
+@property (copy) void (^refresh)(BOOL);
 @property NSInteger current;
 @property NSUInteger bytes;
-@property BOOL ready, busy;
+@property BOOL ready, busy, exhausted;
 - (void)draw;
 @end
 
 static SGPortCards *cards;
+static const NSUInteger cardBudget = 24 * 1024 * 1024;
 
 NSString *SGPortCardGeneration(void) { return cards.generation; }
 
@@ -75,21 +76,26 @@ static NSString *stamp(SGKaraokeLine *line) {
 
 - (void)failed:(NSError *)error {
     if (cards != self) return;
+    _busy = NO;
+    SGPortCardsReset();
     _pick.clipStatus = SGL(@"clover.lock.unavailable", @"Card unavailable");
     SGLog(@"shader port: card %@ failed: %@", _pick.name, error.localizedDescription);
     _web = nil;
     _ready = NO;
+    if (!_images[@(_current)]) _refresh(NO);
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)web { [self failed:nil]; }
 - (void)webView:(WKWebView *)web didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error { [self failed:error]; }
+- (void)webView:(WKWebView *)web didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error { [self failed:error]; }
 
 - (void)draw {
     if (cards != self || !_ready || _busy || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
-    if (!_pending.count || _bytes >= 24*1024*1024) {
-        _pick.clipStatus = _pending.count ? SGL(@"clover.lock.partial", @"Partial cache") : SGL(@"clover.lock.cards", @"Cards ready");
+    if (!_pending.count || _exhausted) {
+        _pick.clipStatus = _exhausted ? SGL(@"clover.lock.partial", @"Partial cache") : SGL(@"clover.lock.cards", @"Cards ready");
         _web = nil;
         _ready = NO;
+        if (!_images[@(_current)]) _refresh(NO);
         return;
     }
     _busy = YES;
@@ -122,10 +128,14 @@ static NSString *stamp(SGKaraokeLine *line) {
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (job != cards) return;
                     if (!jpeg) { [job failed:nil]; return; }
-                    job.images[key] = jpeg;
-                    job.bytes += jpeg.length;
                     job.busy = NO;
-                    if (job.current == n) job.refresh();
+                    if (jpeg.length > cardBudget - job.bytes) job.exhausted = YES;
+                    else {
+                        job.images[key] = jpeg;
+                        job.bytes += jpeg.length;
+                        if (job.bytes == cardBudget && job.pending.count) job.exhausted = YES;
+                        if (job.current == n) job.refresh(YES);
+                    }
                     [job draw];
                 });
             });
@@ -135,7 +145,7 @@ static NSString *stamp(SGKaraokeLine *line) {
 @end
 
 NSData *SGPortCardFor(SGPortShader *pick, NSArray<SGKaraokeLine *> *lines, UIImage *cover,
-                      NSInteger index, BOOL resting, void (^refresh)(void)) {
+                      NSInteger index, BOOL resting, void (^refresh)(BOOL)) {
     if (!pick.lockStyle || !lines.count) { SGPortCardsReset(); return nil; }
     NSInteger key = resting ? -index-2 : index;
     if (cards.pick != pick || cards.lines != lines || cards.cover != cover) {
@@ -176,6 +186,7 @@ NSData *SGPortCardFor(SGPortShader *pick, NSArray<SGKaraokeLine *> *lines, UIIma
         });
     }
     cards.current = key;
+    if (cards.exhausted && !cards.images[@(key)]) { refresh(NO); return nil; }
     NSUInteger position = [cards.pending indexOfObject:@(key)];
     if (position != NSNotFound && position) [cards.pending moveObjectsAtIndexes:[NSIndexSet indexSetWithIndex:position] toIndex:0];
     [cards draw];

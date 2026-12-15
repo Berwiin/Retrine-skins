@@ -62,6 +62,16 @@ static SGPortShader *installFile(NSURL *url, NSString **problem) {
             NSMutableString *base = [NSMutableString stringWithFormat:@"%ld-",(long)shader.spot];
             for (int i=0;i<16;i++) [base appendFormat:@"%02x",hash[i]];
             name = [base stringByAppendingPathExtension:ext];
+            if (shader.imageFiles.count) {
+                NSMutableDictionary *package = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:&error];
+                if (![package isKindOfClass:NSDictionary.class]) {
+                    *problem = error.localizedDescription ?: SGL(@"clover.library.package", @"Invalid package or missing generated Metal source.");
+                    return nil;
+                }
+                package[@"cloverAssetStem"] = stem;
+                data = [NSJSONSerialization dataWithJSONObject:package options:0 error:&error];
+                if (!data) { *problem = error.localizedDescription; return nil; }
+            }
         }
         if (![manager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:&error] ||
             ![data writeToURL:[dir URLByAppendingPathComponent:name] options:NSDataWritingAtomic error:&error]) {

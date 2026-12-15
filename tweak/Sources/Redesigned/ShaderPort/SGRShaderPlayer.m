@@ -71,6 +71,10 @@ CGRect SGRShaderCover(UIView *view) {
     return cover ? [view convertRect:cover.bounds fromView:cover] : CGRectNull;
 }
 
+BOOL SGRShaderHostVisible(UIView *host) {
+    return !SGRPlayerLandscapeCovers(host.window) && (host != SGRPlayerField() || SGRPlayerIsVisible());
+}
+
 static UIImage *artwork(NSString *track, NSString **identity) {
     NSString *owner = nil;
     UIImage *image = SGRNowPlayingArtwork(&owner, identity);
@@ -209,9 +213,10 @@ static void refreshFeed(void) {
     NSString *track = SGURIString(song.URI), *identity = nil;
     UIImage *image = artwork(track, &identity);
     BOOL sameTrack = [feed.trackURI isEqual:track];
+    BOOL sameCover = feed.artworkID == identity || [feed.artworkID isEqual:identity];
     feed.trackURI = track;
     feed.artworkID = image ? identity : nil;
-    if (sameTrack && feed.artwork == image) return;
+    if (sameTrack && sameCover && feed.artwork == image) return;
     feed.artwork = image;
     updatePalette(feed, image);
     [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortPaletteReadyNotification object:track];

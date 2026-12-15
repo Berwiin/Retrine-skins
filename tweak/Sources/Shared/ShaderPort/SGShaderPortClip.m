@@ -5,6 +5,7 @@
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import <AVFoundation/AVFoundation.h>
+#import "Core/SGFileHash.h"
 
 enum { kWidth = 480, kHeight = 640, kFPS = 15, kSeconds = 6 };
 static NSProgress *sg_current;
@@ -15,12 +16,6 @@ void SGShaderPortCancelLockClip(void) {
 }
 
 static BOOL writeMovie(NSURL *url, NSProgress *job, SGPortRenderer *renderer, SGPortFrame frame) {
-    MTLTextureDescriptor *descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
-        width:kWidth height:kHeight mipmapped:NO];
-    descriptor.storageMode = MTLStorageModeShared;
-    descriptor.usage = MTLTextureUsageRenderTarget;
-    id<MTLTexture> texture = [renderer.device newTextureWithDescriptor:descriptor];
-    if (!texture) return NO;
     AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:url fileType:AVFileTypeMPEG4 error:nil];
     AVAssetWriterInput *input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:@{
         AVVideoCodecKey: AVVideoCodecTypeH264, AVVideoWidthKey: @(kWidth), AVVideoHeightKey: @(kHeight),
@@ -29,6 +24,8 @@ static BOOL writeMovie(NSURL *url, NSProgress *job, SGPortRenderer *renderer, SG
     AVAssetWriterInputPixelBufferAdaptor *adaptor = [AVAssetWriterInputPixelBufferAdaptor
         assetWriterInputPixelBufferAdaptorWithAssetWriterInput:input sourcePixelBufferAttributes:@{
             (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
+            (id)kCVPixelBufferMetalCompatibilityKey: @YES,
+            (id)kCVPixelBufferIOSurfacePropertiesKey: @{},
             (id)kCVPixelBufferWidthKey: @(kWidth), (id)kCVPixelBufferHeightKey: @(kHeight)
         }];
     if (![writer canAddInput:input]) return NO;
@@ -36,7 +33,10 @@ static BOOL writeMovie(NSURL *url, NSProgress *job, SGPortRenderer *renderer, SG
     if (![writer startWriting]) return NO;
     [writer startSessionAtSourceTime:kCMTimeZero];
     double deadline = CACurrentMediaTime() + 30;
-    BOOL ok = YES;
+    CVMetalTextureCacheRef cache = NULL;
+    NSDictionary *attributes = @{(id)kCVMetalTextureUsage: @(MTLTextureUsageRenderTarget)};
+    BOOL ok = adaptor.pixelBufferPool && CVMetalTextureCacheCreate(NULL, NULL, renderer.device,
+        (__bridge CFDictionaryRef)attributes, &cache) == kCVReturnSuccess;
     for (int i = 0; i < kFPS * kSeconds && ok; i++) @autoreleasepool {
         while (!input.readyForMoreMediaData && writer.status == AVAssetWriterStatusWriting &&
                !job.cancelled && CACurrentMediaTime() < deadline) [NSThread sleepForTimeInterval:.002];
@@ -48,29 +48,29 @@ static BOOL writeMovie(NSURL *url, NSProgress *job, SGPortRenderer *renderer, SG
         frame.delta = 1.f / kFPS;
         frame.time = (float)i / kFPS;
         frame.motion = frame.sinceTrackChange = frame.time;
-        id<MTLCommandBuffer> command = [renderer draw:frame into:texture opaque:YES];
-        if (!command || job.cancelled) { ok = NO; break; }
-        [command commit];
-        [command waitUntilCompleted];
-        if (command.status != MTLCommandBufferStatusCompleted) {
-            SGLog(@"shader port: movie GPU error: %@", command.error);
-            ok = NO;
-            break;
-        }
         CVPixelBufferRef pixels = NULL;
-        if (!adaptor.pixelBufferPool || CVPixelBufferPoolCreatePixelBuffer(NULL, adaptor.pixelBufferPool, &pixels) != kCVReturnSuccess) {
+        if (CVPixelBufferPoolCreatePixelBuffer(NULL, adaptor.pixelBufferPool, &pixels) != kCVReturnSuccess) {
             ok = NO;
             break;
         }
-        ok = CVPixelBufferLockBaseAddress(pixels, 0) == kCVReturnSuccess;
+        CVMetalTextureRef surface = NULL;
+        ok = CVMetalTextureCacheCreateTextureFromImage(NULL, cache, pixels, NULL,
+             MTLPixelFormatBGRA8Unorm, kWidth, kHeight, 0, &surface) == kCVReturnSuccess;
         if (ok) {
-            [texture getBytes:CVPixelBufferGetBaseAddress(pixels) bytesPerRow:CVPixelBufferGetBytesPerRow(pixels)
-                   fromRegion:MTLRegionMake2D(0, 0, kWidth, kHeight) mipmapLevel:0];
-            CVPixelBufferUnlockBaseAddress(pixels, 0);
-            ok = [adaptor appendPixelBuffer:pixels withPresentationTime:CMTimeMake(i, kFPS)];
+            id<MTLCommandBuffer> command = job.cancelled ? nil : [renderer draw:frame into:CVMetalTextureGetTexture(surface) opaque:YES];
+            ok = command != nil;
+            if (ok) {
+                [command commit];
+                [command waitUntilCompleted];
+                ok = command.status == MTLCommandBufferStatusCompleted;
+                if (!ok) SGLog(@"shader port: movie GPU error: %@", command.error);
+            }
+            CFRelease(surface);
+            if (ok && !job.cancelled) ok = [adaptor appendPixelBuffer:pixels withPresentationTime:CMTimeMake(i, kFPS)];
         }
         CVPixelBufferRelease(pixels);
     }
+    if (cache) CFRelease(cache);
     if (!ok || job.cancelled) { [writer cancelWriting]; return NO; }
     [input markAsFinished];
     [writer endSessionAtSourceTime:CMTimeMake(kSeconds, 1)];
@@ -85,7 +85,7 @@ static BOOL writeMovie(NSURL *url, NSProgress *job, SGPortRenderer *renderer, SG
 
 void SGShaderPortLockClip(SGPortShader *shader, SGShaderPortFeed *feed, void (^done)(NSURL *file)) {
     SGShaderPortCancelLockClip();
-    SGPortFrame frame = SGPortSnapshot(CGSizeMake(kWidth, kHeight), 1, NO);
+    SGPortFrame frame = SGPortSnapshot(CGSizeMake(kWidth, kHeight), 1);
     // A repeatable loop, not a second playback clock. Cache by track, shader and visual inputs.
     frame.position = 0;
     frame.playing = YES;
@@ -98,30 +98,40 @@ void SGShaderPortLockClip(SGPortShader *shader, SGShaderPortFeed *feed, void (^d
         kWidth, kHeight, kFPS, kSeconds, feed.trackURI, feed.labels, shader.identifier, frame.duration, frame.reduceMotion,
         feed.accent, feed.color0, feed.color1, feed.color2, feed.artwork != nil, feed.artworkID];
     for (SGPortShaderParam *param in shader.params) [key appendFormat:@"%lu:%a\n", (unsigned long)param.slot, param.value];
-    [key appendString:shader.source];
-    NSURL *file = SGMotionMadeFile(key);
-    __block NSString *problem;
-    SGMotionMakeFile(file, ^BOOL {
-        if (!active || work.cancelled) return NO;
-        SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
-        problem = renderer.problem;
-        if (problem || work.cancelled) return NO;
-        [renderer takeFeed:feed];
-        NSURL *temporary = [file URLByAppendingPathExtension:@"partial"];
-        NSFileManager *manager = NSFileManager.defaultManager;
-        if (writeMovie(temporary, work, renderer, frame) && !work.cancelled &&
-            [manager moveItemAtURL:temporary toURL:file error:nil]) return YES;
-        [manager removeItemAtURL:temporary error:nil];
-        return NO;
-    }, ^(BOOL ready) {
+    void (^finish)(NSURL *, NSString *) = ^(NSURL *file, NSString *problem) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (work != sg_current || work.cancelled) return;
             sg_current = nil;
             if (problem) shader.problem = problem;
-            shader.clipStatus = ready ? SGL(@"clover.lock.clip", @"Clip ready") : active ? SGL(@"clover.lock.clip_failed", @"Clip failed") : SGL(@"clover.lock.foreground", @"Waiting for foreground");
+            shader.clipStatus = file ? SGL(@"clover.lock.clip", @"Clip ready") : active ? SGL(@"clover.lock.clip_failed", @"Clip failed") : SGL(@"clover.lock.foreground", @"Waiting for foreground");
             SGLog(@"shader port: lock %@: %@", shader.identifier,
-                  ready ? @"clip ready" : problem ?: (active ? @"movie failed" : @"waiting for foreground"));
-            done(ready ? file : nil);
+                  file ? @"clip ready" : problem ?: (active ? @"movie failed" : @"waiting for foreground"));
+            done(file);
         });
+    };
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        for (NSNumber *slot in [shader.imageFiles.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+            if (work.cancelled) return;
+            NSString *digest = SGFileSHA256(shader.imageFiles[slot]);
+            if (!digest) { finish(nil, nil); return; }
+            [key appendFormat:@"asset:%@:%@\n", slot, digest];
+        }
+        if (work.cancelled) return;
+        [key appendString:shader.source];
+        NSURL *file = SGMotionMadeFile(key);
+        __block NSString *problem;
+        SGMotionMakeFile(file, ^BOOL {
+            if (!active || work.cancelled) return NO;
+            SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
+            problem = renderer.problem;
+            if (problem || work.cancelled) return NO;
+            [renderer takeFeed:feed];
+            NSURL *temporary = [file URLByAppendingPathExtension:@"partial"];
+            NSFileManager *manager = NSFileManager.defaultManager;
+            if (writeMovie(temporary, work, renderer, frame) && !work.cancelled &&
+                [manager moveItemAtURL:temporary toURL:file error:nil]) return YES;
+            [manager removeItemAtURL:temporary error:nil];
+            return NO;
+        }, ^(BOOL ready) { finish(ready ? file : nil, problem); });
     });
 }

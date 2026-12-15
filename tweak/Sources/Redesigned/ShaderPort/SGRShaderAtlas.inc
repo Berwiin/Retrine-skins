@@ -4,8 +4,9 @@
 @property (nonatomic, weak) SGKaraokeLine *line;
 @property (nonatomic, copy) NSArray<SGPortWord *> *words;
 @property (nonatomic) CGSize size;
+@property (nonatomic) CGRect presentedRect;
 @property (nonatomic) CGFloat em, scale;
-@property (nonatomic) BOOL estimate;
+@property (nonatomic) BOOL estimate, failed;
 @property (nonatomic) NSUInteger layout;
 @end
 @implementation SGRShaderAtlas
@@ -13,9 +14,12 @@
 
 @interface SGRShaderLyricsState : NSObject
 @property (nonatomic, strong) SGPortShader *shader;
+@property (nonatomic, weak) UIView *page;
 @property (nonatomic, strong) NSMapTable<UIView *, SGRShaderAtlas *> *atlases;
 @property (nonatomic) NSUInteger layout;
 @property (nonatomic, strong) NSMapTable<UIView *, CALayer *> *hidden;
+@property (nonatomic) BOOL paused, browsing;
+@property (nonatomic) NSUInteger shownCount;
 @end
 @implementation SGRShaderLyricsState
 @end
@@ -36,6 +40,15 @@ static BOOL matchesLayout(SGRShaderAtlas *entry, NSArray<UIView *> *views, SGKar
 
 static void prepareAtlas(SGRShaderLyricsState *state, UIView *row, NSArray<UIView *> *views,
                          SGKaraokeLine *line, id<MTLDevice> device, CGFloat em, CGFloat scale, BOOL estimate) {
+    SGRShaderAtlas *entry = [SGRShaderAtlas new];
+    entry.line = line;
+    entry.size = row.bounds.size;
+    entry.em = em;
+    entry.scale = scale;
+    entry.estimate = estimate;
+    entry.layout = state.layout;
+    entry.failed = YES;
+    [state.atlases setObject:entry forKey:row];
     if (CGRectIsEmpty(row.bounds) || em <= 0 || !views.count || views.count != line.words.count || views.count > 255) return;
     BOOL rtl = SGRKaraokeReadsRightToLeft(SGKaraokeLineText(line));
     BOOL timed = line.timing == SGKaraokeTimingWords || (line.timing == SGKaraokeTimingLine && estimate);
@@ -54,18 +67,12 @@ static void prepareAtlas(SGRShaderLyricsState *state, UIView *row, NSArray<UIVie
         [words addObject:word];
     }
     CGSize size = row.bounds.size;
-    SGRShaderAtlas *entry = [SGRShaderAtlas new];
-    entry.line = line;
+    entry.failed = NO;
     entry.words = words;
-    entry.size = size;
-    entry.em = em;
-    entry.scale = scale;
-    entry.estimate = estimate;
-    entry.layout = state.layout;
-    [state.atlases setObject:entry forKey:row];
     NSDictionary *manifest = state.shader.manifest;
     __weak UIView *owner = row;
     __weak SGRShaderLyricsState *cache = state;
+    __weak SGRShaderAtlas *request = entry;
     static NSOperationQueue *atlasQueue;
     if (!atlasQueue) {
         atlasQueue = [NSOperationQueue new];
@@ -73,14 +80,16 @@ static void prepareAtlas(SGRShaderLyricsState *state, UIView *row, NSArray<UIVie
         atlasQueue.qualityOfService = NSQualityOfServiceUserInitiated;
     }
     [atlasQueue addOperationWithBlock:^{
-        if (!owner || !cache) return;
+        if (!owner || !cache || !request) return;
         SGPortLine *atlas = [[SGPortLine alloc] initWithDevice:device words:words size:size em:em scale:scale manifest:manifest];
         dispatch_async(dispatch_get_main_queue(), ^{
             UIView *view = owner;
+            SGRShaderAtlas *current = request;
             // A newer layout or pick may have replaced this request in flight.
-            if (!view || [cache.atlases objectForKey:view] != entry) return;
-            if (atlas) entry.texture = atlas;
-            else [cache.atlases removeObjectForKey:view];
+            if (!view || !current || [cache.atlases objectForKey:view] != current) return;
+            current.failed = !atlas;
+            current.texture = atlas;
+            if (atlas) SGPortLyricsChanged(cache.page);
         });
     }];
 }

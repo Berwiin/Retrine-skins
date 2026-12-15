@@ -59,6 +59,7 @@ static UIViewController *parameters(SGShaderPortSpot spot) {
             if (p.value == (float)value) return;
             p.value = value;
             [NSUserDefaults.standardUserDefaults setDouble:value forKey:p.preference];
+            [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(spot)];
         };
         SGModRow *row = nil;
         if (p.color) {
@@ -83,6 +84,7 @@ static UIViewController *parameters(SGShaderPortSpot spot) {
                 [NSUserDefaults.standardUserDefaults removeObjectForKey:p.preference];
                 p.value = p.initial;
             }
+            [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(spot)];
         })];
     }
     NSString *title = shader.name ?: spotTitle(spot);

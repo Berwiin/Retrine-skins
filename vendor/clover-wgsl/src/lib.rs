@@ -3,7 +3,14 @@ use naga::back::msl;
 use std::ffi::{c_char, CStr, CString};
 use std::ptr;
 
+#[cfg(panic = "abort")]
+compile_error!("The WGSL compiler's C boundary requires panic unwinding");
+
 fn translate(source: &str) -> Result<String, String> {
+    #[cfg(test)]
+    if source == "panic during translation" {
+        panic!("compiler panic");
+    }
     let module = naga::front::wgsl::parse_str(source).map_err(|e| e.emit_to_string(source))?;
     let info = naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
@@ -176,6 +183,17 @@ mod tests {
         }
         for slot in 0..6 {
             assert!(msl.contains(&format!("[[texture({slot})]]")));
+        }
+    }
+
+    #[test]
+    fn compiler_panic_returns_a_c_error() {
+        unsafe {
+            let mut error = ptr::null_mut();
+            assert!(clover_msl(c"panic during translation".as_ptr(), &mut error).is_null());
+            assert!(!error.is_null());
+            assert_eq!(CStr::from_ptr(error), c"internal WGSL compiler panic");
+            clover_free(error);
         }
     }
 

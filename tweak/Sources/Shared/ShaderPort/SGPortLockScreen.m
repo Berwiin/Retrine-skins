@@ -2,8 +2,9 @@
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/LockScreenLyrics/SGLyricsClip.h"
-#import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Lyrics/KaraokeTiming.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/ShaderPort/SGPortCards.h"
 #import <CommonCrypto/CommonDigest.h>
@@ -16,7 +17,7 @@ static NSData *desiredCard;
 static NSArray *titleLines;
 static UIImage *fallbackCover;
 static SGShaderPortFeed *movieFeed;
-static BOOL waitingForMovie, readingPoster;
+static BOOL waitingForMovie, resigned;
 static NSUInteger generation;
 static NSUInteger artworkChecks;
 static dispatch_source_t cue;
@@ -40,7 +41,7 @@ static void wakeAfter(NSTimeInterval seconds) API_AVAILABLE(ios(26.0)) {
 }
 
 static void clearOffer(void) {
-    if (published) SGNowPlayingSetExtras(owner, nil, nil);
+    SGNowPlayingSetExtras(owner, nil, nil);
 #if SG_DRIVER
     if (published) SGLog(@"shader port: cleared 3:4 artwork offer");
 #endif
@@ -80,24 +81,32 @@ static void offer(NSURL *file, UIImage *image, NSString *identifier, NSUInteger 
     selected.clipStatus = selected.lockStyle ? SGL(@"clover.lock.card", @"Card ready") : SGL(@"clover.lock.clip", @"Clip ready");
 }
 
-static void resetTrack(SGPortShader *pick, NSString *uri) {
+static void cancelWork(void) {
     generation++;
     stopCue();
-    clearOffer();
     SGShaderPortCancelLockClip();
     [cardWork cancel];
     cardWork = nil;
+    pendingCard = nil;
+    desiredCard = nil;
     SGPortCardsReset();
+    if (waitingForMovie) movieFeed = nil;
+    waitingForMovie = NO;
+}
+
+static void resetTrack(SGPortShader *pick, NSString *uri) {
+    cancelWork();
+    if (pick && SGShaderPortLockOverride()) {
+        SGNowPlayingClearExtrasForTrack(owner, SGPlayerState().track.trackTitle);
+        published = nil;
+    } else clearOffer();
     selected.clipStatus = nil;
     selected = pick;
     trackURI = uri;
-    pendingCard = nil;
-    desiredCard = nil;
     artworkChecks = 0;
     titleLines = nil;
     fallbackCover = nil;
     movieFeed = nil;
-    waitingForMovie = readingPoster = NO;
 }
 
 static void updateMovie(SPTPlayerTrack *track) API_AVAILABLE(ios(26.0)) {
@@ -106,21 +115,21 @@ static void updateMovie(SPTPlayerTrack *track) API_AVAILABLE(ios(26.0)) {
     if (!snapshot) return;
     movieFeed = snapshot;
     waitingForMovie = YES;
-    readingPoster = NO;
     NSUInteger round = ++generation;
     SGShaderPortLockClip(selected, snapshot, ^(NSURL *file) {
         if (round != generation) return;
         if (!file) {
             waitingForMovie = NO;
+            clearOffer();
             return;
         }
-        readingPoster = YES;
         selected.clipStatus = SGL(@"clover.lock.preview", @"Preparing preview…");
         SGMotionPoster(file, ^(UIImage *image) {
             if (round != generation) return;
-            readingPoster = waitingForMovie = NO;
+            waitingForMovie = NO;
             if (!image) {
                 selected.clipStatus = SGL(@"clover.lock.preview_failed", @"Preview failed");
+                clearOffer();
                 return;
             }
             offer(file, image, [@"shaders-" stringByAppendingString:file.lastPathComponent], round);
@@ -145,7 +154,7 @@ static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
     NSString *track = SGKaraokePlayingTrack();
     NSArray<SGKaraokeLine *> *lines = track ? SGKaraokeLinesForTrack(track) : nil;
     if (track && !lines && !SGKaraokeLooking(track)) SGKaraokeRequestLyrics(track);
-    BOOL titleOnly = !lines.count || SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone;
+    BOOL titleOnly = SGKaraokePublishedTiming(lines) == SGKaraokeTimingNone;
     if (titleOnly) {
         if (!titleLines) {
             SGKaraokeWord *word = [SGKaraokeWord new];
@@ -157,15 +166,23 @@ static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
         lines = titleLines;
     }
     NSInteger position = SGKaraokePositionMs() - SGKaraokeDelayMs();
-    NSInteger index = titleOnly ? 0 : SGKaraokeLeadLine(lines, position);
+    NSInteger next = -1;
+    NSInteger index = titleOnly ? 0 : SGKaraokePublishedLead(lines, position, &next);
     BOOL far = index + 1 >= (NSInteger)lines.count || lines[index + 1].start - position > SGKaraokeBreakMs;
     BOOL resting = !titleOnly && (index < 0 || (far && position > SGKaraokeSungEnd(lines[index]) + SGKaraokeBreakMs));
     if (!titleOnly && state.isPlaying && !state.isPaused) {
-        NSInteger next = SGKaraokeMsToChange(lines, position, -1);
-        if (next > 0) wakeAfter(MAX(.05, (next + 5) / (1000. * MAX(.5, state.playbackSpeed))));
+        if (next > 0) wakeAfter(MAX(.05, (next + 5) / (1000. * (state.playbackSpeed > 0 ? state.playbackSpeed : 1))));
         else stopCue();
     } else stopCue();
-    NSData *jpeg = SGPortCardFor(selected, lines, coverFor(state.track), index, resting, ^{ update(); });
+    NSData *jpeg = SGPortCardFor(selected, lines, coverFor(state.track), index, resting, ^(BOOL available) {
+        if (available) update();
+        else {
+            [cardWork cancel];
+            cardWork = nil;
+            pendingCard = nil;
+            clearOffer();
+        }
+    });
     desiredCard = jpeg;
     if (!jpeg) return;
     uint8_t digest[CC_SHA256_DIGEST_LENGTH];
@@ -183,12 +200,15 @@ static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
                                                            ^BOOL { return !work.cancelled; });
     }, ^(BOOL ready) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (round != generation) return;
+            if (round != generation || cardWork != work) return;
             cardWork = nil;
             pendingCard = nil;
             if (![desiredCard isEqual:jpeg]) { update(); return; }
-            if (ready) offer(file, image, identifier, round);
-            else selected.clipStatus = SGL(@"clover.lock.encoding", @"Card encoding failed");
+            if (ready && image) offer(file, image, identifier, round);
+            else {
+                selected.clipStatus = SGL(@"clover.lock.encoding", @"Card encoding failed");
+                clearOffer();
+            }
         });
     });
 }
@@ -202,9 +222,18 @@ static void update(void) {
         return;
     }
     if (pick != selected || ![uri isEqual:trackURI]) resetTrack(pick, uri);
+    if (resigned || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+        if (!published) clearOffer();
+        return;
+    }
     if (![MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys containsObject:MPNowPlayingInfoProperty3x4AnimatedArtwork]) {
+        if (waitingForMovie || cardWork || published || SGShaderPortLockOverride()) {
+            cancelWork();
+            movieFeed = nil;
+            clearOffer();
+        }
         pick.clipStatus = SGL(@"clover.lock.support", @"Waiting for 3:4 artwork support");
-        if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive && artworkChecks++ < 6) wakeAfter(1);
+        if (artworkChecks++ < 6) wakeAfter(1);
         else stopCue();
         return;
     }
@@ -247,17 +276,22 @@ __attribute__((constructor)) static void installLockScreen(void) {
         observer = [SGShaderLockObserver new];
         SGAddPlayerStateObserver(observer);
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-        [center addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-            if (!waitingForMovie || readingPoster) return;
-            SGShaderPortCancelLockClip();
-            waitingForMovie = NO;
-            movieFeed = nil;
-            selected.clipStatus = SGL(@"clover.lock.foreground", @"Waiting for foreground");
-        }];
+        for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
+            [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                resigned = YES;
+                if (!selected) return;
+                cancelWork();
+                if (!published) {
+                    clearOffer();
+                    selected.clipStatus = SGL(@"clover.lock.foreground", @"Waiting for foreground");
+                }
+            }];
+        }
         for (NSString *name in @[SGShaderPortDidChangeNotification, SGShaderPortPaletteReadyNotification,
-                                 SGKaraokeLinesKeptNotification, UIApplicationDidBecomeActiveNotification,
+                                 SGKaraokeLinesKeptNotification, SGPlayerSpeedDidChangeNotification, UIApplicationDidBecomeActiveNotification,
                                  NSProcessInfoPowerStateDidChangeNotification]) {
             [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                if ([name isEqual:UIApplicationDidBecomeActiveNotification]) resigned = NO;
                 if (NSThread.isMainThread && !SGShaderPortOn()) {
                     if (selected) resetTrack(nil, nil);
                     return;

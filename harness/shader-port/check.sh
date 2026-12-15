@@ -18,8 +18,8 @@ xcrun clang -target "$(uname -m)-apple-ios26.0-macabi" -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -fobjc-arc -I"$SRC" \
     -framework UIKit -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework QuartzCore \
     -framework Metal -framework CoreGraphics -framework CoreText -framework ImageIO -framework Accelerate \
-    "$HERE/store.m" "$ART/SGMotionStore.m" "$ART/SGMotionTicket.m" \
-    "$PORT/SGShaderPortStore.m" "$PORT/SGPortRenderer.m" "$PORT/SGPortLine.m" "$PORT/SGShaderPortClip.m" \
+    "$HERE/store.m" "$ART/SGMotionStore.m" "$ART/SGMotionTicket.m" "$SRC/Core/SGFileHash.m" \
+    -framework UniformTypeIdentifiers "$PORT/SGPortRenderer.m" "$PORT/SGPortLine.m" "$PORT/SGShaderPortClip.m" \
     -o "$OUT/clover-store"
 home="$(mktemp -d)"
 trap 'rm -rf "$home"' EXIT

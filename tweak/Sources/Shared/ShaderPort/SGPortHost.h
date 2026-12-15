@@ -5,11 +5,14 @@
 // Implemented in the redesigned layer. No player or layout lookup in the Metal renderer.
 void SGRNeedSpectrumReader(BOOL need);
 enum { SGPortBands = 24 };
-uint64_t SGRShaderSound(float bands[SGPortBands], float spectrum[128], float wave[256]);
+uint64_t SGRShaderSound(uint64_t previous, float bands[SGPortBands], float spectrum[128], float wave[256]);
 CGRect SGRShaderCover(UIView *host);
+BOOL SGRShaderHostVisible(UIView *host);
+FOUNDATION_EXPORT NSNotificationName const SGRPlayerVisibilityDidChangeNotification;
 AVPlayerItem *SGRShaderMotionItem(void);
 void SGPortOwnField(UIView *shader, UIView *field);
 void SGPortCoverChanged(UIView *field);
+void SGPortLyricsChanged(UIView *host);
 
 @protocol SGPortLyricsHost <NSObject>
 - (UIView *)sg_shaderCanvas;

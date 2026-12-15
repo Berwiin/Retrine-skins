@@ -21,8 +21,9 @@
 - (SGShaderPortFeed *)movieSnapshotForURI:(NSString *)uri labels:(NSArray<NSString *> *)labels
                                 replacing:(SGShaderPortFeed *)previous {
     BOOL matches = [self.trackURI isEqual:uri];
-    if ([previous.trackURI isEqual:uri] && !(matches && ((!previous.artwork && self.artwork) ||
-                                                        (!previous.color0 && self.color0)))) return nil;
+    BOOL newCover = self.artwork && (!previous.artwork ||
+        (self.artworkID.length ? ![self.artworkID isEqual:previous.artworkID] : self.artwork != previous.artwork));
+    if ([previous.trackURI isEqual:uri] && !(matches && (newCover || (!previous.color0 && self.color0)))) return nil;
     SGShaderPortFeed *snapshot = [SGShaderPortFeed new];
     snapshot.trackURI = uri;
     snapshot.labels = labels;
@@ -157,6 +158,7 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
         else shader.problem = SGL(@"clover.library.sidecar", @"Invalid JSON sidecar.");
     }
     NSDictionary *body = [meta[@"shader"] isKindOfClass:NSDictionary.class] ? meta[@"shader"] : meta;
+    NSString *assetStem = meta[@"cloverAssetStem"];
     if (package) {
         NSDictionary *style = meta[@"style"];
         if ([style isKindOfClass:NSDictionary.class]) {
@@ -212,6 +214,14 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
         NSMutableDictionary *files = [NSMutableDictionary dictionary];
         NSMutableArray *missing = [NSMutableArray array];
         NSURL *folder = url.URLByDeletingLastPathComponent;
+        if (![folder.lastPathComponent isEqual:@"CloverPackages"] || ![assetStem isKindOfClass:NSString.class] ||
+            !assetStem.length || [assetStem hasPrefix:@"."] || ![assetStem.lastPathComponent isEqual:assetStem]) assetStem = stem;
+        NSString *packageID = [body[@"id"] description];
+        if (!packageID.length || ![packageID.lastPathComponent isEqual:packageID] || [packageID hasPrefix:@"."]) packageID = assetStem;
+        NSMutableArray *roots = [NSMutableArray arrayWithObject:folder];
+#if TARGET_OS_IOS || TARGET_OS_MACCATALYST
+        [roots insertObject:[NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Player"]] atIndex:0];
+#endif
         for (NSDictionary *image in meta[@"images"]) {
             if (![image isKindOfClass:NSDictionary.class]) continue;
             NSString *file = image[@"file"];
@@ -221,14 +231,8 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
                 shader.problem = SGL(@"clover.library.image", @"Invalid image slot or filename.");
                 break;
             }
-            NSString *packageID = [body[@"id"] description];
-            if (![packageID.lastPathComponent isEqual:packageID] || [packageID hasPrefix:@"."]) packageID = stem;
-            NSMutableArray *roots = [NSMutableArray arrayWithObject:folder];
-#if TARGET_OS_IOS
-            [roots insertObject:[NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Player"]] atIndex:0];
-#endif
             for (NSURL *base in roots) {
-                for (NSString *dir in @[packageID,stem,@""]) {
+                for (NSString *dir in @[packageID,assetStem,@""]) {
                     NSURL *candidate = [[base URLByAppendingPathComponent:dir] URLByAppendingPathComponent:file];
                     if ([candidate checkResourceIsReachableAndReturnError:nil]) { files[slot] = candidate; break; }
                 }

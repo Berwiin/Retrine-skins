@@ -5,6 +5,7 @@
 #import <ImageIO/ImageIO.h>
 
 static const MTLPipelineOption frameReflection = MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo;
+enum { frameCapacity = 3 };
 
 static id<MTLFunction> stage(id<MTLLibrary> library, MTLFunctionType type, NSString *suffix) {
     NSString *exact = type == MTLFunctionTypeVertex ? @"cloverVertex" : @"cloverFragment";
@@ -62,7 +63,11 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     NSMutableIndexSet *_samplers;
     id<MTLSamplerState> _sampler;
     id<MTLTexture> _blank, _artwork, _lyrics;
-    id<MTLTexture> _sound, _previous, _text, _map, _background;
+    id<MTLTexture> _sound[frameCapacity], _previous, _text, _map, _background;
+    dispatch_semaphore_t _permits[frameCapacity];
+    NSUInteger _slot;
+    __fp16 _samples[2][256];
+    BOOL _hasSamples;
     id<MTLRenderPipelineState> _mapPass, _backPass, _upscale;
     id<MTLRenderPipelineState> _statePass;
     id<MTLTexture> _state, _nextState, _images[4];
@@ -86,6 +91,8 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         return self;
     }
     _params = shader.params;
+    _slot = NSNotFound;
+    for (NSUInteger i = 0; i < frameCapacity; i++) _permits[i] = dispatch_semaphore_create(1);
     _textures = [NSMutableDictionary dictionary];
     _samplers = [NSMutableIndexSet indexSet];
     NSError *error = nil;
@@ -151,6 +158,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
                 _problem = SGL(@"clover.metal.textures", @"Conflicting state texture bindings."); return self;
             }
             _textures[@(binding.index)] = name;
+            if ([name isEqual:@"cloversoundtexture"]) _wantsSound = YES;
             if ([name isEqualToString:@"cloverlyricstexture"]) _wantsLyrics = YES;
             if ([name isEqual:@"cloverprevioustexture"]) _feedback = YES;
             if ([name isEqual:@"clovercliptexture"]) _wantsClip = YES;
@@ -174,6 +182,11 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         }
     }
     _wantsWordAtlas = _wantsLyrics && [_structure memberByName:@"lyricWords"] != nil;
+    _wantsAudio = _wantsSound;
+    for (NSString *name in @[@"level", @"levelSmooth", @"energy", @"bass", @"bassSmooth", @"mid", @"treble",
+                             @"beat", @"beatCount", @"beatConfidence", @"beatPhase", @"bpm", @"heard"]) {
+        if ([_structure memberByName:name]) { _wantsAudio = YES; break; }
+    }
     for (NSNumber *slot in shader.imageFiles) {
         NSURL *url = shader.imageFiles[slot];
         NSUInteger i = slot.unsignedIntegerValue;
@@ -205,6 +218,8 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
 // Validate the generated contract before binding by slot. Never reinterpret
 // arbitrary resources as a word-id texture or copy a short uniform record.
 - (BOOL)checkLines:(MTLRenderPipelineReflection *)reflection background:(BOOL)background {
+    for (id<MTLBinding> b in reflection.vertexBindings)
+        if (b.used && b.type == MTLBindingTypeTexture) return NO;
     NSArray *names = @[@"cloverGlyphTexture", @"cloverWordTexture", @"cloverLineDataTexture",
         @"cloverSoundTexture", @"cloverArtworkTexture", @"cloverPreviousTexture", @"cloverLineMapTexture"];
     for (id<MTLBinding> b in [reflection.vertexBindings arrayByAddingObjectsFromArray:reflection.fragmentBindings]) {
@@ -223,6 +238,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
                 t.textureDataType != (b.index == 1 ? MTLDataTypeUInt : MTLDataTypeFloat) ||
                 (background && b.index < 3)) return NO;
             _textures[@(b.index)] = b.name;
+            if ([b.name isEqual:@"cloverSoundTexture"]) _wantsSound = YES;
             if (b.index == 5) _feedback = YES;
         } else return NO;
     }
@@ -266,15 +282,25 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     }
 }
 
+- (BOOL)beginFrame {
+    for (NSUInteger i = 0; i < frameCapacity; i++) {
+        if (dispatch_semaphore_wait(_permits[i], DISPATCH_TIME_NOW)) continue;
+        _slot = i;
+        return YES;
+    }
+    return NO;
+}
+
+- (void)cancelFrame {
+    dispatch_semaphore_signal(_permits[_slot]);
+    _slot = NSNotFound;
+}
+
 - (void)takeSound:(const float *)spectrum wave:(const float *)wave {
-    if (!_textures[@3]) return;
-    __fp16 values[512] = {};
-    for (int i=0; i<128; i++) values[i] = spectrum[i];
-    for (int i=0; i<256; i++) values[256+i] = wave[i];
-    MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float width:256 height:2 mipmapped:NO];
-    // replaceRegion on a texture still being sampled by a previous frame races the GPU.
-    _sound = [_device newTextureWithDescriptor:desc];
-    [_sound replaceRegion:MTLRegionMake2D(0,0,256,2) mipmapLevel:0 withBytes:values bytesPerRow:512];
+    if (!_wantsSound) return;
+    _hasSamples = YES;
+    for (int i=0; i<128; i++) _samples[0][i] = spectrum[i];
+    for (int i=0; i<256; i++) _samples[1][i] = wave[i];
 }
 
 // Downsample the original CGImage once, independently of whether a host has its final bounds yet.
@@ -539,7 +565,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     PUT("glow",1);
     PUT("fade",1);
     PUT("backgroundScale",_backgroundScale);
-    [self array:@"key" values:f.keys count:12];
+    PUT("isTablet", f.isTablet);
     if (_linePass) {
         simd_float4 rects[16] = {}, lines[16] = {};
         NSUInteger count = MIN(16,_lines.count);
@@ -611,7 +637,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
 - (void)bindFrame:(id<MTLRenderCommandEncoder>)encoder {
     [encoder setVertexBytes:_uniforms.bytes length:_uniforms.length atIndex:0];
     [encoder setFragmentBytes:_uniforms.bytes length:_uniforms.length atIndex:0];
-    [encoder setFragmentTexture:_sound ?: _blank atIndex:3];
+    [encoder setFragmentTexture:_sound[_slot] ?: _blank atIndex:3];
     [encoder setFragmentTexture:_artwork ?: _blank atIndex:4];
     [encoder setFragmentTexture:_previous ?: _blank atIndex:5];
     [encoder setFragmentTexture:_map ?: _blank atIndex:6];
@@ -697,7 +723,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         if ([name isEqualToString:@"cloverlyricstexture"]) texture = _lyrics;
         if ([name isEqual:@"clovercovertexture"] || [name isEqual:@"cloverartworktexture"]) texture = _artwork;
         if ([name isEqual:@"clovercliptexture"]) texture = _clip ?: _artwork;
-        if ([name isEqual:@"cloversoundtexture"]) texture = _sound;
+        if ([name isEqual:@"cloversoundtexture"]) texture = _sound[_slot];
         if ([name isEqual:@"clovertexttexture"]) texture = _text;
         if ([name isEqual:@"cloverprevioustexture"]) texture = _previous;
         if ([name isEqual:@"cloverstatetexture"]) texture = _state;
@@ -713,8 +739,17 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     return YES;
 }
 
-- (id<MTLCommandBuffer>)draw:(SGPortFrame)frame into:(id<MTLTexture>)target opaque:(BOOL)opaque {
+- (id<MTLCommandBuffer>)encode:(SGPortFrame)frame into:(id<MTLTexture>)target opaque:(BOOL)opaque {
     if (!target || !_pipeline || _problem) return nil;
+    if (_hasSamples) {
+        if (!_sound[_slot]) {
+            MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float
+                width:256 height:2 mipmapped:NO];
+            _sound[_slot] = [_device newTextureWithDescriptor:desc];
+            if (!_sound[_slot]) return nil;
+        }
+        [_sound[_slot] replaceRegion:MTLRegionMake2D(0,0,256,2) mipmapLevel:0 withBytes:_samples bytesPerRow:sizeof(_samples[0])];
+    }
     id<MTLCommandBuffer> command = [_queue commandBuffer];
     id<MTLTexture> history = _backdrop ?: target;
     if (_feedback) {
@@ -744,6 +779,19 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         [copy copyFromTexture:history toTexture:_previous];
         [copy endEncoding];
     }
+    return command;
+}
+
+- (id<MTLCommandBuffer>)draw:(SGPortFrame)frame into:(id<MTLTexture>)target opaque:(BOOL)opaque {
+    if (_slot == NSNotFound && ![self beginFrame]) return nil;
+    id<MTLCommandBuffer> command = [self encode:frame into:target opaque:opaque];
+    if (!command) {
+        [self cancelFrame];
+        return nil;
+    }
+    dispatch_semaphore_t permit = _permits[_slot];
+    _slot = NSNotFound;
+    [command addCompletedHandler:^(id<MTLCommandBuffer> result) { dispatch_semaphore_signal(permit); }];
     return command;
 }
 @end

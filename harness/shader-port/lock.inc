@@ -1,19 +1,32 @@
 #import "Shared/ShaderPort/SGPortCards.h"
+#import "Shared/Player/SpeedPitch.h"
+
+extern BOOL harnessPlaying;
+extern double harnessRate;
+extern int64_t cardDeadline;
+extern __weak dispatch_source_t cardTimer;
+extern void (^cardSnapshot)(UIImage *, NSError *);
+extern NSString *cardText;
+extern UIImage *overBudget;
+
+static void deliverCard(UIImage *picture) {
+    HARNESS_AWAIT(cardSnapshot != nil);
+    void (^reply)(UIImage *, NSError *) = cardSnapshot;
+    cardSnapshot = nil;
+    reply(picture, picture ? nil : [NSError errorWithDomain:@"fixture" code:1 userInfo:nil]);
+}
 
 static SGShaderPortFeed *liveFeed, *encoding;
 static void (^finishMovie)(NSURL *);
-SGShaderPortFeed *SGShaderPortCurrentFeed(void) { return liveFeed; }
+void checkSurfaces(void);
 void SGShaderPortCancelLockClip(void) { finishMovie = nil; }
 void SGShaderPortLockClip(SGPortShader *shader, SGShaderPortFeed *feed, void (^done)(NSURL *)) {
     encoding = feed;
     finishMovie = done;
 }
-void SGPortCardsReset(void) {}
-NSData *SGPortCardFor(SGPortShader *pick, NSArray *lines, UIImage *cover, NSInteger index, BOOL resting,
-                      void (^refresh)(void)) { HARNESS_FAIL(@"unexpected card"); }
 BOOL SGKaraokeLooking(NSString *trackID) { return NO; }
 BOOL SGLyricsClipWriteBackdrop(NSURL *file, CGImageRef backdrop, CGSize size, int32_t fps, BOOL (^current)(void)) {
-    HARNESS_FAIL(@"unexpected card encoding");
+    return recordClip(file, @"card", nil, current) && writeFrame(file, backdrop);
 }
 
 static void publishMovie(NSString *file) {
@@ -36,7 +49,7 @@ static void palette(NSString *uri) {
 void cloverChecks(void) {
     supported = @[MPNowPlayingInfoProperty3x4AnimatedArtwork];
     blue = image(UIColor.blueColor);
-    liveFeed = [SGShaderPortFeed new];
+    liveFeed = SGShaderPortCurrentFeed();
     liveFeed.trackURI = @"prior";
     liveFeed.labels = @[@"Wrong", @"Old Artist"];
     liveFeed.artwork = image(UIColor.redColor);
@@ -44,6 +57,7 @@ void cloverChecks(void) {
     nativeInfo(nil);
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     [defaults setBool:YES forKey:SGKeyShaderPort];
+    checkSurfaces();
     SGShaderPortSetPick(SGShaderPortSpotLockScreen, @"builtin:prism");
     drainMain();
     HARNESS_CHECK([encoding.labels.firstObject isEqual:@"Song"] && [encoding.labels[1] isEqual:@"Artist"]);
@@ -54,6 +68,14 @@ void cloverChecks(void) {
     stale([cacheRoot URLByAppendingPathComponent:@"stale.mp4"]);
     publishMovie(@"current.mp4");
     HARNESS_CHECK(artwork() && [harnessSystem()[MPMediaItemPropertyArtist] isEqual:@"Artist"]);
+    state = harnessState(@"intermediate", @"Song");
+    report();
+    HARNESS_CHECK(!artwork() && SGShaderPortLockOverride() && finishMovie);
+    finishMovie(nil);
+    HARNESS_CHECK(!SGShaderPortLockOverride());
+    state = harnessState(@"current", @"Song");
+    report();
+    publishMovie(@"again.mp4");
 
     MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
     center.nowPlayingInfo = @{MPMediaItemPropertyTitle:@"Next", MPMediaItemPropertyArtist:@"Artist",
@@ -78,9 +100,59 @@ void cloverChecks(void) {
     HARNESS_CHECK(artwork() && artwork() != initial);
     palette(@"next");
     HARNESS_CHECK(!finishMovie);
+    SGShaderPortLockPick().lockStyle = @{@"css":@"body{color:white;}"};
+    harnessPlaying = YES;
+    track(@"card", SGLockArtworkOff, nil, @[lineOf(@"First", 0, 10000), lineOf(@"Second", 10000, 20000)]);
+    nativeInfo(nil);
+    HARNESS_AWAIT(cardSnapshot != nil);
+    HARNESS_CHECK(SGShaderPortLockOverride());
+    int64_t normal = cardDeadline;
+    harnessRate = 2;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerSpeedDidChangeNotification object:nil];
+    drainMain();
+    HARNESS_CHECK(normal > 0 && cardDeadline == normal/2);
+    deliverCard(blue);
+    HARNESS_AWAIT(artwork());
+    position = 10000;
+    report();
+    deliverCard(nil);
+    HARNESS_CHECK(!artwork() && !SGShaderPortLockOverride() && !SGPortCardGeneration());
+    report();
+    deliverCard(blue);
+    HARNESS_AWAIT(artwork());
+    id first = artwork();
+    heldClip = @"card";
+    clipEntered = dispatch_semaphore_create(0);
+    clipRelease = dispatch_semaphore_create(0);
+    position = 0;
+    report();
+    HARNESS_AWAIT(cardSnapshot != nil);
+    if (!cardText.length) deliverCard(blue);
+    HARNESS_AWAIT(cardSnapshot != nil);
+    HARNESS_CHECK([cardText isEqual:@"First"]);
+    deliverCard(image(UIColor.orangeColor));
+    HARNESS_AWAIT(!dispatch_semaphore_wait(clipEntered, DISPATCH_TIME_NOW));
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    dispatch_semaphore_signal(clipRelease);
+    HARNESS_CHECK(HarnessRunUntil(^BOOL { @synchronized (cacheRoot) { return [stoppedLines containsObject:@"card"]; } }));
+    report();
+    HARNESS_CHECK(artwork() == first && !SGPortCardGeneration() && (!cardTimer || dispatch_source_testcancel(cardTimer)));
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+    deliverCard(image(UIColor.orangeColor));
+    HARNESS_AWAIT(artwork() && artwork() != first);
+    position = 10000;
+    report();
+    overBudget = image(UIColor.greenColor);
+    deliverCard(overBudget);
+    HARNESS_AWAIT(!artwork() && !SGShaderPortLockOverride());
+    position = 0;
+    report();
+    HARNESS_AWAIT(artwork() && SGShaderPortLockOverride());
+    harnessPlaying = NO;
+    harnessRate = 1;
     [defaults setBool:NO forKey:SGKeyShaderPort];
     SGShaderPortChanged();
-    HARNESS_CHECK(!artwork() && [harnessSystem()[MPMediaItemPropertyArtist] isEqual:@"Hello"]);
+    HARNESS_CHECK(!artwork() && [harnessSystem()[MPMediaItemPropertyArtist] isEqual:@"First"]);
     [NSFileManager.defaultManager removeItemAtURL:cacheRoot error:nil];
     NSLog(@"Delayed artwork during and after encoding, same-artist handoff and native lyric restoration passed");
 }
