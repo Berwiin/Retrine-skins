@@ -100,7 +100,8 @@ static void load(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSInteger choice = [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLanguage];
-        NSString *wanted = choice == 1 ? @"en" : choice == 2 ? @"ko" : appLanguage();
+        NSArray<NSString *> *languages = @[@"en", @"ko", @"es", @"vi", @"ru"];
+        NSString *wanted = choice > 0 && (NSUInteger)choice <= languages.count ? languages[choice - 1] : appLanguage();
         if ([wanted isEqualToString:@"en"]) return;
         NSBundle *bundle = SGResourceBundle();
         if (!bundle) return;

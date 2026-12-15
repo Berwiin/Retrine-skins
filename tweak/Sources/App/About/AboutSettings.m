@@ -200,7 +200,10 @@ UIViewController *SGAboutPage(void) {
     SGModRow *language = SGChoiceRow(SGL(@"settings.mod.language.title", @"Language"), nil, SGKeyLanguage,
         @[SGL(@"settings.mod.language.system", @"System"),
           SGL(@"settings.mod.language.english", @"English"),
-          SGL(@"settings.mod.language.korean", @"한국어")], 0);
+          SGL(@"settings.mod.language.korean", @"한국어"),
+          SGL(@"settings.mod.language.spanish", @"Español"),
+          SGL(@"settings.mod.language.vietnamese", @"Tiếng Việt"),
+          SGL(@"settings.mod.language.russian", @"Русский")], 0);
     language.choiceFooter = SGL(@"settings.mod.language.footer", @"Applies after you restart Spotify.");
     SGModRow *reset = SGWithSymbol(SGActionRow(SGL(@"settings.mod.reset.title", @"Reset all settings"), nil, ^{ confirmReset(); }), @"trash");
     reset.color = SGRed();

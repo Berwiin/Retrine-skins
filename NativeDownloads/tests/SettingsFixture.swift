@@ -16,11 +16,12 @@ private func check(_ condition: Bool, _ message: String = "check failed", file: 
 
 // Compare UI output with the checked source tables, independently of SAPL/SGL.
 private func expectedText(_ english: String) -> String {
- guard Locale.preferredLanguages.first?.hasPrefix("ko") == true else { return english }
+ guard let language = UserDefaults.standard.string(forKey: "ExpectedLanguage") else { fail("missing expected language") }
+ if language == "en" { return english }
  let bundle = Bundle(path: Bundle.main.path(forResource: "Retrine", ofType: "bundle")!)!
  let en = NSDictionary(contentsOfFile: bundle.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "en")!) as! [String: String]
- let ko = NSDictionary(contentsOfFile: bundle.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "ko")!) as! [String: String]
- let translations = Set(en.compactMap { key, value in value == english ? ko[key] : nil })
+ let localized = NSDictionary(contentsOfFile: bundle.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: language)!) as! [String: String]
+ let translations = Set(en.compactMap { key, value in value == english ? localized[key] : nil })
  check(translations.count == 1, "missing or ambiguous expected translation: " + english)
  return translations.first!
 }
@@ -134,7 +135,6 @@ class ChromeHost:UIViewController {
      check(!modeCell.isUserInteractionEnabled,"mode 0 must be read-only")
      let modeFooter=page.tableView.dataSource!.tableView?(page.tableView,titleForFooterInSection:1) ?? ""
      check(modeFooter.contains(expectedText("Only restoring a confirmed mode 1 to mode 0 is allowed. A saved preference alone is not confirmation.")))
-     let korean=Locale.preferredLanguages.first?.hasPrefix("ko") == true
      check(!modeFooter.lowercased().contains("recovery"))
      let refreshCell=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:1,section:1))
      check((refreshCell.contentConfiguration as? UIListContentConfiguration)?.text==expectedText("Refresh quotas and licenses"))
@@ -142,7 +142,7 @@ class ChromeHost:UIViewController {
       let cell=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:row,section:1))
       check((cell.contentConfiguration as? UIListContentConfiguration)?.text==expectedText(title))
      }
-     check(page.title==(korean ? "Pixie 다운로드 관리자" : "Pixie Download Manager"),"Pixie must follow the app language")
+     check(page.title==expectedText("Pixie Download Manager"),"Pixie must follow the app language")
      for section in 0..<page.tableView.numberOfSections {for row in 0..<page.tableView.numberOfRows(inSection:section) {
       let cell=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:row,section:section))
       if let content=cell.contentConfiguration as? UIListContentConfiguration {
