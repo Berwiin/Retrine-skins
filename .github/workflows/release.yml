@@ -10,11 +10,20 @@ on:
         description: "Build and attach the prebuilt kit to this existing release tag (e.g. v1.0.2-beta.3)"
         default: ""
         type: string
+      runner:
+        description: "macOS kit runner. After 60 s in the queue the watchdog tries the other pool"
+        default: macos-latest
+        type: choice
+        options: [macos-latest, macos-26-intel]
+      runner_hops:
+        description: "Runner moves already made by the watchdog. Leave at 0"
+        default: 0
+        type: number
 
 permissions: {}
 
 concurrency:
-  group: release-main
+  group: ${{ inputs.kit_tag && format('release-kit-{0}', github.run_id) || 'release-main' }}
   cancel-in-progress: false
 
 jobs:
@@ -60,12 +69,85 @@ jobs:
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
         run: python3 scripts/release-notes-en.py pr
 
+  runner-watchdog:
+    needs: release-please
+    if: ${{ !cancelled() && github.repository == 'oneulddu/Retrine' && (needs.release-please.outputs.tag || inputs.kit_tag) && inputs.runner_hops >= 0 && inputs.runner_hops < 5 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - name: Move a queued kit to the other macOS pool
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-please.outputs.tag || inputs.kit_tag }}
+          CURRENT_RUNNER: ${{ inputs.runner || 'macos-latest' }}
+          HOPS: ${{ inputs.runner_hops || 0 }}
+          RUNNER_WAIT_SECONDS: "60"
+        shell: python3 -B {0}
+        run: |
+          import json
+          import os
+          import subprocess
+          import time
+          from datetime import datetime, timezone
+
+          tag = os.environ["TAG"]
+          if not tag.strip():
+              raise SystemExit("A release tag is required to dispatch a kit build")
+          hops = float(os.environ["HOPS"])
+          if not hops.is_integer() or hops < 0:
+              raise SystemExit("runner_hops must be a non-negative integer")
+          next_hop = int(hops) + 1
+          run_id = os.environ["GITHUB_RUN_ID"]
+          actions = f"repos/{os.environ['GH_REPO']}/actions"
+          wait = int(os.environ["RUNNER_WAIT_SECONDS"])
+          fallback = {"macos-latest": "macos-26-intel", "macos-26-intel": "macos-latest"}
+          alternate = fallback[os.environ["CURRENT_RUNNER"]]
+
+          def kit_job():
+              response = subprocess.check_output(["gh", "api", f"{actions}/runs/{run_id}/jobs"])
+              return next((job for job in json.loads(response)["jobs"] if job["name"] == "prebuilt-kit"), None)
+
+          deadline = time.monotonic() + wait
+          while True:
+              job = kit_job()
+              if not job:
+                  if time.monotonic() >= deadline:
+                      raise SystemExit("Could not find prebuilt-kit")
+                  time.sleep(1)
+                  continue
+              if job["status"] != "queued":
+                  print(f"prebuilt-kit is {job['status']}; keeping this run")
+                  raise SystemExit(0)
+              created = datetime.fromisoformat(job["created_at"].replace("Z", "+00:00"))
+              remaining = wait - (datetime.now(timezone.utc) - created).total_seconds()
+              if remaining <= 0:
+                  break
+              time.sleep(min(10, remaining))
+
+          payload = {
+              "ref": os.environ["GITHUB_REF_NAME"],
+              "inputs": {"kit_tag": tag, "runner": alternate, "runner_hops": str(next_hop)},
+              "return_run_details": True,
+          }
+          print(f"::warning::prebuilt-kit still queued after {wait}s; trying {alternate}")
+          response = subprocess.check_output(
+              ["gh", "api", f"{actions}/workflows/release.yml/dispatches", "--input", "-",
+               "-H", "X-GitHub-Api-Version: 2022-11-28"], input=json.dumps(payload), text=True)
+          replacement_id = str(json.loads(response)["workflow_run_id"])
+          # The original may have acquired a runner during dispatch.
+          job = kit_job()
+          cancel_id = run_id if job and job["status"] == "queued" else replacement_id
+          subprocess.run(["gh", "run", "cancel", cancel_id], check=True)
+
   # The kit Build IPA assembles from on Linux (scripts/prebuilt_kit.py): every compiled part of the release, made on a
   # Mac from the tagged sources and attached to the release with its SHA-256.
   prebuilt-kit:
     needs: release-please
     if: ${{ !cancelled() && github.repository == 'oneulddu/Retrine' && (needs.release-please.outputs.tag || inputs.kit_tag) }}
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 90
     permissions:
       contents: read
@@ -82,10 +164,11 @@ jobs:
 
       - name: Check the iOS SDK
         env:
+          CURRENT_RUNNER: ${{ inputs.runner || 'macos-latest' }}
           MIN_IOS_SDK: "26.5"
         run: |
           sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
-          echo "$(xcodebuild -version | head -1), iOS SDK $sdk"
+          echo "runner $CURRENT_RUNNER ($(uname -m)), $(xcodebuild -version | head -1), iOS SDK $sdk"
           if [ "$(printf '%s\n%s\n' "$MIN_IOS_SDK" "$sdk" | sort -V | head -1)" != "$MIN_IOS_SDK" ]; then
             echo "::error::the iOS $sdk SDK is older than the $MIN_IOS_SDK one Retrine is built against"
             exit 1
@@ -115,6 +198,9 @@ jobs:
   attach-kit:
     needs: [release-please, prebuilt-kit]
     if: ${{ !cancelled() && needs.prebuilt-kit.result == 'success' }}
+    concurrency:
+      group: release-attach-${{ needs.release-please.outputs.tag || inputs.kit_tag }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

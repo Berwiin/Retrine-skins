@@ -1,5 +1,9 @@
+from datetime import datetime, timedelta, timezone
+import json
+import os
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -9,6 +13,117 @@ WORKFLOWS = GITHUB / "workflows"
 
 
 class WorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.release = yaml.safe_load((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))
+        cls.jobs = cls.release["jobs"]
+        cls.watch = cls.jobs["runner-watchdog"]["steps"][0]
+
+    def test_release_runner_selection(self):
+        inputs = self.release[True]["workflow_dispatch"]["inputs"]  # PyYAML reads "on" as True.
+        self.assertEqual(inputs["runner"]["type"], "choice")
+        self.assertEqual(inputs["runner"]["options"], ["macos-latest", "macos-26-intel"])
+        self.assertEqual(inputs["runner"]["default"], "macos-latest")
+        self.assertEqual(inputs["runner_hops"]["type"], "number")
+        self.assertEqual(inputs["runner_hops"]["default"], 0)
+        for runner in (self.jobs["prebuilt-kit"]["runs-on"], self.watch["env"]["CURRENT_RUNNER"]):
+            self.assertRegex(runner, r"inputs\.runner\s*\|\|\s*'macos-latest'")
+
+    def test_release_limits_write_access_by_job(self):
+        self.assertEqual(self.release["permissions"], {})
+        self.assertEqual(self.jobs["runner-watchdog"]["permissions"], {"actions": "write"})
+        self.assertEqual(self.jobs["prebuilt-kit"]["permissions"], {"contents": "read"})
+        self.assertEqual(self.jobs["attach-kit"]["permissions"], {"contents": "write"})
+        self.assertEqual(self.jobs["release-please"]["permissions"], {"contents": "write", "pull-requests": "write"})
+
+    def test_release_kit_hops_do_not_queue_behind_release_please(self):
+        concurrency = self.release["concurrency"]
+        self.assertIs(concurrency["cancel-in-progress"], False)
+        self.assertRegex(concurrency["group"], r"inputs\.kit_tag\s*&&.*github\.run_id.*\|\|\s*'release-main'")
+
+    def test_release_serializes_successful_uploads_by_resolved_tag(self):
+        attach = self.jobs["attach-kit"]
+        self.assertCountEqual(attach["needs"], ["release-please", "prebuilt-kit"])
+        self.assertRegex(attach["if"], r"needs\.prebuilt-kit\.result\s*==\s*'success'")
+        self.assertIs(attach["concurrency"]["cancel-in-progress"], False)
+        group = attach["concurrency"]["group"]
+        self.assertRegex(group, r"needs\.release-please\.outputs\.tag\s*\|\|\s*inputs\.kit_tag")
+        self.assertNotIn("github.run_id", group)
+
+    def test_release_watchdog_only_watches_eligible_kits_before_last_hop(self):
+        watchdog = self.jobs["runner-watchdog"]
+        self.assertEqual(watchdog["needs"], "release-please")
+        self.assertEqual(watchdog["runs-on"], "ubuntu-latest")
+        self.assertIn("!cancelled()", watchdog["if"])
+        self.assertRegex(watchdog["if"], r"github\.repository\s*==\s*'oneulddu/Retrine'")
+        self.assertRegex(watchdog["if"], r"inputs\.runner_hops\s*<\s*5\b")
+        for tag in (watchdog["if"], self.watch["env"]["TAG"]):
+            self.assertRegex(tag, r"needs\.release-please\.outputs\.tag\s*\|\|\s*inputs\.kit_tag")
+        self.assertRegex(self.watch["env"]["HOPS"], r"inputs\.runner_hops\s*\|\|\s*0\b")
+
+    def run_watchdog(self, runner, hops, status):
+        env = dict(self.watch["env"], CURRENT_RUNNER=runner, HOPS=hops, TAG="v1.0.2-beta.4",
+                   GITHUB_REF_NAME="main", GITHUB_RUN_ID="101", GH_REPO="owner/repo")
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        elapsed = 0
+        dispatches = []
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz):
+                return (created + timedelta(seconds=elapsed)).astimezone(tz)
+
+        def advance(seconds):
+            nonlocal elapsed
+            self.assertGreater(seconds, 0)
+            elapsed += seconds
+            self.assertLessEqual(elapsed, 60)
+
+        def api(command, **kwargs):
+            if command[2] == "repos/owner/repo/actions/runs/101/jobs":
+                return json.dumps({"jobs": [{"name": "prebuilt-kit", "status": status(elapsed, bool(dispatches)),
+                                             "created_at": created.isoformat()}]})
+            self.assertEqual(command[2], "repos/owner/repo/actions/workflows/release.yml/dispatches")
+            dispatches.append((elapsed, json.loads(kwargs["input"])))
+            return '{"workflow_run_id": 102}'
+
+        with patch.dict(os.environ, env), patch("subprocess.check_output", api), \
+                patch("subprocess.run") as run, patch("builtins.print"), \
+                patch("datetime.datetime", Clock), patch("time.sleep", advance), \
+                patch("time.monotonic", lambda: elapsed):
+            try:
+                exec(self.watch["run"], {})
+            except SystemExit as exit:
+                if exit.code != 0:
+                    raise
+        return elapsed, dispatches, [call.args[0] for call in run.call_args_list]
+
+    def test_release_watchdog_leaves_a_build_started_before_deadline_alone(self):
+        elapsed, dispatches, cancellations = self.run_watchdog(
+            "macos-latest", "0", lambda seconds, dispatched: "in_progress" if seconds >= 20 else "queued")
+        self.assertGreaterEqual(elapsed, 20)
+        self.assertLess(elapsed, 60)
+        self.assertEqual(dispatches, [])
+        self.assertEqual(cancellations, [])
+
+    def test_release_watchdog_rejects_fractional_hops_before_polling(self):
+        with self.assertRaisesRegex(SystemExit, "runner_hops"):
+            self.run_watchdog("macos-latest", "1.5", lambda *_: self.fail("polled before validating hops"))
+
+    def test_release_watchdog_keeps_the_run_that_acquired_a_runner(self):
+        for runner, hops, alternate, next_hops, status, cancel in (
+            ("macos-latest", "0.0", "macos-26-intel", "1", "queued", "101"),
+            ("macos-26-intel", "3", "macos-latest", "4", "in_progress", "102"),
+        ):
+            with self.subTest(runner=runner):
+                _, dispatches, cancellations = self.run_watchdog(
+                    runner, hops, lambda seconds, dispatched: status if dispatched else "queued")
+                self.assertEqual(dispatches, [(60, {
+                    "ref": "main", "return_run_details": True,
+                    "inputs": {"kit_tag": "v1.0.2-beta.4", "runner": alternate, "runner_hops": next_hops},
+                })])
+                self.assertEqual(cancellations, [["gh", "run", "cancel", cancel]])
+
     def test_build_and_release_pin_external_actions(self):
         for name in ("build-ipa.yml", "release.yml"):
             with self.subTest(workflow=name):
