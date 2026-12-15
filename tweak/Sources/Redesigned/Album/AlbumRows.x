@@ -393,10 +393,16 @@ void SGRAlbumSetArtist(UIView *view, NSString *artist) {
     if (hidesCredits()) layOutRowsAgain(page);
 }
 
-static UIView *visibleBadge(UIView *row, NSString *identifier, Class cls, const void *key, SGRCreditChange *applied) {
+static UIView *visibleBadge(UIView *row, NSString *identifier, Class cls, const void *key, SGRCreditChange *applied, BOOL settle) {
     UIView *badge = SGFindRemembered(row, key, ^BOOL(UIView *v) {
         return [v.accessibilityIdentifier isEqualToString:identifier] || (cls && [v isKindOfClass:cls]);
     });
+    // The wrapper positions its inner stack before that stack sizes the badges and download icon.
+    if (settle && badge) {
+        UIView *stack = badge.superview;
+        [stack.superview layoutIfNeeded];
+        [stack layoutIfNeeded];
+    }
     if (CGRectIsEmpty(badge.bounds)) return nil;
     for (UIView *v = badge; v && v != row; v = v.superview)
         if (v.hidden || (v.alpha <= 0.01 && v != applied.badge && v != applied.otherBadge)) return nil;
@@ -451,8 +457,8 @@ static BOOL occupiedCreditLine(UIView *row, UIView *container, UIView *subtitle,
         explicitClass = SGFileprivateViewClass("_TtCCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI10BadgesViewP33_9D5FF3EB21C9757CC8B47C2445B48C7B13ExplicitBadge", UIView.class);
         ageClass = SGFileprivateViewClass("_TtCCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI10BadgesViewP33_9D5FF3EB21C9757CC8B47C2445B48C7B17NineteenPlusBadge", UIView.class);
     });
-    UIView *e = visibleBadge(row, @"Components.UI.ExplicitIcon", explicitClass, &kBadgeKey, applied);
-    UIView *age = visibleBadge(row, @"Components.UI.19andOverIcon", ageClass, &kAgeBadgeKey, applied);
+    UIView *e = visibleBadge(row, @"Components.UI.ExplicitIcon", explicitClass, &kBadgeKey, applied, measure != nil);
+    UIView *age = visibleBadge(row, @"Components.UI.19andOverIcon", ageClass, &kAgeBadgeKey, applied, measure != nil);
     *badge = e ?: age;
     *other = e ? age : nil;
     BOOL occupied = subtitleContent(container, subtitle, e, age, measure);
@@ -494,6 +500,7 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, UIView *contain
     SGRExplicitBadgeStyle style = SGRExplicitBadgeStyleNow();
     UIView *badge = nil, *other = nil;
     BOOL rtl = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    if (loadedContainer) [subtitle.superview layoutIfNeeded];
     CGRect artistBox = [subtitle convertRect:subtitle.bounds toView:row];
     __block CGRect leading = CGRectNull;
     BOOL occupied = occupiedCreditLine(row, loadedContainer, subtitle, nil, &badge, &other, ^(UIView *item) {

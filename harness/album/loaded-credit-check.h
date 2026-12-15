@@ -12,6 +12,19 @@ CREDIT_VIEW(_TtCCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI1
 CREDIT_VIEW(_TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI34SubtitlePlacementMetadataStripView)
 #undef CREDIT_VIEW
 
+// The outer stack has resized the artist slot while the inner stack still has stale frames.
+@interface AlbumBadgeStack : UIView
+@property (nonatomic, copy) void (^pendingLayout)(void);
+@end
+@implementation AlbumBadgeStack
+- (void)layoutIfNeeded {
+    [super layoutIfNeeded];
+    void (^layout)(void) = self.pendingLayout;
+    self.pendingLayout = nil;
+    if (layout) layout();
+}
+@end
+
 static void checkTruncatedBadge(UICollectionViewCell *cell, UIView *row, UILabel *title, UIView *badge) {
     title.text = @"Sympathy is a knife featuring a very long list of guest artists";
     UIView *owner = title.superview;
@@ -130,6 +143,30 @@ static void verifyLoadedCredit(UICollectionViewCell *cell) {
     HARNESS_CHECK(CGAffineTransformIsIdentity(indicator.transform) && onTitle(indicator));
     HARNESS_CHECK([artist.textColor isEqual:[UIColor colorWithWhite:1 alpha:.65]]);
     [cell prepareForReuse];
+    [badges removeFromSuperview];
+    UIView *group = box(sub, UIView.class, CGRectMake(0, 0, 13, 13), nil);
+    AlbumBadgeStack *inner = (id)box(group, AlbumBadgeStack.class, group.bounds, @"Encore.StackView");
+    UIView *icon = box(inner, UIView.class, CGRectZero, @"Components.UI.DownloadIcon");
+    UIView *explicitBadge = box(inner, e.class, inner.bounds, @"Components.UI.ExplicitIcon");
+    for (int downloaded = 1; downloaded >= 0; downloaded--) {
+        icon.hidden = !downloaded;
+        group.frame = inner.frame = CGRectMake(0, 0, downloaded ? 29 : 13, 13);
+        wrapper.frame = CGRectMake(downloaded ? 33 : 17, 0, 120, 13);
+        inner.pendingLayout = ^{
+            icon.frame = downloaded ? CGRectMake(0, 0, 12, 13) : CGRectZero;
+            explicitBadge.frame = CGRectMake(downloaded ? 16 : 0, 0, 13, 13);
+        };
+        for (int pass = 0; pass < 2; pass++) {
+            HARNESS_CHECK(layout().image && explicitBadge.alpha == 0);
+            [inner layoutIfNeeded];
+            CGRect name = [artist convertRect:artist.bounds toView:row];
+            CGRect song = [title convertRect:title.bounds toView:row];
+            HARNESS_CHECK(fabs(CGRectGetMinX(name) - CGRectGetMinX(song) - (downloaded ? 16 : 0)) < 1);
+        }
+        [cell prepareForReuse];
+    }
+    [group removeFromSuperview];
+    [sub addSubview:badges];
     [badges removeArrangedSubview:download];
     [badges insertArrangedSubview:download atIndex:0];
     [(UIStackView *)row removeArrangedSubview:strip];
@@ -140,6 +177,14 @@ static void verifyLoadedCredit(UICollectionViewCell *cell) {
         for (UIView *view in @[row, sub, badges, artist, title])
             view.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
         strip.frame = CGRectMake(rtl ? 16 : 176, 30, 40, 16);
+        download.hidden = NO;
+        e.hidden = YES;
+        badges.frame = CGRectMake(rtl ? 184 : 0, 0, 16, 16);
+        wrapper.frame = CGRectMake(rtl ? 60 : 20, 0, 120, 16);
+        HARNESS_CHECK(!layout());
+        CGRect plainName = [artist convertRect:artist.bounds toView:row];
+        [cell prepareForReuse];
+        e.hidden = NO;
         badges.frame = CGRectMake(rtl ? 168 : 0, 0, 32, 16);
         wrapper.frame = CGRectMake(rtl ? 44 : 36, 0, 120, 16);
         for (int downloaded = 1; downloaded >= 0; downloaded--) {
@@ -154,6 +199,7 @@ static void verifyLoadedCredit(UICollectionViewCell *cell) {
                 CGRect info = [metadata convertRect:metadata.bounds toView:row];
                 HARNESS_CHECK(!strip.hidden && (rtl ? CGRectGetMaxX(info) <= CGRectGetMinX(name) : CGRectGetMinX(info) >= CGRectGetMaxX(name)));
                 if (downloaded) {
+                    HARNESS_CHECK(CGRectEqualToRect(name, plainName));
                     CGRect icon = [download convertRect:download.bounds toView:row];
                     CGFloat gap = rtl ? CGRectGetMinX(icon) - CGRectGetMaxX(name) : CGRectGetMinX(name) - CGRectGetMaxX(icon);
                     HARNESS_CHECK(fabs(gap - 4) < 1);
