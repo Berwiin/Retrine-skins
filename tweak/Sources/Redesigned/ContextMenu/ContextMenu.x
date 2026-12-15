@@ -45,6 +45,8 @@ static const NSTimeInterval kQuickWait = 4;
 // How long the player's menu waits for Spotify's sheet to be up in the mod's window once its ⋯ action has been run
 // for it.
 static const NSTimeInterval kRequestWindow = 3;
+// Allow one panel transition after dismissal: a local action may present before the outstanding sheet.
+static const NSTimeInterval kCancelledRequestWindow = 0.5;
 
 static NSString *const kSheetClass = @"_TtC24ContextMenu_InternalImpl25ContextMenuViewController";
 // The sheet the Library header's + brings up (9.1.90 to 9.2.2), whose rows SGRContextMenuCreateRows reads.
@@ -254,6 +256,7 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 - (void)menuEnded;
 - (UIView *)container;
 - (void)requestSheet;
+- (BOOL)expectsPlayerSheetFrom:(UIViewController *)presenter;
 - (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion;
 - (void)restorePresenterDimmers;
 - (void)sheetArrived;
@@ -454,7 +457,10 @@ static void raiseHost(UIView *container) {
     BOOL _early, _wasEarly;
     // Direct: Spotify's sheet asked for, and when; it is up in the mod's window; it did not come or come up; the menu
     // closed with nothing for it to do, so it goes as it comes; a row picked on it presented something of Spotify's.
-    BOOL _requested, _arrived, _failed, _dropOnArrival;
+    BOOL _requested, _adopting, _arrived, _failed, _dropOnArrival;
+    __weak UIWindow *_requestWindow;
+    __weak UIViewController *_requestSource;
+    CFTimeInterval _cancelledAt;
     NSMapTable<UIView *, NSArray *> *_dimmers;
     CFTimeInterval _requestedAt;
 }
@@ -632,10 +638,28 @@ static void raiseHost(UIView *container) {
 
 #pragma mark Spotify's sheet, for the player's menu
 
+- (BOOL)expectsPlayerSheetFrom:(UIViewController *)presenter {
+    UIWindow *window = _requestWindow;
+    if (!window || presenter.viewIfLoaded.window != window || self.spotify.window != window) return NO;
+    if (_cancelledAt && CACurrentMediaTime() - _cancelledAt > kCancelledRequestWindow) return NO;
+    for (UIViewController *vc = _requestSource; vc; vc = vc.parentViewController)
+        if (vc == presenter) return YES;
+    // The player can present its lazy wrapper from a sibling overlay.
+    return SGClassEndsWith(presenter.class, @"NowPlayingOverlayContainer");
+}
+
 // Runs Spotify's ⋯ action from code, as the tap the menu kept from it would have: its sheet comes up, is taken
 // for this menu (the presentation hook) and goes into the mod's window.
 - (void)requestSheet {
-    if (!self.direct || self.presented || _requested || (self.libraryCreate && self.ended && !_waiting && !self.pick)) return;
+    if (!self.direct || self.presented || _requested || (self.ended && !_waiting && !self.pick)) return;
+    if (!self.libraryCreate) {
+        _requestWindow = self.spotify.window;
+        for (UIResponder *r = self.spotify.nextResponder; r; r = r.nextResponder) {
+            if (![r isKindOfClass:UIViewController.class]) continue;
+            _requestSource = (UIViewController *)r;
+            break;
+        }
+    }
     _requested = YES;
     _requestedAt = CACurrentMediaTime();
     sg_requesting = self;
@@ -648,7 +672,7 @@ static void raiseHost(UIView *container) {
         SGRMenuSession *session = weakSelf;
         // The sheet up in the mod's window, or a newer request, ended this one; its old timeout must do nothing.
         if (!session || session->_arrived || (!session.libraryCreate && sg_requesting && sg_requesting != session)) return;
-        if (session->_groups) {
+        if (session->_cancelledAt || session->_groups) {
             if (sg_requesting == session) sg_requesting = nil;
             return;
         }
@@ -684,6 +708,7 @@ static void raiseHost(UIView *container) {
 
 // Spotify's sheet, asked for, on its way up from `presenter`: presented in the mod's window instead, unseen.
 - (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion {
+    _adopting = YES;
     self.presented = presented;
     self.presenter = presenter;
     self.takenAt = CACurrentMediaTime();
@@ -723,7 +748,13 @@ static void raiseHost(UIView *container) {
 }
 
 - (void)sheetArrived {
+    _adopting = NO;
     _arrived = YES;
+    if (self.ended && self.pick) {
+        dispatch_block_t pick = self.pick;
+        self.pick = nil;
+        pick();
+    }
     if (_dropOnArrival && !_waiting) {
         [self.presented.presentingViewController dismissViewControllerAnimated:NO completion:nil];
         return;
@@ -1395,10 +1426,22 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
     self.ended = YES;
     void (^pick)(void) = self.pick;
     self.pick = nil;
+    if (!pick && sg_requesting == self && !self.libraryCreate) {
+        _cancelledAt = CACurrentMediaTime();
+        __weak SGRMenuSession *weak = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kCancelledRequestWindow * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (sg_requesting == weak) sg_requesting = nil;
+        });
+    }
     [self completeDeferredRows];
     dispatch_async(dispatch_get_main_queue(), ^{
         UIViewController *presented = self.presented;
         if (self.revealed) return;
+        if (self->_adopting) {
+            self.pick = pick;
+            self->_dropOnArrival = !pick;
+            return;
+        }
         // The player's menu with no sheet yet: a pick asks for it and waits for its rows; with no pick, a sheet
         // still on its way goes as it comes.
         if (self.direct && !presented) {
@@ -1779,8 +1822,9 @@ static void passCreateSheet(UIViewController *sheet);
     BOOL wrapper = requesting && [presented isKindOfClass:NSClassFromString(@"NavigationUI_SheetImpl.ContainerViewController")];
     BOOL pending = requesting && in != sg_host && CACurrentMediaTime() - sg_requestedAt <= kRequestWindow;
     BOOL create = pending && requesting.libraryCreate && in && in == requesting.spotify.window;
-    if (pending && (requesting.libraryCreate ? (create && (isCreateSheet(candidate) ||
-            (!candidate && wrapper && sg_dispatchingCreate == requesting))) : (candidate || wrapper))) {
+    BOOL player = pending && !requesting.libraryCreate && !isCreateSheet(candidate) &&
+        (candidate || (wrapper && !presented.childViewControllers.count)) && !claimRecent() && [requesting expectsPlayerSheetFrom:self];
+    if (player || (create && (isCreateSheet(candidate) || (!candidate && wrapper && sg_dispatchingCreate == requesting)))) {
         sg_requesting = nil;
         if (requesting.libraryCreate) takeCreateSource();
         [requesting adoptSheet:presented from:self completion:completion];

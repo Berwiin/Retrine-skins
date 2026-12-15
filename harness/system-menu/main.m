@@ -483,6 +483,11 @@ static SGHarnessPlayer *sg_player;
 
 @end
 
+@interface SGHarnessNowPlayingOverlayContainer : UIViewController
+@end
+@implementation SGHarnessNowPlayingOverlayContainer
+@end
+
 // A controller of Spotify's own presented in place of the sheet's navigation controller, which it puts the sheet
 // into only as it appears (`wrapped`), as NavigationUI_SheetImpl.ContainerViewController does on the phone.
 __attribute__((objc_runtime_name("NavigationUI_SheetImpl.ContainerViewController")))
@@ -883,7 +888,14 @@ static void pick(NSString *title) {
     if (is(@"wrapped") || [scenario() hasPrefix:@"delayed-wrapped-"]) {
         SGHarnessWrapper *wrapper = [SGHarnessWrapper new];
         wrapper.inner = navigation;
-        [self presentViewController:wrapper animated:YES completion:nil];
+        UIViewController *presenter = self;
+        if (is(@"delayed-wrapped-pick")) {
+            presenter = [SGHarnessNowPlayingOverlayContainer new];
+            [self addChildViewController:presenter];
+            [self.view addSubview:presenter.view];
+            [presenter didMoveToParentViewController:self];
+        }
+        [presenter presentViewController:wrapper animated:YES completion:nil];
         return;
     }
     [self presentViewController:navigation animated:YES completion:nil];
