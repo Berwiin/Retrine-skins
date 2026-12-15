@@ -2,6 +2,7 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGMotionCatalog.h"
 #import "Redesigned/Album/AlbumNotes.h"
+#import "Redesigned/Album/Album.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 
@@ -17,7 +18,7 @@ NSString *SGL(NSString *key, NSString *english) { return english; }
 UIColor *SGRSecondary(void) { return UIColor.grayColor; }
 UIColor *SGRTertiary(void) { return UIColor.grayColor; }
 BOOL SGRedesignedUI(void) { return YES; }
-BOOL SGEnabled(NSString *key) { return YES; }
+BOOL SGEnabled(NSString *key) { return ![key isEqual:SGRKeyAlbumHideConcerts]; }
 BOOL SGClassNamed(Class cls, NSString *name) { return [NSStringFromClass(cls) containsString:name]; }
 void SGRRestoreCell(UICollectionViewCell *cell, const void *key) {
     objc_setAssociatedObject(cell, key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -60,6 +61,9 @@ UIView *SGRFindByIdentifier(UIView *view, NSString *identifier, const void *key)
 @property (nonatomic, strong) NSIndexPath *trackPath;
 @end
 @implementation NotesCell
+- (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
+    return [attributes copy];
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
 }
@@ -150,6 +154,54 @@ static Class deviceClass(NSString *name, Class base) {
     Class cls = NSClassFromString(name);
     if (!cls) { cls = objc_allocateClassPair(base, name.UTF8String, 0); objc_registerClassPair(cls); }
     return cls;
+}
+
+@interface FooterLayout : UICollectionViewCompositionalLayout
+@property (nonatomic, copy) NSArray<NSIndexPath *> *invalidated;
+@end
+@implementation FooterLayout
+- (void)invalidateLayoutWithContext:(UICollectionViewLayoutInvalidationContext *)context {
+    if (context.invalidatedItemIndexPaths.count) self.invalidated = context.invalidatedItemIndexPaths;
+}
+@end
+
+static CGFloat footerHeight(NotesCell *cell) {
+    UICollectionViewLayoutAttributes *attributes = [UICollectionViewLayoutAttributes layoutAttributesForCellWithIndexPath:cell.trackPath];
+    attributes.size = cell.bounds.size;
+    return [cell preferredLayoutAttributesFittingAttributes:attributes].size.height;
+}
+
+static void checkFooterHeadingReload(void) {
+    FooterLayout *layout = [[FooterLayout alloc] initWithSectionProvider:^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> environment) {
+        return nil;
+    }];
+    NotesCollection *list = [[NotesCollection alloc] initWithFrame:CGRectZero collectionViewLayout:layout];
+    list.snapshotCounts = @[@2];
+    NotesCell *heading = [[NotesCell alloc] initWithFrame:CGRectMake(0, 0, 390, 44)];
+    NotesCell *follower = [[NotesCell alloc] initWithFrame:CGRectMake(0, 0, 390, 96)];
+    heading.trackPath = [NSIndexPath indexPathForItem:0 inSection:0];
+    follower.trackPath = [NSIndexPath indexPathForItem:1 inSection:0];
+    for (NotesCell *cell in @[heading, follower]) {
+        [list addSubview:cell];
+        [cell.contentView addSubview:[deviceClass(@"MockAlbum_PageImpl20FooterStructuredData", UIView.class) new]];
+    }
+    UILabel *label = [UILabel new];
+    label.accessibilityIdentifier = @"Components.UI.SectionHeadingHome";
+    [heading.contentView.subviews.firstObject addSubview:label];
+    CHECK(footerHeight(follower) == 0);
+    for (NSString *title in @[@"Concerts", @"Merch"]) {
+        layout.invalidated = nil;
+        [list performBatchUpdates:^{
+            [list reloadItemsAtIndexPaths:@[heading.trackPath]];
+        } completion:nil];
+        label.text = title;
+        footerHeight(heading);
+        __block BOOL drained = NO;
+        dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
+        CatalogWait(^BOOL { return drained; });
+        CHECK([layout.invalidated containsObject:follower.trackPath]);
+        CHECK(footerHeight(follower) == ([title isEqual:@"Concerts"] ? 96 : 0));
+    }
 }
 
 // Structure recorded on Korean 9.1.90: the loaded TitleView has no Granular
@@ -473,6 +525,7 @@ int main(int argc, const char **argv) {
                 if ([key hasPrefix:@"album-records\n"] && [key hasSuffix:@"\nfixture echo\nquiet"]) return YES;
             return NO;
         });
+        checkFooterHeadingReload();
         CatalogFinish();
         puts("album notes: insertion shifts, multi-disc gaps, same-count reload/batch and changed-title snapshot invalidation passed");
         puts("album notes: 30 tracks / 8 recycled cells become clean; offscreen explicit persists; 100 unchanged layouts / 0 recomputations passed");
