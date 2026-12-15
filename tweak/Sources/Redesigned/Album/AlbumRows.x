@@ -393,14 +393,14 @@ void SGRAlbumSetArtist(UIView *view, NSString *artist) {
     if (hidesCredits()) layOutRowsAgain(page);
 }
 
-static UIView *visibleBadge(UIView *row, NSString *identifier, Class cls, const void *key, SGRCreditChange *applied, BOOL settle) {
+static UIView *visibleBadge(UIView *row, NSString *identifier, Class cls, const void *key, SGRCreditChange *applied, UIView *layoutRoot) {
     UIView *badge = SGFindRemembered(row, key, ^BOOL(UIView *v) {
         return [v.accessibilityIdentifier isEqualToString:identifier] || (cls && [v isKindOfClass:cls]);
     });
-    // The wrapper positions its inner stack before that stack sizes the badges and download icon.
-    if (settle && badge) {
+    // Settle the wrapper and badge stack without relaying out the row and undoing the title inset.
+    if (layoutRoot && [badge isDescendantOfView:layoutRoot]) {
         UIView *stack = badge.superview;
-        [stack.superview layoutIfNeeded];
+        if (stack != layoutRoot) [stack.superview layoutIfNeeded];
         [stack layoutIfNeeded];
     }
     if (CGRectIsEmpty(badge.bounds)) return nil;
@@ -457,8 +457,9 @@ static BOOL occupiedCreditLine(UIView *row, UIView *container, UIView *subtitle,
         explicitClass = SGFileprivateViewClass("_TtCCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI10BadgesViewP33_9D5FF3EB21C9757CC8B47C2445B48C7B13ExplicitBadge", UIView.class);
         ageClass = SGFileprivateViewClass("_TtCCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI10BadgesViewP33_9D5FF3EB21C9757CC8B47C2445B48C7B17NineteenPlusBadge", UIView.class);
     });
-    UIView *e = visibleBadge(row, @"Components.UI.ExplicitIcon", explicitClass, &kBadgeKey, applied, measure != nil);
-    UIView *age = visibleBadge(row, @"Components.UI.19andOverIcon", ageClass, &kAgeBadgeKey, applied, measure != nil);
+    UIView *layoutRoot = measure ? container : nil;
+    UIView *e = visibleBadge(row, @"Components.UI.ExplicitIcon", explicitClass, &kBadgeKey, applied, layoutRoot);
+    UIView *age = visibleBadge(row, @"Components.UI.19andOverIcon", ageClass, &kAgeBadgeKey, applied, layoutRoot);
     *badge = e ?: age;
     *other = e ? age : nil;
     BOOL occupied = subtitleContent(container, subtitle, e, age, measure);
