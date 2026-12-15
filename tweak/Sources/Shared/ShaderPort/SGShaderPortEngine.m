@@ -668,7 +668,11 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     _renderer.backdrop = nil;
     if (!command) {
         if (_renderer.problem) [self fail:_renderer.problem];
-        else SGLog(@"shader port: %@: %@", _shader.identifier, SGL(@"clover.metal.frame", @"Could not encode the Metal frame."));
+        else {
+            [_page sg_restoreWords];
+            _page = nil;
+            SGLog(@"shader port: %@: %@", _shader.identifier, SGL(@"clover.metal.frame", @"Could not encode the Metal frame."));
+        }
         return;
     }
     BOOL player = _shader.workshop && _shader.spot == SGShaderPortSpotPlayer;

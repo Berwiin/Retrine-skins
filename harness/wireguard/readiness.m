@@ -1242,8 +1242,7 @@ int main(int argc, char **argv) {
             sharedImageLoaded = true;
             dispatch_async(gQueue, ^{
                 PathUpdated(@"wifi", YES);
-                // This attempt parks on failure: no backoff timer can satisfy
-                // either the foreground-only or same-signature path check.
+                // Exhaust fast retries so only the selected recovery trigger can restart.
                 gStartRetries = MaxStartRetries;
                 StartEngine();
             });
@@ -1274,6 +1273,8 @@ int main(int argc, char **argv) {
                     CHECK(SGWGImportProfile(@"working", nil));
                 } else if (getenv("SGWG_TEST_SAME_PATH")) {
                     dispatch_async(gQueue, ^{ PathUpdated(@"wifi", YES); });
+                } else if (getenv("SGWG_TEST_TIMER_RETRY")) {
+                    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 1); });
                 } else {
                     [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationWillEnterForegroundNotification" object:nil];
                 }

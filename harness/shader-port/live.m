@@ -3,7 +3,7 @@
 #import "../now-playing/artwork.h"
 
 static NSInteger links, readers, drawableRequests;
-static BOOL covered;
+static BOOL covered, failEncoding;
 extern BOOL harnessPlaying;
 BOOL SGRedesignedUI(void) { return YES; }
 void SGRNeedSpectrumReader(BOOL need) { readers += need ? 1 : -1; }
@@ -54,6 +54,10 @@ static SGPortLineRecord renderedLine;
 @end
 @implementation OffscreenRenderer
 - (id<MTLCommandBuffer>)draw:(SGPortFrame)frame into:(id<MTLTexture>)texture opaque:(BOOL)opaque {
+    if (failEncoding) {
+        [self cancelFrame];
+        return nil;
+    }
     OffscreenCommand *command = [OffscreenCommand new];
     command.buffer = [super draw:frame into:texture opaque:opaque];
     HARNESS_CHECK(command.buffer);
@@ -212,6 +216,18 @@ static UIView *SGRPlayerField(void) { return nil; }
     [self sg_syncShaderGeometry];
     drainMain();
     HARNESS_CHECK(!links && submissions == settled);
+    failEncoding = YES;
+    harnessPosition(2500);
+    [view playerStateDidReport:SGPlayerState()];
+    drainMain();
+    failEncoding = NO;
+    HARNESS_CHECK(!glyphs.layer.mask && !secondGlyphs.layer.mask && !shader.problem && !links);
+    harnessPosition(1000);
+    [view playerStateDidReport:SGPlayerState()];
+    // Restoring native words discarded the atlas; its rebuild requests another frame.
+    HARNESS_AWAIT(glyphs.layer.mask || shader.problem);
+    HARNESS_CHECK(!shader.problem && !links && secondGlyphs.layer.mask && renderedLine.activeWord == 0 && renderedLine.progress == .1f);
+    settled = submissions;
     self.hidden = YES;
     HARNESS_CHECK(view.hidden && !glyphs.layer.mask && !secondGlyphs.layer.mask);
     self.hidden = NO;
