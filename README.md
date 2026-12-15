@@ -58,7 +58,7 @@ Retrine은 [Vitrine](https://github.com/My-Name-Is-Jeff/vitrine)에서 갈라져
 
 설정 검색으로 원하는 항목을 바로 찾을 수 있습니다. 직접 둘러볼 때는 **모양 및 탐색**, **화면**, **오디오 및 재생**, **Spotify 외부 및 기기**, **개인정보 보호, 네트워크 및 다운로드**, **고급 및 정보**의 여섯 구역을 이용하세요.
 
-**앱 아이콘**은 **화면 모양 → 앱 아이콘**에서 일곱 가지 중 고를 수 있습니다.
+**앱 아이콘**은 **화면 모양 → 앱 아이콘**에서 48가지 중 고를 수 있습니다.
 
 <p align="center">
   <img src="icons/Retrine.png" width="56" alt="Retrine">
@@ -291,7 +291,7 @@ Retrine의 기반인 [Vitrine](https://github.com/My-Name-Is-Jeff/vitrine)은 Vo
 - 주입은 [cyan](https://github.com/asdfzxcvbn/pyzule-rw), 빌드는 [Theos](https://theos.dev)가 맡고,
   화면 구조(view tree)는 [FLEX](https://github.com/FLEXTool/FLEX)(`vendor/`에 있는 hopeless의 AutoFLEX
   빌드)로 살펴봅니다
-- 광고 차단과 Premium 상태는 [EeveeSpotify Reincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)에서 가져왔습니다
+- 광고 차단, Premium 상태와 대체 앱 아이콘 일부는 [EeveeSpotify Reincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)에서 가져왔습니다
 - Pixie 네이티브 다운로드는 [Glongq/Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie)에서 가져왔습니다.
   자세한 출처는 [docs/pixie.md](docs/pixie.md)를 참고하세요
 - 오디오 효과에 쓰인 서드파티 코드와 라이선스는 [vendor/audio](vendor/audio/README.md)에 정리되어 있습니다

@@ -58,7 +58,7 @@ The redesign turns off native-screen tweaks. Both looks share ad and privacy con
 
 Search Mod Settings to go straight to an option, or browse its six sections. They cover **Look & navigation**, **Screens**, **Audio & playback**, **Outside Spotify & devices**, **Privacy, network & downloads**, and **Advanced & about**.
 
-Choose from seven **app icons** under **Appearance → App icon**.
+Choose from 48 **app icons** under **Appearance → App icon**.
 
 <p align="center">
   <img src="icons/Retrine.png" width="56" alt="Retrine">
@@ -295,7 +295,7 @@ Retrine builds on [Vitrine](https://github.com/My-Name-Is-Jeff/vitrine), which f
 - [cyan](https://github.com/asdfzxcvbn/pyzule-rw) injects, [Theos](https://theos.dev) builds, and
   [FLEX](https://github.com/FLEXTool/FLEX), as hopeless's AutoFLEX build in `vendor/`, is the inspector the
   view trees are read through
-- Ad blocking and the Premium state are ported from
+- Ad blocking, the Premium state, and some alternate app icons come from
   [EeveeSpotify Reincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)
 - Pixie native downloads come from [Glongq/Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie); see
   [docs/pixie.md](docs/pixie.md) for the full attribution
