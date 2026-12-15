@@ -147,7 +147,8 @@ selection or dismissal, then deliver or withhold Spotify's sheet.
 
 `layout-live` and `layout-reverse` split Like and Hide from Spotify options in opposite directions and check
 both menus once live rows arrive. `layout-open` opens More while loading and picks a Spotify action there
-after its rows arrive. `layout-same-section` checks the exact order of cached and live Like and Hide in More
+after its rows arrive. That action and `pinned-icons`' album Add to queue leave the original
+card presented; the menu must dismiss it unseen. `layout-same-section` checks the exact order of cached and live Like and Hide in More
 alongside the remaining Spotify options, then picks the relocated Like and verifies Spotify receives row 18.
 `layout-missing` and `layout-failure` start with cached Like/Hide, then
 check that the title controls return when the live sheet lacks those actions or never loads rows. `layout-empty`

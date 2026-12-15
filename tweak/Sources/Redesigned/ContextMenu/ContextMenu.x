@@ -36,8 +36,7 @@
 #import "Shared/ContextMenu/SGRContextMenuRows.h"
 #import "SGRDropdownController.h"
 
-// After a pick of Spotify's, how long its sheet has to start going, or to push a page of its own (which shows
-// it at once), before it is taken to have stayed up for some other reason and is shown.
+// Allow delayed pushes (Sleep timer) before retiring the hidden backing sheet.
 static const NSTimeInterval kSettle = 1;
 // Poll within the quick-wait budget; after that, sheet layout reports late rows.
 static const NSTimeInterval kRowsPoll = 0.1;
@@ -256,7 +255,6 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 - (UIView *)container;
 - (void)requestSheet;
 - (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion;
-- (void)rowPresented;
 - (void)restorePresenterDimmers;
 - (void)sheetArrived;
 - (UIViewController *)watchSuccessor;
@@ -456,7 +454,7 @@ static void raiseHost(UIView *container) {
     BOOL _early, _wasEarly;
     // Direct: Spotify's sheet asked for, and when; it is up in the mod's window; it did not come or come up; the menu
     // closed with nothing for it to do, so it goes as it comes; a row picked on it presented something of Spotify's.
-    BOOL _requested, _arrived, _failed, _dropOnArrival, _rowPresented;
+    BOOL _requested, _arrived, _failed, _dropOnArrival;
     NSMapTable<UIView *, NSArray *> *_dimmers;
     CFTimeInterval _requestedAt;
 }
@@ -731,11 +729,6 @@ static void raiseHost(UIView *container) {
         return;
     }
     if (![self readRows]) [self pollRows];
-}
-
-// Something of Spotify's was presented while a row picked on this sheet fired: the row's own sheet.
-- (void)rowPresented {
-    _rowPresented = YES;
 }
 
 - (UIViewController *)watchSuccessor {
@@ -1377,7 +1370,6 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
     }
     sg_firing = self;
     [self restorePresenterDimmers];
-    _rowPresented = NO;
     if (row.control && isCreateSheet(self.sheet)) {
         NSString *fired = SGRFireControl(row.control);
         SGLog(@"system menu: the Create sheet's %@ fired, by %@", row.title, fired);
@@ -1387,23 +1379,12 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
         UITableView *table = _table;
         if (table.window) selectRow(table, row.path);
     }
-    // A row that pushes a page of its own inside the sheet shows it as it pushes (the push hook below); one that
-    // leaves the sheet up some other way shows it after kSettle.
+    // A completed action can leave the original card up. Only a push reveals it; a modal keeps its presenter.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSettle * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (sg_firing == self) sg_firing = nil;
-        UIViewController *still = self.presented;
-        if (self->_rowPresented) {
-            // Disappearance may already have run this turn, before the presentation link clears.
-            if ([self settleRowPresentation].isBeingDismissed)
-                dispatch_async(dispatch_get_main_queue(), ^{ [self settleRowPresentation]; });
-            return;
-        }
-        if (self.revealed || !still.presentingViewController || still.isBeingDismissed || !still.viewIfLoaded.window) return;
-        UINavigationController *navigation = self.sheet.navigationController;
-        SGLog(@"system menu: the row picked (%@) left Spotify's sheet up without pushing a page, so it is shown (it holds %@%@)", row.title,
-              navigation ? [[navigation.viewControllers valueForKey:@"class"] componentsJoinedByString:@" > "] : NSStringFromClass(self.sheet.class),
-              still.presentedViewController ? [NSString stringWithFormat:@", and presents %@", NSStringFromClass(still.presentedViewController.class)] : @"");
-        [self reveal];
+        // Disappearance may already have run this turn, before the presentation link clears.
+        if ([self settleRowPresentation].isBeingDismissed)
+            dispatch_async(dispatch_get_main_queue(), ^{ [self settleRowPresentation]; });
     });
 }
 
@@ -1819,10 +1800,6 @@ static void passCreateSheet(UIViewController *sheet);
         return;
     }
     SGRMenuSession *firing = sg_firing;
-    if (firing) {
-        SGLog(@"system menu: while a picked row fires, %@ presents %@", NSStringFromClass(self.class), NSStringFromClass(presented.class));
-        [firing rowPresented];
-    }
     // Spotify presenting from its sheet in the mod's window, or from under it, while that sheet is hidden: it goes
     // up from Spotify's own presenter instead, in Spotify's window, where it can be seen.
     SGRMenuSession *hosted = sg_hosted;

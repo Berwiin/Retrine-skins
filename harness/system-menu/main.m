@@ -455,13 +455,14 @@ static SGHarnessPlayer *sg_player;
 }
 
 // Share opens a page of its own inside the sheet; Sleep timer opens its options, inside the sheet 0.3 s later
-// (`sleep`) or as a context menu sheet of its own presented from the player (`sleeppresent`); every other row
-// does its thing and closes the sheet.
+// (`sleep`) or as a context menu sheet of its own presented from the player (`sleeppresent`).
 - (void)rowTapped:(SGHarnessListRow *)row {
     sg_selectionCount++;
     sg_selected = row.title;
     sg_selectedRowID = row.accessibilityIdentifier;
     NSLog(@"[harness] selected %@", row.title);
+    // The action ran but Spotify left its original card presented.
+    if (is(@"pinned-icons") || is(@"layout-open")) return;
     UINavigationController *navigation = self.navigationController;
     if ([row.title isEqualToString:@"Share"] || ([row.title isEqualToString:@"Sleep timer"] && !is(@"sleeppresent"))) {
         after([row.title isEqualToString:@"Share"] ? 0 : 0.3, ^{
@@ -1125,6 +1126,7 @@ static BOOL noIcons(UIMenuElement *item) {
                 waitFor(^BOOL { return menuShows(@"Playing Next"); }, 3, ^{
                     [self.mockSheet giveRows];
                     waitFor(^BOOL { return menuShows(@"Go to album"); }, 3, ^{
+                        check(!self.sheetShown && !sg_selectionCount, @"opening More leaves Spotify's card unseen without selecting a row");
                         pick(@"Go to album");
                         [self gone:@"picked from the open More submenu" selected:@"Go to album" from:CACurrentMediaTime() finish:finish];
                     });
@@ -1356,7 +1358,8 @@ static BOOL noIcons(UIMenuElement *item) {
             if (is(@"pinned-icons")) {
                 waitFor(^BOOL { return [shownOrder(anchor) containsObject:@"Sleep timer"]; }, 3, ^{
                     check(noIcons(visibleMenu(anchor)), @"pinned page list has no icons");
-                    finish();
+                    pick(@"Add to queue");
+                    [self gone:@"queued from the pinned album menu" selected:@"Add to queue" from:CACurrentMediaTime() finish:finish];
                 });
                 return;
             }

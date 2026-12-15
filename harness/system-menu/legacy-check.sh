@@ -18,7 +18,7 @@ for args in (["create"], ["layout-open"], *(
     for scenario in ("legacy-create", "legacy-create-deferred", "legacy-create-replace", "legacy-create-naming",
                      "legacy-create-direct-naming", "legacy-create-direct-wrapped-naming", "legacy-create-direct-hold",
                      "legacy-create-direct-interrupt", "legacy-create-self-dismiss", "legacy-replace", "cover-repeat")
-)):
+), ["pinned-icons"]):
     try:
         result = subprocess.run(["xcrun", "simctl", "launch", "--console", sys.argv[1],
                                  "com.retrine.systemmenuharness", *args], stdout=subprocess.PIPE,
