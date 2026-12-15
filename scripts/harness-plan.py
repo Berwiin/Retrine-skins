@@ -48,6 +48,8 @@ HARNESSES = [
      "run": "sh harness/dj-queue/check.sh"},
     {"name": "Tab organizer backup", "dir": "backup",
      "run": "sh harness/backup/build.sh"},
+    {"name": "Flag catalog", "dir": "launch", "builders": ["harness/launch/build.sh"],
+     "run": "python3 -B harness/launch/check.py"},
     {"name": "Tab organizer editor", "dir": "addtab", "theos": True, "weight": 8, "simulator": True,
      "builders": ["harness/addtab/build.sh"], "run": "sh harness/addtab/check.sh"},
     {"name": "Tab bar rendering", "dir": "tabbar", "theos": True, "weight": 16, "simulator": True,

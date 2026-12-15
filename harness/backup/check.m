@@ -17,8 +17,10 @@ static id oldOverride;
 void SGAutoMixApply(BOOL on) {}
 void SGLosslessLowerQuality(BOOL lower) {}
 id SGForcedFlagValue(NSString *key) { return oldOverride; }
-const SGFlagDef SGFlagTable[] = {{"bad", SGFlagBool, 0, 0, 1}};
-const NSUInteger SGFlagCount = 1;
+SGFlagCatalog SGGetFlagCatalog(void) {
+    static const SGFlagDef fixture[] = {{"bad", SGFlagBool, 0, 0, 1}};
+    return (SGFlagCatalog){fixture, 1};
+}
 
 @interface ExportPresenter : UIViewController
 @property UIViewController *last;

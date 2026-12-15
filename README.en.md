@@ -169,7 +169,7 @@ Install Theos in `~/theos` and Xcode with an iPhoneOS 26+ SDK (select it with `x
 `~/theos/sdks` alone requires `PIXIE=0` and omits the Live Activity and Open in Retrine extensions.
 
 ```sh
-brew install make ldid dpkg zsign libimobiledevice
+brew install make ldid zsign libimobiledevice
 uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
 ```
 
@@ -184,6 +184,16 @@ make release                 # out/retrine-<version>-pixie.ipa on 9.2.2
 make release PIXIE=0         # without Pixie: out/retrine-<version>.ipa
 make release NO_PLUGINS=1    # remove every app extension
 make install                 # build, sign with your certificate and install on the device
+```
+
+On Linux, assemble without compiling from the `retrine-prebuilt-kit.tar.gz` attached to a release, downloaded together
+with its `retrine-prebuilt-kit.tar.gz.sha256` into one folder; your sources must match that release's tag. It needs python3, unzip, ldid (`bash scripts/install-ldid.sh <dir>`) and cyan, plus `lief` in
+cyan's environment on arm64 Linux. The GitHub Actions build assembles the same way on Linux first and compiles on macOS
+when the kit doesn't match.
+
+```sh
+python3 -B scripts/prebuilt_kit.py verify-extract retrine-prebuilt-kit.tar.gz --out kit --check-inputs
+make release PREBUILT=kit
 ```
 
 On a Mac, `make release` keeps Spotify’s `com.spotify.client` in the IPA unless you specify a bundle ID. To change it, set it in the

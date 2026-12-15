@@ -168,7 +168,7 @@ Theos를 `~/theos`에 설치하고, iPhoneOS 26 이상 SDK가 있는 Xcode를 `x
 `~/theos/sdks`의 SDK만 쓴다면 `PIXIE=0`으로 빌드해야 하며, Live Activity와 Open in Retrine 확장도 빠집니다.
 
 ```sh
-brew install make ldid dpkg zsign libimobiledevice
+brew install make ldid zsign libimobiledevice
 uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
 ```
 
@@ -183,6 +183,15 @@ make release                 # 9.2.2: out/retrine-<version>-pixie.ipa
 make release PIXIE=0         # Pixie 제외: out/retrine-<version>.ipa
 make release NO_PLUGINS=1    # 앱 확장 모두 제거
 make install                 # 빌드 후 본인 인증서로 서명해 기기에 설치
+```
+
+Linux에서는 컴파일 없이 릴리스에 첨부된 `retrine-prebuilt-kit.tar.gz`와 `retrine-prebuilt-kit.tar.gz.sha256`을 같은 폴더에 받아 조립합니다. 소스가 그 릴리스 태그와 같아야 합니다.
+python3, unzip, ldid(`bash scripts/install-ldid.sh <폴더>`), cyan이 필요하며, arm64 Linux에서는 cyan 환경에 `lief`도 설치하세요.
+GitHub Actions 빌드도 같은 방식으로 Linux에서 먼저 조립하고, 키트가 맞지 않으면 macOS에서 컴파일합니다.
+
+```sh
+python3 -B scripts/prebuilt_kit.py verify-extract retrine-prebuilt-kit.tar.gz --out kit --check-inputs
+make release PREBUILT=kit
 ```
 
 Mac에서 `make release`로 만든 IPA는 번들 ID를 따로 지정하지 않으면 Spotify의 `com.spotify.client`를 유지합니다. 바꾸려면

@@ -40,9 +40,9 @@ endif
 
 TWEAK_NAME := spotifyglass
 
-# Every source under Sources/, so a new feature needs no Makefile edit. Shared/Flags/SGFlagList.m
-# is generated from the IPA by scripts/extract-flags.py.
+# Existing worktrees may still contain a generated source table.
 spotifyglass_FILES := $(shell find Sources -name '*.m' -o -name '*.x' -o -name '*.swift' | sort)
+spotifyglass_FILES := $(filter-out Sources/Shared/Flags/SGFlagList.m,$(spotifyglass_FILES))
 spotifyglass_SWIFT_BRIDGING_HEADER := Sources/Shared/Player/SongMenuURI.h
 WIREGUARD ?= 0
 ifneq ($(WIREGUARD),1)

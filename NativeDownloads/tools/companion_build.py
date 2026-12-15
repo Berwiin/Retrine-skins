@@ -1,5 +1,8 @@
 """Build the source-only 1.4 companion using one invocation's target headers."""
+import hashlib
+import json
 from pathlib import Path
+import shutil
 import subprocess
 from generate_target import generate_headers, validate_headers
 from build_native_share import build_native_share
@@ -46,3 +49,23 @@ def build_companion(library, workdir, target, offline_lyrics_patched=False):
     subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", str(library)], check=True)
     subprocess.run(["codesign", "--verify", "--strict", str(library)], check=True)
     subprocess.run(["xcrun", "dyld_info", "-validate_only", str(library)], check=True)
+
+
+def companion_identity(target, offline_lyrics_patched):
+    return {"version": target.version, "build": target.build, "main": target.main_uuid.hex(),
+            "shared": target.shared_uuid.hex(), "offline_lyrics_patched": int(bool(offline_lyrics_patched))}
+
+
+def copy_prebuilt_companion(library, kit, target, offline_lyrics_patched=False):
+    """Take the companion a prebuilt kit compiled for exactly this target."""
+    kit = Path(kit)
+    identity = companion_identity(target, offline_lyrics_patched)
+    manifest = json.loads((kit/"manifest.json").read_text())
+    matches = [item["path"] for item in manifest.get("pixie_companions", [])
+               if {key: item.get(key) for key in identity} == identity]
+    if len(matches) != 1:
+        raise ValueError(f"The prebuilt kit has no companion for Spotify {target.version} ({target.build})")
+    shutil.copyfile(kit/matches[0], library)
+    if hashlib.sha256(Path(library).read_bytes()).hexdigest() != manifest["files"][matches[0]]["sha256"]:
+        raise ValueError("The prebuilt kit's companion does not match its manifest")
+    Path(library).chmod(0o755)

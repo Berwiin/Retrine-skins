@@ -352,7 +352,9 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key hasPrefix:SGFlagOverridePrefix]) {
         NSString *flag = [key substringFromIndex:SGFlagOverridePrefix.length];
         if (!flag.length || [flag containsString:@"\0"]) return NO;
-        const SGFlagDef *def = bsearch(flag.UTF8String, SGFlagTable, SGFlagCount, sizeof *SGFlagTable, compareFlag);
+        SGFlagCatalog catalog = SGGetFlagCatalog();
+        if (!catalog.count) return NO;
+        const SGFlagDef *def = bsearch(flag.UTF8String, catalog.entries, catalog.count, sizeof *catalog.entries, compareFlag);
         if (!def) return NO;
         if (def->type == SGFlagBool) return [value isEqual:@0] || [value isEqual:@1];
         return def->type == SGFlagEnum ? [value isKindOfClass:NSString.class] :
