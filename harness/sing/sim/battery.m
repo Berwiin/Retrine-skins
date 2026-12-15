@@ -484,9 +484,11 @@ static void checkWatch(NSSet *listeners) {
     observed = &engine->wake;
     atWait(timed, ^{});
     atWait(indefinite, ^{ report(YES, 10); });
+    noTicks();
     HARNESS_CHECK(SGSingHeldLead() == lead);
     HARNESS_CHECK([listeners isEqual:gestures]);
     atWait(timed, ^{ report(NO, 10); });
+    nextTick();
     HARNESS_CHECK(SGSingHeldLead() == lead);
     SGSingEngineRender(engine, 1024, l, r, tone, NULL);
     HARNESS_CHECK(mixed(l, r));
@@ -585,7 +587,7 @@ static void checkHandback(void) {
             until(^BOOL { return sg_hot; }, 2, @"heat with lead");
         }
         report(YES, 20.02);
-        nextTick();
+        noTicks();
         HARNESS_CHECK(SGSingHeldLead() == small && !SGSingCommandRead().at);
         if (mode == 2) {
             HarnessThermal(NSProcessInfoThermalStateNominal);

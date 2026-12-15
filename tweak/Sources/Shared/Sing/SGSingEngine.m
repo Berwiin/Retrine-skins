@@ -76,9 +76,10 @@ enum { kHistory = 1024, kAsked = 8 };
 // Hysteresis, so a model about as fast as the song fades the vocals out once rather than at every window: the mix
 // goes back to the song as it is when the vocals separated ahead of what plays fall under the reserve (more than
 // the fade), and comes back to them only with a full hop separated ahead, which the lead (a window, 1.5 times the
-// model's time and the spare) reaches just as each window lands. Time spent so after the vocals were first in comes
-// out of a budget, renewed by that long with the vocals in throughout; spent, the engine gives up (SGSingEngineGaveUp).
+// model's time and the spare) reaches just as each window lands. Allow one window to fill on startup, then
+// budget the wait for the first mix separately from later shortages. A steady mix renews the latter budget.
 // While a faster copy is on its way (SGSingEngineHoldBudget) none is spent, and the budget starts full once it is in.
+enum { kBehindSeconds = 8 };
 // The loudness the Sing page draws: per tenth of a second of the song, kept for the last kLevelSlots of them.
 enum { kLevelSlots = 128 };
 static const double kMinWindowWaitSeconds = 0.060, kMaxWindowWaitSeconds = 0.120;
@@ -138,6 +139,7 @@ struct SGSingEngine {
     bool quietStart;              // until the first mix or the deadline; Behind never rearms it
     uint64_t startFrames;         // rendered frames since switch-on or flush, including time without a model
     bool established;             // the vocals have been in since the rings last started over or the work resumed
+    unsigned filling;             // startup frames allowed for the first window
     bool wasWorking;              // the last render's: working resumed (after a heat hold, a new model) starts over
     uint64_t recovering, steady;  // frames short of vocals since they were in, and frames in with them since
     float voiceAngle;             // where the voice is now, gliding to voiceAngleBits
@@ -149,7 +151,7 @@ struct SGSingEngine {
     atomic_bool alive;
     pthread_mutex_t lock;        // the separator, the error, `asked` and the worker's parking predicate
     pthread_cond_t wake;
-    bool playbackPaused;          // under lock; unlike a heat hold, not a request to play dry
+    atomic_bool playbackPaused;   // parks the worker and suspends budgeting without requesting dry playback
     void *separator;              // retained
     NSString *error;
     float *window[2], *vocals[2], *modelInput[2], *modelOutput[2];
@@ -265,7 +267,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     }
     if (!engine->running) return pull(context, frames, left, right, NULL);
     if (atomic_exchange_explicit(&engine->freshBudget, false, memory_order_relaxed)) {
-        engine->recovering = engine->steady = 0;
+        engine->wasWorking = false;
         engine->quietStart = true;
         engine->startFrames = 0;
     }
@@ -320,6 +322,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     // Work that resumes (cooled down, a model loaded again) has no vocals ahead yet: that is a start, not falling behind.
     if (working && !engine->wasWorking) {
         engine->established = false;
+        engine->filling = cfg->window;
         engine->recovering = engine->steady = 0;
     }
     engine->wasWorking = working;
@@ -327,18 +330,21 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     if (mixing && (!working || ahead < (int64_t)(cfg->reserve + frames))) {
         mixing = false;
         engine->steady = 0;
-    } else if (!mixing && working && ahead >= cfg->hop) {
-        mixing = engine->established = true;
-    }
+    } else if (!mixing && working && ahead >= cfg->hop) mixing = true;
+    unsigned budget = kBehindSeconds * cfg->rate;
     if (mixing) {
         engine->steady += frames;
-        if (engine->steady >= 8 * cfg->rate) engine->recovering = 0;
+        if (!engine->established || engine->steady >= budget) engine->recovering = 0;
+        engine->established = true;
+        engine->filling = 0;
     } else if (capped || atomic_load_explicit(&engine->budgetHeld, memory_order_relaxed)) {
         // Short of vocals for the cap, not the model: none of the budget is spent.
         engine->recovering = 0;
-    } else if (working && engine->established) {
-        engine->recovering += frames;
-        if (engine->recovering >= 8 * cfg->rate) atomic_store_explicit(&engine->gaveUp, true, memory_order_relaxed);
+    } else if (working && !atomic_load_explicit(&engine->playbackPaused, memory_order_relaxed)) {
+        unsigned fill = MIN(engine->filling, frames);
+        engine->filling -= fill;
+        engine->recovering += frames - fill;
+        if (engine->recovering >= budget) atomic_store_explicit(&engine->gaveUp, true, memory_order_relaxed);
     }
     atomic_store_explicit(&engine->mixing, mixing, memory_order_relaxed);
     atomic_store_explicit(&engine->spent, engine->recovering, memory_order_relaxed);
@@ -556,7 +562,7 @@ static void *work(void *argument) {
                 return NULL;
             }
             cfg = atomic_load(&engine->config);
-            if (!cfg || !engine->separator || !atomic_load(&engine->on) || atomic_load(&engine->paused) || engine->playbackPaused) {
+            if (!SGSingEngineSeparating(engine) || engine->playbackPaused) {
                 pthread_cond_wait(&engine->wake, &engine->lock);
                 continue;
             }

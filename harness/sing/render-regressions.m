@@ -83,6 +83,26 @@ static void headroom(void) {
     SGSingEngineDestroy(engine);
 }
 
+static void missingFirstMix(void) {
+    float left[1024], right[1024], amplitude = 0.75f;
+    SGSingEngine *engine = fixture(amplitude, 0, 0);
+    SGSingEngineFlush(engine);
+    SGSingEngineHoldBudget(engine, true);
+    for (unsigned i = 0; i < 12 * kSGSingRate; i += 1024)
+        SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    SGSingEngineHoldBudget(engine, false);
+    SGSingEngineSetPlaybackPaused(engine, true);
+    for (unsigned i = 0; i < 12 * kSGSingRate; i += 1024)
+        SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    SGSingEngineSetPlaybackPaused(engine, false);
+    CHECK(!SGSingEngineGaveUp(engine), "preparation and parked playback do not exhaust initial separation");
+    for (unsigned i = 0; i < 12 * kSGSingRate; i += 1024)
+        SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    CHECK(SGSingEngineGaveUp(engine) && !SGSingEngineSeparating(engine) && left[1023] == amplitude,
+          "a separator that never delivers its first mix stops and plays dry");
+    SGSingEngineDestroy(engine);
+}
+
 static void tail(void) {
     float left[1024], right[1024], amplitude = 0.9f;
     SGSingEngine *engine = fixture(amplitude, 0, 1);
@@ -228,6 +248,6 @@ static void concurrentHandoff(void) {
 }
 
 int main(void) {
-    @autoreleasepool { headroom(); tail(); clientSpatial(); concurrentHandoff(); }
+    @autoreleasepool { headroom(); missingFirstMix(); tail(); clientSpatial(); concurrentHandoff(); }
     return failures ? 1 : 0;
 }

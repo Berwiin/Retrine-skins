@@ -296,7 +296,7 @@ static void offerVideo(void) {
             if (token.cancelled && ![NSFileManager.defaultManager fileExistsAtPath:crop.path]) { done(nil); return; }
             SGAlbumCoverMakeCrop(file, crop, ratio, done);
         } else {
-            SGMotionMakeFile(shaped, ^BOOL { return !token.cancelled && SGMotionClipShape(file, ratio, shaped); },
+            SGMotionMakeFile(shaped, ^BOOL { return !token.cancelled && SGMotionClipShapeWithProgress(file, ratio, shaped, token); },
                              ^(BOOL ok) { done(ok ? shaped : nil); });
         }
     };

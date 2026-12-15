@@ -410,6 +410,10 @@ CGImageRef SGLyricsClipMotionFrameWithFont(NSURL *motion, NSString *previous, NS
 }
 static BOOL harnessFailShape;
 static CGFloat harnessLastShapeRatio;
+BOOL SGMotionClipShapeWithProgress(NSURL *file, CGFloat ratio, NSURL *out, NSProgress *progress) {
+    if (progress.cancelled) return NO;
+    return SGMotionClipShape(file, ratio, out);
+}
 BOOL SGMotionClipShape(NSURL *file, CGFloat ratio, NSURL *out) {
     @synchronized (cacheRoot) {
         diskJobs++;

@@ -1241,7 +1241,7 @@ static BOOL watchNeeded(void) {
     BOOL playback = playing || player.isLoading;
     SGSingEngine *engine = atomic_load(&sg_engine);
     BOOL draining = engine && (sg_drainPending || engineHasBufferedFrames(engine));
-    return SGSingHeldLead() > 0 || (engine && SGSingCommandRead().at)
+    return (engine && SGSingCommandRead().at)
         || (sg_interrupted && playing && !player.isLoading && engine)
         || (playing && draining)
         || SGSingLoaderPreparingSeconds() >= 0

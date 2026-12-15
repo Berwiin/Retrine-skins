@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix="retrine-liveprog-guard-") as directory:
         engine = out / f"{name}.m"
         engine.write_text(text)
         obj = out / f"{name}.o"
-        run(flags + ["-Dmach_absolute_time=guard_clock", "-DSGDSPLiveprogRun=guard_run",
+        run(flags + ["-Dmach_absolute_time=guard_clock", "-DSGDSPLiveprogRun=guard_run", "-DSGDSPLiveprogRunPair=guard_pair",
                      "-DSGDSPLiveprogCreate=guard_create", "-DSGDSPLiveprogFree=guard_free",
                      "-Ddispatch_semaphore_signal=guard_signal", "-Ddispatch_time=guard_deadline",
                      "-Ddispatch_semaphore_wait=guard_wait",
