@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Spotify-9.1.90%20%7C%209.2.0%20%7C%209.2.2%20%7C%209.2.4-16834B" alt="Spotify 9.1.90 | 9.2.0 | 9.2.2 | 9.2.4">
+  <img src="https://img.shields.io/badge/Spotify-9.1.90%20%7C%209.2.0%20%7C%209.2.2%20%7C%209.2.4%20%7C%209.2.6-16834B" alt="Spotify 9.1.90 | 9.2.0 | 9.2.2 | 9.2.4 | 9.2.6">
   <img src="https://img.shields.io/badge/Redesign-iOS%2026%2B-4B5363" alt="Redesign · iOS 26+">
   <img src="https://img.shields.io/badge/Native-iOS%2016.1%2B-4B5363" alt="Native · iOS 16.1+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-526A86" alt="GPL-3.0"></a>
@@ -121,7 +121,7 @@ Imported lyrics, Spicy Lyrics, BiniLyrics, LyricsPlus, Musixmatch, Unison, Deeze
 
 | Component | Supported versions |
 |---|---|
-| Spotify | Retrine supports decrypted IPAs of **9.1.90**, **9.2.0**, **9.2.2** (release base and primary Pixie target), and **9.2.4**. **9.2.6** likely works but is not supported. On other versions too, the build checks the IPA and fits Pixie and WireGuard to it automatically, and stops when a check fails. For versions outside both lists, Retrine warns without blocking launch. |
+| Spotify | Retrine supports decrypted IPAs of **9.1.90**, **9.2.0**, **9.2.2**, **9.2.4**, and **9.2.6** (release base and primary Pixie target). On other versions too, the build checks the IPA and fits Pixie and WireGuard to it automatically, and stops when a check fails. For versions outside the supported list, Retrine warns without blocking launch. |
 | Redesign | **iOS 26+** |
 | Spotify's own look | iOS 16.1+ |
 | Live Activity | iOS 17+ |
@@ -134,7 +134,7 @@ goes back to Spotify's own look with everything else the mod adds still on top.
 
 ## Build it yourself
 
-You need a decrypted Spotify IPA of a supported version. On 9.2.2 the default result is `retrine-<version>-pixie.ipa`,
+You need a decrypted Spotify IPA of a supported version. On 9.2.6 the default result is `retrine-<version>-pixie.ipa`,
 ready to sign with SideStore, Feather or any certificate signer.
 
 Releases have no `.deb` either: injected by hand, the tweak alone misses the app changes the redesign needs
@@ -180,11 +180,11 @@ Default builds include shaders adapted from [SpyGdev/Clover](https://github.com/
 (GPL-3.0). Source builds need Rust, Cargo and the `aarch64-apple-ios` target.
 Build from source with `CLOVER=0` to omit Clover and avoid the Rust dependency. Prebuilt kits include Clover.
 
-Put the decrypted `.ipa` in `ipa/` (`Spotify-9.2.2.ipa` is picked first if present; choose another with
+Put the decrypted `.ipa` in `ipa/` (`Spotify-9.2.6.ipa` is picked first if present; choose another with
 `IPA=`), then:
 
 ```sh
-make release                 # out/retrine-<version>-pixie.ipa on 9.2.2
+make release                 # out/retrine-<version>-pixie.ipa on 9.2.6
 make release PIXIE=0         # without Pixie: out/retrine-<version>.ipa
 make release NO_PLUGINS=1    # remove every app extension
 make install                 # build, sign with your certificate and install on the device

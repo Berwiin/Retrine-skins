@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Spotify-9.1.90%20%7C%209.2.0%20%7C%209.2.2%20%7C%209.2.4-16834B" alt="Spotify 9.1.90 | 9.2.0 | 9.2.2 | 9.2.4">
+  <img src="https://img.shields.io/badge/Spotify-9.1.90%20%7C%209.2.0%20%7C%209.2.2%20%7C%209.2.4%20%7C%209.2.6-16834B" alt="Spotify 9.1.90 | 9.2.0 | 9.2.2 | 9.2.4 | 9.2.6">
   <img src="https://img.shields.io/badge/Redesign-iOS%2026%2B-4B5363" alt="Redesign · iOS 26+">
   <img src="https://img.shields.io/badge/Native-iOS%2016.1%2B-4B5363" alt="Native · iOS 16.1+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-526A86" alt="GPL-3.0"></a>
@@ -121,7 +121,7 @@ Retrine은 [Vitrine](https://github.com/My-Name-Is-Jeff/vitrine)에서 갈라져
 
 | 항목 | 지원 범위 |
 |---|---|
-| Spotify | **9.1.90**, **9.2.0**, **9.2.2**(배포 및 Pixie 기준 버전), **9.2.4**의 복호화된 IPA를 지원합니다. **9.2.6**은 동작할 가능성이 있지만 정식 지원 대상은 아닙니다. Pixie와 WireGuard는 다른 버전에서도 빌드할 때 IPA를 검사해 자동으로 맞추고, 검사를 통과하지 못하면 빌드를 멈춥니다. 두 호환성 목록에 없는 버전에서는 경고를 표시하지만 앱 실행을 막지는 않습니다. |
+| Spotify | **9.1.90**, **9.2.0**, **9.2.2**, **9.2.4**, **9.2.6**(배포 및 Pixie 기준 버전)의 복호화된 IPA를 지원합니다. Pixie와 WireGuard는 다른 버전에서도 빌드할 때 IPA를 검사해 자동으로 맞추고, 검사를 통과하지 못하면 빌드를 멈춥니다. 지원 목록에 없는 버전에서는 경고를 표시하지만 앱 실행을 막지는 않습니다. |
 | 재설계 화면 | **iOS 26 이상** |
 | Spotify 기본 화면 | iOS 16.1 이상 |
 | Live Activity | iOS 17 이상 |
@@ -134,7 +134,7 @@ Retrine은 [Vitrine](https://github.com/My-Name-Is-Jeff/vitrine)에서 갈라져
 
 ## 직접 빌드하기
 
-지원 버전의 복호화된 Spotify IPA가 필요합니다. 9.2.2를 기본 설정으로 빌드하면 `retrine-<version>-pixie.ipa`가 나오고,
+지원 버전의 복호화된 Spotify IPA가 필요합니다. 9.2.6을 기본 설정으로 빌드하면 `retrine-<version>-pixie.ipa`가 나오고,
 이를 SideStore, Feather 등 원하는 서명 도구로 서명하면 됩니다.
 
 릴리스에는 `.deb`도 없습니다. 트윅만 손으로 주입하면 재설계 화면에 필요한 앱 변경(글래스 탭 바),
@@ -179,11 +179,11 @@ uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
 (GPL-3.0)를 기반으로 합니다. 소스 빌드에는 Rust, Cargo와 `aarch64-apple-ios` 타깃이 필요합니다.
 `CLOVER=0`으로 소스에서 빌드하면 Clover와 Rust가 필요 없습니다. 사전 빌드 키트에는 Clover가 포함됩니다.
 
-복호화된 `.ipa`를 `ipa/`에 넣고(`Spotify-9.2.2.ipa`가 있으면 그것을 먼저 쓰며, 다른 파일은 `IPA=`로
+복호화된 `.ipa`를 `ipa/`에 넣고(`Spotify-9.2.6.ipa`가 있으면 그것을 먼저 쓰며, 다른 파일은 `IPA=`로
 지정) 다음을 실행합니다.
 
 ```sh
-make release                 # 9.2.2: out/retrine-<version>-pixie.ipa
+make release                 # 9.2.6: out/retrine-<version>-pixie.ipa
 make release PIXIE=0         # Pixie 제외: out/retrine-<version>.ipa
 make release NO_PLUGINS=1    # 앱 확장 모두 제거
 make install                 # 빌드 후 본인 인증서로 서명해 기기에 설치

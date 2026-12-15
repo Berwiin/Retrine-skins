@@ -6,7 +6,7 @@ Retrine IPA builds include Pixie's native download manager by default and requir
 ## Building
 
 ```sh
-make release                                # primary Spotify 9.2.2
+make release                                # primary Spotify 9.2.6
 make release IPA=ipa/Spotify-9.1.90.ipa     # compatibility lane
 make release IPA=ipa/Spotify-9.2.0.ipa      # compatibility lane
 ```
@@ -31,7 +31,7 @@ padding are checked before the base build; requested Pixie mismatches fail close
 executable's UUID, `NativeDownloads/tools/discover_target.py` builds one from the IPA the
 same way the 9.2.4 and 9.2.6 profiles were made, and the patchers check it like a checked-in
 one. A site the discovery cannot prove stops the build with its reason; nothing is guessed.
-Discovery on the clean 9.2.4 and 9.2.6 IPAs reproduces their checked-in profiles exactly.
+Discovery on the clean 9.2.4 and 9.2.6 IPAs reproduces their checked-in profiles (discovered profiles are always marked non-primary).
 
 **Downloads work on the supported 9.2.0 IPA.** Its profile admits the runtime
 using the verified Eevee `0d9feaa` manager layout, including the eight-byte
@@ -52,7 +52,7 @@ run on the clean executables, with Retrine's own caves. Their manager fields sit
 9.2.6 moves the offline success callback's descriptor load into an outlined helper, so its
 profile adds `layout_entry` and `layout_helper` windows: the header generator reads the
 descriptor offset through the helper, and the key observer checks both windows at runtime.
-On a phone, a single track downloaded on both builds, and on 9.2.6 it also exported.
+On a phone, a single track downloaded on both builds; on 9.2.6 (iOS 27.2.1), download persistence across cold restart, offline playback in both Spotify's offline mode and 100% packet loss, export, and sustained foreground/background CPU and thermal checks all passed.
 
 The queue flags (online, sync level and the like) keep the unshifted base on every target.
 They read `online=0` or invalid on the phone under 9.1.90, 9.2.0 and 9.2.2 alike. Downloads
