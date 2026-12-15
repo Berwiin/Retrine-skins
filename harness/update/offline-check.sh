@@ -39,6 +39,10 @@ done
 "$APP/Contents/MacOS/Language" 6 zh-Hans ko
 "$APP/Contents/MacOS/Language" absent zh-Hans zh-Hans-CN
 "$APP/Contents/MacOS/Language" 0 zh-Hans zh-CN
+"$APP/Contents/MacOS/Language" absent zh-Hans zh
+"$APP/Contents/MacOS/Language" 0 zh-Hans zh-SG
+"$APP/Contents/MacOS/Language" absent en zh-Hant-TW
+"$APP/Contents/MacOS/Language" 0 en zh-TW
 "$APP/Contents/MacOS/Language" absent es es-MX
 "$APP/Contents/MacOS/Language" 0 vi vi-VN
 "$APP/Contents/MacOS/Language" absent ru ru-RU

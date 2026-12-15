@@ -2537,7 +2537,7 @@
 "settings.pixie.footer.export" = "可通过 Pixie 或 Spotify 的“分享为文件”选项，将已下载的 Spotify 音频导出到其他 App 或“文件”。在分享面板中选择目标位置。所选格式适用于以后的导出。";
 "settings.pixie.footer.init_failed" = "Pixie 无法初始化下载（%@）。支持的 Spotify 版本：%@。检测到的版本：%@。菜单和日志仍可用。";
 "settings.pixie.footer.troubleshooting" = "%@\n\n仅在下载无法正常工作时更改此菜单中的设置。";
-"settings.pixie.footer.version" = "Spotify %@ · Retrine-Pixie v1.4.";
+"settings.pixie.footer.version" = "Spotify %@ · Vitrine-Pixie v1.4.";
 "settings.pixie.header.compatibility" = "下载兼容性";
 "settings.pixie.header.diagnostics" = "诊断";
 "settings.pixie.header.download" = "下载";
