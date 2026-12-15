@@ -63,6 +63,10 @@ CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
     if (radius) *radius = 24;
     return mixCard.window ? [mixCard convertRect:mixCard.bounds toView:host] : CGRectNull;
 }
+UIView *SGRNowPlayingCardSource(UIView **glass) {
+    *glass = nil;
+    return mixCard;
+}
 CGRect SGRNowPlayingArtworkFrameIn(UIView *host, CGFloat *radius) {
     if (radius) *radius = 8;
     return mixMiniArt.window ? [mixMiniArt convertRect:mixMiniArt.bounds toView:host] : CGRectNull;

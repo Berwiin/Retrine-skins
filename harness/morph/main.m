@@ -72,9 +72,13 @@ BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGRedesignAvailable(void) { return getenv("MORPH_LEGACY") == NULL; }
 UIVisualEffect *SGRGlassEffect(void) { return SGGlassEffect(); }
 static __weak UIView *sg_pane;
+UIView *SGRNowPlayingCardSource(UIView **glass) {
+    *glass = sg_pane;
+    return sg_card;
+}
 static BOOL inlineCard = YES, imageTab;
 UIView *SGRInlineGlassSource(CGFloat *shift) {
-    if (!inlineCard || !sg_pane.window) return nil;
+    if (SGRedesignAvailable() || !inlineCard || !sg_pane.window) return nil;
     if (shift) *shift = sg_card.transform.ty;
     return sg_pane;
 }

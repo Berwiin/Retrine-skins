@@ -113,6 +113,10 @@ static void recordContinue(id object, SEL selector, id<UITimingCurveProvider> ti
     tabBarSnapshotView = [UIView new];
 #ifndef COVER_TRANSITION_ONLY
     if (!presenting && sg_barArt && npbSnapshotView) {
+        if (SGRedesignAvailable()) {
+            npbSnapshotView.transform = CGAffineTransformMakeTranslation(0,-20);
+            npbSnapshotView.backgroundColor = UIColor.greenColor;
+        }
         UIView *thumb = [[UIView alloc] initWithFrame:CGRectMake(16,0,40,40)];
         thumb.backgroundColor = UIColor.redColor;
         [npbSnapshotView addSubview:thumb];
@@ -143,6 +147,9 @@ static void recordContinue(id object, SEL selector, id<UITimingCurveProvider> ti
         overlay.frame = CGRectOffset(context.containerView.bounds, 0, presenting ? 0 : 697);
         overlay.alpha = presenting ? 1 : 0;
         bar.alpha = presenting ? 0 : 1;
+#ifndef COVER_TRANSITION_ONLY
+        if (!presenting && SGRedesignAvailable()) bar.alpha = .5;
+#endif
     }];
     [animator addCompletion:^(__unused UIViewAnimatingPosition position) {
         if (context.transitionWasCancelled) {
@@ -280,7 +287,17 @@ static void afterFrames(void (^block)(void)) {
     UIButton *card = [[UIButton alloc] initWithFrame:CGRectMake(8, 697, 374, 56)];
     [root addSubview:card];
     sg_card = card;
-    if (!SGRedesignAvailable()) {
+    if (SGRedesignAvailable()) {
+        UIVisualEffectView *pane = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
+        pane.frame = card.bounds;
+        [root insertSubview:pane belowSubview:card];
+        sg_pane = pane;
+        card.backgroundColor = UIColor.greenColor;
+        UIView *title = [[UIView alloc] initWithFrame:CGRectMake(72,20,100,12)];
+        title.backgroundColor = UIColor.whiteColor;
+        title.userInteractionEnabled = NO;
+        [card addSubview:title];
+    } else {
         if (inlineCard) card.transform = CGAffineTransformMakeTranslation(0,64);
         static char key;
         sg_pane = SGGlassFor(card,&key);
@@ -290,6 +307,7 @@ static void afterFrames(void (^block)(void)) {
     sg_barArt = nil;
     sg_cover = nil;
     UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    container.traitOverrides.displayScale = 1;
     if (self.regular) container.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassRegular;
     [root addSubview:container];
     CompactContext *context = [CompactContext new];
@@ -358,7 +376,6 @@ static void afterFrames(void (^block)(void)) {
     }
     context.interactive = interactive;
     if (!opening && !interactive && self.cropCheck && !sg_reduced && !self.regular) {
-        container.traitOverrides.displayScale = 1;
         UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
         format.scale = 1;
         UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:container.bounds format:format];
@@ -463,7 +480,10 @@ static void afterFrames(void (^block)(void)) {
 }
 - (void)checkLanding {
     CALayer *scene = self.context.containerView.layer.presentationLayer;
-    checkCoverPixel(scene, CGPointMake(36,700), 0,0,0, @"no lifted red snapshot thumbnail");
+    checkCoverPixel(scene, CGPointMake(36,700), 0,255,0, @"card above the single thumbnail");
+    checkCoverPixel(scene, CGPointMake(12,725), 0,255,0, @"intact left cap behind the sleeve");
+    checkCoverPixel(scene, CGPointMake(290,740), 0,255,0, @"no exposed row at landing");
+    checkCoverPixel(scene, CGPointMake(130,688), 0,0,0, @"no sliding pill above the card");
     checkCoverPixel(scene, CGPointMake(36,725), 0,0,255, @"one blue thumbnail at live card");
     checkCoverPixel(scene, CGPointMake(130,723), 255,255,255, @"unobscured bar title");
 }
@@ -530,8 +550,8 @@ static void afterFrames(void (^block)(void)) {
     afterFrames(^{
         CALayer *mask = self.face.layer.presentationLayer;
         HARNESS_CHECK(mask && self.face.subviews.lastObject.layer.presentationLayer.opacity == 0 && mask.bounds.size.height < 65);
+        [self checkLanding];
         if (p == 1) {
-            [self checkLanding];
             nearValue(mask.bounds.size.height, 56, @"landed card height");
             nearValue(mask.cornerRadius, 24, @"landed card radius");
             CGRect art = [self drawn:self.flyer];

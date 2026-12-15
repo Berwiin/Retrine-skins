@@ -74,7 +74,7 @@ static CGFloat screenRadius(void) {
 
 @implementation SGRPlayerMorph {
     __weak UIView *_container, *_overlay;
-    UIView *_sheet;
+    UIView *_sheet, *_landing;
     UIView *_miniGlass, *_fill, *_artClip;
     CGFloat _inlineShift;
     __weak UIView *_barStandIn;
@@ -109,9 +109,10 @@ static CGFloat screenRadius(void) {
     if (!mini || mini.superview != _container) return;
     if (_route.closing) {
         [_container insertSubview:mini belowSubview:_sheet];
-        // Spotify slides the stand-in independently of the destination card. Only the flying
-        // artwork occupies its column until the real card returns.
+        _previousBarMask = mini.layer.mask;
         _barMask = [CALayer layer];
+        mini.layer.mask = _barMask;
+        if (_landing) return;
         _barMask.backgroundColor = UIColor.blackColor.CGColor;
         CGRect visible = mini.bounds;
         if (_cover) {
@@ -123,13 +124,34 @@ static CGFloat screenRadius(void) {
         }
         _barMask.frame = visible;
         _barMask.opacity = 0;
-        _previousBarMask = mini.layer.mask;
-        mini.layer.mask = _barMask;
     } else {
         UIView *art = _artClip ?: _cover;
         if (art.superview == _container) [_container insertSubview:mini belowSubview:art];
         else [_container bringSubviewToFront:mini];
     }
+}
+
+// Spotify's stand-in is still sliding and fading after the sheet reaches the card.
+// Keep the destination fixed underneath it, with live glass even behind the flying sleeve.
+- (void)prepareLanding {
+    UIView *glass;
+    UIView *card = SGRNowPlayingCardSource(&glass);
+    if (!card || !glass) return;
+    _landing = [[UIView alloc] initWithFrame:_card];
+    _landing.userInteractionEnabled = NO;
+    UIView *pane = SGRCopyBarGlass(glass);
+    pane.frame = _landing.bounds;
+    [_landing addSubview:pane];
+    CGRect bounds = [card convertRect:_card fromView:_container];
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:bounds];
+    UIImage *content = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [card.layer renderInContext:ctx.CGContext];
+        if (self->_cover) CGContextClearRect(ctx.CGContext, [card convertRect:self->_barArtwork fromView:self->_container]);
+    }];
+    UIImageView *controls = [[UIImageView alloc] initWithImage:content];
+    controls.frame = _landing.bounds;
+    [_landing addSubview:controls];
+    [_container insertSubview:_landing belowSubview:_sheet];
 }
 
 - (void)synchronizeStandIns:(id)transition bar:(UIView *)mini {
@@ -197,6 +219,7 @@ static CGFloat screenRadius(void) {
         if (_artClip) [container bringSubviewToFront:_artClip];
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshFlyingCover) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
     }
+    if (route.closing && !SGBelowiOS26()) [self prepareLanding];
     [self placeBar:bar];
 
     _mask = [CALayer layer];
@@ -324,7 +347,7 @@ static CGFloat screenRadius(void) {
             self->_stage.alpha = self->_route.leavingPage ? ramp(.2,.85,t) : ramp(.35,.85,t) * t;
             self->_dim.alpha = .25 * t;
             self->_sheet.alpha = ramp(0,.025,t);
-            self->_barMask.opacity = 1 - (self->_fill ? ramp(0,.16,t) : self->_sheet.alpha);
+            if (!self->_landing) self->_barMask.opacity = 1 - (self->_fill ? ramp(0,.16,t) : self->_sheet.alpha);
         } else {
             self->_placedContents = CATransform3DScale(CATransform3DMakeTranslation(shift.x, shift.y, 0), scale, scale, 1);
             overlay.layer.sublayerTransform = self->_placedContents;
@@ -386,6 +409,7 @@ static CGFloat screenRadius(void) {
     _overlayColor = nil;
     [self restoreBarMask];
     [_sheet removeFromSuperview];
+    [_landing removeFromSuperview];
     [_miniGlass removeFromSuperview];
     [_artClip removeFromSuperview];
     if (SGBelowiOS26()) SGRRetireBarStandIn(_barStandIn);
