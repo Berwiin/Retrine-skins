@@ -783,7 +783,7 @@ static void checkPageRelaunch(BOOL seed) {
                 @"motionDetailTall":@{@"video":@"https://fixture.invalid/page/master.m3u8", @"previewFrame":@{@"bgColor":@"070823"}}}}}];
     }
     NSUInteger reads = metadataGets, masters = masterHits;
-    if (!seed) CHECK(SGMotionPageHasArtwork(uri, artist, title, YES));
+    if (!seed) CHECK([SGMotionPageArtwork(uri, artist, title, YES, 720) isEqual:@[]]);
     __block BOOL identified = NO;
     SGMotionPageIdentifierCover(uri, artist, title, 720, ^(NSURL *file, SGMotionIdentifierOutcome outcome) {
         CHECK(!file && outcome == SGMotionIdentifierStill);
@@ -1671,7 +1671,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         checkCachedMissWalk();
-        CHECK(!SGMotionPageHasArtwork(@"spotify:album:0000000000000000000812", @"Artist", @"Malformed", YES));
+        CHECK(!SGMotionPageArtwork(@"spotify:album:0000000000000000000812", @"Artist", @"Malformed", YES, 720));
         CHECK(album(@"Malformed"));
         __block BOOL recovered = NO;
         SGMotionPageDetail(@"Artist", @"Malformed", [NSURL URLWithString:@"https://fixture.invalid/test.mp4"], 720,

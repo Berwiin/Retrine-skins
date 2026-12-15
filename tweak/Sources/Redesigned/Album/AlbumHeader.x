@@ -483,6 +483,7 @@ static UIView *arrangedHeaderItem(UIView *header);
     SGMotionTicket *_choiceTicket;
     NSUInteger _motionGeneration;
     BOOL _motionInvalidated;
+    BOOL _waitingForReveal;
     CGFloat _motionAspect;
     SGRAlbumMotionLayout _motionLayout;
     CALayer *_motion;
@@ -836,6 +837,7 @@ static char kScrollContext;
 }
 
 - (void)sgr_clearStill {
+    if (_waitingForReveal && _stillFile && !_motionAspect) SGRAlbumField(self).awaitingArtwork = NO;
     _stillFile = nil;
     _stillReading = nil;
     _poster = nil;
@@ -843,8 +845,10 @@ static char kScrollContext;
 
 // A clip may already be visible when the page switches from Card to Full Screen.
 - (void)sgr_readStill {
-    if (!_fullCover || _stillFile || _motion.opacity != 1) return;
-    if (_detailBackground && !self.sgr_adaptive) {
+    if (_stillFile || !_clip) return;
+    BOOL opening = _motion.opacity != 1;
+    if (opening ? !SGRAlbumField(self).awaitingArtwork : !_fullCover) return;
+    if (!opening && _detailBackground && !self.sgr_adaptive) {
         SGRAlbumSetCoverColor(self, _detailBackground);
         return;
     }
@@ -852,10 +856,24 @@ static char kScrollContext;
     _stillFile = file;
     NSUInteger generation = _motionGeneration;
     __weak SGRAlbumHero *weakSelf = self;
-    SGMotionPoster(file, ^(UIImage *poster) {
+    void (^receive)(UIImage *) = ^(UIImage *poster) {
         SGRAlbumHero *hero = weakSelf;
         if (!hero || hero->_motionGeneration != generation || hero->_stillFile != file) return;
+        if (opening) {
+            SGRArtworkField *field = SGRAlbumField(hero);
+            if (!poster || !field.awaitingArtwork || [hero sgr_deferExpansion]) {
+                hero->_stillFile = nil;
+                field.awaitingArtwork = NO;
+                return;
+            }
+            [hero->_clip showOpeningFrame:poster];
+        }
+        if (!hero->_fullCover) {
+            hero->_stillFile = nil;
+            return;
+        }
         if (!hero.sgr_adaptive) {
+            if (hero->_detailBackground) return;
             hero->_poster = poster;
             if (hero.displaysMotion && poster) SGRAlbumSetArtwork(hero, poster);
             return;
@@ -867,7 +885,9 @@ static char kScrollContext;
             again->_stillReading = reading;
             [again sgr_showReading];
         });
-    });
+    };
+    if (opening) SGMotionOpeningPoster(file, receive);
+    else SGMotionPoster(file, receive);
 }
 
 // By bounds and position, which a transform the veil gives it leaves alone.
@@ -1093,9 +1113,16 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
         if (file && hero && hero->_motionGeneration == generation && SGRAlbumPageOf(hero) == weakPage) [hero showMotion:file];
     });
     BOOL lookup = !_choiceTicket && key && SGMotionAppleMusicOn();
-    SGRAlbumField(self).awaitingArtwork = lookup && albumURI && CGRectIsEmpty(_besideFrame) &&
-        SGMotionPageHasArtwork(albumURI, artist, album, _fullCover && !_overlayImage);
+    NSArray<NSURL *> *opening = lookup && albumURI && CGRectIsEmpty(_besideFrame)
+        ? SGMotionPageArtwork(albumURI, artist, album, _fullCover && !_overlayImage, pixels) : nil;
+    SGRAlbumField(self).awaitingArtwork = opening != nil;
     if (!lookup) return;
+    // Catalog answers outlive trimmed clips. Never keep the veil through a download.
+    for (NSURL *address in opening) SGMotionPeekFile(address, ^(NSURL *local) {
+        SGRAlbumHero *hero = weakSelf;
+        if (!local && hero && hero->_motionGeneration == generation && SGRAlbumPageOf(hero) == weakPage)
+            SGRAlbumField(hero).awaitingArtwork = NO;
+    });
     void (^still)(SGMotionIdentifierOutcome) = ^(SGMotionIdentifierOutcome outcome) {
         SGRAlbumHero *hero = weakSelf;
         if (!hero || hero->_overlayImage || !albumURI || !SGMotionAppleMusicOn()) {
@@ -1235,6 +1262,20 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     [_clip setFrame:_artwork.bounds];
     [_artwork.layer addSublayer:_motion];
     [self sgr_fitVeil];
+    // AVQueuePlayer setup can block the layout that releases the veil. The clip
+    // waits for the reveal itself, not a poster lookup that a layout change may cancel.
+    SGRArtworkField *field = SGRAlbumField(self);
+    if (field.awaitingArtwork) {
+        _waitingForReveal = YES;
+        __weak SGRHeaderClip *openingClip = _clip;
+        field.didRevealPage = ^{
+            SGRAlbumHero *hero = weakSelf;
+            if (!hero || !hero->_clip || hero->_clip != openingClip) return;
+            hero->_waitingForReveal = NO;
+            [hero sgr_updateMotion];
+        };
+    }
+    [self sgr_readStill];
     [self sgr_watchViewport];
     SGLog(@"redesign album: animated cover %@", file.lastPathComponent);
 }
@@ -1256,6 +1297,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
 
 - (void)sgr_dropMotion {
     [self sgr_stopWatchingViewport];
+    _waitingForReveal = NO;
     [_clip invalidate];
     _clip = nil;
     _motion = nil;
@@ -1370,6 +1412,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
         [self sgr_showEditorial];
     }
     if (!_clip) return;
+    if (_waitingForReveal) return;
     UIApplicationState state = UIApplication.sharedApplication.applicationState;
     BOOL background = _background || state == UIApplicationStateBackground || SGRSceneBackgrounded(self.window);
     BOOL front = !background && !_resigning && state == UIApplicationStateActive;

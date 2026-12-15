@@ -265,6 +265,7 @@ static void (^rowResult)(NSURL *);
 static void (^identifierResult)(NSURL *, SGMotionIdentifierOutcome);
 static BOOL holdPageIdentifiers;
 static BOOL controlledOpening;
+static void (^openingPoster)(UIImage *);
 #endif
 static NSURL *stillEditionFile;
 static void (^pageStillResult)(UIImage *, UIColor *);
@@ -319,9 +320,17 @@ void SGRAlbumTestIdentifierCover(NSString *uri, NSString *artist, NSString *albu
 }
 @end
 #if !SGR_COVER_BASELINE
-@interface OpeningClip : CoverReadyClip @end
+@interface OpeningClip : CoverReadyClip
+@property (nonatomic) BOOL started;
+@property (nonatomic, copy) dispatch_block_t onPlay;
+@end
 @implementation OpeningClip
-- (void)updateVisible:(BOOL)visible active:(BOOL)active mayPlay:(BOOL)mayPlay {}
+- (void)updateVisible:(BOOL)visible active:(BOOL)active mayPlay:(BOOL)mayPlay {
+    if (!visible || !active || !mayPlay || self.started) return;
+    self.started = YES;
+    if (self.onPlay) self.onPlay();
+    self.onPlay = nil;
+}
 @end
 static BOOL tallPageTest(void) { return [NSProcessInfo.processInfo.arguments containsObject:@"tall-page"]; }
 @interface WindowedTallClip : CoverReadyClip @end
@@ -560,12 +569,27 @@ static void checkOpening(NSString *uri, BOOL full, BOOL beside, NSString *result
     identifierResult = nil;
     [p.hero playMotionForArtist:@"Artist" album:@"Fixture Album"];
     HARNESS_CHECK(identifierResult);
+    BOOL beforeColor = [result isEqual:@"missBeforeColor"];
+    if (beforeColor) {
+        identifierResult(local, SGMotionIdentifierClip);
+        HARNESS_CHECK(openingPoster);
+        openingPoster(nil);
+        openingPoster = nil;
+        HARNESS_CHECK(!fieldOf(p).awaitingArtwork && !fieldOf(p).sgr_readyForPageZoom);
+    }
     p.source.image = fixture(^(CGContextRef c, CGFloat side) { fill(c, CGRectMake(0, 0, side, side), 1, 0, 0); });
     HARNESS_AWAIT(fieldOf(p).paletteColor);
+    if (beforeColor) {
+        checkOpeningPixel(p, NO, NO);
+        return;
+    }
     BOOL portrait = [result isEqual:@"portrait"];
     checkOpeningPixel(p, !portrait, NO);
     if (portrait) return;
-    if ([result isEqual:@"failure"]) {
+    if ([result isEqual:@"zoom"]) {
+        [fieldOf(p) sgr_revealImmediately];
+        checkOpeningPixel(p, NO, NO);
+    } else if ([result isEqual:@"failure"]) {
         identifierResult(nil, SGMotionIdentifierUnavailable);
         checkOpeningPixel(p, NO, NO);
     } else if ([result isEqual:@"timeout"]) {
@@ -576,6 +600,18 @@ static void checkOpening(NSString *uri, BOOL full, BOOL beside, NSString *result
         OpeningClip *clip = [p.hero valueForKey:@"clip"];
         HARNESS_CHECK(clip && clip.ready);
         checkOpeningPixel(p, YES, NO);
+        if ([result isEqual:@"poster"]) {
+            HARNESS_CHECK(openingPoster);
+            openingPoster(fixture(^(CGContextRef c, CGFloat side) { fill(c, CGRectMake(0, 0, side, side), 0, 1, 0); }));
+            openingPoster = nil;
+            [fieldOf(p) sgr_revealImmediately];
+            checkOpeningPixel(p, NO, YES);
+            return;
+        }
+        HARNESS_CHECK(openingPoster);
+        openingPoster(nil);
+        openingPoster = nil;
+        checkOpeningPixel(p, NO, NO);
         clip.layer.backgroundColor = UIColor.greenColor.CGColor;
         clip.layer.opacity = 1;
         clip.ready(YES, YES);
@@ -592,7 +628,9 @@ static void checkVerifiedEdition(void) {
     NSString *store = NSLocale.currentLocale.countryCode.lowercaseString ?: @"us";
     NSString *portraitKey = [NSString stringWithFormat:@"page-still\n%@\n%@\nartist\nfixture album", store, portrait];
     NSString *scopedKey = [NSString stringWithFormat:@"album\n8\n%@\nartist\nfixture album\nyear\n2024\ntracks\n12", store];
+    NSString *detailKey = [NSString stringWithFormat:@"page-detail\n%@\nfixture album\n%g\n%@", store, SGMotionPixels(), address];
     NSDictionary *answers = @{[@"album\nverified4\n" stringByAppendingString:fixtureURI]: @{@"url":address, @"at":NSDate.date},
+                              detailKey: @{@"records":@[@{@"url":address, @"bgColor":@"070823"}], @"at":NSDate.date},
                               portraitKey: @{@"records":@[@{@"facts":@{@"artists":@[@"Artist"], @"tracks":@8, @"year":@2021},
                                                              @"identified":@YES}], @"at":NSDate.date},
                               scopedKey: @{@"url":address, @"at":NSDate.date, @"scopeURI":scoped},
@@ -609,8 +647,11 @@ static void checkVerifiedEdition(void) {
     checkOpening(portrait, NO, NO, @"portrait", local);
     checkOpening(portrait, YES, YES, @"portrait", local);
     checkOpening(fixtureURI, YES, NO, @"failure", local);
+    checkOpening(fixtureURI, YES, NO, @"zoom", local);
     checkOpening(fixtureURI, YES, NO, @"timeout", local);
+    checkOpening(fixtureURI, YES, NO, @"poster", local);
     checkOpening(fixtureURI, YES, NO, @"frame", local);
+    checkOpening(fixtureURI, YES, NO, @"missBeforeColor", local);
     checkOpening(scoped, NO, NO, @"frame", local);
     controlledOpening = NO;
     Page waiting = makePage(solidDarkCover());
@@ -790,6 +831,13 @@ static void checkMotionRow(void) {
 
 void SGRAlbumTestPoster(NSURL *file, void (^done)(UIImage *)) {
 #if !SGR_COVER_BASELINE
+    if (controlledOpening) { openingPoster = [done copy]; return; }
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"tall-window"]) {
+        done([[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(96, 128)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            fill(context.CGContext, CGRectMake(0, 0, 96, 128), 0, 1, 0);
+        }]);
+        return;
+    }
     if (tallPageTest()) { done(solidRedCover()); return; }
 #endif
     // Each real showMotion: asks for its clip's poster when adaptive cover is on.
@@ -1300,7 +1348,69 @@ static void checkMotionAlign(void) {
 #endif
 
 #if !SGR_COVER_BASELINE
+static void checkOpeningPlayback(UIWindow *window, NSURL *file, dispatch_block_t done);
 #import "tall-page-check.h"
+
+static void checkOpeningPlayback(UIWindow *window, NSURL *file, dispatch_block_t done) {
+    controlledOpening = YES;
+    AlbumPageFixture f = makeAlbumPageFixture(bottomBandedStaticCover());
+    f.title.text = @"Fixture Album";
+    ((UILabel *)f.group.subviews.lastObject).text = @"Artist";
+    UIViewController *owner = [UIViewController new];
+    owner.restorationIdentifier = fixtureURI;
+    owner.view = f.page;
+    [window addSubview:f.page];
+    layoutAlbumFixture(f); layoutAlbumFixture(f);
+    SGRHeaderInfo *info = nil;
+    SGRStretchHero *hero = nil;
+    findHeaderOverlays(f.header, &info, &hero);
+    SGRArtworkField *field = fieldOf((Page){.page = f.page, .hero = hero});
+    field.awaitingArtwork = YES;
+    field.overrideColor = UIColor.blueColor;
+    UIView *veil = nil;
+    for (UIView *view in f.page.subviews)
+        if ([view isKindOfClass:NSClassFromString(@"SGRFieldVeil")]) veil = view;
+    HARNESS_CHECK(veil && field.awaitingArtwork && identifierResult);
+    identifierResult(file, SGMotionIdentifierClip);
+    identifierResult = nil;
+    OpeningClip *clip = [hero valueForKey:@"clip"];
+    HARNESS_CHECK(openingPoster && clip && !clip.started);
+    static NSUInteger scenario;
+    BOOL cached = scenario == 0, switchToCard = scenario == 2;
+    __block BOOL returned = NO;
+    __block BOOL played = NO;
+    clip.onPlay = ^{
+        HARNESS_CHECK(returned && !veil.superview && field.sgr_readyForPageZoom && !field.awaitingArtwork);
+        played = YES;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [owner.view removeFromSuperview];
+            if (switchToCard) setAlbumLaunchFlag(SGRKeyAlbumFullCover, YES, YES);
+            if (++scenario < 3) checkOpeningPlayback(window, file, done);
+            else {
+                controlledOpening = NO;
+                done();
+            }
+        });
+    };
+    if (switchToCard) {
+        setAlbumLaunchFlag(SGRKeyAlbumFullCover, NO, YES);
+        layoutAlbumFixture(f);
+    }
+    openingPoster(cached || switchToCard ? solidRedCover() : nil);
+    openingPoster = nil;
+    if (cached) {
+        HARNESS_CHECK(field.awaitingArtwork && !clip.started);
+        layoutAlbumFixture(f); layoutAlbumFixture(f);
+        [field sgr_revealImmediately];
+    } else {
+        HARNESS_CHECK(!field.awaitingArtwork && veil.superview);
+    }
+    HARNESS_CHECK(!clip.started);
+    returned = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (!played) HARNESS_FAIL(@"Album did not start autoplay after reveal, scenario %lu", (unsigned long)scenario);
+    });
+}
 #endif
 
 int main(int argc, char *argv[]) {

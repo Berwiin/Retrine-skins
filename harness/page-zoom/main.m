@@ -34,8 +34,13 @@ void SGRequireClasses(NSArray *names) {
 @interface LayoutOnlyView : UIView
 @property (nonatomic) BOOL fadedOut;
 @property (nonatomic) BOOL sgr_readyForPageZoom;
+@property (nonatomic, strong) UIView *veil;
 @end
 @implementation LayoutOnlyView
+- (void)sgr_revealImmediately {
+    if (self.veil) HARNESS_CHECK(CGRectEqualToRect(self.superview.frame, [self.veil convertRect:self.veil.bounds toView:self.superview.superview]));
+    [self.veil removeFromSuperview];
+}
 + (Class)layerClass { return CATransformLayer.class; }
 - (void)setAlpha:(CGFloat)alpha {
     [super setAlpha:alpha];
@@ -147,13 +152,15 @@ void SGRequireClasses(NSArray *names) {
     context.containerView = self.testContainer;
     context.from = self;
     context.to = self.destination;
-    ((LayoutOnlyView *)context.to.view).sgr_readyForPageZoom = NO;
+    LayoutOnlyView *page = (id)context.to.view;
+    page.sgr_readyForPageZoom = NO;
     context.from.view.frame = context.containerView.bounds;
     [context.containerView addSubview:context.from.view];
     CFTimeInterval start = CACurrentMediaTime();
     context.completed = ^{
         HARNESS_CHECK(CGRectEqualToRect(self.view.frame, self.testContainer.bounds));
         HARNESS_CHECK(self.destination.view.alpha == 1);
+        HARNESS_CHECK(!page.veil.superview);
         HARNESS_CHECK(self.destination.view.superview == (stage == 2 ? nil : self.testContainer));
         HARNESS_CHECK(chrome.alpha == 0.75 && chrome.hidden == chromeHidden);
         HARNESS_CHECK(sourceChrome.alpha == 0.5);
@@ -171,14 +178,17 @@ void SGRequireClasses(NSArray *names) {
     HARNESS_CHECK(chrome.alpha == 0 && chrome.hidden == chromeHidden);
     HARNESS_CHECK(sourceChrome.alpha == 0.5);
     HARNESS_CHECK(self.destination.view.alpha == 1);
+    UIView *carrier = self.destination.view.superview;
+    CGRect tapped = [self.artwork convertRect:self.artwork.bounds toView:self.testContainer];
+    HARNESS_CHECK(CGRectEqualToRect(carrier.frame, tapped) && carrier.clipsToBounds);
+    page.veil = [[UIView alloc] initWithFrame:carrier.bounds];
+    [page addSubview:page.veil];
     UIImageView *cover = nil;
-    for (UIView *view in self.destination.view.superview.subviews.lastObject.subviews) {
+    for (UIView *view in carrier.subviews) {
         if ([view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image == self.artwork.image) cover = (id)view;
     }
     HARNESS_CHECK(cover && cover.alpha == 1 && cover.contentMode == UIViewContentModeScaleAspectFill);
-    CGFloat width = self.testContainer.bounds.size.width;
-    HARNESS_CHECK(CGRectEqualToRect(cover.frame, CGRectMake(0, 0, width, width)));
-    HARNESS_CHECK(CGColorEqualToColor(cover.superview.backgroundColor.CGColor, UIColor.blackColor.CGColor));
+    HARNESS_CHECK(CGRectEqualToRect(cover.frame, carrier.bounds));
     ContentList *list = [ContentList new];
     [self.destination.view addSubview:list];
     [list layoutIfNeeded];

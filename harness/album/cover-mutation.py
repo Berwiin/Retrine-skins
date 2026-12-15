@@ -33,6 +33,12 @@ if mode == "seams":
     if "SGMotionPageStillEditionCover(" in source:
         replace("SGMotionPageStillEditionCover(", "SGRAlbumTestStillEditionCover(")
     replace("SGMotionPoster(file,", "SGRAlbumTestPoster(file,")
+    if "SGMotionOpeningPoster(file," in source:
+        replace("SGMotionOpeningPoster(file,", "SGRAlbumTestPoster(file,")
+        # The windowed host can launch inactive or with different system accessibility settings.
+        replace("UIApplication.sharedApplication.applicationState", "UIApplicationStateActive")
+        replace("SGRReduceMotion(),", "NO,")
+        replace("SGRMotionHeldForPowerOrHeat(), UIAccessibilityIsVideoAutoplayEnabled()", "NO, YES")
     replace("SGRCoverRead(poster,", "SGRAlbumTestStillRead(poster,")
     if "_clip = [[SGRHeaderClip alloc]" in source:
         replace("_clip = [[SGRHeaderClip alloc]", "_clip = [[SGRAlbumTestClipClass() alloc]")

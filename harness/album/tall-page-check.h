@@ -635,7 +635,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
                 });
                 [late.page layoutSubviews];
                 HARNESS_CHECK(late.header.bounds.size.height == before);
-                if (order == TimeoutDuringSizing) [field showPage];
+                if (order == TimeoutDuringSizing) [field sgr_revealImmediately];
                 else {
                     if (order == ColorDuringSizing) field.overrideColor = UIColor.blueColor;
                     HARNESS_CHECK(!field.sgr_readyForPageZoom);
@@ -671,12 +671,16 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         checkReveal(TimeoutDuringSizing);
         checkReveal(TimeoutAfterSettle);
         checkReveal(ShortHeader);
-        dispatch_async(dispatch_get_main_queue(), ^{
+        dispatch_block_t finish = ^{
             setAlbumLaunchFlag(SGRKeyAlbumMotion, NO, NO);
             if (fullCover) checkTallStill(window);
             printf("[harness] PASS windowed ElementView (%s): rest, scroll, hit-test, collapse, tall motion, reveal, reuse, live pref toggle and resize\n",
                    fullCover ? "full-screen" : "card-mode");
             exit(0);
+        };
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (fullCover) checkOpeningPlayback(window, tall, finish);
+            else finish();
         });
         return;
     }
