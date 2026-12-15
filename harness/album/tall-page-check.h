@@ -466,6 +466,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         f.scroll.contentOffset = CGPointZero;
         layoutAlbumFixture(f); layoutAlbumFixture(f);
         HARNESS_CHECK(hero.restHeight > name.frame.origin.y && name.frame.origin.y == 390);
+        CGFloat stackedTallHero = hero.restHeight;
         CALayer *motion = [hero valueForKey:@"motion"];
         CGRect video = [hero.layer convertRect:motion.bounds fromLayer:motion];
         if (fullCover) HARNESS_CHECK(video.origin.y >= 20 && video.origin.y <= 30);
@@ -553,42 +554,130 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         HARNESS_CHECK(fabs(shortWin.header.bounds.size.height - swExpandedH) <= 0.5 &&
                       fabs(shortWin.firstRow.frame.origin.y - (swExpandedH + 30)) <= 0.5);
         [shortWin.page removeFromSuperview];
+
+        AlbumPageFixture besideFirst = makeAlbumPageFixture(bottomBandedStaticCover());
+        besideFirst.header.regularPad = YES;
+        besideFirst.page.frame = CGRectMake(0, 0, 820, 1000);
+        [window addSubview:besideFirst.page];
+        layoutAlbumFixture(besideFirst); layoutAlbumFixture(besideFirst);
+        SGRHeaderInfo *besideInfo = nil;
+        SGRStretchHero *besideHero = nil;
+        findHeaderOverlays(besideFirst.header, &besideInfo, &besideHero);
+        HARNESS_CHECK(besideInfo.sgr_coverBeside);
+        [besideHero showMotion:tall];
+        HARNESS_CHECK([[besideHero valueForKeyPath:@"motion.opacity"] floatValue] == 1);
+        [fieldOf((Page){.page = besideFirst.page, .hero = besideHero}) showPage];
+        besideFirst.header.regularPad = NO;
+        besideFirst.page.frame = CGRectMake(0, 0, 390, 844);
+        layoutAlbumFixture(besideFirst); layoutAlbumFixture(besideFirst);
+        UIView *besideTitle = [besideInfo valueForKey:@"title"];
+        HARNESS_CHECK(!besideInfo.sgr_coverBeside && besideTitle.frame.origin.y == 390);
+        HARNESS_CHECK(besideHero.restHeight == stackedTallHero &&
+                      fabs(besideFirst.firstRow.frame.origin.y - (expectedTallH + 30)) <= 0.5);
+        [besideFirst.page removeFromSuperview];
         setAlbumLaunchFlag(SGRKeyCoverBeside, NO, NO);
 
         [f.page removeFromSuperview];
         setAlbumLaunchFlag(SGRKeyAlbumMotion, YES, NO);
-        AlbumPageFixture late = makeAlbumPageFixture(bottomBandedStaticCover());
-        late.title.text = @"Fixture Album";
-        ((UILabel *)late.group.subviews.lastObject).text = @"Artist";
-        __attribute__((objc_precise_lifetime)) UIViewController *owner = [UIViewController new];
-        owner.restorationIdentifier = fixtureURI;
-        owner.view = late.page;
-        identifierResult = nil;
-        [window addSubview:late.page];
-        layoutAlbumFixture(late); layoutAlbumFixture(late);
-        SGRHeaderInfo *lateInfo = nil;
-        SGRStretchHero *lateHero = nil;
-        findHeaderOverlays(late.header, &lateInfo, &lateHero);
-        Page page = {.page = late.page, .hero = lateHero};
-        // The window fixture runs on the main queue, so deliver the opening color synchronously.
-        fieldOf(page).overrideColor = UIColor.blueColor;
-        HARNESS_CHECK(fieldOf(page).sgr_readyForPageZoom);
-        UIView *lateTitle = [lateInfo valueForKey:@"title"], *latePlay = [lateInfo valueForKey:@"play"];
-        CGFloat height = late.header.bounds.size.height, row = late.firstRow.frame.origin.y;
-        CGFloat titleY = lateTitle.frame.origin.y, playY = latePlay.frame.origin.y;
-        HARNESS_CHECK(identifierResult);
-        identifierResult(tall, SGMotionIdentifierClip);
-        identifierResult = nil;
-        layoutAlbumFixture(late); layoutAlbumFixture(late);
-        CALayer *clip = [lateHero valueForKey:@"motion"];
-        HARNESS_CHECK(clip.opacity == 1 && !CGRectIsEmpty(clip.frame));
-        HARNESS_CHECK(late.header.bounds.size.height == height && late.firstRow.frame.origin.y == row &&
-                      lateTitle.frame.origin.y == titleY && latePlay.frame.origin.y == playY);
-        [late.page removeFromSuperview];
-        setAlbumLaunchFlag(SGRKeyAlbumMotion, NO, NO);
-        if (fullCover) checkTallStill(window);
-        printf("[harness] PASS windowed ElementView (%s): rest, scroll, hit-test, collapse, tall motion, reuse, live pref toggle and resize\n",
-               fullCover ? "full-screen" : "card-mode");
+        pinHeroDisplayScale(NSClassFromString(@"SGRAlbumHero"));
+        typedef NS_ENUM(NSInteger, RevealOrder) {
+            ColorFirst, FrameFirst, Cached, ColorDuringSizing, TimeoutDuringSizing, TimeoutAfterSettle, ShortHeader
+        };
+        void (^checkReveal)(RevealOrder) = ^(RevealOrder order) {
+            AlbumPageFixture late = makeAlbumPageFixture(bottomBandedStaticCover());
+            late.title.text = @"Fixture Album";
+            ((UILabel *)late.group.subviews.lastObject).text = @"Artist";
+            __attribute__((objc_precise_lifetime)) UIViewController *owner = [UIViewController new];
+            owner.restorationIdentifier = fixtureURI;
+            owner.view = late.page;
+            identifierResult = nil;
+            [window addSubview:late.page];
+            layoutAlbumFixture(late); layoutAlbumFixture(late);
+            SGRHeaderInfo *lateInfo = nil;
+            SGRStretchHero *lateHero = nil;
+            findHeaderOverlays(late.header, &lateInfo, &lateHero);
+            Page page = {.page = late.page, .hero = lateHero};
+            SGRArtworkField *field = fieldOf(page);
+            if (order == Cached || order == ShortHeader) field.awaitingArtwork = YES;
+            UIView *title = [lateInfo valueForKey:@"title"], *play = [lateInfo valueForKey:@"play"];
+            UIView *shuffle = [lateInfo valueForKey:@"shuffle"];
+            NSArray *(^geometry)(void) = ^{
+                NSMutableArray *frames = [NSMutableArray array];
+                for (UIView *view in @[late.header, lateHero, title, play, shuffle, late.firstRow])
+                    [frames addObject:[NSValue valueWithCGRect:[view convertRect:view.bounds toView:late.page]]];
+                return frames;
+            };
+            NSArray *opening = geometry();
+            // Color can reveal the page between decoder readiness and the next header pass.
+            if (order == ColorFirst || order == Cached || order == ShortHeader) field.overrideColor = UIColor.blueColor;
+            HARNESS_CHECK(field.sgr_readyForPageZoom == (order == ColorFirst));
+            HARNESS_CHECK(identifierResult);
+            identifierResult(tall, SGMotionIdentifierClip);
+            identifierResult = nil;
+            CALayer *clip = [lateHero valueForKey:@"motion"];
+            HARNESS_CHECK(clip.opacity == 1 && !CGRectIsEmpty(clip.frame));
+            if (order == ShortHeader) {
+                CGRect measured = late.header.bounds;
+                late.header.bounds = CGRectMake(0, 0, fullCover ? 100 : measured.size.width, 100);
+                [late.page layoutSubviews];
+                HARNESS_CHECK(!field.sgr_readyForPageZoom);
+                late.header.bounds = measured;
+            }
+            if (order == FrameFirst) field.overrideColor = UIColor.blueColor;
+            NSLayoutConstraint *openingHeight = nil;
+            if (order == ColorDuringSizing || order == TimeoutDuringSizing || order == TimeoutAfterSettle || order == ShortHeader) {
+                CGFloat before = late.header.bounds.size.height;
+                openingHeight = [late.element.heightAnchor constraintEqualToConstant:before];
+                openingHeight.active = YES;
+                if (order != TimeoutAfterSettle) dispatch_async(dispatch_get_main_queue(), ^{
+                    HARNESS_CHECK(late.header.bounds.size.height == before);
+                    openingHeight.active = NO;
+                });
+                [late.page layoutSubviews];
+                HARNESS_CHECK(late.header.bounds.size.height == before);
+                if (order == TimeoutDuringSizing) [field showPage];
+                else {
+                    if (order == ColorDuringSizing) field.overrideColor = UIColor.blueColor;
+                    HARNESS_CHECK(!field.sgr_readyForPageZoom);
+                }
+            }
+            CGRect clipFrame = clip.frame;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                HARNESS_CHECK(owner.view.window == window);
+                if (order == Cached) { layoutAlbumFixture(late); layoutAlbumFixture(late); }
+                if (order == TimeoutAfterSettle) {
+                    HARNESS_CHECK(!field.sgr_readyForPageZoom && late.header.bounds.size.height == openingHeight.constant);
+                    [field showPage];
+                }
+                HARNESS_CHECK(field.sgr_readyForPageZoom);
+                BOOL reserved = order == Cached || order == ColorDuringSizing || order == ShortHeader;
+                if (reserved) HARNESS_CHECK(title.frame.origin.y == 390);
+                BOOL snapshotNow = reserved || order == TimeoutAfterSettle;
+                NSArray *revealed = snapshotNow ? geometry() : opening;
+                CGRect revealedClip = snapshotNow ? clip.frame : clipFrame;
+                if (order == TimeoutAfterSettle) openingHeight.active = NO;
+                layoutAlbumFixture(late); layoutAlbumFixture(late);
+                NSArray *settled = geometry();
+                if (![revealed isEqual:settled])
+                    HARNESS_FAIL(@"Animated cover moved after reveal (order %ld): header, hero, title, play, shuffle, row %@ -> %@", (long)order, revealed, settled);
+                HARNESS_CHECK(CGRectEqualToRect(revealedClip, clip.frame));
+                [late.page removeFromSuperview];
+            });
+        };
+        checkReveal(ColorFirst);
+        checkReveal(FrameFirst);
+        checkReveal(Cached);
+        checkReveal(ColorDuringSizing);
+        checkReveal(TimeoutDuringSizing);
+        checkReveal(TimeoutAfterSettle);
+        checkReveal(ShortHeader);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            setAlbumLaunchFlag(SGRKeyAlbumMotion, NO, NO);
+            if (fullCover) checkTallStill(window);
+            printf("[harness] PASS windowed ElementView (%s): rest, scroll, hit-test, collapse, tall motion, reveal, reuse, live pref toggle and resize\n",
+                   fullCover ? "full-screen" : "card-mode");
+            exit(0);
+        });
         return;
     }
 
@@ -1000,7 +1089,6 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         UIWindow *window = [[NotchedWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
         window.hidden = NO;
         checkTallPage(window, NO);
-        exit(0);
     });
     return YES;
 }

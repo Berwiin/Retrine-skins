@@ -787,6 +787,9 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     SGRFieldVeil *veil = _veil;
     _veil = nil;
     if (!veil) return;
+    dispatch_block_t willReveal = _willRevealPage;
+    _willRevealPage = nil;
+    if (willReveal) willReveal();
     static NSUInteger logged;
     if (logged++ < 4) SGLog(@"redesign kit: page shown whole after %.0f ms, %@", (CACurrentMediaTime() - _heldSince) * 1000, why);
     SGRAnimate(motion, ^{ veil.alpha = 0; }, ^(BOOL finished) { [veil removeFromSuperview]; });
