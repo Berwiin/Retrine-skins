@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -41,10 +42,35 @@ class WorkflowTests(unittest.TestCase):
 
     def test_release_limits_write_access_by_job(self):
         self.assertEqual(self.release["permissions"], {})
+        self.assertEqual(self.jobs["certify-release"]["permissions"], {})
         self.assertEqual(self.jobs["runner-watchdog"]["permissions"], {"actions": "write"})
         self.assertEqual(self.jobs["prebuilt-kit"]["permissions"], {"contents": "read"})
         self.assertEqual(self.jobs["attach-kit"]["permissions"], {"contents": "write"})
         self.assertEqual(self.jobs["release-please"]["permissions"], {"contents": "write", "pull-requests": "write"})
+
+    def test_certification_dispatches_only_a_new_public_release_sha(self):
+        job = self.jobs["certify-release"]
+        self.assertEqual(job["needs"], "release-please")
+        self.assertIn("github.repository == 'oneulddu/Retrine' && !inputs.kit_tag && needs.release-please.outputs.tag",
+                      job["if"])
+        outputs = self.jobs["release-please"]["outputs"]
+        self.assertIn("steps.release.outputs.release_created == 'true' && steps.release.outputs.tag_name", outputs["tag"])
+        self.assertEqual(outputs["sha"], "${{ steps.release.outputs.sha }}")
+        step, = job["steps"]
+        self.assertEqual(step["env"], {"GH_TOKEN": "${{ secrets.RETRINE_CI_DISPATCH_TOKEN }}",
+                                       "SHA": "${{ needs.release-please.outputs.sha }}"})
+        sha = "0123456789abcdef" * 2 + "01234567"
+        for token, commit, status, expected in [
+            ("", sha, 0, "::warning::"),
+            ("set", "", 1, "::error::"),
+            ("set", sha, 0, "workflow run check.yml --repo oneulddu/Retrine-CI --ref main -f sha=" + sha),
+        ]:
+            with self.subTest(commit=commit, status=status):
+                result = subprocess.run(["bash", "-ec", 'gh() { echo "$*"; }\n' + step["run"]],
+                                        env={"GH_TOKEN": token, "SHA": commit}, capture_output=True, text=True)
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertTrue(result.stdout.strip().startswith(expected), result.stdout)
+                self.assertEqual(len(result.stdout.splitlines()), 1)
 
     def test_release_kit_hops_do_not_queue_behind_release_please(self):
         concurrency = self.release["concurrency"]

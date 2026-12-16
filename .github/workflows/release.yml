@@ -35,6 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.release.outputs.release_created == 'true' && steps.release.outputs.tag_name || '' }}
+      sha: ${{ steps.release.outputs.sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         if: github.repository == 'oneulddu/Retrine'
@@ -68,6 +69,29 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
         run: python3 scripts/release-notes-en.py pr
+
+  certify-release:
+    needs: release-please
+    if: ${{ !cancelled() && github.repository == 'oneulddu/Retrine' && !inputs.kit_tag && needs.release-please.outputs.tag }}
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch full certification at the tagged commit
+        env:
+          GH_TOKEN: ${{ secrets.RETRINE_CI_DISPATCH_TOKEN }}
+          SHA: ${{ needs.release-please.outputs.sha }}
+        shell: bash
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::warning::RETRINE_CI_DISPATCH_TOKEN is not set; skipping release certification."
+            exit 0
+          fi
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Release Please did not return a valid release SHA."
+            exit 1
+          fi
+          gh workflow run check.yml --repo oneulddu/Retrine-CI --ref main -f sha="$SHA"
 
   runner-watchdog:
     needs: release-please
