@@ -17,17 +17,14 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -Os -Wl,-dead_st
     "$SRC/Redesigned/Navbar/NavbarLayout.m" \
     "$SRC/Shared/ContextMenu/MenuLayout.m" \
     "$SRC/Shared/AudioEffects/AudioEffectsPresets.m" "$SRC/Shared/AudioEffects/AudioEffectsSettings.m" \
-    "$HERE/../scene.m" -framework UIKit -framework Foundation -framework OSLog -framework UniformTypeIdentifiers -o "$APP/Contents/MacOS/Backup"
+    -framework UIKit -framework Foundation -framework OSLog -framework UniformTypeIdentifiers -o "$APP/Contents/MacOS/Backup"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Backup</string>
 <key>CFBundleIdentifier</key><string>com.retrine.backup-check</string>
 <key>CFBundleVersion</key><string>1</string>
-<key>UIApplicationSceneManifest</key><dict><key>UISceneConfigurations</key><dict>
-<key>UIWindowSceneSessionRoleApplication</key><array><dict>
-<key>UISceneDelegateClassName</key><string>SGRHarnessScene</string>
-</dict></array></dict></dict></dict></plist>
+</dict></plist>
 PLIST
 codesign -f -s - "$APP" >/dev/null
 trap 'chmod 700 "$BUILD/export"; rm -rf "$BUILD"' EXIT

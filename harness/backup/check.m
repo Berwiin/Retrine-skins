@@ -675,14 +675,14 @@ static void runChecks(void) {
 }
 
 @interface BackupApp : UIResponder <UIApplicationDelegate>
-@property (nonatomic, strong) UIWindow *window;
 @end
 @implementation BackupApp
-- (void)runChecks { runChecks(); }
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
-    self.window = [UIWindow new];
-    self.window.rootViewController = [UIViewController new];
-    [self performSelector:@selector(runChecks) withObject:nil afterDelay:0];
+    HARNESS_CHECK(app && app == UIApplication.sharedApplication);
+    UIContentSizeCategory category = app.preferredContentSizeCategory;
+    HARNESS_CHECK(category.length && ![category isEqualToString:UIContentSizeCategoryUnspecified]);
+    // Finish with our own windows before returning control to Catalyst's main scene launch.
+    runChecks();
     return YES;
 }
 @end

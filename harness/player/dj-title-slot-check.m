@@ -211,6 +211,7 @@ static DJScene buildDJScene(BOOL rtl, BOOL attachTitle) {
     s.player = [[UIView alloc] initWithFrame:s.window.bounds];
     s.player.traitOverrides.userInterfaceIdiom = UIUserInterfaceIdiomPhone;
     [s.window addSubview:s.player];
+    HARNESS_CHECK(s.window.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone);
 
     s.infoVC = [_TtC19Endless_DJMusicImpl32DJMInformationUnitViewController new];
     s.infoVC.view = [[UIView alloc] initWithFrame:CGRectMake(0, 560, 402, 64)];
@@ -519,6 +520,7 @@ static void runChecks(void) {
         s.player.traitOverrides.userInterfaceIdiom = UIUserInterfaceIdiomPad;
         [s.window updateTraitsIfNeeded];
         [s.row updateTraitsIfNeeded];
+        HARNESS_CHECK(s.window.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad);
         sg_twoColumns = NO;
         SGRShownTitleWatch(s.infoVC.view);
         [s.row layoutIfNeeded];
@@ -554,9 +556,12 @@ static void runChecks(void) {
 @interface DJCheckApp : UIResponder <UIApplicationDelegate>
 @end
 @implementation DJCheckApp
-- (void)startChecks { runChecks(); }
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
-    [self performSelector:@selector(startChecks) withObject:nil afterDelay:0];
+    HARNESS_CHECK(application && application == UIApplication.sharedApplication);
+    UIContentSizeCategory category = application.preferredContentSizeCategory;
+    HARNESS_CHECK(category.length && ![category isEqualToString:UIContentSizeCategoryUnspecified]);
+    // Finish with our own windows before returning control to Catalyst's main scene launch.
+    runChecks();
     return YES;
 }
 @end
