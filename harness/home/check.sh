@@ -21,10 +21,11 @@ cc "$HERE/check.m" "$HERE/../scene.m" "$OUT/glass.o" "$OUT/HomeHeader.m" "$OUT/H
     "$SRC/Redesigned/Kit/SGRRestyle.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" \
     "$SRC/Core/SGLocalize.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework CoreText -framework Foundation \
-    -o "$APP/Contents/MacOS/Following"
+    "$HERE/../catalyst-start.c" -o "$APP/Contents/MacOS/Following"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Following</string>
+<key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIdentifier</key><string>com.retrine.home.following</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>UIApplicationSceneManifest</key><dict>
@@ -35,8 +36,11 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 codesign -f -s - "$APP"
-"$APP/Contents/MacOS/Following"
-"$APP/Contents/MacOS/Following" -harness.legacy YES
-"$APP/Contents/MacOS/Following" -harness.legacy YES -harness.material YES
-"$APP/Contents/MacOS/Following" -spotifyglass.redesign.home.playingColor YES
-"$APP/Contents/MacOS/Following" -harness.lookOff YES -spotifyglass.redesign.home.look NO
+following() {
+    sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS Following feed' --args "$@"
+}
+following
+following -harness.legacy YES
+following -harness.legacy YES -harness.material YES
+following -spotifyglass.redesign.home.playingColor YES
+following -harness.lookOff YES -spotifyglass.redesign.home.look NO

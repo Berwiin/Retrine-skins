@@ -198,7 +198,7 @@ static void check(UIWindow *window) {
             [home->contentViewController viewDidLayoutSubviews];
         }, expectTint);
     }
-    NSLog(@"[harness] PASS Following feed");
+    puts("PASS Following feed");
     exit(0);
 }
 

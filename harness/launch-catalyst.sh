@@ -14,6 +14,10 @@ import time
 import uuid
 
 app, verdict, *options = sys.argv[1:]
+app_args = []
+if "--args" in options:
+    split = options.index("--args")
+    options, app_args = options[:split], options[split + 1:]
 timeout = int(os.environ.get("HARNESS_CATALYST_TIMEOUT", "180"))
 if timeout <= 0:
     sys.exit("HARNESS_CATALYST_TIMEOUT must be positive (seconds)")
@@ -51,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix="retrine-launch-") as tmp:
         try:
             # Launch Services supplies the UIKit app identity. open -W loses the app exit status.
             subprocess.run(["open", "-n", "-F", *options, "--env", f"RETRINE_LAUNCH_GATE={gate}",
-                            "--stdout", out, "--stderr", err, app, "--args", token],
+                            "--stdout", out, "--stderr", err, app, "--args", *app_args, token],
                            timeout=timeout, check=True)
             pid = instance()
             if pid is None:
