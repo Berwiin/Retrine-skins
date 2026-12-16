@@ -461,6 +461,12 @@ static SGHarnessPlayer *sg_player;
     sg_selected = row.title;
     sg_selectedRowID = row.accessibilityIdentifier;
     NSLog(@"[harness] selected %@", row.title);
+    if (is(@"player-presenter")) {
+        UIViewController *panel = [UIViewController new];
+        sg_player.sleepSheet = panel;
+        [self presentViewController:panel animated:NO completion:nil];
+        return;
+    }
     // The action ran but Spotify left its original card presented.
     if (is(@"pinned-icons") || is(@"layout-open")) return;
     UINavigationController *navigation = self.navigationController;
@@ -1548,6 +1554,44 @@ static BOOL noIcons(UIMenuElement *item) {
     sg_rowsNever = is(@"quicklate");
     sg_rowsAfter = is(@"slowsheet") ? 3.4 : 0;
 
+    if (is(@"player-presenter")) {
+        sg_sheetHeld = YES;
+        [self tap:^(CFTimeInterval took) {
+            HarnessWhen(@"Spotify requested with the pull-down visible", ^BOOL {
+                return sg_spotifyTaps && self.presentedViewController.viewIfLoaded.window && !self.transitionCoordinator;
+            }, ^{
+                UIViewController *menu = self.presentedViewController;
+                UIViewController *page = [UIViewController new];
+                [self addChildViewController:page];
+                [self.view addSubview:page.view];
+                [page didMoveToParentViewController:self];
+                page.definesPresentationContext = YES;
+                UIViewController *other = [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new];
+                other.modalPresentationStyle = UIModalPresentationCurrentContext;
+                [page presentViewController:other animated:NO completion:^{
+                    check(other.view.window == self.view.window, @"an unrelated page keeps its own sheet");
+                    [page dismissViewControllerAnimated:NO completion:^{
+                        UINavigationController *sheet = [[UINavigationController alloc] initWithRootViewController:
+                            [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new]];
+                        self.sheet = sheet;
+                        [menu presentViewController:sheet animated:NO completion:nil];
+                        HarnessWhen(@"live Spotify rows in the player menu", ^BOOL {
+                            return menuShows(@"Go to album");
+                        }, ^{
+                            check(self.sheetWindow && self.sheetWindow != self.view.window && !self.sheetShown,
+                                  @"the pull-down's Spotify sheet stays hidden");
+                            pick(@"Go to album");
+                            HarnessWhen(@"row presents on the player after the pull-down closes", ^BOOL {
+                                return self.sleepSheet.viewIfLoaded.window == self.view.window && self.presentedViewController == self.sleepSheet;
+                            }, finish);
+                        });
+                    }];
+                }];
+            });
+        }];
+        return;
+    }
+
     if ([run hasPrefix:@"delayed-"] || [run hasPrefix:@"request-timeout-"] || is(@"request-superseded")) {
         sg_sheetHeld = YES;
         BOOL selection = [run hasSuffix:@"pick"];
@@ -1559,6 +1603,8 @@ static BOOL noIcons(UIMenuElement *item) {
             check(session != nil, @"the open menu owns its session");
             waitFor(^BOOL { return sg_spotifyTaps == 1; }, 1, ^{
                 check(sg_spotifyTaps == 1 && !self.sheet, @"Spotify was asked once but has not presented");
+                UIViewController *menu = [run hasPrefix:@"delayed-menu-"] ? self.presentedViewController : nil;
+                if ([run hasPrefix:@"delayed-menu-"]) check(menu != nil, @"the player pull-down is presented before the early close");
                 if (selection) pick(@"Add to Queue");
                 else if (modPanel) pick(@"Playing Next");
                 else [self.front.contextMenuInteraction dismissMenu];
@@ -1619,9 +1665,18 @@ static BOOL noIcons(UIMenuElement *item) {
                             });
                             return;
                         }
-                        [self presentMenuSheet];
+                        __block BOOL adopted = NO;
+                        if (menu) {
+                            UINavigationController *sheet = [[UINavigationController alloc] initWithRootViewController:
+                                [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new]];
+                            self.sheet = sheet;
+                            [menu presentViewController:sheet animated:NO completion:^{
+                                adopted = self.sheetWindow && self.sheetWindow != self.view.window && !self.sheetShown;
+                            }];
+                        } else [self presentMenuSheet];
                         // Beyond both timeout callbacks and the picked row's settle timer: no double fire or leak.
                         after(4.3, ^{
+                            if (menu) check(adopted, @"the ended pull-down's late sheet was adopted outside the player window");
                             check(sg_selectionCount == (selection ? 1 : 0), selection
                                   ? @"the early selection fires exactly once" : @"the early dismissal fires no action");
                             if (selection) check([sg_selected isEqualToString:@"Add to queue"], @"the selected Spotify action runs");

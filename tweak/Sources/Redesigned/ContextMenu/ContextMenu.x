@@ -256,7 +256,7 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 - (void)menuEnded;
 - (UIView *)container;
 - (void)requestSheet;
-- (BOOL)expectsPlayerSheetFrom:(UIViewController *)presenter;
+- (UIViewController *)playerSheetOwnerFrom:(UIViewController *)presenter;
 - (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion;
 - (void)restorePresenterDimmers;
 - (void)sheetArrived;
@@ -459,7 +459,7 @@ static void raiseHost(UIView *container) {
     // closed with nothing for it to do, so it goes as it comes; a row picked on it presented something of Spotify's.
     BOOL _requested, _adopting, _arrived, _failed, _dropOnArrival;
     __weak UIWindow *_requestWindow;
-    __weak UIViewController *_requestSource;
+    __weak UIViewController *_requestSource, *_requestMenu, *_menuOwner;
     CFTimeInterval _cancelledAt;
     NSMapTable<UIView *, NSArray *> *_dimmers;
     CFTimeInterval _requestedAt;
@@ -638,14 +638,27 @@ static void raiseHost(UIView *container) {
 
 #pragma mark Spotify's sheet, for the player's menu
 
-- (BOOL)expectsPlayerSheetFrom:(UIViewController *)presenter {
+- (UIViewController *)playerSheetOwnerFrom:(UIViewController *)presenter {
     UIWindow *window = _requestWindow;
-    if (!window || presenter.viewIfLoaded.window != window || self.spotify.window != window) return NO;
-    if (_cancelledAt && CACurrentMediaTime() - _cancelledAt > kCancelledRequestWindow) return NO;
+    if (!window || self.spotify.window != window) return nil;
+    if (_cancelledAt && CACurrentMediaTime() - _cancelledAt > kCancelledRequestWindow) return nil;
+    // A late pick can outlive both the anchor's session and UIKit's presenting relationship.
+    UIWindow *in = presenter.viewIfLoaded.window;
+    if (_requestMenu) {
+        for (UIViewController *vc = presenter; vc; vc = vc.presentingViewController) {
+            if (vc != _requestMenu) continue;
+            if (in && in != window && (in != vc.viewIfLoaded.window || in.windowScene != window.windowScene)) return nil;
+            SGLog(@"system menu: player sheet from %@ in %@ (%@), owner %@", NSStringFromClass(presenter.class),
+                  NSStringFromClass(in.class), in == window ? @"player window" : @"outside player window", NSStringFromClass(_menuOwner.class));
+            presenter = _menuOwner;
+            break;
+        }
+    }
+    if (presenter.viewIfLoaded.window != window) return nil;
     for (UIViewController *vc = _requestSource; vc; vc = vc.parentViewController)
-        if (vc == presenter) return YES;
+        if (vc == presenter) return vc;
     // The player can present its lazy wrapper from a sibling overlay.
-    return SGClassEndsWith(presenter.class, @"NowPlayingOverlayContainer");
+    return SGClassEndsWith(presenter.class, @"NowPlayingOverlayContainer") ? presenter : nil;
 }
 
 // Runs Spotify's ⋯ action from code, as the tap the menu kept from it would have: its sheet comes up, is taken
@@ -658,6 +671,13 @@ static void raiseHost(UIView *container) {
             if (![r isKindOfClass:UIViewController.class]) continue;
             _requestSource = (UIViewController *)r;
             break;
+        }
+        if (self.displayed && self.anchor.session == self) {
+            UIViewController *menu = _requestSource.presentedViewController;
+            if ([menu isKindOfClass:NSClassFromString(@"_UIContextMenuActionsOnlyViewController")]) {
+                _requestMenu = menu;
+                _menuOwner = menu.presentingViewController;
+            }
         }
     }
     _requested = YES;
@@ -1820,14 +1840,14 @@ static void passCreateSheet(UIViewController *sheet);
     SGRMenuSession *requesting = sg_requesting;
     UIViewController *candidate = requesting ? sheetIn(presented) : nil;
     BOOL wrapper = requesting && [presented isKindOfClass:NSClassFromString(@"NavigationUI_SheetImpl.ContainerViewController")];
-    BOOL pending = requesting && in != sg_host && CACurrentMediaTime() - sg_requestedAt <= kRequestWindow;
+    BOOL pending = requesting && (!sg_host || in != sg_host) && CACurrentMediaTime() - sg_requestedAt <= kRequestWindow;
     BOOL create = pending && requesting.libraryCreate && in && in == requesting.spotify.window;
-    BOOL player = pending && !requesting.libraryCreate && !isCreateSheet(candidate) &&
-        (candidate || (wrapper && !presented.childViewControllers.count)) && !claimRecent() && [requesting expectsPlayerSheetFrom:self];
+    UIViewController *player = pending && !requesting.libraryCreate && !isCreateSheet(candidate) &&
+        (candidate || (wrapper && !presented.childViewControllers.count)) && !claimRecent() ? [requesting playerSheetOwnerFrom:self] : nil;
     if (player || (create && (isCreateSheet(candidate) || (!candidate && wrapper && sg_dispatchingCreate == requesting)))) {
         sg_requesting = nil;
         if (requesting.libraryCreate) takeCreateSource();
-        [requesting adoptSheet:presented from:self completion:completion];
+        [requesting adoptSheet:presented from:player ?: self completion:completion];
         return;
     }
     // A wrapper can install its first child in Spotify's presentation completion.
