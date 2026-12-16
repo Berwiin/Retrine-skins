@@ -112,10 +112,11 @@ static void recordContinue(id object, SEL selector, id<UITimingCurveProvider> ti
     npbSnapshotView.alpha = 0;
     tabBarSnapshotView = [UIView new];
 #ifndef COVER_TRANSITION_ONLY
-    if (!presenting && sg_barArt && npbSnapshotView) {
+    if (sg_barArt && npbSnapshotView && (!presenting || SGRedesignAvailable())) {
         if (SGRedesignAvailable()) {
             npbSnapshotView.transform = CGAffineTransformMakeTranslation(0,-20);
             npbSnapshotView.backgroundColor = UIColor.greenColor;
+            if (presenting) npbSnapshotView.alpha = 1;
         }
         UIView *thumb = [[UIView alloc] initWithFrame:CGRectMake(16,0,40,40)];
         thumb.backgroundColor = UIColor.redColor;
@@ -149,6 +150,7 @@ static void recordContinue(id object, SEL selector, id<UITimingCurveProvider> ti
         bar.alpha = presenting ? 0 : 1;
 #ifndef COVER_TRANSITION_ONLY
         if (!presenting && SGRedesignAvailable()) bar.alpha = .5;
+        if (presenting && SGRedesignAvailable()) bar.transform = CGAffineTransformMakeTranslation(0,-80);
 #endif
     }];
     [animator addCompletion:^(__unused UIViewAnimatingPosition position) {
@@ -325,6 +327,10 @@ static void afterFrames(void (^block)(void)) {
         [container addSubview:context.from.view];
     }
     UIView *player = opening ? context.to.view : context.from.view;
+    MorphField *field = [[MorphField alloc] initWithFrame:player.bounds];
+    field.backgroundColor = UIColor.blackColor;
+    [player addSubview:field];
+    liveField = field;
     UIView *grabber = [[UIView alloc] initWithFrame:CGRectMake(165,52,60,6)];
     grabber.backgroundColor = UIColor.whiteColor;
     [player addSubview:grabber];
@@ -430,10 +436,12 @@ static void afterFrames(void (^block)(void)) {
     return shown ? [shown convertRect:shown.bounds toLayer:self.window.layer.presentationLayer] : CGRectNull;
 }
 - (UIView *)face {
-    for (UIView *v in self.context.containerView.subviews)
-        if (v.clipsToBounds && !v.userInteractionEnabled && ![v isKindOfClass:UIImageView.class] &&
-            v.subviews.count && [v.subviews.lastObject isKindOfClass:UIImageView.class] &&
+    for (UIView *v in self.context.containerView.subviews.reverseObjectEnumerator) {
+        if (!v.clipsToBounds || [v isKindOfClass:UIImageView.class]) continue;
+        if ([liveField isDescendantOfView:v]) return v;
+        if (v.subviews.count == 1 && [v.subviews.lastObject isKindOfClass:UIImageView.class] &&
             ((UIImageView *)v.subviews.lastObject).image != sg_art) return v;
+    }
     return nil;
 }
 - (void)movingFrame:(CADisplayLink *)link {
@@ -676,7 +684,7 @@ static void afterFrames(void (^block)(void)) {
         }, ^{
             HARNESS_CHECK(!self.flyingDisc && (!sg_liveDisc || sg_liveDisc.alpha == 1) && !self.context.result);
             if (variant) [self cancelPullUp:variant == 4 ? 7 : 0];
-            else [self protectedPathsCheck];
+            else [self tapOpen:4];
         });
     });
 }
@@ -809,29 +817,80 @@ static void afterFrames(void (^block)(void)) {
         });
     });
 }
-- (void)protectedPathsCheck {
+- (void)tapOpen:(NSInteger)variant {
+    self.variant = variant;
     [self fixtureInteractive:NO opening:YES];
     HARNESS_CHECK(fabs(self.transition->animator.duration - 0.30) < 0.0001);
     HARNESS_CHECK(fabs([self.transition transitionDuration:self.context] - 0.30) < 0.0001);
     HARNESS_CHECK(self.context.containerView.layer.speed == 1);
     HARNESS_CHECK(!self.context.to.view.maskView && self.context.to.view.layer.mask);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        HARNESS_CHECK(self.context.completed && !self.context.to.view.layer.mask);
-        sg_card = nil;
-        self.context.from = self.context.to;
-        self.context.to = [UIViewController new];
-        self.context.from.view.frame = self.context.containerView.bounds;
-        self.context.from.view.alpha = 1;
-        self.context.completed = NO;
-        self.transition = [_TtC19MainUI_TabBarUIImpl24CompactOverlayTransition new];
-        [self.transition animateTransition:self.context];
-        HARNESS_CHECK(fabs([self.transition transitionDuration:self.context] - 0.30) < 0.0001);
-        HARNESS_CHECK(fabs(self.transition->animator.duration - 0.30) < 0.0001);
-        HARNESS_CHECK(!self.context.from.view.layer.mask && self.context.containerView.layer.speed == 1);
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-            HARNESS_CHECK(self.context.completed && self.context.result);
-            [self fallback:NO];
+    UIViewPropertyAnimator *running = self.transition->animator;
+    [running pauseAnimation];
+    UIView *landing = nil;
+    for (UIView *view in self.context.containerView.subviews)
+        if (SGIsGlassSurface(view.subviews.firstObject)) landing = view;
+    HARNESS_CHECK(landing && SGRPlayerCoverHidden() == (variant == 4));
+    [self sampleTapOpen:landing first:YES];
+}
+- (void)sampleTapOpen:(UIView *)landing first:(BOOL)first {
+    UIView *bar = self.transition->npbSnapshotView;
+    UIView *thumb = bar.subviews.firstObject;
+    CGRect card = [sg_card convertRect:sg_card.bounds toView:self.window];
+    UIViewPropertyAnimator *running = self.transition->animator;
+    CGFloat fraction = first ? .02 : .45;
+    running.fractionComplete = fraction;
+    HarnessWhen(@"tap open follows the moving native bar", ^BOOL {
+        CALayer *overlay = self.context.to.view.layer.presentationLayer;
+        return overlay && fabs(overlay.opacity - fraction) < .001 &&
+               self.context.to.view.layer.mask.presentationLayer.bounds.size.width > (first ? 374 : 380);
+    }, ^{
+        CALayer *shown = landing.layer.presentationLayer;
+        HARNESS_CHECK(shown.opacity > 0 && !shown.hidden && shown.masksToBounds && shown.cornerRadius == 24);
+        HARNESS_CHECK(CGRectEqualToRect([self drawn:landing], card));
+        CGRect native = [self drawn:thumb];
+        HARNESS_CHECK(bar.layer.presentationLayer.opacity > 0 && !bar.hidden && !CGRectIsEmpty(native));
+        HARNESS_CHECK(CGRectGetMinY(native) < CGRectGetMinY(card) - 20);
+        nearValue(CGRectGetMinY(native), CGRectGetMinY(card) - 20 - 60 * fraction, @"moving native thumbnail");
+        CGPoint tip = CGPointMake(CGRectGetMidX(native), CGRectGetMinY(native) + 2);
+        CALayer *art = self.flyer.layer.presentationLayer;
+        if (SGRPlayerCoverHidden()) HARNESS_CHECK(!art || art.hidden || art.opacity == 0);
+        else {
+            HARNESS_CHECK(sg_coverHeld && sg_cover.alpha == 0 && !art.hidden && art.opacity == 1);
+            HARNESS_CHECK(!CGRectContainsPoint(art.frame, tip));
+            HARNESS_CHECK(art.frame.size.width > 40 && art.frame.size.width < 342);
+            nearValue(art.frame.size.width, art.frame.size.height, @"square tap-open sleeve");
+            checkCoverPixel(self.context.containerView.layer.presentationLayer,
+                            CGPointMake(CGRectGetMidX(art.frame), CGRectGetMidY(art.frame)), 0,0,255,
+                            @"square tap-open sleeve is visible");
+        }
+        checkCoverPixel(self.context.containerView.layer.presentationLayer, tip, 0,0,0,
+                        @"no native thumbnail above the stationary open card");
+        if (first) { [self sampleTapOpen:landing first:NO]; return; }
+        [running continueAnimationWithTimingParameters:nil durationFactor:1];
+        HarnessWhen(@"tap open releases the landing and cover", ^BOOL {
+            return self.context.completed && !self.context.to.view.layer.mask;
+        }, ^{
+            HARNESS_CHECK(self.context.result && !landing.superview && !bar.layer.mask && !sg_coverHeld && !self.flyer);
+            if (self.variant == 4) [self tapOpen:0];
+            else [self protectedPathsCheck];
         });
+    });
+}
+- (void)protectedPathsCheck {
+    sg_card = nil;
+    self.context.from = self.context.to;
+    self.context.to = [UIViewController new];
+    self.context.from.view.frame = self.context.containerView.bounds;
+    self.context.from.view.alpha = 1;
+    self.context.completed = NO;
+    self.transition = [_TtC19MainUI_TabBarUIImpl24CompactOverlayTransition new];
+    [self.transition animateTransition:self.context];
+    HARNESS_CHECK(fabs([self.transition transitionDuration:self.context] - 0.30) < 0.0001);
+    HARNESS_CHECK(fabs(self.transition->animator.duration - 0.30) < 0.0001);
+    HARNESS_CHECK(!self.context.from.view.layer.mask && self.context.containerView.layer.speed == 1);
+    HarnessWhen(@"tap close without the bar", ^BOOL { return self.context.completed; }, ^{
+        HARNESS_CHECK(self.context.result);
+        [self fallback:NO];
     });
 }
 - (void)fallback:(BOOL)regular {

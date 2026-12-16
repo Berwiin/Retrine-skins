@@ -36,6 +36,7 @@ static UIColor *sg_spotifyColor;
 
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"SGRPlayerVisibilityDidChangeNotification";
 static BOOL sg_disappeared, sg_wasVisible;
+static BOOL sg_closing, sg_wasClosing;
 static BOOL sg_appeared, sg_resigned, sg_enteringForeground;
 static BOOL sg_inkHidden;
 static NSHashTable *sg_backgroundedScenes;
@@ -58,8 +59,21 @@ static BOOL fieldSceneBackgrounded(UIWindow *window) {
 BOOL SGRPlayerIsVisible(void) {
     UIWindow *window = sg_field.window;
     if (sg_disappeared || !window) return NO;
-    for (UIView *view = sg_field; view; view = view.superview)
-        if (view.hidden || view.alpha <= 0.01) return NO;
+    UIView *draggedOverlay = nil;
+    if (sg_closing) {
+        UIResponder *owner = sg_field.superview.nextResponder;
+        if ([owner isKindOfClass:UIViewController.class]) {
+            id<UIViewControllerTransitionCoordinator> coordinator = ((UIViewController *)owner).transitionCoordinator;
+            if (coordinator.initiallyInteractive) draggedOverlay = [coordinator viewForKey:UITransitionContextFromViewKey];
+        }
+    }
+    for (UIView *view = sg_field; view; view = view.superview) {
+        if (view.hidden) return NO;
+        // The compact animator writes the overlay's offscreen endpoint as
+        // soon as the drag begins; its descendants are still being displayed.
+        if (view == draggedOverlay) return YES;
+        if (view.alpha <= 0.01) return NO;
+    }
     return CGRectIntersectsRect(window.bounds, [sg_field convertRect:sg_field.bounds toView:window]);
 }
 
@@ -68,11 +82,8 @@ CGRect SGRSettledPlayerRect(UIWindow *window) {
 }
 
 // The player's close has begun (viewWillDisappear) and is not over: a drag that may yet be let go, or a close on its
-// way. Spotify's animator gives the player its end alpha as the drag starts, so the player reads as not visible for
-// all of it. The close is over at viewDidDisappear, viewDidAppear (a drag let go back) or the coordinator's end,
+// way. The close is over at viewDidDisappear, viewDidAppear (a drag let go back) or the coordinator's end,
 // and each posts the visibility notification, so what waited for it (PlayerMotion.x) learns which it was.
-static BOOL sg_closing, sg_wasClosing;
-
 BOOL SGRPlayerClosePending(void) {
     return sg_closing && !sg_disappeared && sg_field.window != nil;
 }

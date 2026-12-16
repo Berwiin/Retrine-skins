@@ -70,6 +70,7 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *key)
 NSString *const SGPlayerTransitionNotification = @"bridge.transition";
 NSString *const SGPlayerTransitionEndedNotification = @"bridge.transitionEnded";
 CFTimeInterval SGPlayerTransitionEnds(void) { return 0; }
+CFTimeInterval SGPlayerRenderHoldEnds(void) { return 0; }
 const NSTimeInterval SGRCrossfade = 0;
 UIColor *SGRAccentColor(void) { return nil; }
 UIColor *SGRAccent(void) {

@@ -141,8 +141,15 @@ __attribute__((objc_runtime_name("Lyrics_TextElementImpl.UpdateProgressEffectHan
 @property SEL selector;
 @property BOOL invalidatedOnWorker;
 @property CAFrameRateRange preferredFrameRateRange;
+@property BOOL scheduledTracking;
 @end
 @implementation TrackerLink
+- (void)addToRunLoop:(NSRunLoop *)loop forMode:(NSRunLoopMode)mode {
+    if ([mode isEqual:NSRunLoopCommonModes] || [mode isEqual:UITrackingRunLoopMode]) _scheduledTracking = YES;
+}
+- (void)removeFromRunLoop:(NSRunLoop *)loop forMode:(NSRunLoopMode)mode {
+    if ([mode isEqual:NSRunLoopCommonModes] || [mode isEqual:UITrackingRunLoopMode]) _scheduledTracking = NO;
+}
 - (void)setPreferredFramesPerSecond:(NSInteger)fps {
     _preferredFrameRateRange = CAFrameRateRangeMake(fps, fps, fps);
 }
@@ -162,6 +169,7 @@ __attribute__((objc_runtime_name("Lyrics_TextElementImpl.UpdateProgressEffectHan
     return ((NSNumber *)[_target valueForKey:@"fires"]).unsignedIntegerValue - before;
 }
 - (void)invalidate { _paused = YES; _target = nil; _invalidatedOnWorker = !NSThread.isMainThread; }
+- (NSUInteger)trackingSecond { return _scheduledTracking ? [self second] : 0; }
 @end
 @interface NativeTrackerLink : TrackerLink
 @end
@@ -547,7 +555,16 @@ int main(void) { @autoreleasepool { @try {
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionNotification object:nil];
     surface.alpha = 0;
     SGRProgressVisibilityChanged();
-    HARNESS_CHECK([t second] == 20 && [t second] == 20);
+    times.slider = railIn(surface);
+    [t addToRunLoop:NSRunLoop.mainRunLoop forMode:NSDefaultRunLoopMode];
+    position = 102;
+    HARNESS_CHECK([t trackingSecond] == 20 && times.slider.value == 102 && [times.label.text isEqual:@"102"] && [times.remaining.text isEqual:@"102"]);
+    position = 103;
+    HARNESS_CHECK([t trackingSecond] == 20 && times.slider.value == 103 && [times.label.text isEqual:@"103"] && [times.remaining.text isEqual:@"103"]);
+    [t removeFromRunLoop:NSRunLoop.mainRunLoop forMode:NSDefaultRunLoopMode];
+    HARNESS_CHECK([t trackingSecond] == 0);
+    times.slider.superview = nil;
+    times.slider = nil;
     surface.alpha = 1;
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionEndedNotification object:nil];
     lyrics = YES;

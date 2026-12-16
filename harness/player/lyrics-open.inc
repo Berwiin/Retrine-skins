@@ -54,6 +54,12 @@ static BOOL lyricsRelayout(UIViewController *info, BOOL open) {
     return open ? row.transform.ty < 0 : CGAffineTransformIsIdentity(row.transform);
 }
 
+static BOOL selectedLine(UIView *view, NSString *text) {
+    if ((view.accessibilityTraits & UIAccessibilityTraitSelected) && [view.accessibilityLabel isEqual:text]) return YES;
+    for (UIView *child in view.subviews) if (selectedLine(child, text)) return YES;
+    return NO;
+}
+
 - (void)checkLyricsOpen:(_TtC19NowPlaying_ViewImpl24NowPlayingViewController *)player info:(UIViewController *)info {
     extern dispatch_block_t SGRHarnessTitleRestyle;
     harnessMotion = allowMotion;
@@ -124,12 +130,24 @@ static BOOL lyricsRelayout(UIViewController *info, BOOL open) {
     dismissal.cancelled = YES;
     player.dismissal = dismissal;
     [player viewWillDisappear:YES];
-    HARNESS_CHECK(!SGRPlayerLyricsOpen() && overlay.hidden && row.transform.ty == 0);
-    HARNESS_CHECK(lyricsRelayout(info, NO));
+    SGRKaraokeView *lines = [overlay valueForKey:@"madeLyrics"];
+    HARNESS_CHECK(SGRPlayerLyricsOpen() && lines.window && !lines.renderingSuspended && !overlay.hidden);
+    HARNESS_CHECK(lyricsRelayout(info, YES));
+    SGRHarnessDrag(YES);
+    NSArray<SGKaraokeLine *> *verses = SGKaraokeLinesForTrack(SGKaraokePlayingTrack());
+    SGRHarnessPlayFrom(verses.firstObject.start);
+    HARNESS_AWAIT(selectedLine(lines, SGKaraokeLineText(verses.firstObject)));
+    SGRHarnessPlayFrom(verses.lastObject.start);
+    HARNESS_AWAIT(selectedLine(lines, SGKaraokeLineText(verses.lastObject)));
     HARNESS_CHECK(dismissal.finish);
     dismissal.finish((id)dismissal);
+    SGRHarnessDrag(NO);
     HARNESS_CHECK(SGRPlayerLyricsOpen() && thumb.window && !overlay.hidden && row.transform.ty < 0);
     HARNESS_CHECK(lyricsRelayout(info, YES));
+    dismissal.cancelled = NO;
+    [player viewWillDisappear:YES];
+    dismissal.finish((id)dismissal);
+    HARNESS_CHECK(!SGRPlayerLyricsOpen() && !lines.window && lyricsRelayout(info, NO));
     NSLog(@"[harness] lyrics-open checks: 1 of 1 right -- PASS");
     exit(0);
 }

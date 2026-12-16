@@ -15,6 +15,12 @@ static __weak UIView *sg_liveDisc;
 static BOOL sg_reduced, sg_stage, sg_coverHeld;
 static NSMutableSet *sg_claims;
 
+@interface MorphField : UIView @end
+@implementation MorphField
+- (UIColor *)fieldColor { return UIColor.blackColor; }
+@end
+static __weak MorphField *liveField;
+
 @interface SGRAnimatedCovers : NSObject @end
 @implementation SGRAnimatedCovers
 + (instancetype)shared {
@@ -62,7 +68,7 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) {
 CGFloat SGRPlayerCoverScale(void) { return 1; }
 BOOL SGRPlayerMotionShowing(void) { return NO; }
 BOOL SGRPlayerCoverHidden(void) { return sg_stage; }
-id SGRPlayerField(void) { return nil; }
+id SGRPlayerField(void) { return liveField; }
 BOOL SGRPlayerBackdropShowing(void) { return NO; }
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"morph.artwork";
 UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) { return sg_art; }

@@ -36,7 +36,7 @@ void SGRPlayerDropVolumeBar(UISlider *slider) {}
 void SGRPlayerLowerRow(UIView *row) {}
 BOOL SGRPlayerLyricsFadeView(UIView *view, BOOL fits) { return NO; }
 BOOL SGEnabled(NSString *key) { return YES; }
-BOOL SGRPlayerIsTransitioning(void) { return NO; }
+CFTimeInterval SGPlayerRenderHoldEnds(void) { return 0; }
 void SGRObservePlayerTransition(id owner, void (^changed)(id owner)) {}
 UIColor *SGRFieldColorFor(UIColor *color) { return color; }
 static void (^pendingInk)(const uint8_t *);

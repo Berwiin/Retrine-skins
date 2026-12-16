@@ -1163,7 +1163,7 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
     _link = nil;
     [self holdAwake:NO];   // held again by the next frame, while the song plays
     if (_renderingSuspended || !self.window) return;
-    NSTimeInterval wait = SGPlayerTransitionEnds() - CACurrentMediaTime();
+    NSTimeInterval wait = SGPlayerRenderHoldEnds() - CACurrentMediaTime();
     if (wait <= 0) [self startLink];
     else [self performSelector:@selector(startLink) withObject:nil afterDelay:wait + kTransitionSlack inModes:@[NSRunLoopCommonModes]];
 }
@@ -1290,6 +1290,7 @@ static NSInteger plainRestPosition(SPTPlayerState *state) {
 }
 
 - (void)playerTransitionChanged:(NSNotification *)note {
+    if (_link && !SGPlayerRenderHoldEnds()) return;
     [self scheduleLink];
 }
 

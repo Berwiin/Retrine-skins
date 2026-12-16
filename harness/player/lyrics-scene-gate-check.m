@@ -257,7 +257,7 @@ NSNotificationName const SGSingChangedNotification = @"gate.singChanged";
 NSNotificationName const SGSingButtonDidChangeNotification = @"gate.singButton";
 NSString *const SGPlayerTransitionNotification = @"gate.playerTransition";
 NSString *const SGPlayerTransitionEndedNotification = @"gate.playerTransitionEnded";
-CFTimeInterval SGPlayerTransitionEnds(void) { return g_transitionEnds; }
+CFTimeInterval SGPlayerRenderHoldEnds(void) { return g_transitionEnds; }
 
 void SGPlayFeedback(NSInteger feedback) {}
 void SGRPlayFeedback(NSInteger feedback) {}

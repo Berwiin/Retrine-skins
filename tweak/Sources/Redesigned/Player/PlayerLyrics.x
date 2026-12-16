@@ -22,8 +22,7 @@
 // the views themselves, since a player with a volume row or another mode's units has other numbers.
 //
 // The geometry is re-applied on every layout pass of the units, since a new track rebuilds the
-// elements inside them, and it is undone before the player closes: the bar morphs back into a full
-// size cover, which a thumbnail would not match.
+// elements inside them. A dragged page stays live until dismissal commits.
 //
 // The two column player (SGRPlayerTwoColumns): on an iPad of regular width, in a player wide enough for both columns
 // (Spotify's expanded player; its side panel, 352 pt in 9.1.90, keeps the narrow layout), Spotify's bottom stack is
@@ -112,7 +111,6 @@ static void reconcileLyricsWatcher(void);
 // The one column's page shows the queue (SGRKeyPlayerQueueStyle's Apple Music style) rather than the lines: the same
 // thumbnail, title row and stage, the queue page (PlayerQueue.m) in the stage. Never set in the two columns.
 static BOOL sg_queuePage;
-static __weak UIView *sg_dismissingPage;
 static BOOL sg_moving;                      // the transition is in flight, so no layout pass may re-place it
 static BOOL sg_preparingFade;               // setOpen has not yet entered its fade block
 static NSUInteger sg_openGeneration;        // only the latest accepted transition may settle
@@ -1354,43 +1352,28 @@ static void replace(void) {
     if (pending & SGRLyricsPendingTrackCheck) reconcileLyricsWatcher();
 }
 
-// Preserve the visible page for the compact close before putting the thumbnail away.
 - (void)viewWillDisappear:(BOOL)animated {
     forgetPreview();
     if (sg_open && !sg_wide) {
-        BOOL queuePage = sg_queuePage;
         UIViewController *player = (UIViewController *)self;
         id<UIViewControllerTransitionCoordinator> coordinator = player.transitionCoordinator;
         UIView *host = player.viewIfLoaded;
         SGRPlayerMorphLeavingPage(host);
         SGRPlayerLyricsOverlay *page = objc_getAssociatedObject(host, &kOverlayKey);
-        if (coordinator.initiallyInteractive && page.superview == sg_host &&
-            host.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone && host.bounds.size.height > host.bounds.size.width) {
-            BOOL alone = sg_alone;
+        BOOL deferred = NO;
+        if (coordinator.initiallyInteractive && host == sg_host && page.superview == host) {
+            // The spring's presentation can finish before UIKit delivers its completion.
+            // Yield layout ownership to the live page as soon as the drag takes over.
+            sg_moving = NO;
+            NSUInteger generation = sg_openGeneration;
             NSString *track = SGURIString(SGPlayerState().track.URI);
-            sg_dismissingPage = page;
-            if (![coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
-                if (sg_dismissingPage != page) return;
-                sg_dismissingPage = nil;
-                // Shown again only at the end (below), so the held page stays suspended until the restore is placed.
-                if (context.isCancelled && sg_host == host && !sg_wide && host.bounds.size.height > host.bounds.size.width && queuePage) {
-                    [UIView performWithoutAnimation:^{
-                        sg_queuePage = YES;
-                        setOpen(YES, NO);
-                        if (!sg_open) sg_queuePage = NO;
-                    }];
-                } else if (context.isCancelled && sg_host == host && !sg_wide && host.bounds.size.height > host.bounds.size.width &&
-                    [track isEqual:SGURIString(SGPlayerState().track.URI)] && SGKaraokeLinesForTrack(SGKaraokePlayingTrack()).count) {
-                    [UIView performWithoutAnimation:^{
-                        setOpen(YES, NO);
-                        if (alone) setAlone(YES, NO);
-                    }];
-                }
-                if (page.superview != sg_host || !sg_open) [page removeFromSuperview];
-                page.hidden = NO;
-            }]) sg_dismissingPage = nil;
+            deferred = [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+                if (sg_host != host || sg_wide || generation != sg_openGeneration) return;
+                if (!context.isCancelled || (!sg_queuePage && ![track isEqual:SGURIString(SGPlayerState().track.URI)] &&
+                    !SGKaraokeLinesForTrack(SGKaraokePlayingTrack()).count)) setOpen(NO, NO);
+            }];
         }
-        setOpen(NO, NO);
+        if (!deferred) setOpen(NO, NO);
     }
     sg_sidePick = SGRSidePickNone;
     // The landscape screen outlives the lines for a track without lyrics, but not the player.

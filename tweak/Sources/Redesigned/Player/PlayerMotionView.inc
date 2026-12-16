@@ -350,7 +350,7 @@ static CAReplicatorLayer *softCopy(void) {
     }
 }
 
-// `done` runs once the clip is opaque, unless something cut the fade in short.
+// Release the previous picture even if another replacement cuts this fade short.
 - (void)appear:(BOOL)animated then:(void (^)(void))done {
     _picture.alpha = 0;
     void (^apply)(void) = ^{
@@ -359,7 +359,7 @@ static CAReplicatorLayer *softCopy(void) {
     };
     if (animated) {
         SGRAnimate(SGRMotionFade, apply, ^(BOOL finished) {
-            if (finished) done();
+            done();
         });
     } else {
         apply();
@@ -443,12 +443,13 @@ static CAReplicatorLayer *softCopy(void) {
     return YES;
 }
 
-// Whether the clip plays: in a window with the app in front, the player not opening or closing, no stand-down
+// Whether the clip plays: in a window with the app in front, no automatic transition, no stand-down
 // and the song not paused. A locked phone keeps the player in its window, so being in front counts as much as
 // being in one. A failure is rebuilt only while this holds, so a pause, a detachment or a stand-down cancels
 // the recovery it would have had.
 - (BOOL)mayPlay {
-    return !_stopped && [self clipVisible] && !SGRPlayerIsTransitioning() && !SGRReduceMotion() && !SGRMotionHeldForPowerOrHeat()
+    return !_stopped && [self clipVisible] && !SGPlayerRenderHoldEnds()
+        && !SGRReduceMotion() && !SGRMotionHeldForPowerOrHeat()
         && !SGPlayerState().isPaused;
 }
 
@@ -465,7 +466,7 @@ static CAReplicatorLayer *softCopy(void) {
     if (may) [_player play];
     else [_player pause];
     [self updateInkMotion];
-    if (may && _player && !_inCover && SGRPlayerIsVisible()) [self startLive];
+    if (may && _player && !_inCover && (SGRPlayerIsVisible() || (self == sg_motion && SGRPlayerClosePending()))) [self startLive];
     else [self stopLive];
     // A clip that plays again is asked whether its item or looper failed while it could not: the failure is
     // answered here, on the pass that puts it back on screen, and never behind a paused song or off screen.

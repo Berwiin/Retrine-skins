@@ -7,8 +7,10 @@
 #import "../harness-fail.h"
 
 UIColor *SGRAccentColor(void) { return UIColor.greenColor; }
-BOOL SGRPlayerIsTransitioning(void) { return NO; }
-void SGRObservePlayerTransition(id owner, void (^changed)(id)) {}
+static CFTimeInterval renderHold;
+static void (^transitionChanged)(id);
+CFTimeInterval SGPlayerRenderHoldEnds(void) { return renderHold; }
+void SGRObservePlayerTransition(id owner, void (^changed)(id)) { transitionChanged = changed; }
 UIColor *SGRFieldColorFor(UIColor *color) { return color; }
 
 // Only Fluid's visibility/ownership is exercised, not its renderer.
@@ -232,6 +234,12 @@ static void checkResignWhileAccessorActive(UIImage *image, UIImage *second) {
     [field layoutIfNeeded];
     SGRFlowLayer *flow = flowLayerOf(field);
     check(flow != nil && field.artworkMoving && flow.moving, "attached flow field starts moving while active");
+    renderHold = CACurrentMediaTime() + 1;
+    transitionChanged(field);
+    check(!field.artworkMoving, "automatic close holds the field");
+    renderHold = 0;
+    transitionChanged(field);
+    check(field.artworkMoving, "a held interactive close keeps the field live");
 
     NSArray<NSValue *> *start = nil, *drifted = nil, *held = nil;
     moved(flow, nil, &start);

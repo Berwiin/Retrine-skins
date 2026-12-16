@@ -9,6 +9,7 @@
 #import "SGRFlow.h"
 #import "SGRFluid.h"
 #import "SGRBridges.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "SGRPalette.h"
 #import "SGRAccent.h"
 #import "SGRTokens.h"
@@ -616,7 +617,7 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     BOOL prep = [self canPrepareArtwork];
     BOOL visible = self.isFieldOnscreen;
     BOOL covered = self.covered;
-    BOOL may = visible && front && !SGRPlayerIsTransitioning() && !SGRReduceMotion()
+    BOOL may = visible && front && !SGPlayerRenderHoldEnds() && !SGRReduceMotion()
             && !SGRMotionHeldForPowerOrHeat() && !_motionHeld;
     if (prep) {
         _fluidLayer.hidden = !_fluid || covered || !visible;

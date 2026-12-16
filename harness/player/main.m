@@ -182,12 +182,14 @@ static void driveTailLinks(void) {
 @end
 
 void SGRHarnessPlayFrom(NSInteger ms);
+void SGRHarnessDrag(BOOL started);
 #define PLAYER_GATE(...) @[@#__VA_ARGS__, ^BOOL { return !!(__VA_ARGS__); }]
 static void runScript(NSArray<NSArray *> *script, NSUInteger index);
 static void afterState(NSArray *gate, dispatch_block_t block) {
     runScript(@[@[gate, block]], 0);
 }
 void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused);
+void SGRHarnessCheckLiveMorph(UIViewController *background, NSString *(*pixel)(UIView *, CGPoint));
 void SGRHarnessObserveHandover(id preview, dispatch_block_t check);
 void SGRHarnessSetReduceMotion(BOOL reduced) {
     harnessMotion = reduced ? reduceMotion : allowMotion;
@@ -271,7 +273,8 @@ static BOOL pictureReady(SGRHarnessPicture *picture) {
 
 // For the automix scenario (automix-scenario.m).
 void SGRHarnessServe(NSString *imageURI, UIImage *image) { serve(imageURI, image, 0, NO); }
-void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIView *tilt, UIViewController *background);
+void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIView *tilt, UIViewController *background,
+                          NSString *(*pixel)(UIView *, CGPoint));
 void SGRHarnessRunShare(UIWindow *window, BOOL systemOnly);
 
 @interface SGRHarnessPictureServer : NSURLProtocol
@@ -1925,7 +1928,7 @@ static void loadLyrics(void) {
                     transition.cancelled = cancel;
                     player.dismissal = transition;
                     [player viewWillDisappear:YES];
-                    HARNESS_CHECK(covers.alpha == 1);
+                    HARNESS_CHECK(SGRPlayerLyricsOpen() && lyrics.window && covers.alpha == 0);
                     if (cancel) [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
                     if (transition.finish) transition.finish((id)transition);
                     player.dismissal = nil;
@@ -2515,6 +2518,23 @@ static void loadLyrics(void) {
             }
             if ([scenario() isEqual:@"lyric-line-chip-live"]) {
                 HARNESS_CHECK(CGRectEqualToRect(text, preview));
+                HarnessDismissal *dismissal = [HarnessDismissal new];
+                player.dismissal = dismissal;
+                SGRHarnessDrag(YES);
+                [scrollUnit viewWillDisappear:YES];
+                [player viewWillDisappear:YES];
+                SGRHarnessPlayFrom(61000);
+                [(id<SGPlayerStateObserver>)line playerStateDidChange:SGPlayerState()];
+                HARNESS_CHECK([words.text isEqual:@"Second verse"]);
+                [player viewDidDisappear:YES];
+                SGRHarnessDrag(NO);
+                player.dismissal = nil;
+                SGRHarnessPlayFrom(1000);
+                [(id<SGPlayerStateObserver>)line playerStateDidChange:SGPlayerState()];
+                HARNESS_CHECK([words.text isEqual:@"Second verse"]);
+                [scrollUnit viewWillAppear:YES];
+                [player viewWillAppear:YES];
+                HARNESS_CHECK(![words.text isEqual:@"Second verse"]);
                 SGRHarnessSetTrack(@"spotify:track:harness", nil, YES);
                 HARNESS_CHECK(![[line valueForKey:@"timer"] isValid]);
                 SGRHarnessPlayFrom(61000);
@@ -2596,6 +2616,7 @@ static void loadLyrics(void) {
                                     [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:@"harness"];
                                     HARNESS_CHECK(!line.userInteractionEnabled && ![[line valueForKey:@"timer"] isValid]);
                                     NSLog(@"[harness] lyric-line passed (idle clock, seek, live chip, lyrics handover)");
+                                    NSLog(@"[harness] lyric-line-chip-live checks: 1 of 1 right -- PASS");
                                     exit(0);
                                 });
                             });
@@ -2771,7 +2792,7 @@ static void loadLyrics(void) {
         afterState(PLAYER_GATE(headerUnit.view.window), ^{ [self runHeaderChecks]; });
     else if ([scenario() isEqualToString:@"options"]) [self runOptionsChecks];
     else if ([scenario() isEqualToString:@"renderer"]) [self runRendererChecks];
-    else if ([scenario() isEqualToString:@"automix"]) SGRHarnessRunAutoMix(self.window, _units[2], _tilt, _background);
+    else if ([scenario() isEqualToString:@"automix"]) SGRHarnessRunAutoMix(self.window, _units[2], _tilt, _background, pixelAtPoint);
     else if ([scenario() isEqualToString:@"background"]) {
         extern void SGRHarnessRunBackground(UIWindow *, UIViewController *, UIView *, UIViewController *, UIImageView *);
         dispatch_async(dispatch_get_main_queue(), ^{ SGRHarnessRunBackground(self.window, _background, _tilt, footer, _connectImage); });
@@ -3752,6 +3773,9 @@ static BOOL motionDeepensDown(NSURL *file, NSString **detail) {
         AVPlayerLayer *clip = [motionView() valueForKey:@"_clip"];
         [self expect:player.rate > 0 && clip.readyForDisplay step:@"playing" detail:[NSString stringWithFormat:@"clip at rate %.1f, %@", player.rate,
               clip.readyForDisplay ? @"drawn" : @"not drawn"]];
+        SGRHarnessDrag(YES);
+        HARNESS_CHECK(player.rate > 0 && clip.readyForDisplay);
+        SGRHarnessDrag(NO);
         SGRHarnessSetTrack(@"spotify:track:harnessA", imageURI(@"aaaa"), YES);
         AVPlayer *paused = [motionView() valueForKey:@"_player"];
         [self expect:motionView() && paused.rate == 0 step:@"paused" detail:[NSString stringWithFormat:@"clip %@ at rate %.1f",
@@ -3943,6 +3967,8 @@ static NSString *stillName(void) {
             UIVisualEffectView *seam = [stillView() valueForKey:@"_seamBlur"];
             [self expect:stillView() && fieldCovered() && !seam.effect step:@"faded in" detail:[NSString stringWithFormat:@"field %@, seam blur %@",
                   fieldCovered() ? @"covered" : @"drawn", seam.effect ? @"on" : @"off"]];
+            HARNESS_CHECK(SGRPlayerCoverHidden());
+            SGRHarnessCheckLiveMorph(self->_background, pixelAtPoint);
             NSLog(@"[harness] still: screenshot the still now");
         }],
         @[@0, ^{ SGRPlayerToggleLyrics(); }],
@@ -8156,7 +8182,19 @@ static double bandDiff(NSData *a, NSData *b) {
         return [NSString stringWithFormat:@"Smooth %@, %lu Metal layers", [[fluid valueForKey:@"_gpuShown"] boolValue] ? @"showing" : @"not showing",
                 (unsigned long)metalLayersIn(field.layer)];
     };
-    when(PLAYER_GATE(SGRPlayerField().window), ^{ SGRHarnessSetTrack(@"spotify:track:harnessA", imageURI(@"aaaa"), YES); });
+    when(PLAYER_GATE(SGRPlayerField().window), ^{
+        SGRSetFluidRenderer(SGRFluidRendererSmooth);
+        SGRHarnessSetTrack(@"spotify:track:harnessA", imageURI(@"aaaa"), NO);
+    });
+    when(PLAYER_GATE([[fluidLayerIn(SGRPlayerField().layer) valueForKey:@"_gpuShown"] boolValue] && SGRPlayerField().artworkMoving), ^{
+        SGRHarnessDrag(YES);
+        captureNextFrame((id)fluidLayerIn(SGRPlayerField().layer).sublayers.firstObject);
+    });
+    when(PLAYER_GATE(capturedPixel), ^{
+        HARNESS_CHECK(SGRPlayerField().artworkMoving);
+        SGRHarnessDrag(NO);
+        SGRHarnessSetTrack(@"spotify:track:harnessA", imageURI(@"aaaa"), YES);
+    });
     for (NSUInteger cycle = 0; cycle < kCycles; cycle++) {
         __block CFTimeInterval switchedAt = 0;
         NSMutableDictionary<NSNumber *, NSData *> *early = [NSMutableDictionary dictionary];
@@ -9282,6 +9320,7 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     }
     // still: Animated with the full-screen cover off, and no Canvas until the scenario names one.
     if ([scenario() isEqualToString:@"still"]) {
+        harnessMotion = allowMotion;
         [NSUserDefaults.standardUserDefaults setInteger:SGRPlayerBackgroundAnimated forKey:@"spotifyglass.redesign.player.background"];
         [NSUserDefaults.standardUserDefaults setInteger:SGRPlayerBackgroundAnimated forKey:SGRKeyPlayerArtworkBackground];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPlayerAnimatedStill];
