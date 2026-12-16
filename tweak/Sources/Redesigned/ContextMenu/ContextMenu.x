@@ -256,6 +256,7 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 - (void)menuEnded;
 - (UIView *)container;
 - (void)requestSheet;
+- (void)bindPlayerButton:(UIControl *)button;
 - (UIViewController *)playerSheetOwnerFrom:(UIViewController *)presenter;
 - (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion;
 - (void)restorePresenterDimmers;
@@ -457,7 +458,7 @@ static void raiseHost(UIView *container) {
     BOOL _early, _wasEarly;
     // Direct: Spotify's sheet asked for, and when; it is up in the mod's window; it did not come or come up; the menu
     // closed with nothing for it to do, so it goes as it comes; a row picked on it presented something of Spotify's.
-    BOOL _requested, _adopting, _arrived, _failed, _dropOnArrival;
+    BOOL _dispatched, _adopting, _arrived, _failed, _dropOnArrival;
     __weak UIWindow *_requestWindow;
     __weak UIViewController *_requestSource, *_requestMenu, *_menuOwner;
     CFTimeInterval _cancelledAt;
@@ -661,32 +662,11 @@ static void raiseHost(UIView *container) {
     return SGClassEndsWith(presenter.class, @"NowPlayingOverlayContainer") ? presenter : nil;
 }
 
-// Runs Spotify's ⋯ action from code, as the tap the menu kept from it would have: its sheet comes up, is taken
-// for this menu (the presentation hook) and goes into the mod's window.
 - (void)requestSheet {
-    if (!self.direct || self.presented || _requested || (self.ended && !_waiting && !self.pick)) return;
-    if (!self.libraryCreate) {
-        _requestWindow = self.spotify.window;
-        for (UIResponder *r = self.spotify.nextResponder; r; r = r.nextResponder) {
-            if (![r isKindOfClass:UIViewController.class]) continue;
-            _requestSource = (UIViewController *)r;
-            break;
-        }
-        if (self.displayed && self.anchor.session == self) {
-            UIViewController *menu = _requestSource.presentedViewController;
-            if ([menu isKindOfClass:NSClassFromString(@"_UIContextMenuActionsOnlyViewController")]) {
-                _requestMenu = menu;
-                _menuOwner = menu.presentingViewController;
-            }
-        }
-    }
-    _requested = YES;
+    if (!self.direct || self.presented || _requestedAt || (self.ended && !_waiting && !self.pick)) return;
     _requestedAt = CACurrentMediaTime();
     sg_requesting = self;
     sg_requestedAt = _requestedAt;
-    // Speed and pitch's sheet test (and Edit info's) counts the ⋯'s touch, which the menu kept from Spotify's ⋯.
-    if (self.libraryCreate) noteCreateSource(self.spotify);
-    else SGPlayerMenuMarkPlayers();
     __weak SGRMenuSession *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRequestWindow * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         SGRMenuSession *session = weakSelf;
@@ -719,6 +699,40 @@ static void raiseHost(UIView *container) {
         [session completeRowWaiters];
         [session refreshPlayerMenu];
     });
+    [self dispatchRequestedSheet];
+}
+
+// The title can open before the header mounts. Keep the original deadline, and pin the
+// presenter to the control that actually fired, not a later replacement.
+- (void)bindPlayerButton:(UIControl *)button {
+    if (self.libraryCreate || _dispatched || _cancelledAt) return;
+    self.spotify = button;
+    if (sg_requesting == self && button.window && button.window == self.anchor.window) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self dispatchRequestedSheet]; });
+    }
+}
+
+- (void)dispatchRequestedSheet {
+    if (_dispatched || sg_requesting != self || (self.ended && !_waiting && !self.pick)) return;
+    if (!self.libraryCreate) {
+        if (!self.spotify || (self.anchor && self.spotify.window != self.anchor.window)) return;
+        _requestWindow = self.spotify.window;
+        for (UIResponder *r = self.spotify.nextResponder; r; r = r.nextResponder) {
+            if (![r isKindOfClass:UIViewController.class]) continue;
+            _requestSource = (UIViewController *)r;
+            break;
+        }
+        if (self.displayed && self.anchor.session == self) {
+            UIViewController *menu = _requestSource.presentedViewController;
+            if ([menu isKindOfClass:NSClassFromString(@"_UIContextMenuActionsOnlyViewController")]) {
+                _requestMenu = menu;
+                _menuOwner = menu.presentingViewController;
+            }
+        }
+    }
+    _dispatched = YES;
+    if (self.libraryCreate) noteCreateSource(self.spotify);
+    else SGPlayerMenuMarkPlayers();
     SGLog(@"system menu: asking for Spotify's sheet, %.3f s after the touch down", _requestedAt - self.touchedAt);
     if (self.libraryCreate) sg_dispatchingCreate = self;
     NSString *how = SGRFireControl(self.spotify);
@@ -1605,10 +1619,14 @@ UIButton *SGRSystemMenuButtonIn(UIView *host, UIView *spotify, SGRMenuItems lead
     }
     if (front.superview != host) [host addSubview:front];
     else if (host.subviews.lastObject != front) [host bringSubviewToFront:front];
-    if (spotify && front.spotify != spotify) {
+    if (front.spotify != spotify) {
         front.spotify = [spotify isKindOfClass:UIControl.class] ? (UIControl *)spotify : nil;
-        if (!front.spotify) SGLog(@"system menu: Spotify's ⋯ is a %@, not a control: its rows cannot be asked for", NSStringFromClass(spotify.class));
+        if (spotify && !front.spotify) SGLog(@"system menu: Spotify's ⋯ is a %@, not a control: its rows cannot be asked for", NSStringFromClass(spotify.class));
     }
+    // A picked row can still be waiting after UIKit has dismissed the pull-down.
+    SGRMenuSession *session = front.session;
+    if (!session && sg_requesting.anchor == front) session = sg_requesting;
+    [session bindPlayerButton:front.spotify];
     front.lead = lead;
     front.items = items;
     front.kind = kind;

@@ -31,6 +31,22 @@
 void SGAlbumQueueInstall(UIViewController *menu) {}
 
 #import "Shared/ContextMenu/MenuLayout.h"
+#import "Shared/Fonts/Fonts.h"
+void SGRShownTitleWatch(UIView *unit);
+BOOL SGRPlayerTitleSetVideoSwitch(UIControl *control, BOOL videoActive, BOOL (^onTap)(void));
+BOOL SGRPlayerPageOpen(void) { return NO; }
+BOOL SGRPlayerTwoColumns(void) { return NO; }
+SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
+UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) {
+    return [UIFont preferredFontForTextStyle:style];
+}
+void SGRBackdropInkObserve(UIView *view, void (^changed)(void)) {}
+UIColor *SGRInkFor(UIView *view, CGFloat alpha, CGFloat lightAlpha, BOOL *plusL) { return UIColor.whiteColor; }
+NSString *SGLyricsTranslatedTitle(NSString *trackID, NSString *title, NSString *artist, NSString **artistOut) { return nil; }
+NSString *SGLyricsSimplifiedTitle(NSString *title) { return title; }
+NSNotificationName const SGTranslatedTitleDidChangeNotification = @"menu.translated";
+NSNotificationName const SGTitleTranslationSettingsDidChangeNotification = @"menu.settings";
+NSNotificationName const SGSimplifyTitlesDidChangeNotification = @"menu.simplify";
 void SGRPlayerMenuWatch(UIView *button);
 UIMenu *SGRPlayerLyricsHoldMenu(UIView *glyph);
 void SGRPlayerMenuInTitleRow(UIView *title);
@@ -774,13 +790,20 @@ static void pick(NSString *title) {
     self.header = [[UIView alloc] initWithFrame:CGRectMake(0, 70, 402, 48)];
     [self.view addSubview:self.header];
     self.arrow = [self headerButton:@"chevron.down" at:12 identifier:@"now-playing-minimize-button" label:@"Minimize"];
-    self.more = [self headerButton:@"ellipsis" at:342 identifier:@"Context menu" label:@"More options"];
-    [self.more addTarget:self action:@selector(moreTapped) forControlEvents:UIControlEventTouchUpInside];
+    if (![scenario() hasPrefix:@"player-late-header"]) [self mountHeaderMore];
     // Spotify's title row (trees/clean, player-off-full-tree.txt:1886-1896): the title's element, then the X's (24pt
     // wide, hidden unless Spotify offers it) and the add button's (48x48), arranged in a stack 24pt in from the sides.
     self.titleRow = [[UIStackView alloc] initWithFrame:CGRectMake(24, 560, 354, 48)];
     self.titleRow.alignment = UIStackViewAlignmentCenter;
-    [self.view addSubview:self.titleRow];
+    if (is(@"star") || is(@"beside")) {
+        UIView *stack = [[UIView alloc] initWithFrame:CGRectMake(0, 512, 393, 300)];
+        UIView *info = [[UIView alloc] initWithFrame:CGRectMake(0, 40, 393, 64)];
+        self.titleRow.frame = CGRectMake(32, 8, 329, 48);
+        stack.clipsToBounds = info.clipsToBounds = self.titleRow.clipsToBounds = YES;
+        [self.view addSubview:stack];
+        [stack addSubview:info];
+        [info addSubview:self.titleRow];
+    } else [self.view addSubview:self.titleRow];
     self.titleElement = [UIView new];
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 200, 25)];
     title.text = @"Paradise City";
@@ -816,8 +839,14 @@ static void pick(NSString *title) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     SGRPlayerMenuWatch(self.more);
+    if (is(@"star") || is(@"beside")) SGRShownTitleWatch(self.titleRow.superview);
     SGRPlayerMenuInTitleRow(self.titleElement);
     if (self.secondTitle) SGRPlayerMenuInTitleRow(self.secondTitle);
+}
+
+- (void)mountHeaderMore {
+    self.more = [self headerButton:@"ellipsis" at:342 identifier:@"Context menu" label:@"More options"];
+    [self.more addTarget:self action:@selector(moreTapped) forControlEvents:UIControlEventTouchUpInside];
 }
 
 - (UIButton *)headerButton:(NSString *)symbol at:(CGFloat)x identifier:(NSString *)identifier label:(NSString *)label {
@@ -1614,6 +1643,69 @@ static BOOL noIcons(UIMenuElement *item) {
     sg_rowsNever = is(@"quicklate");
     sg_rowsAfter = is(@"slowsheet") ? 3.4 : 0;
 
+    if (is(@"star") || is(@"beside")) {
+        UIControl *video = [[UIControl alloc] initWithFrame:CGRectMake(24, 510, 100, 32)];
+        [self.view addSubview:video];
+        check(SGRPlayerTitleSetVideoSwitch(video, NO, ^BOOL{ HARNESS_FAIL(@"video switch took the menu tap"); }),
+              @"video switch occupies the leading auxiliary slot");
+        UIView *front = self.front;
+        for (UIView *v = front.superview; v; v = v.superview)
+            check(CGRectContainsRect(v.bounds, [front convertRect:front.bounds toView:v]), @"the whole menu target fits its ancestor");
+        for (NSNumber *y in @[@2, @24, @46]) {
+            CGPoint p = [front convertPoint:CGPointMake(24, y.doubleValue) toView:front.window];
+            check([front.window hitTest:p withEvent:nil] == front, @"the menu wins the hit test with the video switch mounted");
+        }
+    }
+    if ([run hasPrefix:@"player-late-header"]) {
+        BOOL selection = [run hasSuffix:@"-pick"];
+        sg_rowsHeld = selection;
+        dispatch_block_t mount = ^{
+            [self mountHeaderMore];
+            SGRPlayerMenuWatch(self.more);
+            SGRPlayerMenuWatch(self.more);
+        };
+        [self tap:^(CFTimeInterval took) {
+            check(took >= 0 && !sg_spotifyTaps, @"title menu opens without a header action");
+            if (is(@"player-late-header")) {
+                mount();
+                HarnessWhen(@"the late header supplies live actions", ^BOOL{ return menuShows(@"Go to album"); }, ^{
+                    check(sg_spotifyTaps == 1 && self.sheetWindow && !self.sheetShown, @"one hidden sheet supplies the open menu");
+                    finish();
+                });
+                return;
+            }
+            HarnessWhen(@"presented pull-down with a quick action", ^BOOL{
+                return self.presentedViewController.viewIfLoaded.window && !self.transitionCoordinator && menuShows(@"Add to Queue");
+            }, ^{
+                __weak id session = [self.front valueForKey:@"session"];
+                check(session != nil, @"quick action available before the header mounts");
+                if (selection) pick(@"Add to Queue");
+                else [self.front.contextMenuInteraction dismissMenu];
+                HarnessWhen(@"pull-down released its session", ^BOOL{ return ![self.front valueForKey:@"session"]; }, ^{
+                    check(session != nil, @"the outstanding request survived dismissal");
+                    check(!sg_spotifyTaps && !sg_selectionCount, @"no action before the late header arrives");
+                    mount();
+                    if (!selection) {
+                        HarnessWhen(@"cancelled request released", ^BOOL{ return !session; }, ^{
+                            check(!sg_spotifyTaps && !sg_selectionCount && self.sheetGone, @"closing without a pick never requests a sheet");
+                            finish();
+                        });
+                        return;
+                    }
+                    HarnessWhen(@"late header supplied a backing sheet", ^BOOL{ return self.mockSheet.laidOutInWindow; }, ^{
+                        check(self.sheetWindow && self.sheetWindow != self.view.window && !self.sheetShown, @"the waiting pick keeps the backing sheet hidden");
+                        [self.mockSheet giveRows];
+                        HarnessWhen(@"queue selection and sheet released", ^BOOL{ return !session && self.sheetGone && !openMenu(); }, ^{
+                            check(sg_spotifyTaps == 1 && sg_selectionCount == 1 && [sg_selected isEqual:@"Add to queue"],
+                                  @"one header dispatch queues the track exactly once");
+                            finish();
+                        });
+                    });
+                });
+            });
+        }];
+        return;
+    }
     if (is(@"player-presenter")) {
         sg_sheetHeld = YES;
         [self tap:^(CFTimeInterval took) {
@@ -1809,15 +1901,12 @@ static BOOL noIcons(UIMenuElement *item) {
     }
     if ([run isEqualToString:@"star"]) {
         // Star add button on (issue #44): Spotify's add button stays on the row, drawn and read, its tap Spotify's, the X
-        // put away and the ⋯ in the row's end. The harness holds the row's arranged views in before the ⋯ by its width,
-        // as PlayerTitle.x does (harness/player/title-style-check.sh checks that). Spotify's rows held back, the menu,
+        // put away and the ⋯ in the row's end. Spotify's rows held back, the menu,
         // which would have the add button's item then, has none: the button is on the row.
         UIView *front = self.front;
         CGRect bounds = self.titleRow.bounds;
         check(front.superview == self.titleRow && fabs(CGRectGetMaxX(front.frame) - CGRectGetMaxX(bounds)) < 0.5 && front.frame.size.width == 48,
               [NSString stringWithFormat:@"the ⋯ in the row's end (%@, the row %@)", NSStringFromCGRect(front.frame), NSStringFromCGRect(bounds)]);
-        self.titleRow.layoutMarginsRelativeArrangement = YES;
-        self.titleRow.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 0, 0, front.frame.size.width);
         [self.view layoutIfNeeded];
         check(self.addElement.alpha == 1 && !self.addElement.accessibilityElementsHidden && self.banElement.alpha == 0 && self.banElement.accessibilityElementsHidden,
               @"the add button stays on the row, drawn and read; the X is put away");
@@ -1826,10 +1915,17 @@ static BOOL noIcons(UIMenuElement *item) {
         [self touch:self.addElement];
         waitFor(^BOOL { return self.addTaps > 0; }, 60, ^{
             check(self.addTaps == 1 && !openMenu() && self.frontDowns == 0, @"a finger on the add button runs Spotify's add action, not the menu");
+            [self.more removeFromSuperview];
             [self tap:^(CFTimeInterval took) {
                 check(took >= 0 && menuShowsAll(quickTitles()), @"a finger on the ⋯ opens the menu");
                 check(!menuShowsAny(@[@"Save to Your Library", @"Change Where It's Saved"]), @"the menu has no add item, the add button being on the row");
-                finish();
+                check(!sg_spotifyTaps, @"a detached header button does not receive the tap");
+                [self mountHeaderMore];
+                SGRPlayerMenuWatch(self.more);
+                HarnessWhen(@"replacement header action reaches the sheet", ^BOOL{ return self.sheetWindow != nil; }, ^{
+                    check(sg_spotifyTaps == 1 && !self.sheetShown, @"only the replacement supplies the hidden sheet");
+                    finish();
+                });
             }];
         });
         return;
@@ -2348,6 +2444,7 @@ static BOOL noIcons(UIMenuElement *item) {
         }));
     }
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.traitOverrides.displayScale = 3;
     sg_player = [SGHarnessPlayer new];
     self.window.rootViewController = sg_player;
     [self.window makeKeyAndVisible];

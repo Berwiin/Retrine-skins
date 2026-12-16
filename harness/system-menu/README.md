@@ -39,9 +39,12 @@ selection or dismissal, then deliver or withhold Spotify's sheet.
   holds while the menu is up and is let go as it ends.
 - `star`: Star add button on (the harness's `SGRStarAddOn` is on for this scenario alone; the rest run with it off):
   the add button's slot stays drawn and read by VoiceOver, the X is put away, the ⋯ stands in the row's 48 pt end, and
-  with the row's arranged views held in before it (as `PlayerTitle.x` holds them, which
-  `harness/player/title-style-check.sh` checks) the add button ends where the ⋯ starts; a finger on the add button
-  runs Spotify's add action and opens no menu, and the ⋯'s menu, Spotify's rows held back, has no add item.
+  `PlayerTitle.x` holds the add button before it. A finger on the add button runs Spotify's add action and
+  opens no menu. The ⋯ menu opens while the header button is detached; only its replacement supplies the sheet.
+  Both `star` and `beside` check the full target inside clipped ancestors with the title video switch mounted.
+- `player-late-header`: a tap before the header exists opens the menu. Mounting the header supplies the
+  live Spotify rows once, without another tap. `player-late-header-pick` queues the track exactly once after
+  dismissal; `player-late-header-close` dismisses without a selection and must not request a sheet.
 - `titleitems`: a saved song out of a playlist with Spotify's X shown, its sheet with neither a Like row nor Hide in
   this playlist (as 9.1.90's and 9.2.0's): once Spotify's rows are in, the add button (Spotify's words "Added to
   playlist") is still in the menu as Change Where It's Saved, not checked, with Spotify's circled tick, beside the quick row's
