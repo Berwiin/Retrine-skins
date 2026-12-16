@@ -367,7 +367,7 @@ static SGHarnessPlayer *sg_player;
 
 @interface _TtC24ContextMenu_InternalImpl25ContextMenuViewController : UIViewController <UITableViewDataSource>
 @property (nonatomic, strong) UITableView *table;
-@property (nonatomic) BOOL loaded, sleepOptions;
+@property (nonatomic) BOOL loaded, sleepOptions, laidOutInWindow;
 - (void)giveRows;
 @end
 
@@ -387,6 +387,11 @@ static SGHarnessPlayer *sg_player;
 @end
 
 @implementation _TtC24ContextMenu_InternalImpl25ContextMenuViewController
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if (self.view.window) self.laidOutInWindow = YES;
+}
 
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -1304,6 +1309,8 @@ static BOOL noIcons(UIMenuElement *item) {
                 [UIView setAnimationsEnabled:animations];
                 check(CACurrentMediaTime() - pickedAt < 1, @"reopened before the prior pick settled");
                 HarnessWhen(@"second menu or original sheet", ^BOOL {
+                    // The late wrapper finishes presenting before its child gets a layout pass to hide the sheet.
+                    if (is(@"legacy-reopen-late") && !self.mockSheet.laidOutInWindow) return NO;
                     return (self.sheetShown && !self.presentedViewController.isBeingPresented) ||
                            (self.sheetWindow && dropdownRow(window, @"Go to album"));
                 }, ^{
