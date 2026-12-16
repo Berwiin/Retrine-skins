@@ -77,7 +77,7 @@ static NSArray<NSString *> *defaultOrder(void) {
     if (SGDeezerARLSet()) [order addObject:@"deezer"];
     [order addObject:@"lrclib"];
     NSString *language = [NSLocale componentsFromLocaleIdentifier:NSLocale.preferredLanguages.firstObject ?: @""][NSLocaleLanguageCode];
-    if ([language isEqual:@"ko"]) return [order arrayByAddingObjectsFromArray:@[@"genie", @"alsong"]];
+    if ([language isEqual:@"ko"]) return [order arrayByAddingObject:@"genie"];
     if ([language isEqual:@"ja"]) return [order arrayByAddingObject:@"petitlyrics"];
     if ([language isEqual:@"zh"]) return [order arrayByAddingObject:@"kugou"];
     return order;

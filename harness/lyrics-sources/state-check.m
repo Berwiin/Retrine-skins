@@ -2885,12 +2885,12 @@ static void checkAskModeMigration(void) {
     __block NSString *primary;
     IMP preferred = imp_implementationWithBlock(^NSArray *(id receiver) { return @[primary, @"ko"]; });
     IMP original = method_setImplementation(languages, preferred);
-    for (NSArray *pair in @[@[@"ko-KR", @[@"genie", @"alsong"]], @[@"ja", @[@"petitlyrics"]],
+    for (NSArray *pair in @[@[@"ko-KR", @[@"genie"]], @[@"ja", @[@"petitlyrics"]],
                             @[@"zh-Hans", @[@"kugou"]], @[@"zh-Hant-TW", @[@"kugou"]], @[@"en-US", @[]]]) {
         primary = pair[0];
         CHECK([SGLyricsOrder() isEqual:[expected arrayByAddingObjectsFromArray:pair[1]]]);
     }
-    for (NSString *key in @[@"unison", @"netease", @"qqmusic", @"bugs", @"genius", SGSpicyLyricsKey, @"deezer"])
+    for (NSString *key in @[@"unison", @"netease", @"qqmusic", @"bugs", @"alsong", @"genius", SGSpicyLyricsKey, @"deezer"])
         CHECK(SGLyricsProviderFor(key));
     sg_keyLoaded = sg_arlLoaded = YES;
     for (NSNumber *configured in @[@1, @2, @3]) {
@@ -2902,9 +2902,9 @@ static void checkAskModeMigration(void) {
         CHECK(![defaults objectForKey:SGKeyLyricsProviders]);
     }
     // Even pre-tracking orders opt into Open Lyrics explicitly. Remember the whole catalog once.
-    [defaults setObject:@[@"musixmatch", @"lrclib", @"genius"] forKey:SGKeyLyricsProviders];
+    [defaults setObject:@[@"musixmatch", @"alsong", @"lrclib", @"genius"] forKey:SGKeyLyricsProviders];
     [defaults removeObjectForKey:SGKeyLyricsKnownProviders];
-    NSArray *migrated = @[@"musixmatch", @"lrclib", @"genius"];
+    NSArray *migrated = @[@"musixmatch", @"alsong", @"lrclib", @"genius"];
     CHECK([SGLyricsOrder() isEqual:migrated]);
     sg_key = sg_arl = nil;
     sg_keyLoaded = sg_arlLoaded = NO;
