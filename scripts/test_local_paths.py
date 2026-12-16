@@ -237,7 +237,7 @@ class IntegrationWorktreeTests(unittest.TestCase):
 
         # Copy the real repo files under test into a clean temporary git repo.
         (self.main / "scripts").mkdir()
-        for name in ("local-root.sh", "local_paths.py", "install.sh"):
+        for name in ("local-root.sh", "local_paths.py", "install.sh", "with-phone"):
             shutil.copy2(REPO_ROOT / "scripts" / name, self.main / "scripts" / name)
         shutil.copy2(REPO_ROOT / "Makefile", self.main / "Makefile")
         (self.main / "NativeDownloads" / "tools").mkdir(parents=True)
@@ -449,7 +449,39 @@ class IntegrationWorktreeTests(unittest.TestCase):
                 )
                 self.assertEqual(json.loads(proc.stdout.strip())[0], "ipa/$HOME Demo.ipa")
 
-    def test_install_sh_fallback_precedence_isolation_and_secret_safety(self):
+    def test_with_phone_selection_isolation_and_exec(self):
+        wrapper = self.worktree / "scripts" / "with-phone"
+        name = ".phone.alpha.env"
+        fields = ("PHONE_UDID", "PHONE_PORT", "PHONE_DEVICE_PORT", "PHONE_HOST", "APP_BUNDLE",
+                  "PHONE_TOKEN", "PHONE_SIGN_PROFILE", "SIGN_PROFILE", "PHONE_ENV")
+        env = _git_env(dict.fromkeys(fields, "inherited"))
+        script = ("import os, json, sys; print(json.dumps([os.getenv(k) for k in sys.argv[1:-2]]"
+                  " + sys.argv[-2:])); sys.exit(23)")
+        for root, contents, expected in (
+            (self.main, 'SIGN_PROFILE="profiles dir/alpha.mobileprovision"\n',
+             [None] * 6 + [str(self.main / "profiles dir/alpha.mobileprovision")]),
+            (self.worktree, 'PHONE_UDID=" ALPHA # device"\nPHONE_PORT=" 8185 # local"\n'
+             'PHONE_DEVICE_PORT=" 8085 # driver"\nPHONE_HOST=" alpha.example # host"\n'
+             'APP_BUNDLE=" example.alpha # app"\nPHONE_SIGN_PROFILE=local.mobileprovision\n',
+             ["ALPHA", "8185", "8085", "alpha.example", "example.alpha", None,
+              str(self.worktree / "local.mobileprovision")]),
+        ):
+            (root / name).write_text(contents)
+            proc = subprocess.run([wrapper, "alpha", sys.executable, "-c", script, *fields, "two words", "*"],
+                                  cwd=self.base, env=env, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 23, proc.stderr)
+            self.assertEqual(json.loads(proc.stdout), expected + ["inherited", name, "two words", "*"])
+
+    def test_with_phone_rejects_invalid_or_missing_selection(self):
+        wrapper = self.worktree / "scripts" / "with-phone"
+        (self.main / ".phone.env").write_text("PHONE_UDID=DEFAULT\n")
+        for args in ([], ["alpha"], *([key, "true"] for key in ("", ".", "..", "a/b", "a b", "missing"))):
+            with self.subTest(args=args):
+                proc = subprocess.run([wrapper, *args], cwd=self.worktree, capture_output=True, text=True)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("PHONE_ENV" if args[0:1] == ["missing"] else "usage:", proc.stderr)
+
+    def install_fixture(self):
         stub_bin = self.base / "stub bin"
         stub_bin.mkdir()
         record_file = self.base / "record.jsonl"
@@ -460,7 +492,11 @@ class IntegrationWorktreeTests(unittest.TestCase):
 import json, os, sys
 with open(os.environ["STUB_RECORD"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps({"tool": "security", "argv": sys.argv[1:], "cwd": os.getcwd()}) + "\\n")
-print("<plist/>")
+if "STUB_DEVICES" in os.environ:
+    import plistlib
+    sys.stdout.buffer.write(plistlib.dumps({"ProvisionedDevices": json.loads(os.environ["STUB_DEVICES"])}))
+else:
+    print("<plist/>")
 """,
         )
         _write_executable(
@@ -527,8 +563,53 @@ if "install" in sys.argv:
                 "STUB_RECORD": str(record_file),
             }
         )
-        for key in ("SIGN_P12", "SIGN_PROFILE", "SIGN_P12_PASSWORD", "PHONE_UDID"):
+        for key in ("SIGN_P12", "SIGN_PROFILE", "SIGN_P12_PASSWORD", "PHONE_UDID", "PHONE_ENV",
+                    "PHONE_SIGN_PROFILE", "STUB_DEVICES"):
             base_env.pop(key, None)
+        return base_env, record_file, secret_pw, secret_token, main_p12, main_profile
+
+    def test_install_selected_profile_and_provisioned_devices(self):
+        env, record, *_ = self.install_fixture()
+        name = ".phone.alpha.env"
+        command = [self.worktree / "scripts/install.sh", "out/test.ipa"]
+
+        def install(**overrides):
+            record.write_text("")
+            proc = subprocess.run(command, cwd=self.worktree, env=dict(env, **overrides),
+                                  capture_output=True, text=True)
+            self.assertNotIn("private profiles", proc.stdout + proc.stderr)
+            return proc, [json.loads(line) for line in record.read_text().splitlines()]
+
+        proc, calls = install(PHONE_ENV=name)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("PHONE_ENV", proc.stderr)
+        self.assertFalse(calls)
+        for root, key, target in ((self.main, "SIGN_PROFILE", "ALPHA"),
+                                  (self.worktree, "PHONE_SIGN_PROFILE", "BETA")):
+            (root / name).write_text(f'{key}="private profiles/test.mobileprovision"\nPHONE_UDID={target}\n')
+            proc, calls = install(PHONE_ENV=name, STUB_DEVICES=json.dumps(["OTHER", target]))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            profile = str(root / "private profiles/test.mobileprovision")
+            self.assertIn(profile, next(c["argv"] for c in calls if c["tool"] == "security"))
+            self.assertIn(profile, next(c["argv"] for c in calls if c["tool"] == "zsign"))
+            self.assertIn(target, next(c["argv"] for c in calls if "install" in c["argv"]))
+
+        relative = "private profiles/exported.mobileprovision"
+        absolute = str(self.base / relative)
+        for exported, expected in ((relative, str(self.main / relative)), (absolute, absolute)):
+            proc, calls = install(PHONE_ENV=str(self.main / name), PHONE_SIGN_PROFILE=exported)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            for tool in ("security", "zsign"):
+                self.assertIn(expected, next(c["argv"] for c in calls if c["tool"] == tool))
+            self.assertIn("ALPHA", next(c["argv"] for c in calls if "install" in c["argv"]))
+
+        proc, calls = install(PHONE_ENV=name, STUB_DEVICES='["ALPHA"]')
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("ProvisionedDevices", proc.stderr)
+        self.assertEqual([c["tool"] for c in calls], ["security"])
+
+    def test_install_sh_fallback_precedence_isolation_and_secret_safety(self):
+        base_env, record_file, secret_pw, secret_token, main_p12, main_profile = self.install_fixture()
 
         # 1. Fallback from main checkout: relative paths resolved against main, cache/output stay in worktree.
         proc = subprocess.run(
