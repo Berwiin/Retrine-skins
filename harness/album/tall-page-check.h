@@ -232,7 +232,8 @@ static void checkDissolve(SGRStretchHero *hero, UIView *name, UIView *firstRow) 
     CGFloat h = hero.bounds.size.height;
     HARNESS_CHECK(CGRectGetMaxY(name.frame) < h && CGRectGetMinY(name.frame) > h / 2);
     HARNESS_CHECK(firstRow.frame.origin.y + 2 * 64 < 696);
-    NSData *band = pixels(390, (size_t)lround(h), 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
+    // Only the artwork dissolves. The adaptive title scrim above it can remain visible at the bottom.
+    NSData *band = pixels(390, (size_t)lround(h), 1, ^(CGContextRef c) { [hero.content.layer renderInContext:c]; });
     const uint8_t *px = band.bytes;
     int upper = px[4 * (390 * (NSInteger)(h * 0.75) + 195) + 3];
     int lower = px[4 * (390 * (NSInteger)(h * 0.9) + 195) + 3];
@@ -269,7 +270,6 @@ static BOOL fieldIsGreen(Page page) {
 }
 
 static void checkTallStill(UIWindow *window) {
-    pinHeroDisplayScale(NSClassFromString(@"SGRAlbumHero"));
     setAlbumLaunchFlag(SGRKeyAlbumMotion, YES, NO);
     setAlbumLaunchFlag(SGRKeyCoverBeside, YES, NO);
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
@@ -387,6 +387,7 @@ static void checkLiveCoverLayout(AlbumPageFixture f, SGRStretchHero *hero, BOOL 
 }
 
 static void checkTallPage(UIWindow *window, BOOL unused) {
+    pinHeroDisplayScale(NSClassFromString(@"SGRAlbumHero"));
     (void)unused;
     BOOL fullCover = SGRPageFullCover(SGRKeyAlbumFullCover);
     BOOL adaptive = [NSUserDefaults.standardUserDefaults boolForKey:@"spotifyglass.redesign.album.adaptiveCover"];
@@ -579,7 +580,6 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
 
         [f.page removeFromSuperview];
         setAlbumLaunchFlag(SGRKeyAlbumMotion, YES, NO);
-        pinHeroDisplayScale(NSClassFromString(@"SGRAlbumHero"));
         typedef NS_ENUM(NSInteger, RevealOrder) {
             ColorFirst, FrameFirst, Cached, ColorDuringSizing, TimeoutDuringSizing, TimeoutAfterSettle, ShortHeader
         };
