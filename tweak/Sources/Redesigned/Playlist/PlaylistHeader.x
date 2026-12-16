@@ -83,6 +83,59 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
     });
 }
 
+// The bar is a sibling of the page. Bind its navigation item to the FTP child, not to
+// whichever playlist happens to be foremost during a transition.
+static Class sg_barPlayContent;
+static char kBarPlayKey;
+
+@interface SGRPlaylistBarPlay : NSObject
+@property (nonatomic, weak) UIViewController *page;
+@end
+@implementation SGRPlaylistBarPlay
+@end
+
+static UINavigationItem *playlistItem(UIViewController *controller) {
+    while (controller.parentViewController && ![controller.parentViewController isKindOfClass:UINavigationController.class])
+        controller = controller.parentViewController;
+    return controller.navigationItem;
+}
+
+static BOOL ownsPlaylistItem(UINavigationItem *item) {
+    SGRPlaylistBarPlay *binding = objc_getAssociatedObject(item, &kBarPlayKey);
+    return binding && playlistItem(binding.page) == item;
+}
+
+static void concealBarPlay(NSArray<UIBarButtonItem *> *buttons) {
+    for (UIBarButtonItem *button in buttons) {
+        UIView *custom = button.customView;
+        if (!firstOfClass(custom, sg_barPlayContent)) continue;
+        if (!button.hidden) button.hidden = YES;
+        SGRConcealView(custom);
+    }
+}
+
+static void bindBarPlay(UIView *page) {
+    UIViewController *owner = (UIViewController *)page.nextResponder;
+    if (!sg_barPlayContent || !owner || !SGClassNamed(owner.class, @"FTPViewController")) return;
+    UINavigationItem *item = playlistItem(owner);
+    SGRPlaylistBarPlay *binding = objc_getAssociatedObject(item, &kBarPlayKey);
+    if (!binding) {
+        binding = [SGRPlaylistBarPlay new];
+        objc_setAssociatedObject(item, &kBarPlayKey, binding, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    binding.page = owner;
+    concealBarPlay(item.rightBarButtonItems);
+}
+
+// Animated insertion need not notify KVO or lay out a reused Play again. Hide the
+// item before UIKit builds its glass platter, not just the contents of the platter.
+%hook UINavigationItem
+- (void)setRightBarButtonItems:(NSArray<UIBarButtonItem *> *)items animated:(BOOL)animated {
+    if (items.count && ownsPlaylistItem(self)) concealBarPlay(items);
+    %orig;
+}
+%end
+
 #pragma mark - the cover, full bleed
 
 // The picture across the top of the page, a scrim over its top for the status bar, and its bottom masked
@@ -568,6 +621,7 @@ static void showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id mo
     pinned.menuLayoutKey = artistPage ? nil : SGRKeyPlaylistMenuLayout;
     pinned.menuURI = artistPage || liked ? nil : playlistURI(page, root, model, more);
     SGRPinnedDownload(page, &kPinnedDownloadKey, independent ? download : nil);
+    bindBarPlay(page);
     SGRPlaylistTakeSort(page, SGRFindByIdentifier(root, @"Components.Header.UI.Toolbar.Button", &kSortKey));
 
     static BOOL logged;
@@ -881,8 +935,18 @@ static UIView *layoutIn(UIView *root) {
 - (void)layoutSubviews {
     %orig;
     UIView *button = (UIView *)self;
-    if (button.layer.hidden || ![button.accessibilityIdentifier isEqualToString:@"header-play-button"]) return;
-    if (SGRPlaylistHeaderOf(button)) SGRConcealView(button);
+    if (![button.accessibilityIdentifier isEqualToString:@"header-play-button"]) return;
+    if (SGRPlaylistHeaderOf(button)) {
+        if (!button.layer.hidden) SGRConcealView(button);
+        return;
+    }
+    // Element can populate the custom view after insertion.
+    for (UIView *v = button.superview; v; v = v.superview) {
+        if (![v isKindOfClass:UINavigationBar.class]) continue;
+        UINavigationItem *item = ((UINavigationBar *)v).topItem;
+        if (ownsPlaylistItem(item)) concealBarPlay(item.rightBarButtonItems);
+        break;
+    }
 }
 %end
 
@@ -905,6 +969,7 @@ static UIView *layoutIn(UIView *root) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    sg_barPlayContent = SGFileprivateViewClass("_TtC35NavigationUI_PlayButtonAnchoringKitP33_40EB37F091A87E4BD2B6ABB8A1ED66A520BarButtonContentView", UIView.class);
     sg_coverViewer = SGEnabled(SGRKeyPlaylistCoverViewer);
     sg_creatorLine = SGEnabled(SGRKeyPlaylistCreatorLine);
     sg_creatorPicture = SGEnabled(SGRKeyPlaylistCreatorPicture);
