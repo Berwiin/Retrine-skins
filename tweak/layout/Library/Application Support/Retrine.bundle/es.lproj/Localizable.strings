@@ -118,6 +118,7 @@
 
 "clover.settings.adjust" = "Ajustar shader seleccionado";
 "clover.settings.card" = "Tarjeta sincronizada en pantalla de bloqueo";
+"clover.settings.card_intro" = "Mientras Spotify está activo, solo las tarjetas sincronizadas de la pantalla de bloqueo usan WebKit para preparar las imágenes con antelación. En dispositivos antiguos, la app puede ralentizarse unos instantes o consumir más memoria o batería al empezar una canción.";
 "clover.settings.count" = "Importados: %lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "Activar Clover";

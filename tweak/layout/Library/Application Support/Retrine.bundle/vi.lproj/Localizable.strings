@@ -95,6 +95,7 @@
 
 "clover.settings.adjust" = "Điều chỉnh shader đã chọn";
 "clover.settings.card" = "Thẻ màn hình khóa đồng bộ";
+"clover.settings.card_intro" = "Khi Spotify đang hoạt động, chỉ thẻ màn hình khóa đồng bộ mới dùng WebKit để tạo sẵn hình ảnh. Trên thiết bị đời cũ, máy có thể chậm đi trong giây lát hoặc dùng nhiều bộ nhớ hay pin hơn khi bắt đầu phát bài hát.";
 "clover.settings.count" = "Đã nhập: %lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "Bật Clover";

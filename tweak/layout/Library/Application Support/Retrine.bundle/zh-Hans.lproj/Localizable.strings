@@ -118,6 +118,7 @@
 
 "clover.settings.adjust" = "调整所选着色器";
 "clover.settings.card" = "同步锁屏卡片";
+"clover.settings.card_intro" = "Spotify 在前台运行时，只有同步锁屏卡片会使用 WebKit 预先渲染图像。在较旧的设备上，歌曲开始播放时可能会短暂卡顿、占用更多内存或消耗更多电量。";
 "clover.settings.count" = "已导入：%lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "启用 Clover";

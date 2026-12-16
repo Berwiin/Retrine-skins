@@ -129,7 +129,9 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
     if (spot != SGShaderPortSpotLockScreen)
         [sections addObject:SGSection(nil,@[SGPageRow(SGL(@"clover.settings.adjust", @"Adjust selected shader"),^{ return parameters(spot); })])];
     [sections addObject:SGSection(nil, rows)];
-    NSString *intro = nil;
+    NSString *intro = spot == SGShaderPortSpotLockScreen
+        ? SGL(@"clover.settings.card_intro", @"While Spotify is active, only synced Lock Screen cards use WebKit to pre-render images. On older devices, this may cause brief slowdowns or use more memory or battery when a track starts.")
+        : nil;
     SGModPage *page = [[SGModPage alloc] initWithTitle:spotTitle(spot) intro:intro sections:sections footer:nil];
     picker = page;
     return page;

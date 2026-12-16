@@ -118,6 +118,7 @@
 
 "clover.settings.adjust" = "Adjust selected shader";
 "clover.settings.card" = "Synced Lock Screen card";
+"clover.settings.card_intro" = "While Spotify is active, only synced Lock Screen cards use WebKit to pre-render images. On older devices, this may cause brief slowdowns or use more memory or battery when a track starts.";
 "clover.settings.count" = "Imported: %lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "Enable Clover";
