@@ -483,6 +483,8 @@
 "settings.appearance.play_page_color.title" = "Reproducir con el color de la página";
 "settings.appearance.playing_bars.subtitle" = "Marca la pista actual con barras animadas en colas, playlists, artistas y álbumes";
 "settings.appearance.playing_bars.title" = "Barras de reproducción en listas";
+"settings.appearance.playing_track_page_color.subtitle" = "En álbumes y playlists, el título y el indicador de la canción en reproducción toman el color de la página. Desactivado, usan el color de énfasis";
+"settings.appearance.playing_track_page_color.title" = "Pista en reproducción con el color de la página";
 "settings.appearance.round_artist_play.subtitle" = "En páginas de artistas, Reproducir es un botón redondo solo con su símbolo";
 "settings.appearance.round_artist_play.title" = "Botón Reproducir redondo en artistas";
 "settings.appearance.saved_mark.dot" = "Punto";

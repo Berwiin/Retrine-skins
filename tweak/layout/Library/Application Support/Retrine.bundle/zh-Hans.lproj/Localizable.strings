@@ -483,6 +483,8 @@
 "settings.appearance.play_page_color.title" = "播放按钮采用页面颜色";
 "settings.appearance.playing_bars.subtitle" = "在播放队列、歌单、艺人页和专辑中用律动条标记当前歌曲";
 "settings.appearance.playing_bars.title" = "列表播放律动条";
+"settings.appearance.playing_track_page_color.subtitle" = "专辑和歌单中正在播放的歌曲名称和播放指示器采用页面颜色。关闭时采用强调色";
+"settings.appearance.playing_track_page_color.title" = "正在播放的歌曲采用页面颜色";
 "settings.appearance.round_artist_play.subtitle" = "在艺人页面，播放按钮为圆形，仅显示图标";
 "settings.appearance.round_artist_play.title" = "艺人页圆形播放键";
 "settings.appearance.saved_mark.dot" = "圆点";

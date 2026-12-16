@@ -483,6 +483,8 @@
 "settings.appearance.play_page_color.title" = "Кнопка Play в цвете страницы";
 "settings.appearance.playing_bars.subtitle" = "Отмечает текущий трек анимированными полосками в очередях, плейлистах, на страницах исполнителей и альбомов";
 "settings.appearance.playing_bars.title" = "Индикатор воспроизведения в списках";
+"settings.appearance.playing_track_page_color.subtitle" = "В альбомах и плейлистах название и индикатор текущего трека принимают цвет страницы. Если выключено — цвет акцента";
+"settings.appearance.playing_track_page_color.title" = "Текущий трек в цвете страницы";
 "settings.appearance.round_artist_play.subtitle" = "На страницах исполнителей кнопка «Воспроизвести» становится круглой с одним значком";
 "settings.appearance.round_artist_play.title" = "Круглая кнопка Play у исполнителя";
 "settings.appearance.saved_mark.dot" = "Точка";

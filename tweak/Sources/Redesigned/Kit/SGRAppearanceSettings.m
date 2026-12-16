@@ -2,6 +2,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "SGRAccent.h"
+#import "SGRField.h"
 #import "SGRGlass.h"
 #import "SGRRefinements.h"
 #import "SGRHeaderInfo.h"
@@ -145,6 +146,12 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
     moving.changed = ^(BOOL on) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRExtraCoverPreferencesChanged object:nil];
     };
+    SGModRow *playingTrack = SGSwitchRow(SGL(@"settings.appearance.playing_track_page_color.title", @"Playing track in the page's color"),
+        SGL(@"settings.appearance.playing_track_page_color.subtitle", @"The playing song's title and indicator in albums and playlists take the page's color. Off, they take the accent color"),
+        SGRKeyPlayingTrackInPageColour);
+    playingTrack.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayingTrackInPageColourDidChangeNotification object:nil];
+    };
     [sections addObject:SGSection(SGL(@"settings.appearance.pages.header", @"Pages & badges"), @[
         SGWithSymbol(moving, @"play.rectangle"),
         SGWithSymbol(bars, @"waveform"),
@@ -164,6 +171,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         SGWithSymbol(SGSwitchRow(SGL(@"settings.appearance.play_page_color.title", @"Play in the page's color"),
             SGL(@"settings.appearance.play_page_color.subtitle", @"The Play button's symbol and word take the page's color. Off, they take the accent color"),
             SGRKeyPlayInPageColour), @"play.fill"),
+        SGWithSymbol(playingTrack, @"music.note"),
         // Round artist Play lives on the Artists page with its cut-out (Artist/ArtistSettings.m).
     ])];
     return sections;

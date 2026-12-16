@@ -133,5 +133,8 @@ SGRArtworkField *SGRPageFieldIn(UIView *page, const void *key, NSString *pageNam
 // The nearest ancestor (view included) carrying this page's field.
 SGRArtworkField *SGRPageFieldOn(UIView *view, const void *key);
 
+#define SGRKeyPlayingTrackInPageColour @"spotifyglass.redesign.playingTrackInPageColour"
+#define SGRPlayingTrackInPageColourDidChangeNotification @"spotifyglass.redesign.playingTrackInPageColourDidChange"
+
 void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *fieldColor);
 void SGRFieldForgetTrack(UIView *cell);

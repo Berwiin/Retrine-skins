@@ -405,6 +405,8 @@
 "settings.appearance.play_page_color.title" = "Nút Phát theo màu trang";
 "settings.appearance.playing_bars.subtitle" = "Đánh dấu bài hát hiện tại bằng các thanh động trong hàng chờ, danh sách phát, trang nghệ sĩ và album";
 "settings.appearance.playing_bars.title" = "Thanh đang phát trong danh sách";
+"settings.appearance.playing_track_page_color.subtitle" = "Trong album và danh sách phát, tên và chỉ báo của bài hát đang phát mang màu của trang. Khi tắt, chúng dùng màu nhấn";
+"settings.appearance.playing_track_page_color.title" = "Bài hát đang phát theo màu trang";
 "settings.appearance.round_artist_play.subtitle" = "Trên trang nghệ sĩ, nút Phát là nút tròn chỉ có biểu tượng";
 "settings.appearance.round_artist_play.title" = "Nút Phát nghệ sĩ hình tròn";
 "settings.appearance.saved_mark.dot" = "Chấm tròn";

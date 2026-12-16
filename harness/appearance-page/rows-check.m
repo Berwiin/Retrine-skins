@@ -3,6 +3,7 @@
 #import "Core/SGPrefs.h"
 #import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "../harness-fail.h"
@@ -236,6 +237,20 @@ int main(void) {
         bars.changed(YES);
         expect(refreshed, @"playing bars switch refreshes visible lists immediately");
         [NSNotificationCenter.defaultCenter removeObserver:token];
+        SGModRow *track = named([redesignSections.lastObject rows], @"Playing track in the page's color");
+        expect([track.key isEqual:SGRKeyPlayingTrackInPageColour] && track.defaultOn && SGEnabled(track.key),
+               @"playing tracks use the page color by default under Pages & badges");
+        NSMutableArray *observed = [NSMutableArray array];
+        token = [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayingTrackInPageColourDidChangeNotification object:nil queue:nil
+            usingBlock:^(NSNotification *note) {
+                if (NSThread.isMainThread) [observed addObject:@(SGEnabled(SGRKeyPlayingTrackInPageColour))];
+            }];
+        for (NSNumber *on in @[@NO,@YES]) {
+            SGSetEnabled(track.key, on.boolValue != track.inverted);
+            track.changed(on.boolValue);
+        }
+        [NSNotificationCenter.defaultCenter removeObserver:token];
+        expect([observed isEqual:@[@NO,@YES]], @"playing track notifications immediately expose the saved off and on states");
         expect([mode.menu isEqual:@[@"Picked", @"Automatic"]], @"exact automatic choices");
         expect([mode.value() isEqualToString:@"Picked"], @"Picked is the default");
         mode.chosen(1);

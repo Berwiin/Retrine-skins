@@ -98,6 +98,7 @@ static char kTrackInk;
     [self clearLayers];
 }
 - (void)detach {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
     [self clear];
     for (NSString *key in @[@"textColor", @"attributedText", @"text"])
         [_title removeObserver:self forKeyPath:key];
@@ -110,7 +111,7 @@ static char kTrackInk;
     [self detach];
 }
 - (void)paint {
-    if (!_title) { [self clear]; return; }
+    if (!_title || !SGEnabled(SGRKeyPlayingTrackInPageColour)) { [self clear]; return; }
     BOOL playing = _signal.count != 0;
     for (CALayer *layer in _signal)
         if (layer.hidden || layer.opacity <= .01 || CGRectIsEmpty(layer.bounds)) { playing = NO; break; }
@@ -149,6 +150,9 @@ static char kTrackInk;
     for (CALayer *layer in layers) layer.filters = [(layer.filters ?: @[]) arrayByAddingObject:_filter];
     _painted = layers;
     _applied = _color;
+}
+- (void)trackColourChanged:(NSNotification *)note {
+    [self paint];
 }
 - (void)fieldChanged:(NSNotification *)note {
     SGRArtworkField *field = note.object;
@@ -196,6 +200,7 @@ void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView 
             for (NSString *key in @[@"hidden", @"opacity", @"bounds"])
                 [layer addObserver:ink forKeyPath:key options:NSKeyValueObservingOptionNew | NSKeyValueObservingOptionOld context:NULL];
         [NSNotificationCenter.defaultCenter addObserver:ink selector:@selector(fieldChanged:) name:SGRFieldColorDidChangeNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:ink selector:@selector(trackColourChanged:) name:SGRPlayingTrackInPageColourDidChangeNotification object:nil];
         objc_setAssociatedObject(cell, &kTrackInk, ink, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     ink.bars = bars;
