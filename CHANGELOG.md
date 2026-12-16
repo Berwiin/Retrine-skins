@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.0.2-beta.5](https://github.com/oneulddu/Retrine/compare/v1.0.2-beta.4...v1.0.2-beta.5) (2026-12-15)
+
+
+### Fixes
+
+* Clover 렌더링 최적화 및 잠금 화면·가사·패닉 버그 수정 ([9530fac](https://github.com/oneulddu/Retrine/commit/9530fac96c155884b656ebcbbe0ea3eab2530568))
+* Clover 셰이더 네이티브 통합 및 5개 언어 로컬라이제이션 추가 ([43bd68a](https://github.com/oneulddu/Retrine/commit/43bd68a2741f2ab9fa4de06d9c5920645b588cca))
+* Pixie 취소 차단·큐 고착, 셰이더 가사 복구 및 WireGuard 재시작 수정 ([3f70686](https://github.com/oneulddu/Retrine/commit/3f706867bc32213dfdcf7116602a4e3dc583b940))
+* Song DNA 역스크롤 글리치와 스크롤 인디케이터 떨림 수정 ([#211](https://github.com/oneulddu/Retrine/issues/211)) ([cbcb632](https://github.com/oneulddu/Retrine/commit/cbcb632ba793fe94c4444a24fd1961b13a0b6f54))
+* 앨범 배지 레이아웃 범위 제한으로 재생 바 간격 회귀 수정 ([7656da0](https://github.com/oneulddu/Retrine/commit/7656da0b15a6c477a80ee223ba11b49ae616d7f0))
+* 앨범 트랙 행 다운로드 배지와 아티스트명 겹침 수정 ([#210](https://github.com/oneulddu/Retrine/issues/210)) ([44a5ff6](https://github.com/oneulddu/Retrine/commit/44a5ff601ef47569edd69940b152db109f4cbb15))
+* 움직이는 앨범 커버 진입 시 검은 화면·점프 수정 ([#187](https://github.com/oneulddu/Retrine/issues/187)) ([c34c2cd](https://github.com/oneulddu/Retrine/commit/c34c2cd4bc1391f2a08c49f232a92e4b4bf7beca))
+* 일시정지 중 Clover 탐색 갱신 및 가사 표시 전환 복구 ([6aaf556](https://github.com/oneulddu/Retrine/commit/6aaf5560c7c457fe8f57df9b250072961bde71c6))
+* 잠금화면 가사·노래방·움직이는 아트워크·Liveprog 안정성 및 배터리 개선 ([22b00db](https://github.com/oneulddu/Retrine/commit/22b00dbf17cfeff575b7f7af8629025b98b51d26))
+* 재설계 메뉴 액션 실행 후 기존 Spotify 시트 재노출 방지 ([#210](https://github.com/oneulddu/Retrine/issues/210)) ([cc2eb5d](https://github.com/oneulddu/Retrine/commit/cc2eb5d26545c2529b350f44aaca86564ea8944c))
+* 중국어 간체 Safari 호환 로캘과 Pixie 표기 보완 ([#212](https://github.com/oneulddu/Retrine/issues/212)) ([c2c7d93](https://github.com/oneulddu/Retrine/commit/c2c7d93a6f3de8554866d65a3977d7b637bd861b)), closes [#207](https://github.com/oneulddu/Retrine/issues/207)
+* 중국어 간체(zh-Hans) UI·설정 로컬라이제이션 추가 ([#212](https://github.com/oneulddu/Retrine/issues/212)) ([673bf77](https://github.com/oneulddu/Retrine/commit/673bf77adaad9b4eec3a89c8dc8dc4a084b6128b))
+* 컨텍스트 메뉴 시트 가로채기·누수 수정 및 재생 바·큐 탐색 최적화 ([e9b76ab](https://github.com/oneulddu/Retrine/commit/e9b76abcf1afe59f894944f755bc1e025f09fe9e))
+* 탭바 검색 서클 탭 확장 시 프레스 확대 겹침 수정 ([0b1b6ce](https://github.com/oneulddu/Retrine/commit/0b1b6ce1967f07aa233393e5ed302e1308041925))
+* 플레이리스트·앨범·아티스트·검색 및 애니메이션 커버 결함 수정 ([a069422](https://github.com/oneulddu/Retrine/commit/a06942212d5d8ac18b295f4c974ab3f60f727634))
+
+<!-- en -->
+**English**
+
+### Fixes
+
+* Optimized Clover rendering and fixed lock screen, lyrics, and panic bugs ([9530fac](https://github.com/oneulddu/Retrine/commit/9530fac96c155884b656ebcbbe0ea3eab2530568))
+* Added native Clover shader integration and localization for 5 languages. ([43bd68a](https://github.com/oneulddu/Retrine/commit/43bd68a2741f2ab9fa4de06d9c5920645b588cca))
+* Fixed Pixie cancellation blocking, stuck queue, restored shader lyrics, and WireGuard restarts ([3f70686](https://github.com/oneulddu/Retrine/commit/3f706867bc32213dfdcf7116602a4e3dc583b940))
+* Fixed reverse scroll glitch and scroll indicator jitter in Song DNA ([#211](https://github.com/oneulddu/Retrine/issues/211)) ([cbcb632](https://github.com/oneulddu/Retrine/commit/cbcb632ba793fe94c4444a24fd1961b13a0b6f54))
+* Fixed playback bar spacing regression by constraining album badge layout bounds ([7656da0](https://github.com/oneulddu/Retrine/commit/7656da0b15a6c477a80ee223ba11b49ae616d7f0))
+* Fixed overlapping download badge and artist name in album track rows ([#210](https://github.com/oneulddu/Retrine/issues/210)) ([44a5ff6](https://github.com/oneulddu/Retrine/commit/44a5ff601ef47569edd69940b152db109f4cbb15))
+* Fixed black screen and jumping when opening animated album covers. ([#187](https://github.com/oneulddu/Retrine/issues/187)) ([c34c2cd](https://github.com/oneulddu/Retrine/commit/c34c2cd4bc1391f2a08c49f232a92e4b4bf7beca))
+* Restored Clover seek updates while paused and lyrics display toggling ([6aaf556](https://github.com/oneulddu/Retrine/commit/6aaf5560c7c457fe8f57df9b250072961bde71c6))
+* Improved stability and battery performance for lock screen lyrics, karaoke, animated artwork, and Liveprog ([22b00db](https://github.com/oneulddu/Retrine/commit/22b00dbf17cfeff575b7f7af8629025b98b51d26))
+* Prevented existing Spotify sheet from reappearing after executing redesigned menu actions ([#210](https://github.com/oneulddu/Retrine/issues/210)) ([cc2eb5d](https://github.com/oneulddu/Retrine/commit/cc2eb5d26545c2529b350f44aaca86564ea8944c))
+* Improved Simplified Chinese Safari-compatible locale and Pixie notation ([#212](https://github.com/oneulddu/Retrine/issues/212)) ([c2c7d93](https://github.com/oneulddu/Retrine/commit/c2c7d93a6f3de8554866d65a3977d7b637bd861b)), closes [#207](https://github.com/oneulddu/Retrine/issues/207)
+* Added Simplified Chinese (zh-Hans) UI and settings localization ([#212](https://github.com/oneulddu/Retrine/issues/212)) ([673bf77](https://github.com/oneulddu/Retrine/commit/673bf77adaad9b4eec3a89c8dc8dc4a084b6128b))
+* Fixed context menu sheet interception and leaks; optimized playback bar and queue navigation ([e9b76ab](https://github.com/oneulddu/Retrine/commit/e9b76abcf1afe59f894944f755bc1e025f09fe9e))
+* Fixed press zoom overlapping when expanding the tab bar search circle tab ([0b1b6ce](https://github.com/oneulddu/Retrine/commit/0b1b6ce1967f07aa233393e5ed302e1308041925))
+* Fixed issues with playlists, albums, artists, search, and animated covers ([a069422](https://github.com/oneulddu/Retrine/commit/a06942212d5d8ac18b295f4c974ab3f60f727634))
+
 ## [1.0.2-beta.4](https://github.com/oneulddu/Retrine/compare/v1.0.2-beta.3...v1.0.2-beta.4) (2026-12-15)
 
 
