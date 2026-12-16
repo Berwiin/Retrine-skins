@@ -126,6 +126,7 @@ static NSMapTable<UIView *, UIView *> *sg_covers;
 static BOOL sg_cdEnabled = NO;
 static BOOL sg_coverKeptHidden = NO;
 static __weak UIView *sg_morphPager;
+static NSMapTable<UIView *, NSNumber *> *sg_morphAlphas;
 static __weak UIImageView *settledHost;
 @interface SGRShadowPlate : UIView @end
 @interface SGRPlayerCoverCDView : UIView

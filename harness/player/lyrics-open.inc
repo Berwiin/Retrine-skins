@@ -60,6 +60,61 @@ static BOOL selectedLine(UIView *view, NSString *text) {
     return NO;
 }
 
+- (void)checkPlaceholder:(UIView *)preview title:(UIView *)title band:(UIView *)band {
+    UIView *host = _host, *pager = _covers, *sleeve = _cover.superview.superview.superview;
+    HARNESS_AWAIT(preview.layer.mask && preview.accessibilityElementsHidden);
+    CGRect cover = SGRPlayerCoverFrameIn(host);
+    HARNESS_CHECK(SGRPlayerCoverList() == pager && SGRPlayerShowingCover() == sleeve);
+    HARNESS_CHECK(CGRectEqualToRect(SGRPlayerArtworkAreaIn(host), [host convertRect:band.bounds fromView:band]));
+    HARNESS_CHECK(CGRectEqualToRect(cover, [host convertRect:_cover.bounds fromView:_cover]));
+    UIView *slot = SGRFindByIdentifier(title.superview, @"Components.UI.AddToButton", NULL);
+    CGPoint top = [slot convertPoint:CGPointMake(24, 2) toView:host.window];
+    HARNESS_CHECK(CGRectContainsPoint([preview convertRect:preview.bounds toView:host.window], top));
+    HARNESS_CHECK([host.window hitTest:top withEvent:nil] == slot);
+    if ([scenario() isEqual:@"lyrics-placeholder-line"]) {
+        CGRect line = SGRPlayerLyricLineIn(host);
+        HARNESS_CHECK(!CGRectIsEmpty(line) && cover.size.width > 267 && cover.size.width < 345);
+        HARNESS_CHECK(CGRectGetMaxY(cover) <= CGRectGetMinY(line) - 8);
+        HARNESS_CHECK(CGRectGetMaxY(line) <= CGRectGetMinY([host convertRect:title.bounds fromView:title]) - 8);
+        SGKaraokeKeepLines(SGKaraokePlayingTrack(), SGKaraokeStaticLines(@[@"First line", @"Second line"]));
+        [self layOut];
+        HARNESS_AWAIT(!preview.layer.mask && !preview.accessibilityElementsHidden && sleeve.bounds.size.width == 267);
+        SGRPlayerOpenPreviewLyrics(preview);
+        HARNESS_AWAIT(SGRPlayerLyricsOpen() && pager.alpha == 0);
+    } else {
+        HARNESS_CHECK(CGRectIsNull(SGRPlayerLyricLineIn(host)) && cover.size.width == 345);
+        SGRPlayerSetCoverHidden(YES);
+        [_tilt setNeedsLayout];
+        [_tilt layoutIfNeeded];
+        HARNESS_CHECK(sleeve.alpha == 0);
+        SGRPlayerSetCoverHidden(NO);
+        HARNESS_CHECK(sleeve.alpha == 1 && !SGRNowPlayingArtwork(NULL, NULL));
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{SGKeySingButton: @YES}];
+        SGRPlayerToggleLyrics();
+        HARNESS_AWAIT(SGRPlayerLyricsOpen() && !SGRPlayerIsTransitioning());
+        UIView *overlay = lyricsOverlay(host);
+        UIImageView *thumb = [overlay valueForKey:@"cover"];
+        UIView *lyrics = [overlay valueForKey:@"madeLyrics"];
+        HARNESS_CHECK(pager.alpha == 0 && thumb.window && thumb.image && thumb.image == _cover.image);
+        UIView *mic = firstOfClass(lyrics, @"SGRSingButton");
+        HARNESS_CHECK(lyrics.window && !CGRectIsEmpty(lyrics.bounds) && mic.window && !mic.hidden && !CGRectIsEmpty(mic.bounds));
+        SGRPlayerToggleLyrics();
+        HARNESS_AWAIT(!overlay.superview && pager.alpha == 1 && !SGRPlayerPageOpen());
+        SGRPlayerToggleQueuePage();
+        HARNESS_AWAIT(SGRPlayerQueueShown() && pager.alpha == 0 && !SGRPlayerIsTransitioning());
+        SGRPlayerToggleQueuePage();
+        HARNESS_AWAIT(!SGRPlayerPageOpen() && pager.alpha == 1);
+        UIView *cell = band.superview.superview;
+        cell.frame = CGRectMake(0, 0, 852, 393);
+        [_tilt setNeedsLayout];
+        [_tilt layoutIfNeeded];
+        [self layOut];
+        HARNESS_CHECK(!SGRPlayerShowingCover() && !preview.layer.mask && sleeve.bounds.size.width == 267);
+    }
+    NSLog(@"[harness] %@ checks: 1 of 1 right -- PASS", scenario());
+    exit(0);
+}
+
 - (void)checkLyricsOpen:(_TtC19NowPlaying_ViewImpl24NowPlayingViewController *)player info:(UIViewController *)info {
     extern dispatch_block_t SGRHarnessTitleRestyle;
     harnessMotion = allowMotion;

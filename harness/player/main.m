@@ -750,6 +750,9 @@ void SGRHarnessPreviousCommand(void) {
 @end
 @implementation _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl @end
 
+@interface _TtC28NowPlaying_ContentLayersImpl39VideoFirstPlaceholderCellImplementation : UICollectionViewCell @end
+@implementation _TtC28NowPlaying_ContentLayersImpl39VideoFirstPlaceholderCellImplementation @end
+
 @interface _TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController : UIViewController @end
 @implementation _TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController @end
 
@@ -1281,10 +1284,12 @@ static void loadLyrics(void) {
     UIViewController *root = self.window.rootViewController;
     CGFloat W = root.view.bounds.size.width, H = root.view.bounds.size.height;
     BOOL stripPreview = [scenario() isEqual:@"cover-strip-preview"];
+    BOOL placeholder = [scenario() hasPrefix:@"lyrics-placeholder"];
+    if (placeholder) self.window.traitOverrides.displayScale = 3;
     BOOL emptyLine = [scenario() isEqual:@"lyric-line-empty-strip"];
     BOOL stripCheck = stripPreview || emptyLine || [scenario() isEqual:@"cover-empty-strip"];
     BOOL ownerChip = stripCheck || [scenario() isEqual:@"lyric-line-owner"] || [scenario() isEqual:@"lyric-line-owner-clip"];
-    if (ownerChip || [scenario() isEqual:@"lyric-line-compact"]) { W = 393; H = 852; }
+    if (ownerChip || placeholder || [scenario() isEqual:@"lyric-line-compact"]) { W = 393; H = 852; }
     if ([scenario() isEqualToString:@"adaptive"] || [scenario() isEqualToString:@"lyrics-wide-offline"]) {
         if (getenv("HARNESS_COMPACT") || [scenario() isEqualToString:@"lyrics-wide-offline"]) {
             if ([scenario() isEqualToString:@"adaptive"]) W = 500;
@@ -1300,7 +1305,7 @@ static void loadLyrics(void) {
     BOOL hasVolume = !(volumeEnv && volumeEnv[0] == '0');
     CGFloat bottomHeight = 236 + (hasVolume ? 44 : 0);   // the tree's rows plus a volume row, as the phone has it
     CGFloat bottomTop = H - bottomHeight - 61.33;
-    if (ownerChip) bottomTop = 482;
+    if (ownerChip || placeholder) bottomTop = 482;
     CGFloat bandHeight = bottomTop - bandTop;
     CGFloat coverSide = MIN(354, W - 48);
 
@@ -1339,7 +1344,8 @@ static void loadLyrics(void) {
         covers.alpha = 0;
     BOOL previewTap = [scenario() isEqual:@"preview-tap"] || [scenario() isEqual:@"preview-pending"];
     BOOL mix = [scenario() isEqual:@"automix"];
-    Class cellClass = _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl.class;
+    Class cellClass = placeholder ? _TtC28NowPlaying_ContentLayersImpl39VideoFirstPlaceholderCellImplementation.class
+                                  : _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl.class;
     if (mix) {
         flow.scrollDirection = UICollectionViewScrollDirectionHorizontal;
         flow.minimumLineSpacing = flow.minimumInteritemSpacing = 0;
@@ -1378,6 +1384,7 @@ static void loadLyrics(void) {
     UIView *tilt = mix ? inner.subviews.firstObject : box(inner, _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView.class,
                        CGRectMake(0, round((inner.bounds.size.height - coverSide) / 2), coverSide, coverSide), nil);
     tilt.accessibilityLabel = @"Inspect cover art";
+    if (placeholder) tilt.frame = CGRectMake(39, 0, 267, 267);
     if ([scenario() isEqual:@"artwork"]) tilt.isAccessibilityElement = YES;
     _tilt = tilt;
     // The Encore.ImageView holding the picture (01.txt:40), which PlayerField.x reads the cover from.
@@ -1389,7 +1396,7 @@ static void loadLyrics(void) {
     if (!mix) cover.image = picture;
     _cover = cover;
     cover.contentMode = UIViewContentModeScaleAspectFill;
-    if (stripCheck || [@[@"lyric-line-compact", @"lyric-line-ownership", @"artwork-unowned", @"artwork", @"still", @"motion", @"cd", @"lyrics-open-offline", @"lyrics-wide-offline", @"renderer"] containsObject:scenario()]) {
+    if (stripCheck || placeholder || [@[@"lyric-line-compact", @"lyric-line-ownership", @"artwork-unowned", @"artwork", @"still", @"motion", @"cd", @"lyrics-open-offline", @"lyrics-wide-offline", @"renderer"] containsObject:scenario()]) {
         UIView *proxy = box(coverElement, NSClassFromString(@"_TtC22NowPlaying_ElementsKitP33_1D6A1393FEB35D7207F503DA17E7748E14ImageViewProxy"), coverElement.bounds, nil);
         UIView *image = box(proxy, NSClassFromString(@"_TtCE15Encore_MediaKitO16EncoreFoundation6Encore9ImageView"), proxy.bounds, @"Encore.ImageView");
         [image addSubview:cover];
@@ -1398,6 +1405,12 @@ static void loadLyrics(void) {
             ((_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl *)cell).coverArtView = coverElement;
     } else if (!mix) [coverElement addSubview:cover];
     UIView *previewShell = mix ? inner.subviews.lastObject : box(inner, _TtC22Lyrics_NPVContainerKit19LyricsContainerView.class, CGRectMake(0, inner.bounds.size.height, coverSide, 0), nil);
+    if (placeholder) {
+        previewShell.frame = CGRectMake(0, inner.bounds.size.height - 26, coverSide, 52);
+        UILabel *preview = (id)box(previewShell, UILabel.class, previewShell.bounds, nil);
+        preview.numberOfLines = 2;
+        preview.text = @"First line\nSecond line";
+    }
     if (previewTap) {
         previewShell.frame = CGRectMake(0, inner.bounds.size.height - 80, coverSide, 32);
         ((UILabel *)box(previewShell, UILabel.class, previewShell.bounds, nil)).text = @"One lyric line";
@@ -1458,7 +1471,7 @@ static void loadLyrics(void) {
     chip.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
     chip.layer.cornerRadius = 16;
     UILabel *chipLabel = [[UILabel alloc] initWithFrame:chip.bounds];
-    if ([scenario() hasPrefix:@"lyric-line"] || previewTap) chip.hidden = YES;
+    if ([scenario() hasPrefix:@"lyric-line"] || previewTap || placeholder) chip.hidden = YES;
     if ([scenario() isEqual:@"lyric-line-chip"]) {
         chip.accessibilityIdentifier = @"nowplaying-npv-musicvideos-switch";
         chipLabel.frame = CGRectInset(chip.bounds, 8, 8);
@@ -1637,6 +1650,14 @@ static void loadLyrics(void) {
     unitSpace(!ownerChip);
     if (emptyLine) SGKaraokeKeepLines(SGKaraokePlayingTrack(), nil);
     [self layOut];
+    if (placeholder) {
+        HarnessWhen(@"active player with synced lyrics", ^BOOL{
+            return host.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive && SGRPlayerLyricsAvailable();
+        }, ^{
+            [self checkPlaceholder:previewShell title:titleElement band:band];
+        });
+        return YES;
+    }
     if ([scenario() isEqual:@"lyrics-open"]) {
         HarnessWhen(@"portrait player with artwork and lyrics", ^BOOL{
             return host.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
@@ -2893,7 +2914,7 @@ static void after(NSTimeInterval seconds, dispatch_block_t block) {
 }
 
 - (void)start {
-    if ([scenario() isEqual:@"lyrics-open-offline"] || [scenario() isEqual:@"lyrics-wide-offline"]) {
+    if ([scenario() hasPrefix:@"lyrics-placeholder"] || [scenario() isEqual:@"lyrics-open-offline"] || [scenario() isEqual:@"lyrics-wide-offline"]) {
         // Spotify's own picture, which the Kit cannot take as the track's, and the track's picture failing as offline.
         [self showOnScreen:solid(UIColor.orangeColor)];
         serve(imageURI(@"aaaa"), solid(UIColor.purpleColor), 0.2, YES);
@@ -9357,7 +9378,8 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
         for (NSString *key in @[SGRKeyPlayerAnimatedStill, SGRKeyPlayerAnimatedVisualiser, SGRKeyPlayerNoClipBackground, SGRKeyPlayerHoldNoClip, SGRKeyPlayerHideShuffle, SGRKeyPlayerHideRepeat,
                                 SGKeyHideVideoSwitch, SGRKeyPlayerHeaderGlass, SGRKeyPlayerStarAdd, SGRKeyPlayerAddStyle]) [store removeObjectForKey:key];
     }
-    [NSUserDefaults.standardUserDefaults setBool:([scenario() hasPrefix:@"lyric-line"] || [scenario() isEqual:@"preview-tap"] || [scenario() isEqual:@"preview-pending"]) forKey:SGRKeyPlayerLyricLine];
+    [NSUserDefaults.standardUserDefaults setBool:([scenario() hasPrefix:@"lyric-line"] || [scenario() isEqual:@"lyrics-placeholder-line"] ||
+        [scenario() isEqual:@"preview-tap"] || [scenario() isEqual:@"preview-pending"]) forKey:SGRKeyPlayerLyricLine];
     if ([scenario() hasPrefix:@"lyric-line"]) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.redesign.lyricsTranslation"];
         SGRSetPlayerLineSmall(NO);

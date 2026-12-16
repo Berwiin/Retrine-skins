@@ -698,7 +698,7 @@ static void scanVideoBottom(UIView *root, UIView *player, UIView *skip, UIView *
     if ([name containsString:@"VerticalVideoCellImplementation"]) return;
     BOOL horizontal = [name containsString:@"HorizontalVideoCellImpl"];
     if (horizontal) cell = root;
-    if (horizontal || [name containsString:@"CoverArtCellImpl"]) {
+    if (horizontal || [name containsString:@"CoverArtCellImpl"] || [name containsString:@"VideoFirstPlaceholderCellImplementation"]) {
         CGRect visible = CGRectIntersection([root convertRect:root.bounds toView:player], player.bounds);
         if (!CGRectIsEmpty(visible) && CGRectContainsPoint(visible, CGPointMake(CGRectGetMidX(player.bounds), CGRectGetMidY(visible)))) {
             if (horizontal) video->horizontalPage = YES;
