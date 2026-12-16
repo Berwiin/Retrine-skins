@@ -1812,7 +1812,10 @@ static void loadLyrics(void) {
                                         // must clear visible landscape cover and field to neutral while keeping Kit's
                                         // last-published artwork G intact, then update both when verified H arrives.
                                         SGRPlayerShowLandscape(YES);
-                                        afterState(PLAYER_GATE(landscapeScreen() &&
+                                        // The artwork can arrive before UIKit starts the turn. A return request
+                                        // then sees the initial portrait orientation, not a completed round trip.
+                                        afterState(PLAYER_GATE(UIInterfaceOrientationIsLandscape(self.window.windowScene.interfaceOrientation) &&
+                                                               landscapeScreen() && !landscapeScreen().transitionCoordinator &&
                                                                ((UIImageView *)[landscapeScreen() valueForKey:@"_cover"]).image == exactG &&
                                                                [[[landscapeScreen() valueForKey:@"_field"] valueForKey:@"_image"] isEqual:exactG]), ^{
                                             UIViewController *land = landscapeScreen();
