@@ -211,6 +211,8 @@ HARNESSES = [
      "run": "sh harness/library/action-check.sh"},
     {"name": "Player title notification", "dir": "player", "theos": True,
      "run": "sh harness/player/title-notification-check.sh"},
+    {"name": "Player title style", "dir": "player", "theos": True,
+     "run": "sh harness/player/title-style-check.sh"},
     {"name": "Player repeat transitions", "dir": "player",
      "run": "sh harness/player/repeat-check.sh"},
     {"name": "Player lyrics layout", "dir": "player", "theos": True, "weight": 24, "simulator": True,
