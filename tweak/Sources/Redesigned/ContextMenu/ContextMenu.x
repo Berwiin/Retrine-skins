@@ -58,7 +58,7 @@ static NSString *const kLeadMenu = @"com.retrine.systemmenu.lead";
 static NSString *const kMoreMenu = @"com.retrine.systemmenu.more";
 static NSString *const kUserMore = @"com.retrine.systemmenu.userMore";
 
-static char kAnchorKey, kFrontKey, kSessionKey, kDismissedFocus, kSuccessorWatchKey;
+static char kAnchorKey, kFrontKey, kSessionKey, kDismissedFocus, kSuccessorWatchKey, kLaidOutInWindow;
 static char kCreateCache, kDimmerMask;
 static void noteCreateSource(UIView *source);
 static UIView *takeCreateSource(void);
@@ -1724,13 +1724,8 @@ static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
                           controllersIn(presented));
         return nil;
     }
-    // While a row picked on a menu's sheet fires, what comes up is that row's (Sleep timer's own sheet), never
-    // a new ⋯ menu.
-    if (sg_firing) {
-        whyNot(via, YES, @"it came while a picked row fired, so it is the row's");
-        return nil;
-    }
-    // The Create sheet is the Library +'s alone, a ⋯ sheet a pinned ⋯'s alone.
+    // The previous takeover consumed its tap. A row's successor has no claim, but a new tap
+    // can have one while sg_firing still watches the previous sheet for a delayed push.
     BOOL create = isCreateSheet(sheet);
     UIView *button = create ? takeCreateSource() : SGRPinnedMoreRecentButton();
     CFTimeInterval touchedAt = 0;
@@ -1921,9 +1916,12 @@ static void passCreateSheet(UIViewController *sheet);
     %orig;
     UIViewController *sheet = (UIViewController *)self;
     SGRMenuSession *session = sessionFor(sheet, NO);
-    // Only a sheet on its way up, not one that was up before the ⋯ was tapped laying out again.
+    // A lazy wrapper can attach its child after presentation without forwarding appearance.
+    // Its first layout in the window counts, but not a relayout of a sheet already on screen.
     UIViewController *outer = outerController(sheet);
-    if (!session && claimRecent() && (!sheet.viewIfLoaded.window || outer.isBeingPresented)) {
+    BOOL firstInWindow = sheet.viewIfLoaded.window && !objc_getAssociatedObject(sheet, &kLaidOutInWindow);
+    if (firstInWindow) objc_setAssociatedObject(sheet, &kLaidOutInWindow, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!session && claimRecent() && (!sheet.viewIfLoaded.window || outer.isBeingPresented || firstInWindow)) {
         session = takeOver(outer, @"as it lays out");
         if (session) openWhenUp(session, sheet, 0);
     }

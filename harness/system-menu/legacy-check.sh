@@ -17,7 +17,8 @@ for args in (["player-presenter"], ["delayed-menu-pick"], ["delayed-menu-close"]
     ["-harness.below26", "YES", "-spotifyglass.redesign.untested", "YES", scenario]
     for scenario in ("legacy-create", "legacy-create-deferred", "legacy-create-replace", "legacy-create-naming",
                      "legacy-create-direct-naming", "legacy-create-direct-wrapped-naming", "legacy-create-direct-hold",
-                     "legacy-create-direct-interrupt", "legacy-create-self-dismiss", "legacy-replace", "cover-repeat")
+                     "legacy-create-direct-interrupt", "legacy-create-self-dismiss", "legacy-replace", "cover-repeat",
+                     "legacy-reopen-album", "legacy-reopen-late", "legacy-reopen-player")
 ), ["pinned-icons"]):
     try:
         result = subprocess.run(["xcrun", "simctl", "launch", "--console", sys.argv[1],

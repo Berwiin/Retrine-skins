@@ -215,8 +215,7 @@ NSString *SGURIString(id uri) {
 // Song blocking (ArtistBlock.m): with no track URI the menu never offers it here.
 BOOL SGSongBlocked(NSString *uri) { return NO; }
 void SGSetSongBlocked(NSString *uri, NSString *title, NSString *artist, BOOL blocked) {}
-// A page's pinned ⋯ (Kit/SGRActionRow.m; its own claim is pinned-check.m's): tapped in `pinned`, its claim is what the
-// sheet coming next reads, until the system menu has taken a sheet over for it. None in every other scenario.
+// A page's pinned ⋯ (Kit/SGRActionRow.m; its own claim is pinned-check.m's) claims one sheet per tap.
 @interface PinnedMenuButton : UIButton
 @property (nonatomic, copy) NSString *menuLayoutKey;
 @property (nonatomic, copy) NSString *menuURI;
@@ -499,10 +498,17 @@ static SGHarnessPlayer *sg_player;
 __attribute__((objc_runtime_name("NavigationUI_SheetImpl.ContainerViewController")))
 @interface SGHarnessWrapper : UIViewController
 @property (nonatomic, strong) UINavigationController *inner;
+- (void)attachSheet;
 @end
 @implementation SGHarnessWrapper
+- (BOOL)shouldAutomaticallyForwardAppearanceMethods {
+    return !is(@"legacy-reopen-late") && [super shouldAutomaticallyForwardAppearanceMethods];
+}
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    if (!is(@"legacy-reopen-late")) [self attachSheet];
+}
+- (void)attachSheet {
     if (self.inner.parentViewController) return;
     [self addChildViewController:self.inner];
     self.inner.view.frame = self.view.bounds;
@@ -891,9 +897,13 @@ static void pick(NSString *title) {
         navigation.popoverPresentationController.sourceItem = self.more;
         navigation.popoverPresentationController.delegate = self;
     }
-    if (is(@"wrapped") || [scenario() hasPrefix:@"delayed-wrapped-"]) {
+    if (is(@"wrapped") || [scenario() hasPrefix:@"delayed-wrapped-"] || [scenario() hasPrefix:@"legacy-reopen-"]) {
         SGHarnessWrapper *wrapper = [SGHarnessWrapper new];
         wrapper.inner = navigation;
+        if (is(@"legacy-reopen-late")) {
+            [self presentViewController:wrapper animated:NO completion:^{ [wrapper attachSheet]; }];
+            return;
+        }
         UIViewController *presenter = self;
         if (is(@"delayed-wrapped-pick")) {
             presenter = [SGHarnessNowPlayingOverlayContainer new];
@@ -1258,6 +1268,49 @@ static BOOL noIcons(UIMenuElement *item) {
                 [art layoutIfNeeded];
                 open();
                 HarnessWhen(@"second cover menu", ^BOOL { return menuShows(@"Automatic"); }, finish);
+            });
+        });
+        return;
+    }
+    if ([run hasPrefix:@"legacy-reopen-"]) {
+        BOOL player = is(@"legacy-reopen-player");
+        PinnedMenuButton *pinned = [PinnedMenuButton new];
+        pinned.menuLayoutKey = SGRKeyAlbumMenuLayout;
+        pinned.frame = CGRectMake(self.view.bounds.size.width - 60, 62, 44, 44);
+        if (!player) [self.view addSubview:pinned];
+        dispatch_block_t open = ^{
+            if (player) [self touch:self.front];
+            else {
+                sg_pinnedMore = pinned;
+                [self presentMenuSheet];
+            }
+        };
+        UIWindow *window = self.view.window;
+        NSString *queueTitle = player ? @"Add to Queue" : @"Add to queue";
+        open();
+        HarnessWhen(@"live queue action over hidden sheet", ^BOOL {
+            return self.sheetAlpha == 0 && !self.presentedViewController.isBeingPresented &&
+                   dropdownRow(window, @"Go to album") && dropdownRow(window, queueTitle);
+        }, ^{
+            BOOL animations = UIView.areAnimationsEnabled;
+            [UIView setAnimationsEnabled:NO];
+            CFTimeInterval pickedAt = CACurrentMediaTime();
+            [dropdownRow(window, queueTitle) sendActionsForControlEvents:UIControlEventTouchUpInside];
+            HarnessWhen(@"queue action dismissed its backing sheet", ^BOOL {
+                return sg_selectionCount && self.sheetGone && !self.presentedViewController && !SGRDropdownSource(window);
+            }, ^{
+                check([sg_selected isEqual:@"Add to queue"], @"the first menu queued the item");
+                open();
+                [UIView setAnimationsEnabled:animations];
+                check(CACurrentMediaTime() - pickedAt < 1, @"reopened before the prior pick settled");
+                HarnessWhen(@"second menu or original sheet", ^BOOL {
+                    return (self.sheetShown && !self.presentedViewController.isBeingPresented) ||
+                           (self.sheetWindow && dropdownRow(window, @"Go to album"));
+                }, ^{
+                    check(self.sheetAlpha == 0 && dropdownRow(window, @"Go to album").enabled && sg_selectionCount == 1,
+                          @"immediate reopen shows a usable menu over a new hidden sheet without repeating the pick");
+                    finish();
+                });
             });
         });
         return;
