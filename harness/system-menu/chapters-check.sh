@@ -32,15 +32,17 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLocalize.m" \
     "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Settings/SGPageStyle.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation \
-    -o "$APP/Contents/MacOS/Check"
+    "$HERE/../catalyst-start.c" -o "$APP/Contents/MacOS/Check"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Check</string>
+<key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIdentifier</key><string>com.retrine.systemmenu.chapterscheck</string>
 <key>CFBundleVersion</key><string>1</string>
 </dict></plist>
 PLIST
 codesign -f -s - "$APP" >/dev/null 2>&1
-RETRINE_BUNDLE="$ROOT/tweak/layout/Library/Application Support/Retrine.bundle" "$APP/Contents/MacOS/Check"
+sh "$HERE/../launch-catalyst.sh" "$APP" 'chapters-menu checks: .* right -- PASS' \
+    --env "RETRINE_BUNDLE=$ROOT/tweak/layout/Library/Application Support/Retrine.bundle"

@@ -8,11 +8,11 @@ mkdir -p "$OUT"
 sed '/^static void report/,$d' ../../tweak/Sources/Shared/Player/PlayerState.x > "$OUT/player-state.inc"
 # Compile the Spotify ISRC reader, not the iOS Music Haptics hooks which follow it.
 sed '/^#pragma mark - iOS$/,$d' ../../tweak/Sources/Shared/Haptics/SystemMusicHaptics.x > "$OUT/spotify-isrc.m"
-xcrun clang -fobjc-arc -O2 -I ../../tweak/Sources \
+xcrun --sdk macosx clang -fobjc-arc -O2 -I ../../tweak/Sources \
     -DreadyForMoreMediaData=fixtureReady -DisReadyForMoreMediaData=isFixtureReady \
     -DrequestMediaDataWhenReadyOnQueue=fixtureRequestOnQueue -DappendSampleBuffer=fixtureAppend -DassetWriterWithURL=fixtureWriterWithURL \
     -c ../../tweak/Sources/Shared/AnimatedArtwork/SGMotionClip.m -o "$OUT/shape.o"
-xcrun clang -fobjc-arc -O2 -I ../../tweak/Sources \
+xcrun --sdk macosx clang -fobjc-arc -O2 -I ../../tweak/Sources \
     -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreGraphics \
     main.m "$OUT/shape.o" ../../tweak/Sources/Shared/AdBlock/Protobuf.m \
     -o "$OUT/motion"

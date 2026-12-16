@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export CARGO_TARGET_DIR="$PWD/build/target"
+SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+export SDKROOT
 cargo test --locked
 cargo test --locked --release --target "$(rustc --print host-tuple)" compiler_panic_returns_a_c_error
 cargo build --locked

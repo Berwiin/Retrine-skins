@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import time
-from contextlib import nullcontext, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import MappingProxyType, SimpleNamespace
@@ -411,6 +411,33 @@ class ShardMatrix(unittest.TestCase):
         unweighted = [h["name"] for h in planner.HARNESSES
                       if h.get("simulator") is True and h.get("weight", 0) < 8]
         self.assertEqual(unweighted, [])
+
+
+class HarnessEnvironment(unittest.TestCase):
+    def test_sdk_lookup_failure_stops_sequential_and_parallel_runs(self):
+        entries = [dict(name=name, dir=name, run="true") for name in ("Alpha", "Beta")]
+        with patch.object(sys, "platform", "darwin"), TemporaryDirectory() as tmp:
+            xcrun = Path(tmp) / "xcrun"
+            xcrun.write_text("#!/bin/sh\nexit 7\n")
+            xcrun.chmod(0o700)
+            for jobs in ("1", "2"):
+                err = io.StringIO()
+                with self.subTest(jobs=jobs), patch.object(planner, "HARNESSES", entries), \
+                        patch.dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], HOME=tmp), \
+                        redirect_stdout(io.StringIO()), redirect_stderr(err):
+                    self.assertEqual(planner.main(["run", "-j", jobs, "--names", "Alpha", "Beta"]), 2)
+                    self.assertIn("xcrun", err.getvalue())
+                    self.assertIn("exit status 7", err.getvalue())
+
+    def test_only_host_commands_use_xcode_macos_sdk(self):
+        with patch.object(sys, "platform", "darwin"), TemporaryDirectory() as tmp:
+            xcrun = Path(tmp) / "xcrun"
+            xcrun.write_text('#!/bin/sh\n[ "$*" = "--sdk macosx --show-sdk-path" ] && echo /Xcode/MacOSX.sdk\n')
+            xcrun.chmod(0o700)
+            with patch.dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], SDKROOT="/caller.sdk"):
+                self.assertEqual(planner.run_harness('test "$SDKROOT" = /Xcode/MacOSX.sdk'), 0)
+                with planner.simulator_pool() as pool:
+                    self.assertEqual(planner.run_harness('test "$SDKROOT" = /caller.sdk', pool=pool), 0)
 
 
 class AppBuildCache(unittest.TestCase):

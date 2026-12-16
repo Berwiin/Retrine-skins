@@ -24,7 +24,7 @@ done
 APP="$OUT/Language.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -R "$SRC/../layout/Library/Application Support/Retrine.bundle" "$APP/Contents/Resources/"
-xcrun clang -fobjc-arc -fblocks -I"$SRC" \
+xcrun --sdk macosx clang -fobjc-arc -fblocks -I"$SRC" \
     "$SRC/Core/SGLocalize.m" "$HERE/language-check.m" \
     -framework Foundation -o "$APP/Contents/MacOS/Language"
 for choice in absent 0 2 9 -1; do

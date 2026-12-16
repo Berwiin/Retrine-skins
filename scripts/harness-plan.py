@@ -1538,6 +1538,11 @@ def simulator_pool():
 
 
 def run_harness(command, *, output=None, cancel_event=None, pool=None):
+    env = dict(os.environ)
+    if pool is None and sys.platform == "darwin":
+        # The unqualified SDK can belong to newer Command Line Tools than Xcode's linker.
+        env["SDKROOT"] = subprocess.check_output(
+            ["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
     process = None
     pending_signal = None
     returncode = None
@@ -1554,7 +1559,6 @@ def run_harness(command, *, output=None, cancel_event=None, pool=None):
     )
     # Most harness scripts read $THEOS with no fallback; a local run without it
     # would fail on /bin/logos.pl before checking anything. CI sets its own.
-    env = dict(os.environ)
     if pool:
         env["HARNESS_SIM_POOL"] = pool.listener.getsockname()
         if getattr(pool, "app_cache", None):
@@ -1959,7 +1963,7 @@ def _run_parallel_host_harnesses(harnesses, reports, jobs):
                 captured = log_file.read().decode("utf-8", errors="replace")
         except HarnessInterrupted:
             pass
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             with cond:
                 if worker_error is None:
                     worker_error = exc

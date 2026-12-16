@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 mkdir -p build
 SRC=../../tweak/Sources
-xcrun clang -fobjc-arc -Wall -Werror -target "$(uname -m)-apple-macos13.0" -I"$SRC" \
+xcrun --sdk macosx clang -fobjc-arc -Wall -Werror -target "$(uname -m)-apple-macos13.0" -I"$SRC" \
     check.m "$SRC/Redesigned/BulkTranslation/BulkSession.m" "$SRC/Redesigned/BulkTranslation/BulkTracks.m" \
     "$SRC/Redesigned/BulkTranslation/BulkLyrics.m" "$SRC/Shared/LyricsSources/LyricsRequest.m" \
     "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/AdBlock/Protobuf.m" \

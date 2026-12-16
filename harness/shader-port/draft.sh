@@ -6,6 +6,8 @@ RUST="$HERE/../../vendor/clover-wgsl"
 OUT="$HERE/build"
 mkdir -p "$OUT"
 pushd "$RUST" >/dev/null
+SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+export SDKROOT
 cargo build --locked --target-dir build/target
 popd >/dev/null
 xcrun --sdk macosx clang -arch "$(uname -m)" -fobjc-arc -I"$HERE" -I"$SRC" -I"$RUST/include" \
