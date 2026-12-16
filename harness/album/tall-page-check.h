@@ -581,7 +581,8 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         [f.page removeFromSuperview];
         setAlbumLaunchFlag(SGRKeyAlbumMotion, YES, NO);
         typedef NS_ENUM(NSInteger, RevealOrder) {
-            ColorFirst, FrameFirst, Cached, ColorDuringSizing, TimeoutDuringSizing, TimeoutAfterSettle, ShortHeader
+            ColorFirst, FrameFirst, Cached, ColorDuringSizing, TimeoutDuringSizing, TimeoutAfterSettle, ShortHeader,
+            SavedBeforeReveal, SavedAfterReveal
         };
         void (^checkReveal)(RevealOrder) = ^(RevealOrder order) {
             AlbumPageFixture late = makeAlbumPageFixture(bottomBandedStaticCover());
@@ -591,6 +592,10 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
             owner.restorationIdentifier = fixtureURI;
             owner.view = late.page;
             identifierResult = nil;
+            extern NSString *fixtureEditionURI;
+            extern void (^fixtureEditionResult)(NSURL *);
+            BOOL saved = order == SavedBeforeReveal || order == SavedAfterReveal;
+            fixtureEditionURI = saved ? fixtureURI : nil;
             [window addSubview:late.page];
             layoutAlbumFixture(late); layoutAlbumFixture(late);
             SGRHeaderInfo *lateInfo = nil;
@@ -609,11 +614,20 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
             };
             NSArray *opening = geometry();
             // Color can reveal the page between decoder readiness and the next header pass.
-            if (order == ColorFirst || order == Cached || order == ShortHeader) field.overrideColor = UIColor.blueColor;
-            HARNESS_CHECK(field.sgr_readyForPageZoom == (order == ColorFirst));
-            HARNESS_CHECK(identifierResult);
-            identifierResult(tall, SGMotionIdentifierClip);
-            identifierResult = nil;
+            BOOL revealedFirst = order == ColorFirst || order == SavedAfterReveal;
+            if (revealedFirst || order == Cached || order == ShortHeader) field.overrideColor = UIColor.blueColor;
+            HARNESS_CHECK(field.sgr_readyForPageZoom == revealedFirst);
+            if (saved) {
+                HARNESS_CHECK(fixtureEditionResult);
+                fixtureEditionResult(tall);
+                fixtureEditionResult = nil;
+                fixtureEditionURI = nil;
+                if (order == SavedBeforeReveal) field.overrideColor = UIColor.blueColor;
+            } else {
+                HARNESS_CHECK(identifierResult);
+                identifierResult(tall, SGMotionIdentifierClip);
+                identifierResult = nil;
+            }
             CALayer *clip = [lateHero valueForKey:@"motion"];
             HARNESS_CHECK(clip.opacity == 1 && !CGRectIsEmpty(clip.frame));
             if (order == ShortHeader) {
@@ -644,13 +658,13 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
             CGRect clipFrame = clip.frame;
             dispatch_async(dispatch_get_main_queue(), ^{
                 HARNESS_CHECK(owner.view.window == window);
-                if (order == Cached) { layoutAlbumFixture(late); layoutAlbumFixture(late); }
+                if (order == Cached || order == SavedBeforeReveal) { layoutAlbumFixture(late); layoutAlbumFixture(late); }
                 if (order == TimeoutAfterSettle) {
                     HARNESS_CHECK(!field.sgr_readyForPageZoom && late.header.bounds.size.height == openingHeight.constant);
                     [field showPage];
                 }
                 HARNESS_CHECK(field.sgr_readyForPageZoom);
-                BOOL reserved = order == Cached || order == ColorDuringSizing || order == ShortHeader;
+                BOOL reserved = order == Cached || order == ColorDuringSizing || order == ShortHeader || order == SavedBeforeReveal;
                 if (reserved) HARNESS_CHECK(title.frame.origin.y == 390);
                 BOOL snapshotNow = reserved || order == TimeoutAfterSettle;
                 NSArray *revealed = snapshotNow ? geometry() : opening;
@@ -671,6 +685,8 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         checkReveal(TimeoutDuringSizing);
         checkReveal(TimeoutAfterSettle);
         checkReveal(ShortHeader);
+        checkReveal(SavedBeforeReveal);
+        checkReveal(SavedAfterReveal);
         dispatch_block_t finish = ^{
             setAlbumLaunchFlag(SGRKeyAlbumMotion, NO, NO);
             if (fullCover) checkTallStill(window);

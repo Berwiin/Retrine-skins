@@ -1093,6 +1093,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
         }
     }
     SGRAlbumWaitForMotionRow(_motionPage, NO, nil);
+    BOOL editing = _motionInvalidated;
     _motionInvalidated = NO;
     _motionPage = page;
     [_choiceTicket cancel];
@@ -1110,7 +1111,11 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     __weak UIView *weakPage = page;
     _choiceTicket = SGAlbumCoverResolve(albumURI, pixels, ^(NSURL *file) {
         SGRAlbumHero *hero = weakSelf;
-        if (file && hero && hero->_motionGeneration == generation && SGRAlbumPageOf(hero) == weakPage) [hero showMotion:file];
+        if (!file || !hero || hero->_motionGeneration != generation || SGRAlbumPageOf(hero) != weakPage) return;
+        // An explicit edit may resize the open page. A saved choice follows the same reveal as automatic artwork.
+        if (editing) hero->_motionLayout = SGRAlbumMotionReserve;
+        else if (CGRectIsEmpty(hero->_besideFrame)) SGRAlbumField(hero).awaitingArtwork = YES;
+        [hero showMotion:file];
     });
     BOOL lookup = !_choiceTicket && key && SGMotionAppleMusicOn();
     NSArray<NSURL *> *opening = lookup && albumURI && CGRectIsEmpty(_besideFrame)
@@ -1336,13 +1341,13 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
 - (CGFloat)reserveMotionAspect {
     if (!_motionAspect) return 0;
     if (_motionLayout == SGRAlbumMotionPending)
-        _motionLayout = !_choiceTicket && self.window && SGRAlbumField(self).sgr_readyForPageZoom
+        _motionLayout = self.window && SGRAlbumField(self).sgr_readyForPageZoom
                       ? SGRAlbumMotionFit : SGRAlbumMotionReserve;
     return _motionLayout == SGRAlbumMotionReserve ? _motionAspect : 0;
 }
 
 - (BOOL)fitPendingMotion {
-    if (_choiceTicket || !CGRectIsEmpty(_besideFrame) || _motionLayout != SGRAlbumMotionReserve) return NO;
+    if (!CGRectIsEmpty(_besideFrame) || _motionLayout != SGRAlbumMotionReserve) return NO;
     _motionLayout = SGRAlbumMotionFit;
     return YES;
 }
