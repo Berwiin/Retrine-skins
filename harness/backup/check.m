@@ -136,10 +136,10 @@ static void chooseAlertAction(UIAlertAction *action) {
     handler(action);
 }
 
-static void checkImport(void) {
+static void checkImport(UIWindowScene *scene) {
     ImportPresenter *presenter = [ImportPresenter new];
     ImportNavigation *nav = [[ImportNavigation alloc] initWithRootViewController:presenter];
-    __attribute__((objc_precise_lifetime)) UIWindow *window = [UIWindow new];
+    __attribute__((objc_precise_lifetime)) UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
     [window addSubview:nav.view];
     [nav.view addSubview:presenter.view];
     HARNESS_CHECK(presenter.view.window == window && presenter.parentViewController == nav);
@@ -438,7 +438,7 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     [store removePersistentDomainForName:suite];
 }
 
-static void runChecks(void) {
+static void runChecks(UIWindowScene *scene) {
     @autoreleasepool {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         NSString *domain = NSBundle.mainBundle.bundleIdentifier;
@@ -658,7 +658,8 @@ static void runChecks(void) {
         }
         [store removePersistentDomainForName:suite];
         owner = [ExportPresenter new];
-        exportDirectory = NSProcessInfo.processInfo.environment[@"EXPORT_DIR"];
+        exportDirectory = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+        HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtPath:exportDirectory withIntermediateDirectories:NO attributes:nil error:nil]);
         NSString *path = [exportDirectory stringByAppendingPathComponent:@"spotifyglass-settings.json"];
         HARNESS_CHECK([@"stale" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]);
         HARNESS_CHECK(chmod(exportDirectory.fileSystemRepresentation, 0500) == 0);
@@ -668,25 +669,25 @@ static void runChecks(void) {
         HARNESS_CHECK(owner.last.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
         HARNESS_CHECK([[(UIAlertController *)owner.last message] length] > 0);
         HARNESS_CHECK([[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] isEqual:@"stale"]);
-        checkImport();
+        checkImport(scene);
+        HARNESS_CHECK([NSFileManager.defaultManager removeItemAtPath:exportDirectory error:nil]);
         puts("backup: ok");
     }
     exit(0);
 }
 
-@interface BackupApp : UIResponder <UIApplicationDelegate>
+@interface BackupScene : UIResponder <UIWindowSceneDelegate>
 @end
-@implementation BackupApp
-- (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
-    HARNESS_CHECK(app && app == UIApplication.sharedApplication);
+@implementation BackupScene
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    UIApplication *app = UIApplication.sharedApplication;
+    HARNESS_CHECK(app != nil);
     UIContentSizeCategory category = app.preferredContentSizeCategory;
     HARNESS_CHECK(category.length && ![category isEqualToString:UIContentSizeCategoryUnspecified]);
-    // Finish with our own windows before returning control to Catalyst's main scene launch.
-    runChecks();
-    return YES;
+    runChecks((UIWindowScene *)scene);
 }
 @end
 
 int main(int argc, char **argv) {
-    @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass(BackupApp.class)); }
+    @autoreleasepool { return UIApplicationMain(argc, argv, nil, nil); }
 }
