@@ -1183,7 +1183,16 @@ static BOOL readBeforeWalk(NSString *trackID, dispatch_block_t miss, SGLyricsInt
             deliverSaved(trackID, read, SGLyricsProviderTranslationsForLanguage(lines, SGLyricsTranslationLanguage()), credit, metadata);
         });
     };
-    if (disk) SGLyricsStoreLoad(trackID, choose);
+    if (disk) SGLyricsStoreLoad(trackID, ^(NSArray *lines, NSString *credit, SGLyricsResult *metadata) {
+        if (sg_storeRequests[trackID] != read) return;
+        if (!lines.count && !hasChoice(trackID) && !importedFirst &&
+            SGPixieSavedLines(trackID, ^(NSArray *saved, NSString *provider) {
+                SGLyricsResult *answer = SGLyricsResultWithLines(saved, provider);
+                answer.offlineCopy = YES;
+                choose(saved, provider, answer);
+            })) return;
+        choose(lines, credit, metadata);
+    });
     else choose(nil, nil, nil);
     return YES;
 }

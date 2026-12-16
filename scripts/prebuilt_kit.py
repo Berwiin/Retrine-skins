@@ -37,6 +37,8 @@ INPUTS = (
 FORMAT_VERSION = 1
 SOURCE_REQUIRED = 3
 ARCHIVE = "retrine-prebuilt-kit.tar.gz"
+# (offline lyrics patched, Offline Backup patched): the build decides both from the executable, so a profile needs all.
+COMPANION_VARIANTS = ((0, 0), (0, 1), (1, 0), (1, 1))
 
 
 def sha256(stream):
@@ -238,8 +240,8 @@ def check_ipa(ipa, kit, enable_pixie, enable_wireguard, check_inputs=False, *, e
         if not all(isinstance(item.get(k), str) and item[k] for k in identity):
             raise ValueError("missing kit companion identity")
         if all(item[k] == v for k, v in identity.items()):
-            mode = item.get("offline_lyrics_patched")
-            if type(mode) is not int or mode not in (0, 1) or mode in available:
+            mode = (item.get("offline_lyrics_patched"), item.get("offline_backup_patched"))
+            if any(type(flag) is not int or flag not in (0, 1) for flag in mode) or mode in available:
                 raise ValueError("invalid kit companion variant")
             available.add(mode)
         elif item["main"] == identity["main"] or (item["version"], item["build"]) == (
@@ -252,7 +254,7 @@ def check_ipa(ipa, kit, enable_pixie, enable_wireguard, check_inputs=False, *, e
                             "shared": p.shared_uuid.hex()} for p in PROFILES):
             raise ValueError("kit lacks the companions of a checked-in Pixie profile")
         return "source_required"
-    if available != {0, 1}:
+    if available != set(COMPANION_VARIANTS):
         raise ValueError("incomplete kit companion variants")
     return "ready"
 
@@ -342,13 +344,13 @@ def build(out, driver=False):
         companions, jobs = [], []
         (stage / "pixie/companions").mkdir()
         for profile in PROFILES:
-            for lyrics in (0, 1):
-                path = f"pixie/companions/spotify-{profile.version}-{profile.build}-lyrics{lyrics}.dylib"
-                companions.append({"path": path, **companion_identity(profile, lyrics)})
-                jobs.append((stage / path, Path(directory) / "companion-work" / Path(path).stem, profile, lyrics))
+            for lyrics, backup in COMPANION_VARIANTS:
+                path = f"pixie/companions/spotify-{profile.version}-{profile.build}-lyrics{lyrics}-backup{backup}.dylib"
+                companions.append({"path": path, **companion_identity(profile, lyrics, backup)})
+                jobs.append((stage / path, Path(directory) / "companion-work" / Path(path).stem, profile, lyrics, backup))
         with ThreadPoolExecutor(max_workers=min(len(jobs), os.cpu_count() or 4)) as pool:
-            for future in [pool.submit(build_companion, library, work, profile, bool(lyrics))
-                           for library, work, profile, lyrics in jobs]:
+            for future in [pool.submit(build_companion, library, work, profile, bool(lyrics), bool(backup))
+                           for library, work, profile, lyrics, backup in jobs]:
                 future.result()
 
         if compiled_inputs_sha256() != inputs:

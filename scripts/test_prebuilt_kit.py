@@ -207,11 +207,13 @@ class CompatibilityTests(unittest.TestCase):
 
     def test_built_companions_serve_the_matching_ipa(self):
         target = Target("9.9.9", "999", bytes([2]) * 16, bytes([6]) * 16, True, "")
-        for lyrics in (0, 1):
-            self.add(f"pixie/companions/lyrics{lyrics}.dylib", b"companion%d" % lyrics, companion_identity(target, lyrics))
+        for lyrics, backup in prebuilt_kit.COMPANION_VARIANTS:
+            self.add(f"pixie/companions/lyrics{lyrics}-backup{backup}.dylib", b"companion%d%d" % (lyrics, backup),
+                     companion_identity(target, lyrics, backup))
         self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, True, False), "ready")
-        copy_prebuilt_companion(self.ipa.with_name("out.dylib"), self.kit, target, offline_lyrics_patched=True)
-        self.assertEqual(self.ipa.with_name("out.dylib").read_bytes(), b"companion1")
+        copy_prebuilt_companion(self.ipa.with_name("out.dylib"), self.kit, target, offline_lyrics_patched=True,
+                                offline_backup_patched=False)
+        self.assertEqual(self.ipa.with_name("out.dylib").read_bytes(), b"companion10")
 
     def test_altered_extracted_file_is_rejected(self):
         (self.kit / "tweak/standard/spotifyglass.dylib").write_bytes(b"abd")

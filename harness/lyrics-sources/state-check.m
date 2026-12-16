@@ -6267,6 +6267,17 @@ static void checkIssue151Gates(void) {
         CHECK([SGKaraokeLineText(SGKaraokeLinesForTrack(cachedTrack).firstObject) isEqual:@"Disk cached line"]);
         CHECK(remoteStarts == 0 && sg_spotifyAsks == 0);
 
+        for (NSString *text in @[@"First projected song", @"Second projected song"]) {
+            NSString *track = fixtureTrackID();
+            fixtureProjection(track,text);
+            HarnessLyricsState *state = [HarnessLyricsState new];
+            state.track = (id)admissionTrack(track);
+            player.state = state;
+            [watcher playerStateDidChange:(id)state];
+            pumpUntil(^BOOL { return SGKaraokeInstalledLines(track).count != 0; });
+            CHECK([SGKaraokeLineText(SGKaraokeInstalledLines(track).firstObject) isEqual:text]);
+            CHECK(!remoteStarts && !sg_spotifyAsks);
+        }
         // Track A plays while offline (uncached): 0 remote requests, not recorded as definitive miss.
         NSString *trackA = fixtureTrackID(), *trackB = fixtureTrackID();
         HarnessLyricsState *stA = [HarnessLyricsState new];

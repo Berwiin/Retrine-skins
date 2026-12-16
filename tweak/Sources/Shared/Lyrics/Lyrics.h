@@ -221,6 +221,10 @@ NSArray<SGKaraokeLine *> *SGKaraokeInTimeOrder(NSArray<SGKaraokeLine *> *lines);
 
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID);   // nil until the lyrics came
 void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines);
+// Shared/Pixie/OfflineLyrics.x: the lines Pixie saved for a downloaded track, after a Retrine disk miss.
+// YES when it looks, and then `done` comes on the main queue, with nil lines for none; NO at once, and
+// `done` never comes, in a build without Pixie's offline lyrics.
+BOOL SGPixieSavedLines(NSString *trackID, void (^done)(NSArray<SGKaraokeLine *> *lines, NSString *provider));
 // Main queue: the track's kept lines, request marks and losses dropped.
 void SGKaraokeForgetLyrics(NSString *trackID);
 // Posted on the main queue, object the track's id as SGKaraokePlayingTrack names it, when lines are kept

@@ -93,6 +93,7 @@ FIXTURES = (
     Fixture("host_executable_image", "config", ("NativeAdmission.m", "host_executable_image.m"), admitted=None),
     Fixture("offline_flags", "config", ("OfflineFlags.m", "offline_flags.m"), diagnostics=True),
     Fixture("offline_config", "config", ("OfflineConfig.m", "offline_config.m"), diagnostics=True),
+    Fixture("offline_config_backup", "config", ("OfflineConfig.m", "offline_config.m"), diagnostics=True, defines=("SAP_OFFLINE_BACKUP_PATCHED=1",)),
     Fixture("download_evidence", "config", ("download_evidence.m",)),
     Fixture("journal_lazy_payload", "diagnostics", ("journal_lazy_payload.m",)),
     Fixture("native_setup_status", "config", ("NativeSetupStatus.m", "native_setup_status.m")),
