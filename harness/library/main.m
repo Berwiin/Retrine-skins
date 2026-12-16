@@ -1031,6 +1031,39 @@ void SGRRunSettingsChecks(UIWindow *window);
     self.page.omitInset = NO;
 }
 
+- (void)checkSortUnderChips {
+    UICollectionView *list = self.page.list;
+    UIView *filters = [self.page.header valueForKey:@"filters"];
+    CGRect chips = SGFrameIn(filters, self.page);
+    for (NSUInteger toggle = 0; toggle < 2; toggle++) {
+        CGFloat y = -CGRectGetMidY(chips) + CGRectGetMidY([self sortCell].frame);
+        list.contentOffset = CGPointMake(0, y);
+        [list layoutIfNeeded];
+        HARNESS_CHECK(near(list.contentOffset.y, y) && CGRectIntersectsRect(chips, SGFrameIn([self sortCell].sort, self.page)));
+        // The gap before the first chip must completely occlude the scrolling controls.
+        uint8_t pixel[4] = {};
+        CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+        CGContextRef context = CGBitmapContextCreate(pixel, 1, 1, 8, 4, rgb, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+        CGColorSpaceRelease(rgb);
+        CGContextTranslateCTM(context, -1, -CGRectGetMidY(filters.frame));
+        [self.page.header.layer renderInContext:context];
+        CGContextRelease(context);
+        HARNESS_CHECK(pixel[3] == 255);
+        [self.chips collectionView:self.chipsView didSelectItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
+        [list reloadData];
+        [list layoutIfNeeded];
+        SGRHarnessSortCell *cell = [self sortCell];
+        HARNESS_CHECK(cell && CGRectGetMinY(SGFrameIn(cell, self.page)) >= CGRectGetMaxY(chips) - 0.5);
+    }
+    UIEdgeInsets inset = list.contentInset;
+    inset.top = CGRectGetMinY(chips);
+    list.contentInset = inset;
+    list.contentOffset = CGPointMake(0, -inset.top);
+    [list setNeedsLayout];
+    [list layoutIfNeeded];
+    HARNESS_CHECK(near(list.adjustedContentInset.top, CGRectGetMaxY(chips)) && near(list.contentOffset.y, -CGRectGetMaxY(chips)));
+}
+
 - (void)runChecks {
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     spin(0.3);
@@ -1039,6 +1072,7 @@ void SGRRunSettingsChecks(UIWindow *window);
         [self pass];
         HARNESS_CHECK(CGRectEqualToRect(page.content.frame, page.bounds) && CGRectEqualToRect(page.list.frame, page.content.bounds));
         HARNESS_CHECK(near(page.list.adjustedContentInset.top, CGRectGetMaxY(page.header.frame)));
+        [self checkSortUnderChips];
         page.list.contentOffset = CGPointMake(0, 80);
         [self pass];
         HARNESS_CHECK(near(page.list.contentOffset.y, 80) && near(page.list.contentInset.top, CGRectGetMaxY(page.header.frame)));
@@ -1082,6 +1116,7 @@ void SGRRunSettingsChecks(UIWindow *window);
         _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView *header = (id)page.header;
         CGRect chips = SGFrameIn(header.filters, page);
         HARNESS_CHECK(CGRectGetMinY(SGFrameIn([self sortCell], page)) >= CGRectGetMaxY(chips) - 0.5);
+        [self checkSortUnderChips];
         page.list.contentOffset = CGPointMake(0, -page.list.adjustedContentInset.top + chips.size.height);
         [page.list layoutIfNeeded];
         HARNESS_CHECK(CGRectIntersectsRect(chips, SGFrameIn([self sortCell], page)));

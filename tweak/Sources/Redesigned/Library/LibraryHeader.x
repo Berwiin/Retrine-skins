@@ -1,7 +1,7 @@
 // Library redesign: the header of Your Library and of a folder inside it, the way Home and Search have theirs
 // (Redesigned/Home/HomeHeader.x, Redesigned/Search/SearchPage.x). A large title at the leading edge, the avatar
-// that opens the side drawer at the trailing edge. On Liquid Glass the root keeps Spotify's scrim behind the
-// chips: the soft scroll edge alone leaves the sort row legible through the gaps between them.
+// that opens the side drawer at the trailing edge. Neither the soft scroll edge nor the translucent scrim
+// hides the sort row through gaps between the chips, so the root backs them with the page surface.
 //
 // The filter chips under the row stay Spotify's, untouched. They were taken out when the redesign was first
 // built and the header closed up by the 49pt they left, and sorting a library turned out to be something the
@@ -478,7 +478,7 @@ static UIView *folderHeader(UIView *page) {
     return SGRChildOfClass(page, NSClassFromString(@"_TtC22YourLibrary_FolderImpl16FolderHeaderView"));
 }
 
-static char kRaising, kReserve, kWritten, kFade;
+static char kRaising, kReserve, kWritten, kFade, kBackingKey;
 static void reconcileLibraryInset(UIScrollView *list, UIView *page, UIView *header, UIView *filters);
 static void raiseList(UIView *page, UIView *header) {
     UIView *content = SGRChildOfClass(page, NSClassFromString(@"_TtC21YourLibrary_CommonKit22YourLibraryContentView"));
@@ -518,9 +518,35 @@ static void raiseList(UIView *page, UIView *header) {
     objc_setAssociatedObject(list, &kRaising, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+static void backRootChips(UIView *header, UIView *filters) {
+    CALayer *backing = objc_getAssociatedObject(header, &kBackingKey);
+    if (!filters || filters.hidden || objc_getAssociatedObject(filters, &kFoldedKey)) {
+        backing.hidden = YES;
+        return;
+    }
+    if (!backing) {
+        backing = [CALayer layer];
+        backing.backgroundColor = UIColor.blackColor.CGColor;
+        backing.zPosition = -1;
+        [header.layer insertSublayer:backing atIndex:0];
+        objc_setAssociatedObject(header, &kBackingKey, backing, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    CGRect frame = header.bounds;
+    frame.size.height = CGRectGetMaxY(SGFrameIn(filters, header)) - CGRectGetMinY(frame);
+    if (backing.hidden || !CGRectEqualToRect(backing.frame, frame)) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        backing.hidden = NO;
+        backing.frame = frame;
+        [CATransaction commit];
+    }
+    SGRLibraryWatchFilterChanges(filters);
+}
+
 static void reconcileLibraryInset(UIScrollView *list, UIView *page, UIView *header, UIView *filters) {
     CGFloat reserve = CGRectGetMaxY([header convertRect:header.bounds toView:page]);
-    if (filters && filters.alpha > 0.01 && !filters.hidden)
+    CALayer *backing = objc_getAssociatedObject(header, &kBackingKey);
+    if (filters && !filters.hidden && (filters.alpha > 0.01 || (backing && !backing.hidden)))
         reserve = MAX(reserve, CGRectGetMaxY([filters convertRect:filters.bounds toView:page]));
     CGFloat adjusted = list.adjustedContentInset.top;
     UIEdgeInsets inset = list.contentInset;
@@ -594,6 +620,7 @@ static void layoutRoot(UIView *page) {
         if (SGRLibraryMenuStandsIn(page, filters)) foldChips(header, controlRow(header, trailing), filters, list);
         else unfoldChips(header, filters, list);
     }
+    backRootChips(header, filters);
     if (SGBelowiOS26()) raiseList(page, header);
     else reconcileChildPass(SGRLibraryListIn(page), page, header);
 
@@ -651,6 +678,7 @@ static void layoutFolder(UIView *page) {
     UIView *page = SGRLibraryPageAbove(header);
     if (!page) return;
     NSArray<UIView *> *trailing = placeRoot(header);
+    backRootChips(header, filterRow(header));
     reconcileChildPass(SGRLibraryListIn(page), page, header);
     if (!SGRLibraryCompact()) return;
     NSArray<NSNumber *> *pending = objc_getAssociatedObject(header, &kFoldPendingKey);
@@ -695,14 +723,15 @@ static void layoutFolder(UIView *page) {
 %end
 %end
 
-%group LegacyLibraryViewport
+%group LibraryViewport
 %hook _TtC21YourLibrary_CommonKit25YourLibraryCollectionView
 - (void)layoutSubviews {
     %orig;
     UIScrollView *list = (id)self;
     UIView *page = list.superview.superview;
     if (!list.window || list.superview.frame.origin.y != 0 || objc_getAssociatedObject(list, &kRaising)) return;
-    UIView *header = SGRLibraryRootHeaderIn(page) ?: folderHeader(page);
+    UIView *header = SGRLibraryRootHeaderIn(page);
+    if (!header && SGBelowiOS26()) header = folderHeader(page);
     reconcileChildPass(list, page, header);
 }
 %end
@@ -720,7 +749,7 @@ UIView *SGRLibraryPageAbove(UIView *view) {
     if (!SGRedesignedUI()) return;
     %init;
     if (SGRLibraryCompact()) %init(CompactLibrary);
-    if (SGBelowiOS26()) { %init(LegacyLibraryViewport); }
+    %init(LibraryViewport);
     SGRequireClasses(@[
         @"_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView",
         @"_TtC22YourLibrary_FolderImpl10FolderView",
