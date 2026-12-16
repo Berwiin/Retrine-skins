@@ -448,6 +448,7 @@ static UICollectionViewCell *mountTrack(Page p, id<UICollectionViewDataSource> r
 
 #if !SGR_COVER_BASELINE
 #import "Redesigned/Album/Album.h"
+#import "Redesigned/Album/AlbumNotes.h"
 
 // A navigation item that counts what is written to its four appearances.
 @interface CountingItem : UINavigationItem
@@ -1553,6 +1554,7 @@ int main(int argc, char *argv[]) {
 // Before every %ctor, so the redesign's gate reads on.
 __attribute__((constructor(101))) static void harnessDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
+    [NSUserDefaults.standardUserDefaults setInteger:SGRAlbumNotesOff forKey:SGRKeyAlbumNotesPlace];
     // The picture-aware cover is the Full screen layout's, which an album no longer has unset.
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign.album.fullCover"];
 }

@@ -1642,25 +1642,29 @@ static NSString *metadataText(UIView *metadata) {
 
 static void applyHeader(UIView *header, UIView *page);
 
-// The headers open, drawn again when Artist picture or Cover layout is flipped so open albums follow it.
+// Redraw open albums when Artist picture, Cover layout or Album notes changes.
 // The defaults post their change on the writing thread: taken to main, where the headers are.
 static void followHeaderPrefs(UIView *header) {
     static NSHashTable<UIView *> *headers;
     static BOOL shown, fullCover;
+    static SGRAlbumNotesPlace notes;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         headers = [NSHashTable weakObjectsHashTable];
         shown = SGEnabled(SGRKeyAlbumArtistPicture);
         fullCover = SGRPageFullCover(SGRKeyAlbumFullCover);
+        notes = SGRAlbumNotesWhere();
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 SGPrefsChanged();
                 BOOL on = SGEnabled(SGRKeyAlbumArtistPicture);
                 BOOL full = SGRPageFullCover(SGRKeyAlbumFullCover);
-                if (on == shown && full == fullCover) return;
+                SGRAlbumNotesPlace place = SGRAlbumNotesWhere();
+                if (on == shown && full == fullCover && place == notes) return;
                 shown = on;
                 fullCover = full;
+                notes = place;
                 for (UIView *known in headers.allObjects) {
                     UIView *page = SGRAlbumPageOf(known);
                     if (page) applyHeader(known, page);
@@ -1672,7 +1676,7 @@ static void followHeaderPrefs(UIView *header) {
 }
 
 // The Kit's view over the whole header, its content on the header's bottom edge; Spotify's own column goes.
-static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist, NSString **album) {
+static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist, NSString **album, NSString **albumURI) {
     SGRHeaderInfo *info = objc_getAssociatedObject(header, &kInfoKey);
     if (!info) {
         info = [[SGRHeaderInfo alloc] initWithFrame:CGRectZero];
@@ -1724,7 +1728,8 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     BOOL show = [uri hasPrefix:@"spotify:show:"];
     SGRMirrorButton *pinned = SGRPinnedMore(page, &kPinnedMoreKey, more);
     pinned.menuLayoutKey = show ? nil : SGRKeyAlbumMenuLayout;
-    pinned.menuURI = SGSpotifyValidURI(uri, @"album") ? uri : nil;
+    *albumURI = SGSpotifyValidURI(uri, @"album") ? uri : nil;
+    pinned.menuURI = *albumURI;
 
     UIView *play = floatingIn(page, @"header-play-button", &kPlayKey);
     UIView *shuffle = floatingIn(page, @"Components.UI.ShuffleButton", &kShuffleKey);
@@ -1927,8 +1932,8 @@ static void applyHeader(UIView *header, UIView *page) {
     SGRArtworkField *field = SGRAlbumField(page);
     [field holdPage:page];
     applyWash(page);
-    NSString *artist, *album;
-    SGRHeaderInfo *info = applyInfo(header, page, &artist, &album);
+    NSString *artist, *album, *albumURI;
+    SGRHeaderInfo *info = applyInfo(header, page, &artist, &album, &albumURI);
 
     // The picture reaches to where the content's top is at rest, plus the title and the artist. The header at
     // rest is the tallest it has been, so the picture does not change size as the header loads or scrolls.
@@ -2061,7 +2066,7 @@ static void applyHeader(UIView *header, UIView *page) {
         [veil update];
     }
     [hero playMotionForArtist:artist album:album];
-    SGRAlbumNotesUpdate(header, page, artist, album);
+    SGRAlbumNotesUpdate(header, page, artist, album, albumURI);
 }
 
 static void applyPage(UIView *page) {
