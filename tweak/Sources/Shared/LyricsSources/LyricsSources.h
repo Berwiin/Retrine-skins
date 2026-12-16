@@ -12,7 +12,7 @@
 @class UIView, UIViewController;
 
 // The sources in priority order, as their keys. Unset uses the current default order;
-// saved orders gain newly introduced sources once; disabled known sources and empty orders stay off.
+// saved orders are explicit, including an empty order. New sources are opt-in for saved orders.
 #define SGKeyLyricsProviders @"spotifyglass.lyricsProviders"
 #define SGKeyLyricsKnownProviders @"spotifyglass.lyrics.knownProviders"
 // Offers the lyrics card on tracks Spotify itself has no lyrics for.
@@ -190,6 +190,7 @@ void SGLyricsPageLines(NSArray<SGKaraokeLine *> *lines, NSArray<NSNumber *> **st
 // and Spotify has none of its own.
 @property (nonatomic) BOOL untimed;
 @property (nonatomic) BOOL lineTimingOnly;
+@property (nonatomic) BOOL parallelWords;
 @property (nonatomic, copy) SGLyricsAsk ask;
 @end
 
@@ -241,7 +242,7 @@ void SGLyricsForgetAnswerForImportChange(NSString *track);
 void SGLyricsPlaybackChanged(NSString *track);
 void SGKaraokeCancelStoreWrite(NSString *track);
 
-// Every source there is, in the order a fresh install asks them.
+// Every available source, including those not enabled by default.
 NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void);
 SGLyricsProvider *SGLyricsProviderFor(NSString *key);
 // The keys in the user's order, the ones switched off left out. An empty list means the mod leaves
@@ -401,6 +402,7 @@ NSString *SGAlsongSearchTitle(NSString *title);
 void SGAlsongGetID(NSString *identifier, void (^done)(SGLyricsResult *result));
 void SGAlsongSheetIn(SGLyricsRequestContext *context, NSString *identifier, void (^done)(SGLyricsResult *result));
 extern SGLyricsAsk SGPetitLyricsAsk;
+extern SGLyricsAsk SGOpenLyricsAsk;
 extern SGLyricsAsk SGLyricsPlusAsk;
 extern SGLyricsAsk SGDeezerAsk;
 

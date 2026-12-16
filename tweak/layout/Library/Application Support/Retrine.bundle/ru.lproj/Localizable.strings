@@ -1593,7 +1593,7 @@
 "settings.lyrics.ask_mode.order.subtitle" = "Запрашивает по очереди и останавливается на первом синхронизированном ответе.";
 "settings.lyrics.ask_mode.title" = "Режим запросов";
 "settings.lyrics.ask_mode.words" = "Сначала пословные";
-"settings.lyrics.ask_mode.words.subtitle" = "Запрашивает по порядку, показывая построчный текст, пока ищет пословную синхронизацию.";
+"settings.lyrics.ask_mode.words.subtitle" = "Опрашивает до трёх источников одновременно с учётом приоритета. Показывает построчный текст, пока ищет пословную синхронизацию.";
 "settings.lyrics.auto_translation.claude" = "Claude";
 "settings.lyrics.auto_translation.claude.note" = "Отправляет текст в Anthropic с вашим ключом";
 "settings.lyrics.auto_translation.deepl" = "DeepL";
@@ -1842,6 +1842,7 @@
 "settings.lyricssources.netease.subtitle" = "Пословный тайминг, с цензурой";
 "settings.lyricssources.offers.empty" = "Ни в одном источнике нет текста";
 "settings.lyricssources.offers.loading" = "Поиск…";
+"settings.lyricssources.openlyrics.subtitle" = "Пословный и построчный тайминг, включая Apple Music";
 "settings.lyricssources.petitlyrics.subtitle" = "Пословный и построчный тайминг, японский каталог";
 "settings.lyricssources.pick.automatic" = "Автоматически";
 "settings.lyricssources.pick.menu" = "Источник текста";

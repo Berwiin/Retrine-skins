@@ -1592,7 +1592,7 @@
 "settings.lyrics.ask_mode.order.subtitle" = "Consulta en orden y se detiene en la primera respuesta sincronizada.";
 "settings.lyrics.ask_mode.title" = "Modo de solicitud";
 "settings.lyrics.ask_mode.words" = "Prioridad palabra por palabra";
-"settings.lyrics.ask_mode.words.subtitle" = "Consulta en orden, mostrando líneas sincronizadas mientras busca sincronización por palabra.";
+"settings.lyrics.ask_mode.words.subtitle" = "Consulta hasta tres fuentes en paralelo, respeta tu prioridad y muestra líneas sincronizadas mientras busca sincronización por palabra.";
 "settings.lyrics.auto_translation.claude" = "Claude";
 "settings.lyrics.auto_translation.claude.note" = "Envía la letra a Anthropic con tu clave";
 "settings.lyrics.auto_translation.deepl" = "DeepL";
@@ -1841,6 +1841,7 @@
 "settings.lyricssources.netease.subtitle" = "Por palabra, censurado";
 "settings.lyricssources.offers.empty" = "Ninguna fuente tiene letra";
 "settings.lyricssources.offers.loading" = "Consultando…";
+"settings.lyricssources.openlyrics.subtitle" = "Por palabra y línea, incluido Apple Music";
 "settings.lyricssources.petitlyrics.subtitle" = "Por palabra y línea, catálogo japonés";
 "settings.lyricssources.pick.automatic" = "Automática";
 "settings.lyricssources.pick.menu" = "Fuente de letras";

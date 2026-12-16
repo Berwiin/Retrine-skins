@@ -1592,7 +1592,7 @@
 "settings.lyrics.ask_mode.order.subtitle" = "依次请求，收到第一个带时间轴的结果后停止。";
 "settings.lyrics.ask_mode.title" = "请求模式";
 "settings.lyrics.ask_mode.words" = "优先逐字同步";
-"settings.lyrics.ask_mode.words.subtitle" = "依次请求，查找逐字时间轴期间先显示带时间轴的歌词行。";
+"settings.lyrics.ask_mode.words.subtitle" = "同时请求最多三个来源，按设定的优先级选择，查找逐字时间轴期间先显示逐行同步的歌词。";
 "settings.lyrics.auto_translation.claude" = "Claude";
 "settings.lyrics.auto_translation.claude.note" = "使用你的密钥将歌词发送至 Anthropic";
 "settings.lyrics.auto_translation.deepl" = "DeepL";
@@ -1841,6 +1841,7 @@
 "settings.lyricssources.netease.subtitle" = "逐字同步，含审查删减";
 "settings.lyricssources.offers.empty" = "没有来源提供歌词";
 "settings.lyricssources.offers.loading" = "正在查询…";
+"settings.lyricssources.openlyrics.subtitle" = "逐字和逐行同步，包含 Apple Music";
 "settings.lyricssources.petitlyrics.subtitle" = "逐字和逐行同步，日本曲库";
 "settings.lyricssources.pick.automatic" = "自动";
 "settings.lyricssources.pick.menu" = "歌词来源";

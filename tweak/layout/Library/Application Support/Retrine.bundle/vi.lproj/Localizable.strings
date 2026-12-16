@@ -1514,7 +1514,7 @@
 "settings.lyrics.ask_mode.order.subtitle" = "Hỏi lần lượt và dừng ở kết quả có đồng bộ đầu tiên.";
 "settings.lyrics.ask_mode.title" = "Chế độ yêu cầu";
 "settings.lyrics.ask_mode.words" = "Ưu tiên đồng bộ từng từ";
-"settings.lyrics.ask_mode.words.subtitle" = "Hỏi theo thứ tự, hiển thị dòng đồng bộ trong lúc tiếp tục tìm đồng bộ từng từ.";
+"settings.lyrics.ask_mode.words.subtitle" = "Hỏi đồng thời tối đa ba nguồn theo mức ưu tiên, hiển thị dòng đồng bộ trong lúc tìm đồng bộ từng từ.";
 "settings.lyrics.auto_translation.claude" = "Claude";
 "settings.lyrics.auto_translation.claude.note" = "Gửi lời bài hát tới Anthropic bằng khóa của bạn";
 "settings.lyrics.auto_translation.deepl" = "DeepL";
@@ -1763,6 +1763,7 @@
 "settings.lyricssources.netease.subtitle" = "Đồng bộ từng từ, đã kiểm duyệt";
 "settings.lyricssources.offers.empty" = "Không có nguồn nào có lời";
 "settings.lyricssources.offers.loading" = "Đang hỏi…";
+"settings.lyricssources.openlyrics.subtitle" = "Đồng bộ theo từ và dòng, gồm cả Apple Music";
 "settings.lyricssources.petitlyrics.subtitle" = "Đồng bộ theo từ và dòng, kho nhạc Nhật Bản";
 "settings.lyricssources.pick.automatic" = "Tự động";
 "settings.lyricssources.pick.menu" = "Nguồn lời bài hát";

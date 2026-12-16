@@ -1592,7 +1592,7 @@
 "settings.lyrics.ask_mode.order.subtitle" = "Asks in order and stops at the first timed answer.";
 "settings.lyrics.ask_mode.title" = "Request mode";
 "settings.lyrics.ask_mode.words" = "Word timing first";
-"settings.lyrics.ask_mode.words.subtitle" = "Asks in order, showing timed lines while looking for word timing.";
+"settings.lyrics.ask_mode.words.subtitle" = "Asks up to three sources in parallel, keeping your priority and showing timed lines while looking for word timing.";
 "settings.lyrics.auto_translation.claude" = "Claude";
 "settings.lyrics.auto_translation.claude.note" = "Sends the lyrics to Anthropic on your key";
 "settings.lyrics.auto_translation.deepl" = "DeepL";
@@ -1841,6 +1841,7 @@
 "settings.lyricssources.netease.subtitle" = "Word timing, censored";
 "settings.lyricssources.offers.empty" = "No Source Has Lyrics";
 "settings.lyricssources.offers.loading" = "Asking…";
+"settings.lyricssources.openlyrics.subtitle" = "Word and line timing, including Apple Music";
 "settings.lyricssources.petitlyrics.subtitle" = "Word and line timing, Japanese catalog";
 "settings.lyricssources.pick.automatic" = "Automatic";
 "settings.lyricssources.pick.menu" = "Lyrics Source";

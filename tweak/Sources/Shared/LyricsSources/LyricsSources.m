@@ -730,6 +730,7 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
 @property (nonatomic, copy) NSArray<NSString *> *order;
 @property (nonatomic) NSUInteger index;
 @property (nonatomic) BOOL typeFirst;
+@property (nonatomic) BOOL wordWindow, waitingForPriority;
 @property (nonatomic) BOOL concurrent, finished, instrumental;
 @property (nonatomic) BOOL budgetReached;
 @property (nonatomic) BOOL deferred;
@@ -1285,8 +1286,18 @@ static void reselect(SGLyricsWalk *walk) {
     walk.lineRank = walk.pageRank = NSNotFound;
     walk.pageTiming = SGKaraokeTimingNone;
     walk.terminal = walk.instrumental = walk.pickedAnswered = NO;
+    walk.waitingForPriority = NO;
+    BOOL outstanding = NO;
     for (NSString *key in walk.sequence) {
-        if (!mergeReply(walk, SGLyricsProviderFor(key), walk.answers[key])) break;
+        SGLyricsResult *reply = walk.answers[key];
+        if (walk.wordWindow && [walk.inFlight containsObject:key]) outstanding = YES;
+        if (outstanding && (reply.instrumental || (reply.karaokeLines.count &&
+            SGKaraokeLinesTiming(reply.karaokeLines) == SGKaraokeTimingWords))) {
+            // Lower-priority lines may be shown immediately, but not a speculative winner.
+            walk.waitingForPriority = YES;
+            continue;
+        }
+        if (!mergeReply(walk, SGLyricsProviderFor(key), reply)) break;
         if (!walk.typeFirst && walk.merged.synced && walk.merged.texts.count && walk.merged.karaokeLines.count) break;
     }
     if (walk.concurrent && !walk.merged.karaokeLines.count && !walk.merged.texts.count)
@@ -1477,6 +1488,22 @@ static void recoverLater(SGLyricsWalk *walk) {
     });
 }
 
+static const NSUInteger kWordWindowSize = 3;
+
+static BOOL windowSource(SGLyricsWalk *walk, SGLyricsProvider *provider) {
+    return walk.wordWindow && provider.parallelWords && ![provider.key isEqual:walk.picked];
+}
+
+static BOOL mayOverlap(SGLyricsWalk *walk) {
+    if (walk.index >= walk.order.count || walk.inFlight.count >= kWordWindowSize || walk.waitingForPriority) return NO;
+    NSUInteger words = 0;
+    for (NSString *key in walk.inFlight) if (windowSource(walk, SGLyricsProviderFor(key))) words++;
+    // A sequential phase advances on its most recent reply or hedge. No timer crosses a word window.
+    if (!words) return !walk.hedgeTimer || ![walk.inFlight containsObject:walk.sequence.lastObject];
+    return words == walk.inFlight.count && SGLyricsProviderFor(walk.order[walk.index]).parallelWords &&
+        UIApplication.sharedApplication.applicationState == UIApplicationStateActive && !SGLyricsRecoveryPowerLimited();
+}
+
 static void step(SGLyricsWalk *walk) {
     if (!currentWalk(walk) || !pruneWalk(walk)) return;
     SGLyricsQuery *query = walk.query;
@@ -1490,8 +1517,19 @@ static void step(SGLyricsWalk *walk) {
     }
     BOOL earlierPending = walk.index < walk.order.count &&
         [walk.originalOrder indexOfObject:walk.order[walk.index]] < walk.lineRank;
+    if (walk.wordWindow && walk.lineRank != NSNotFound &&
+        (walk.terminal || (merged.wordTimed && !earlierPending))) {
+        for (NSString *key in walk.inFlight)
+            if ([walk.originalOrder indexOfObject:key] < walk.lineRank) return;
+    }
     if (walk.terminal || (merged.synced && merged.texts.count && merged.karaokeLines.count &&
         (!walk.typeFirst || (SGKaraokeLinesTiming(merged.karaokeLines) == SGKaraokeTimingWords && !earlierPending)))) {
+        if (walk.wordWindow && walk.inFlight.count) {
+            [walk.inFlight removeAllObjects];
+            playbackRequestEnded();
+            for (SGLyricsRequestContext *context in [walk.invocations copy]) [context cancelRequests];
+            if (!currentWalk(walk)) return;
+        }
         if (walk.inFlight.count) releaseAnswer(walk);
         else finish(walk);
         return;
@@ -1517,6 +1555,7 @@ static void step(SGLyricsWalk *walk) {
         if (!walk.inFlight.count) finish(walk);
         return;
     }
+    if (walk.wordWindow && walk.inFlight.count && !mayOverlap(walk)) return;
     SGLyricsProvider *provider = SGLyricsProviderFor(walk.order[walk.index++]);
     if (outrankedLineSource(walk, provider)) {
         step(walk);
@@ -1538,15 +1577,21 @@ static void step(SGLyricsWalk *walk) {
     [walk.inFlight addObject:provider.key];
     [walk.sequence addObject:provider.key];
     cancelTimer(walk.hedgeTimer);
-    __weak SGLyricsWalk *weakWalk = walk;
-    NSUInteger nextIndex = walk.index;
-    walk.hedgeTimer = afterSeconds(SGLyricsHedgeDelaySeconds, ^{
-        SGLyricsWalk *active = weakWalk;
-        if (active && currentWalk(active) && active.index == nextIndex &&
-            [active.inFlight containsObject:provider.key]) step(active);
-    });
-    [walk.invocations addObject:invokeWalk(provider, query, ^BOOL { return currentWalk(walk); }, ^(SGLyricsResult *fresh, BOOL failed, BOOL confirmedMiss) {
-        if (!ownsWalk(walk)) return;
+    walk.hedgeTimer = nil;
+    if (!windowSource(walk, provider)) {
+        __weak SGLyricsWalk *weakWalk = walk;
+        NSUInteger nextIndex = walk.index;
+        walk.hedgeTimer = afterSeconds(SGLyricsHedgeDelaySeconds, ^{
+            SGLyricsWalk *active = weakWalk;
+            if (active && currentWalk(active) && active.index == nextIndex &&
+                [active.inFlight containsObject:provider.key]) {
+                active.hedgeTimer = nil;
+                step(active);
+            }
+        });
+    }
+    SGLyricsRequestContext *context = invokeWalk(provider, query, ^BOOL { return currentWalk(walk); }, ^(SGLyricsResult *fresh, BOOL failed, BOOL confirmedMiss) {
+        if (!ownsWalk(walk) || ![walk.inFlight containsObject:provider.key]) return;
         [walk.inFlight removeObject:provider.key];
         if (!walk.inFlight.count) playbackRequestEnded();
         if (!currentWalk(walk)) return;
@@ -1556,7 +1601,12 @@ static void step(SGLyricsWalk *walk) {
             SGLyricsDropChoice(query.trackID, walk.picked);
         }
         if (acceptReply(walk, provider, fresh)) step(walk);
-    })];
+    });
+    // A cached or local reply may already have advanced or finished the walk inline.
+    if (![walk.inFlight containsObject:provider.key]) return;
+    if (!currentWalk(walk)) { [context cancelRequests]; return; }
+    [walk.invocations addObject:context];
+    if (windowSource(walk, provider) && mayOverlap(walk)) step(walk);
 }
 
 static void askAll(SGLyricsWalk *walk) {
@@ -1697,6 +1747,7 @@ static void launchWalk(SGLyricsWalk *walk, SGLyricsQuery *query) {
     NSInteger mode = SGInt(SGKeyLyricsAskMode, 1);
     walk.typeFirst = [selection[1] boolValue];
     walk.concurrent = mode == 2 && !chosen && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+    walk.wordWindow = mode == 1 && walk.typeFirst && !walk.concurrent;
     walk.started = [NSMutableSet set];
     walk.inFlight = [NSMutableSet set];
     walk.invocations = [NSMutableSet set];

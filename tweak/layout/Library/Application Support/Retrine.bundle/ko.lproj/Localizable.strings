@@ -1601,7 +1601,7 @@
 "settings.lyrics.ask_mode.order.subtitle" = "순서대로 요청하고 싱크가 있는 첫 가사를 찾으면 멈춥니다.";
 "settings.lyrics.ask_mode.title" = "요청 방식";
 "settings.lyrics.ask_mode.words" = "단어 단위 싱크 우선";
-"settings.lyrics.ask_mode.words.subtitle" = "순서대로 요청하며, 단어 단위 싱크를 찾는 동안 줄 단위 싱크 가사를 보여 줍니다.";
+"settings.lyrics.ask_mode.words.subtitle" = "최대 세 곳에 동시에 요청하고 설정한 우선순위를 따릅니다. 단어 단위 싱크를 찾는 동안 줄 단위 싱크 가사를 보여 줍니다.";
 "settings.lyrics.auto_translation.claude" = "Claude";
 "settings.lyrics.auto_translation.claude.note" = "본인 키로 가사를 Anthropic에 전송";
 "settings.lyrics.auto_translation.deepl" = "DeepL";
@@ -1842,6 +1842,7 @@
 "settings.lyricssources.lrclib.subtitle" = "줄 단위 싱크, 공개 대체 소스";
 "settings.lyricssources.petitlyrics.subtitle" = "단어 및 줄 단위 싱크, 일본 카탈로그";
 "settings.lyricssources.lyricsplus.subtitle" = "단어 단위 싱크 및 줄 단위 싱크, 여러 음원";
+"settings.lyricssources.openlyrics.subtitle" = "단어 및 줄 단위 싱크, Apple Music 포함";
 "settings.lyricssources.musixmatch.subtitle" = "Spotify 라이선스 카탈로그";
 "settings.lyricssources.netease.subtitle" = "단어 단위 싱크, 검열됨";
 "settings.lyricssources.offers.empty" = "가사가 있는 소스 없음";
