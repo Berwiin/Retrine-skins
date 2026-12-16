@@ -129,6 +129,11 @@
 "common.ok" = "OK";
 "common.on" = "Bật";
 "common.remove" = "Gỡ bỏ";
+"liked.confirm" = "Xóa %lu bài khỏi Bài hát đã thích?";
+"liked.failed" = "Không thể cập nhật các bài hát đã chọn.";
+"liked.queue_failed" = "Không thể xác nhận đã thêm bài hát vào hàng chờ. Hãy kiểm tra hàng chờ trước khi thử lại.";
+"liked.remove" = "Xóa khỏi Bài hát đã thích";
+"liked.selected" = "Đã chọn: %lu";
 "common.reset" = "Đặt lại";
 "common.save" = "Lưu";
 

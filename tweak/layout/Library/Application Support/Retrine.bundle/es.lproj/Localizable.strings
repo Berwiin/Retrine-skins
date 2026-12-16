@@ -160,6 +160,11 @@
 "common.on" = "Activado";
 
 "common.remove" = "Quitar";
+"liked.confirm" = "¿Quitar de Tus me gusta? (%lu)";
+"liked.failed" = "No se pudieron actualizar las canciones seleccionadas.";
+"liked.queue_failed" = "No se pudo confirmar si se añadieron las canciones. Revisa la cola antes de volver a intentarlo.";
+"liked.remove" = "Quitar de Tus me gusta";
+"liked.selected" = "Selección: %lu";
 
 "common.reset" = "Restablecer";
 
