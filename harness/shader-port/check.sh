@@ -24,5 +24,5 @@ xcrun clang -target "$(uname -m)-apple-ios26.0-macabi" -isysroot "$SDK" \
 home="$(mktemp -d)"
 trap 'rm -rf "$home"' EXIT
 TMPDIR="$home" CFFIXED_USER_HOME="$home" __CFPREFERENCES_AVOID_DAEMON=1 \
-    "$OUT/clover-store" "$home" "$HERE/fixtures/lyrics/workshop.json"
+    "$OUT/clover-store" "$home" "$HERE/fixtures/lyrics/workshop.json" "$HERE/../../tweak/CloverShaders"
 OUT="$OUT/lock" sh "$HERE/../now-playing/build.sh" --clover

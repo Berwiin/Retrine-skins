@@ -100,7 +100,41 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual((result.returncode, json.loads(result.stdout)["outcome"]), (3, "source_required"))
         self.assertFalse(self.out.exists())
 
-    def test_translator_sources_but_not_local_archives_invalidate_kit(self):
+    def test_all_variants_share_one_shader_pack(self):
+        stage = self.root / "stage"
+        bundle = self.root / "Retrine.bundle"
+        (bundle / "CloverShaders/Player").mkdir(parents=True)
+        (bundle / "CloverShaders/Player/demo.json").write_bytes(b"demo")
+        (bundle / "flags.plist").write_bytes(b"flags")
+        for variant in ("standard", "wireguard", "standard-driver", "wireguard-driver"):
+            prebuilt_kit.stage_bundle(stage, variant, bundle)
+        prebuilt_kit.pack(stage, self.kit, {"compiled_inputs_sha256": "0" * 64})
+        prebuilt_kit.verify_extract(self.kit, self.out)
+        shared = self.out / "CloverShaders/Player/demo.json"
+        self.assertEqual(list(self.out.rglob("demo.json")), [shared])
+        self.assertEqual(shared.read_bytes(), b"demo")
+        self.assertEqual(len(list(self.out.glob("tweak/*/Retrine.bundle/flags.plist"))), 4)
+
+    def test_incremental_bundle_keeps_unchanged_shaders_until_disabled(self):
+        bundle = self.root / "Retrine.bundle"
+        bundle.mkdir()
+        (bundle / "flags.plist").write_bytes(b"flags")
+
+        def sync(enabled):
+            subprocess.run(["bash", prebuilt_kit.ROOT / "scripts/sync-bundle.sh", bundle],
+                           env={**os.environ, "CLOVER": enabled}, check=True)
+
+        sync("1")
+        pack = bundle / "CloverShaders"
+        shader = next((pack / "Player").glob("*.json"))
+        with shader.open("rb") as original:
+            sync("1")
+            self.assertTrue(os.path.samestat(os.fstat(original.fileno()), shader.stat()))
+        sync("0")
+        self.assertFalse(pack.exists())
+        self.assertEqual((bundle / "flags.plist").read_bytes(), b"flags")
+
+    def test_shader_and_translator_sources_but_not_local_archives_invalidate_kit(self):
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         (self.root / ".gitignore").write_bytes((prebuilt_kit.ROOT / ".gitignore").read_bytes())
         crate = self.root / "vendor/clover-wgsl"
@@ -112,6 +146,12 @@ class ArchiveTests(unittest.TestCase):
         (crate / "build/ios/libclover_wgsl.a").write_bytes(b"local build")
         self.assertEqual(prebuilt_kit.compiled_inputs_sha256(self.root), before)
         source.write_text("pub fn translate() -> bool { true }")
+        self.assertNotEqual(prebuilt_kit.compiled_inputs_sha256(self.root), before)
+        shader = self.root / "tweak/CloverShaders/Player/demo.json"
+        shader.parent.mkdir(parents=True)
+        shader.write_text("first")
+        before = prebuilt_kit.compiled_inputs_sha256(self.root)
+        shader.write_text("updated")
         self.assertNotEqual(prebuilt_kit.compiled_inputs_sha256(self.root), before)
 
 
@@ -125,6 +165,7 @@ class CompatibilityTests(unittest.TestCase):
         self.write_ipa("9.9.9", "999", bytes([2]) * 16, bytes([6]) * 16)
         self.manifest = {"format_version": 1, "compiled_inputs_sha256": "0"*64, "pixie_companions": [], "files": {}}
         self.add("tweak/standard/spotifyglass.dylib", b"abc")
+        self.add("CloverShaders/Player/demo.json", b"demo")
 
     def write_ipa(self, version, build, main, shared):
         info = {"CFBundleShortVersionString": version, "CFBundleVersion": build,
@@ -155,6 +196,14 @@ class CompatibilityTests(unittest.TestCase):
     def test_new_identity_needs_source_only_for_profiled_build(self):
         self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, True, False), "source_required")
         self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, False, False), "ready")
+
+    def test_variant_without_shared_pack_cannot_assemble(self):
+        name = "CloverShaders/Player/demo.json"
+        del self.manifest["files"][name]
+        (self.kit / name).unlink()
+        (self.kit / "manifest.json").write_text(json.dumps(self.manifest))
+        with self.assertRaisesRegex(ValueError, "shared shader pack"):
+            prebuilt_kit.check_ipa(self.ipa, self.kit, False, False)
 
     def test_built_companions_serve_the_matching_ipa(self):
         target = Target("9.9.9", "999", bytes([2]) * 16, bytes([6]) * 16, True, "")

@@ -6,7 +6,8 @@ extern double harnessRate;
 extern int64_t cardDeadline;
 extern __weak dispatch_source_t cardTimer;
 extern void (^cardSnapshot)(UIImage *, NSError *);
-extern NSString *cardText;
+extern NSString *cardText, *cardCSS;
+extern NSBundle *cardBundle;
 extern UIImage *overBudget;
 
 static void deliverCard(UIImage *picture) {
@@ -100,11 +101,20 @@ void cloverChecks(void) {
     HARNESS_CHECK(artwork() && artwork() != initial);
     palette(@"next");
     HARNESS_CHECK(!finishMovie);
-    SGShaderPortLockPick().lockStyle = @{@"css":@"body{color:white;}"};
+    NSURL *bundle = [cacheRoot URLByAppendingPathComponent:@"Fonts.bundle"];
+    NSURL *fonts = [bundle URLByAppendingPathComponent:@"CloverShaders/Fonts"];
+    HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtURL:fonts withIntermediateDirectories:YES attributes:nil error:nil]);
+    cardBundle = [NSBundle bundleWithURL:bundle];
+    for (NSString *file in @[@"spacemono-regular.ttf", @"spacemono-bold.ttf", @"spacemono-italic.ttf"])
+        HARNESS_CHECK([file writeToURL:[fonts URLByAppendingPathComponent:file] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    SGShaderPortLockPick().lockStyle = @{@"css":@"body{color:white;}", @"fonts":@[@"Space Mono"]};
     harnessPlaying = YES;
     track(@"card", SGLockArtworkOff, nil, @[lineOf(@"First", 0, 10000), lineOf(@"Second", 10000, 20000)]);
     nativeInfo(nil);
     HARNESS_AWAIT(cardSnapshot != nil);
+    HARNESS_CHECK([cardCSS containsString:@"font-family:'Space Mono';font-weight:400;font-style:normal"]);
+    HARNESS_CHECK([cardCSS containsString:@"font-family:'Space Mono';font-weight:700;font-style:normal"]);
+    HARNESS_CHECK([cardCSS containsString:@"font-family:'Space Mono';font-weight:100 900;font-style:italic"]);
     HARNESS_CHECK(SGShaderPortLockOverride());
     int64_t normal = cardDeadline;
     harnessRate = 2;

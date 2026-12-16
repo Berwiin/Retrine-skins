@@ -3,9 +3,19 @@
 #import "../harness-wait.h"
 
 static NSURL *root;
+static NSBundle *resources, *app;
+NSBundle *SGResourceBundle(void) { return resources; }
+@interface NSBundle (ShaderFixture)
++ (NSBundle *)fixtureBundle;
+@end
+@implementation NSBundle (ShaderFixture)
++ (NSBundle *)fixtureBundle { return app; }
+@end
+#define mainBundle fixtureBundle
 #define NSSearchPathForDirectoriesInDomains(directory, domain, expand) @[root.path]
 #import "Shared/ShaderPort/SGShaderPortStore.m"
 #undef NSSearchPathForDirectoriesInDomains
+#undef mainBundle
 #import "Shared/ShaderPort/SGPortImport.m"
 NSData *CloverDraftPackage(NSData *zip, NSString **problem) { HARNESS_FAIL(@"unexpected draft"); }
 void SGPresentDark(UIViewController *controller) { HARNESS_FAIL(@"unexpected presentation"); }
@@ -19,9 +29,79 @@ SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale) {
     return (SGPortFrame){.size = size, .scale = scale};
 }
 
+static NSURL *makeFolder(NSURL *base, NSString *name) {
+    NSURL *url = [base URLByAppendingPathComponent:name isDirectory:YES];
+    HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtURL:url withIntermediateDirectories:YES attributes:nil error:nil]);
+    return url;
+}
+
+static void checkPack(NSString *path) {
+    resources = [NSBundle bundleWithURL:makeFolder(root, @"Retrine.bundle")];
+    NSURL *pack = [resources.resourceURL URLByAppendingPathComponent:@"CloverShaders"];
+    HARNESS_CHECK(pack && [NSFileManager.defaultManager createSymbolicLinkAtURL:pack
+        withDestinationURL:[NSURL fileURLWithPath:path] error:nil]);
+    SGShaderPortReloadLibrary();
+    NSMutableSet *images = [NSMutableSet set];
+    for (SGPortShader *shader in SGShaderPortLibrary()) {
+        if (shader.problem) HARNESS_FAIL(@"%@: %@", shader.name, shader.problem);
+        if ([shader.identifier isEqual:@"builtin:prism"]) continue;
+        if (shader.spot == SGShaderPortSpotLockScreen) {
+            HARNESS_CHECK([shader.lockStyle[@"css"] length]);
+        } else {
+            BOOL line = shader.spot == SGShaderPortSpotLyrics;
+            HARNESS_CHECK(shader.linePass == line);
+            HARNESS_CHECK([shader.source containsString:line ? @"cloverLineVertex(" : @"cloverVertex("]);
+            HARNESS_CHECK([shader.source containsString:line ? @"cloverLineFragment(" : @"cloverFragment("]);
+        }
+        for (NSURL *url in shader.imageFiles.allValues) {
+            HARNESS_CHECK([url checkResourceIsReachableAndReturnError:nil]);
+            [images addObject:url];
+        }
+    }
+    HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotPlayer).count == 164);
+    HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLyrics).count == 37);
+    HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLockScreen).count == 28);
+    HARNESS_CHECK(images.count == 12 && SGShaderPortFontFiles().count == 46);
+    NSLog(@"Bundled pack: 163 Player, 36 Lyrics, 27 Lock Screen, 12 images, 46 fonts");
+    HARNESS_CHECK([NSFileManager.defaultManager removeItemAtURL:pack error:nil]);
+}
+
+static void checkRoots(void) {
+    NSString *legacy = @"ChromaShaders", *current = @"CloverShaders";
+    HARNESS_CHECK(![NSFileManager.defaultManager fileExistsAtPath:[root URLByAppendingPathComponent:legacy].path]);
+    HARNESS_CHECK([SGShaderPortImportDir() isEqual:[root URLByAppendingPathComponent:current].path]);
+    app = [NSBundle bundleWithURL:makeFolder(root, @"Host.bundle")];
+    NSArray *bases = @[resources.resourceURL, app.resourceURL, resources.resourceURL, app.resourceURL, root, root];
+    NSArray *names = @[legacy, legacy, current, current, legacy, current];
+    NSMutableSet *expected = [NSMutableSet set];
+    for (NSUInteger i = 0; i < bases.count; i++) {
+        NSURL *dir = makeFolder(bases[i], names[i]);
+        NSString *title = [NSString stringWithFormat:@"Source%lu", (unsigned long)i];
+        NSURL *shader = [makeFolder(dir, @"Player") URLByAppendingPathComponent:@"Same.metal"];
+        HARNESS_CHECK([@"vertex fragment" writeToURL:shader atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+        NSData *sidecar = [NSJSONSerialization dataWithJSONObject:@{@"name":title} options:0 error:nil];
+        HARNESS_CHECK([sidecar writeToURL:[shader.URLByDeletingPathExtension URLByAppendingPathExtension:@"json"] atomically:YES]);
+        NSURL *fonts = makeFolder(dir, @"Fonts/Family");
+        NSURL *unique = [fonts URLByAppendingPathComponent:[title stringByAppendingPathExtension:@"otf"]];
+        NSURL *shared = [fonts URLByAppendingPathComponent:@"Family.ttf"];
+        HARNESS_CHECK([sidecar writeToURL:unique atomically:YES] && [sidecar writeToURL:shared atomically:YES]);
+        [expected addObject:unique.URLByResolvingSymlinksInPath];
+        [expected addObject:shared.URLByResolvingSymlinksInPath];
+        SGShaderPortReloadLibrary();
+        NSArray<SGPortShader *> *players = SGShaderPortShadersForSpot(SGShaderPortSpotPlayer);
+        HARNESS_CHECK(players.count == 2 && [players.lastObject.name isEqual:title]);
+        NSArray *files = SGShaderPortFontFiles();
+        HARNESS_CHECK(files.count == expected.count && [expected isEqual:[NSSet setWithArray:[files valueForKey:@"URLByResolvingSymlinksInPath"]]]);
+        [expected removeObject:shared.URLByResolvingSymlinksInPath];
+    }
+    NSLog(@"Shader and font precedence passed across six roots");
+}
+
 int main(int argc, char **argv) { @autoreleasepool {
-    if (argc != 3) return 2;
+    if (argc != 4) return 2;
     root = [NSURL fileURLWithPath:@(argv[1]) isDirectory:YES];
+    checkPack(@(argv[3]));
+    checkRoots();
     NSFileManager *manager = NSFileManager.defaultManager;
     NSURL *folder = [[NSURL fileURLWithPath:SGShaderPortImportDir()] URLByAppendingPathComponent:@"Player/Companion" isDirectory:YES];
     HARNESS_CHECK([manager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil]);
@@ -41,6 +121,10 @@ int main(int argc, char **argv) { @autoreleasepool {
     package[@"shader"][@"manifest"][@"images"] = @[@{@"slot":@0, @"file":@"image.png"}];
     NSURL *source = [root URLByAppendingPathComponent:@"Companion.json"];
     HARNESS_CHECK([[NSJSONSerialization dataWithJSONObject:package options:0 error:nil] writeToURL:source atomically:YES]);
+    NSURL *oldAsset = [makeFolder(root, @"ChromaShaders/Player/Companion") URLByAppendingPathComponent:@"image.png"];
+    HARNESS_CHECK([manager moveItemAtURL:asset toURL:oldAsset error:nil]);
+    HARNESS_CHECK([SGShaderPortRead(source, SGShaderPortSpotPlayer).imageFiles[@0] isEqual:oldAsset]);
+    HARNESS_CHECK([manager copyItemAtURL:oldAsset toURL:asset error:nil]);
     NSString *problem = nil;
     SGPortShader *installed = installFile(source, &problem);
     if (!installed) HARNESS_FAIL(@"install: %@", problem);

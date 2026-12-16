@@ -9,6 +9,10 @@
 @implementation SGPortShaderParam
 @end
 @implementation SGPortShader
+- (NSString *)source {
+    return _workshop ? SGPortContractSource(_source, NO) : _source;
+}
+
 - (BOOL)drawsBackground {
     return !self.linePass || self.backgroundPass;
 }
@@ -57,17 +61,51 @@ void SGShaderPortChanged(void) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:nil];
 }
 
-NSString *SGShaderPortImportDir(void) {
-    static NSString *dir;
+static NSString *const currentFolder = @"CloverShaders";
+static NSString *const legacyFolder = @"ChromaShaders";
+
+static NSURL *localRoot(NSString *name) {
+    static NSURL *documents;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSArray *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-        dir = [documents.firstObject stringByAppendingPathComponent:@"CloverShaders"];
+        NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+        documents = [NSURL fileURLWithPath:paths.firstObject isDirectory:YES];
     });
+    return [documents URLByAppendingPathComponent:name isDirectory:YES];
+}
+
+NSString *SGShaderPortImportDir(void) {
+    NSString *dir = localRoot(currentFolder).path;
     NSError *error = nil;
     if (![NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:&error])
         SGLog(@"shader port: cannot create import folder: %@", error);
     return dir;
+}
+
+static NSArray<NSURL *> *shaderRoots(void) {
+    NSMutableOrderedSet *roots = [NSMutableOrderedSet orderedSet];
+    NSURL *resources = SGResourceBundle().resourceURL;
+    NSURL *app = NSBundle.mainBundle.resourceURL;
+    NSArray *names = @[legacyFolder, currentFolder];
+    for (NSString *name in names) {
+        if (resources) [roots addObject:[resources URLByAppendingPathComponent:name isDirectory:YES].URLByResolvingSymlinksInPath];
+        if (app) [roots addObject:[app URLByAppendingPathComponent:name isDirectory:YES].URLByResolvingSymlinksInPath];
+    }
+    for (NSString *name in names) [roots addObject:localRoot(name)];
+    return roots.array;
+}
+
+NSArray<NSURL *> *SGShaderPortFontFiles(void) {
+    NSMutableDictionary *files = [NSMutableDictionary dictionary];
+    for (NSURL *root in shaderRoots()) {
+        NSURL *fonts = [root URLByAppendingPathComponent:@"Fonts" isDirectory:YES];
+        for (NSURL *url in [NSFileManager.defaultManager enumeratorAtURL:fonts includingPropertiesForKeys:nil
+            options:NSDirectoryEnumerationSkipsHiddenFiles errorHandler:nil]) {
+            if ([@[@"ttf", @"otf"] containsObject:url.pathExtension.lowercaseString])
+                files[url.lastPathComponent.lowercaseString] = url;
+        }
+    }
+    return files.allValues;
 }
 
 static SGShaderPortSpot spotOfFolder(NSString *folder) {
@@ -182,7 +220,7 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
             }
             return nil; // ordinary .metal sidecar
         }
-        source = shader.source = SGPortContractSource(body[@"msl"], NO);
+        source = shader.source = body[@"msl"];
         shader.workshop = YES;
         if ([body[@"id"] isKindOfClass:NSString.class] && [body[@"id"] length])
             shader.identifier = [@"workshop:" stringByAppendingString:body[@"id"]];
@@ -193,6 +231,8 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
     shader.scale = fminf(1, fmaxf(.2, sidecarFloat(meta, @"scale", 1)));
     shader.fps = fminf(120, fmaxf(1, sidecarFloat(meta, @"fps", 60)));
     shader.backgroundScale = fminf(1, fmaxf(.125, sidecarFloat(meta, @"backgroundScale", 1)));
+    // Only line shaders need normalized entry points during the synchronous library scan.
+    if (package && [source containsString:@"LineVertex"]) source = shader.source;
     shader.linePass = [source containsString:@"cloverLineVertex"] && [source containsString:@"cloverLineFragment"];
     NSDictionary *passes = [body[@"passes"] isKindOfClass:NSDictionary.class] ? body[@"passes"] : nil;
     shader.backgroundPass = shader.linePass && sidecarFloat(passes, @"background", [source containsString:@"cloverBackgroundVertex"]) != 0;
@@ -218,10 +258,14 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
             !assetStem.length || [assetStem hasPrefix:@"."] || ![assetStem.lastPathComponent isEqual:assetStem]) assetStem = stem;
         NSString *packageID = [body[@"id"] description];
         if (!packageID.length || ![packageID.lastPathComponent isEqual:packageID] || [packageID hasPrefix:@"."]) packageID = assetStem;
-        NSMutableArray *roots = [NSMutableArray arrayWithObject:folder];
+        NSMutableArray *roots = [NSMutableArray array];
 #if TARGET_OS_IOS || TARGET_OS_MACCATALYST
-        [roots insertObject:[NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Player"]] atIndex:0];
+        for (NSString *name in @[currentFolder, legacyFolder]) {
+            NSURL *player = [localRoot(name) URLByAppendingPathComponent:@"Player" isDirectory:YES];
+            if ([NSFileManager.defaultManager fileExistsAtPath:player.path]) [roots addObject:player];
+        }
 #endif
+        [roots addObject:folder];
         for (NSDictionary *image in meta[@"images"]) {
             if (![image isKindOfClass:NSDictionary.class]) continue;
             NSString *file = image[@"file"];
@@ -311,8 +355,7 @@ static void collect(NSURL *folder, BOOL root, NSMutableDictionary *byID) {
 static void scan(void) {
     NSMutableDictionary *byID = [NSMutableDictionary dictionary];
     NSString *dir = SGShaderPortImportDir();
-    collect([NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"CloverShaders"], YES, byID);
-    collect([NSURL fileURLWithPath:dir], YES, byID); // local updates win, even with a renamed file
+    for (NSURL *folder in shaderRoots()) collect(folder, YES, byID);
     NSMutableArray<SGPortShader *> *library = [byID.allValues mutableCopy];
     [library sortUsingComparator:^NSComparisonResult(SGPortShader *a, SGPortShader *b) {
         return [a.name localizedStandardCompare:b.name];

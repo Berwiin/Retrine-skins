@@ -26,7 +26,7 @@ from macho_inspect import MachO
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = (
-    "tweak/Sources/", "tweak/Makefile", "tweak/layout/", "extension/", "WireGuard/",
+    "tweak/Sources/", "tweak/Makefile", "tweak/layout/", "tweak/CloverShaders/", "extension/", "WireGuard/",
     "NativeDownloads/src/", "NativeDownloads/targets/", "NativeDownloads/tools/",
     "vendor/audio/", "vendor/clover-wgsl/", ":(glob)icons/*.png", "scripts/build-extension.sh", "scripts/whats-new.sh",
     "scripts/build-appgroups.sh", "scripts/add-icons.sh", "scripts/prebuilt_kit.py",
@@ -203,6 +203,8 @@ def check_ipa(ipa, kit, enable_pixie, enable_wireguard, check_inputs=False, *, e
     variant = "wireguard" if enable_wireguard else "standard"
     if f"tweak/{variant}/spotifyglass.dylib" not in manifest["files"]:
         raise ValueError("kit lacks requested variant")
+    if not any(name.startswith("CloverShaders/") for name in manifest["files"]):
+        raise ValueError("kit lacks shared shader pack")
     validation = subprocess.run([sys.executable, "-B", ROOT / "scripts/validate-ipa.py", ipa],
                                 capture_output=True)
     if validation.returncode:
@@ -285,6 +287,13 @@ def pack(stage, archive, extra):
         Path(str(archive) + ".sha256").write_text(f"{sha256(source)}  {archive.name}\n")
 
 
+def stage_bundle(stage, variant, bundle):
+    if variant == "standard":
+        shutil.copytree(bundle / "CloverShaders", stage / "CloverShaders")
+    shutil.copytree(bundle, stage / "tweak" / variant / "Retrine.bundle",
+                    ignore=shutil.ignore_patterns("CloverShaders"))
+
+
 def build(out, driver=False):
     """Compile everything a Linux assembly needs; macOS with Xcode, Theos and Go only."""
     sys.path.insert(0, str(ROOT / "NativeDownloads/tools"))
@@ -311,7 +320,7 @@ def build(out, driver=False):
             target.mkdir(parents=True)
             shutil.copy(ROOT / "tweak/.theos/obj/spotifyglass.dylib", target)
             bundle, = (ROOT / "tweak/.theos/_").rglob("Library/Application Support/Retrine.bundle")
-            shutil.copytree(bundle, target / "Retrine.bundle")
+            stage_bundle(stage, variant, bundle)
             if wireguard:
                 (stage / "wireguard").mkdir(exist_ok=True)
                 shutil.copy(ROOT / "WireGuard/build/libsgwg.dylib", stage / "wireguard")

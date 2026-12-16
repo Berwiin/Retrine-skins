@@ -83,6 +83,7 @@ sg-clover:
 
 after-stage::
 	@cp $(SG_CLOVER)/THIRD_PARTY_LICENSES.txt "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/Clover-THIRD_PARTY_LICENSES.txt"
+	@cp -R CloverShaders "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/"
 else
 spotifyglass_FILES := $(filter-out Sources/Shared/ShaderPort/% Sources/Redesigned/ShaderPort/%,$(spotifyglass_FILES))
 endif

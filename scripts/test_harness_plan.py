@@ -183,6 +183,7 @@ class BuildInputSelection(unittest.TestCase):
 
     def test_clover_host_checks_cover_rust_and_native_inputs(self):
         for path in ("vendor/clover-wgsl/src/lib.rs", "vendor/clover-wgsl/Cargo.lock",
+                     "tweak/CloverShaders/Fonts/bungee/OFL.txt",
                      "tweak/Sources/Shared/ShaderPort/SGPortRenderer.m", "tweak/Sources/Shared/ShaderPort/Draft.m"):
             with self.subTest(path=path):
                 self.assertIn("Clover shaders", planner.selected_for(path, self.index))

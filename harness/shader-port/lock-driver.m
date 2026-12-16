@@ -1,6 +1,9 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 
+NSBundle *cardBundle;
+NSBundle *SGResourceBundle(void) { return cardBundle; }
+
 int64_t cardDeadline;
 __weak dispatch_source_t cardTimer;
 static dispatch_time_t cueTime(dispatch_time_t start, int64_t delta) {
@@ -18,7 +21,7 @@ static void armCue(dispatch_source_t source, dispatch_time_t at, uint64_t repeat
 #undef dispatch_source_set_timer
 
 void (^cardSnapshot)(UIImage *, NSError *);
-NSString *cardText;
+NSString *cardText, *cardCSS;
 @interface CardWebView : UIView
 @property (nonatomic, weak) id<WKNavigationDelegate> navigationDelegate;
 @end
@@ -33,6 +36,7 @@ NSString *cardText;
 - (void)callAsyncJavaScript:(NSString *)script arguments:(NSDictionary *)arguments inFrame:(id)frame
              inContentWorld:(id)world completionHandler:(void (^)(id, NSError *))reply {
     cardText = arguments[@"d"][@"line"];
+    if ([arguments[@"setup"] isKindOfClass:NSDictionary.class]) cardCSS = arguments[@"setup"][@"css"];
     reply(@640, nil);
 }
 - (void)takeSnapshotWithConfiguration:(id)config completionHandler:(void (^)(UIImage *, NSError *))reply {

@@ -3,5 +3,6 @@
 #define SGFlag(k,f) f
 #define SGL(key,english) english
 #define SGPrefsChanged()
+static inline NSBundle *SGResourceBundle(void) { return nil; }
 #import "../../harness-fail.h"
 #define CHECK HARNESS_CHECK

@@ -86,12 +86,7 @@ cp "$ROOT/tweak/.theos/obj/spotifyglass.dylib" "$DYLIB"
 install_name_tool -change /Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate \
   @rpath/CydiaSubstrate.framework/CydiaSubstrate "$DYLIB" 2>/dev/null
 
-# The license notice tweak/Makefile stages beside the strings, which a cache unpacked from a build
-# without WireGuard lacks; a build without it carries no notice.
-rsync -a --delete --exclude=flags.plist "$ROOT/tweak/layout/Library/Application Support/Retrine.bundle/" "$APP/Retrine.bundle/"
-if [ "${CLOVER:-1}" = 1 ]; then
-  cp "$ROOT/vendor/clover-wgsl/THIRD_PARTY_LICENSES.txt" "$APP/Retrine.bundle/Clover-THIRD_PARTY_LICENSES.txt"
-fi
+bash "$ROOT/scripts/sync-bundle.sh" "$APP/Retrine.bundle"
 NOTICE="$APP/Retrine.bundle/WireGuard-THIRD_PARTY_LICENSES.txt"
 if [ "$WIREGUARD" = 1 ]; then
   cp "$ROOT/WireGuard/THIRD_PARTY_LICENSES.txt" "$NOTICE"

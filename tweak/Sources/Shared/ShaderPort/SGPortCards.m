@@ -39,19 +39,17 @@ void SGPortCardsReset(void) {
 static NSDictionary *setupFor(NSDictionary *style, UIImage *image) {
     NSMutableString *css = [NSMutableString string];
     NSArray *fonts = style[@"fonts"];
-    NSURL *root = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"CloverShaders/Fonts"];
     if ([fonts isKindOfClass:NSArray.class] && fonts.count) {
-        for (NSURL *url in [NSFileManager.defaultManager enumeratorAtURL:root includingPropertiesForKeys:nil options:0 errorHandler:nil]) {
-            if (![@[@"ttf",@"otf"] containsObject:url.pathExtension.lowercaseString]) continue;
-            NSString *file = url.lastPathComponent.stringByDeletingPathExtension;
+        for (NSURL *url in SGShaderPortFontFiles()) {
+            NSString *file = url.lastPathComponent.stringByDeletingPathExtension.lowercaseString;
             for (NSString *family in fonts) {
                 if (![family isKindOfClass:NSString.class] || !family.length ||
-                    ![[file componentsSeparatedByString:@"-"].firstObject isEqual:[family stringByReplacingOccurrencesOfString:@" " withString:@""]]) continue;
+                    ![[file componentsSeparatedByString:@"-"].firstObject isEqual:[family.lowercaseString stringByReplacingOccurrencesOfString:@" " withString:@""]]) continue;
                 NSData *font = [NSData dataWithContentsOfURL:url];
                 if (!font.length) continue;
                 [css appendFormat:@"@font-face{font-family:'%@';font-weight:%@;font-style:%@;src:url(data:font/ttf;base64,%@)}",
-                    family, [file containsString:@"Bold"] ? @"700" : [file containsString:@"Regular"] ? @"400" : @"100 900",
-                    [file containsString:@"Italic"] ? @"italic" : @"normal", [font base64EncodedStringWithOptions:0]];
+                    family, [file containsString:@"bold"] ? @"700" : [file containsString:@"regular"] ? @"400" : @"100 900",
+                    [file containsString:@"italic"] ? @"italic" : @"normal", [font base64EncodedStringWithOptions:0]];
                 break;
             }
         }

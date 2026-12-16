@@ -74,7 +74,7 @@ if [ "$TWEAK" = 1 ]; then
   # The Info.plist keys pipeline.sh merges in (UIDesignRequiresCompatibility off among them), the same way.
   python3 -B "$ROOT/scripts/merge-overlay.py" --apply "$ROOT/plist/liquid-glass.plist" "$APP/Info.plist"
   "$ROOT/scripts/add-icons.sh" "$APP"
-  rsync -a --delete --exclude=flags.plist "$ROOT/tweak/layout/Library/Application Support/Retrine.bundle/" "$APP/Retrine.bundle/"
+  bash "$ROOT/scripts/sync-bundle.sh" "$APP/Retrine.bundle"
   python3 -B "$ROOT/scripts/extract-flags.py" "$IN" -o "$APP/Retrine.bundle/flags.plist"
   if [ "${WIREGUARD:-0}" = 1 ]; then
     cp "$ROOT/WireGuard/THIRD_PARTY_LICENSES.txt" "$APP/Retrine.bundle/WireGuard-THIRD_PARTY_LICENSES.txt"

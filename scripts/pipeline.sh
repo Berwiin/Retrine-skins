@@ -163,6 +163,9 @@ else
   STAGE="$(find "$ROOT/tweak/.theos/_" -type d -path '*/Library/Application Support/Retrine.bundle')"
 fi
 cp -R "$STAGE" "$WORK/Retrine.bundle"
+if [ -n "$PREBUILT" ]; then
+  cp -R "$PREBUILT/CloverShaders" "$WORK/Retrine.bundle/"
+fi
 python3 -B "$ROOT/scripts/extract-flags.py" "$IN" -o "$WORK/Retrine.bundle/flags.plist"
 FILES=("$TWEAK_DYLIB" "$WORK/Retrine.bundle")
 [ "$WITH_FLEX" = 1 ] && FILES+=("$FLEX_DEB")
