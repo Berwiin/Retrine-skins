@@ -32,6 +32,14 @@ static CGFloat stored(NSDictionary *look, NSString *name, CGFloat fallback, CGFl
     return [value isKindOfClass:NSNumber.class] ? held([value doubleValue], least, most) : fallback;
 }
 
+static SGRLyricsMotion motionChoice(id value) {
+    if ([value isKindOfClass:NSNumber.class]) {
+        if ([value isEqualToNumber:@(SGRLyricsMotionNatural)]) return SGRLyricsMotionNatural;
+        if ([value isEqualToNumber:@(SGRLyricsMotionExpressive)]) return SGRLyricsMotionExpressive;
+    }
+    return SGRLyricsMotionDefault;
+}
+
 SGRLyricsLook SGRLyricsLookNow(void) {
     SGRLyricsLook look = presets[0];
     NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGRKeyLyricsLook];
@@ -41,6 +49,7 @@ SGRLyricsLook SGRLyricsLookNow(void) {
     look.blur = stored(saved, @"blur", look.blur, kLeast.blur, kMost.blur);
     look.glow = stored(saved, @"glow", look.glow, kLeast.glow, kMost.glow);
     look.wave = stored(saved, @"wave", look.wave, kLeast.wave, kMost.wave);
+    look.motion = motionChoice(saved[@"motion"]);
     return look;
 }
 
@@ -51,6 +60,7 @@ void SGRSetLyricsLook(SGRLyricsLook look, id changer) {
         @"blur": @(held(look.blur, kLeast.blur, kMost.blur)),
         @"glow": @(held(look.glow, kLeast.glow, kMost.glow)),
         @"wave": @(held(look.wave, kLeast.wave, kMost.wave)),
+        @"motion": @(motionChoice(@(look.motion))),
     } forKey:SGRKeyLyricsLook];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsLookDidChangeNotification object:changer];
 }

@@ -1747,6 +1747,10 @@
 "settings.lyricslook.format.percent" = "%.0f%%";
 "settings.lyricslook.format.pt" = "%.0f pt";
 "settings.lyricslook.glow.title" = "Phát sáng";
+"settings.lyricslook.motion.choice" = "Chuyển động từ: %@";
+"settings.lyricslook.motion.default" = "Mặc định";
+"settings.lyricslook.motion.expressive" = "Biểu cảm";
+"settings.lyricslook.motion.natural" = "Tự nhiên";
 "settings.lyricslook.place.default" = "Mặc định";
 "settings.lyricslook.place.footer" = "Mặc định dùng Cỡ chữ. Phần trăm chỉ thay đổi riêng vị trí đó.";
 "settings.lyricslook.place.full_screen" = "Ngang và toàn màn hình";

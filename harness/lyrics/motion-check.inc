@@ -1,3 +1,5 @@
+#import "Redesigned/Lyrics/SGRKaraokeInternal.h"
+
 extern NSNumber *SGHarnessReducedMotion;
 
 @interface SGRKaraokeView (MotionCheck)
@@ -17,15 +19,141 @@ static CAAnimation *motionFor(CALayer *layer, NSString *path) {
     return nil;
 }
 
+static UIView *firstMotionWord(SGRKaraokeLineView *row) {
+    return [[row valueForKey:@"words"] firstObject];
+}
+
+static void wordMotionChecks(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setObject:@{@"size": @32} forKey:SGRKeyLyricsLook];
+    SGRLyricsLook look = SGRLyricsLookNow();
+    SGRKaraokeStyle *style = [[SGRKaraokeStyle alloc] initWithSize:32 order:@[@(SGRLyricsTextLyrics)]
+                                                    pronunciation:NO translation:NO romanised:NO];
+    SGRKaraokeLineView *(^render)(SGKaraokeLine *, double) = ^(SGKaraokeLine *line, double ms) {
+        SGRKaraokeLineView *row = [[SGRKaraokeLineView alloc] initWithLine:line width:400 style:style under:nil
+                                                                   blurred:NO sweepsEstimates:YES];
+        row.traitOverrides.displayScale = 2;
+        row.active = YES;
+        [row showTime:ms];
+        return row;
+    };
+    SGKaraokeLine *held = sungLine(0, @"Hold");
+    held.timing = SGKaraokeTimingWords;
+    held.words.firstObject.end = held.end = 2400;
+    CGAffineTransform original = firstMotionWord(render(held, 3400)).transform;
+    check(look.motion == SGRLyricsMotionDefault && original.ty == -2.5 && original.a == 1,
+          @"a pre-motion look keeps the original unscaled spring");
+    look.motion = SGRLyricsMotionNatural;
+    SGRSetLyricsLook(look, nil);
+    SGKaraokeLine *mixed = sungLine(0, @"Go hold go go go");
+    mixed.timing = SGKaraokeTimingWords;
+    mixed.words[0].end = 160;
+    mixed.words[1].end = 2900;
+    for (NSUInteger i = 2; i < mixed.words.count; i++) {
+        mixed.words[i].start = 2900 + (i - 2) * 160;
+        mixed.words[i].end = mixed.words[i].start + 160;
+    }
+    mixed.end = mixed.words.lastObject.end;
+    SGRKaraokeLineView *phrase = render(mixed, 160);
+    CGAffineTransform shortRise = firstMotionWord(phrase).transform;
+    [phrase showTime:3220];
+    NSArray<UIView *> *words = [phrase valueForKey:@"words"];
+    CGAffineTransform fast = words[3].transform;
+    held.backing = sungLine(0, @"Echo");
+    held.backing.timing = SGKaraokeTimingWords;
+    held.backing.words.firstObject.end = held.backing.end = 2400;
+    SGRKaraokeLineView *natural = render(held, 1200);
+    CGAffineTransform lead = firstMotionWord(natural).transform;
+    CGAffineTransform backing = firstMotionWord([natural valueForKey:@"backing"]).transform;
+    check(lead.ty < shortRise.ty && shortRise.ty < fast.ty && fast.ty < 0 &&
+          lead.a > shortRise.a && shortRise.a > fast.a, @"Natural softens equal short notes more in a rapid cluster after a hold");
+    check(lead.ty < backing.ty && backing.ty < 0 && lead.a > backing.a, @"backing words move less than the lead");
+    [natural showTime:2650];
+    CGFloat settling = firstMotionWord(natural).transform.ty;
+    [natural showTime:3000];
+    check(lead.ty < settling && settling < 0 && CGAffineTransformIsIdentity(firstMotionWord(natural).transform)
+          && isinf([natural nextMotionAt:3000]), @"a held note settles and releases the display clock");
+    [natural showTime:1200];
+    check(CGAffineTransformEqualToTransform(firstMotionWord(natural).transform, lead), @"backward seek restores the held pose");
+    look.motion = SGRLyricsMotionExpressive;
+    SGRSetLyricsLook(look, nil);
+    SGRKaraokeLineView *expressive = render(held, 1200);
+    CGAffineTransform peak = firstMotionWord(expressive).transform;
+    check(peak.ty < lead.ty && peak.a > lead.a && SGRLyricsLookNow().size == 32,
+          @"Expressive enhances a long note without changing text size");
+    [expressive showTime:3000];
+    CGFloat tail = firstMotionWord(expressive).transform.ty;
+    check(peak.ty < tail && tail < 0 && [expressive nextMotionAt:3000] == 3000,
+          @"Expressive keeps the clock moving past Natural's landing");
+    [expressive showTime:3400];
+    check(CGAffineTransformIsIdentity(firstMotionWord(expressive).transform) && isinf([expressive nextMotionAt:3400]),
+          @"the extended tail releases the clock after landing");
+    [expressive showTime:1200];
+    SGHarnessReducedMotion = @YES;
+    [expressive showTime:1400];
+    UIView *word = firstMotionWord(expressive);
+    BOOL still = CGAffineTransformIsIdentity(word.transform);
+    for (UIView *letter in [[word valueForKey:@"lit"] subviews]) still &= CGAffineTransformIsIdentity(letter.transform);
+    check(still, @"enabling Reduce Motion lands the active word and its letters");
+    SGHarnessReducedMotion = @NO;
+    held.timing = SGKaraokeTimingLine;
+    CGAffineTransform estimated = firstMotionWord(render(held, 1200)).transform;
+    check(estimated.ty > lead.ty && estimated.a == 1, @"estimated words avoid long-note emphasis");
+    [defaults removeObjectForKey:SGRKeyLyricsLook];
+}
+
+static void cueChecks(UIView *host) {
+    SGRKaraokeBreakView *cue = [[SGRKaraokeBreakView alloc] initWithFont:[UIFont systemFontOfSize:32]];
+    cue.traitOverrides.displayScale = 2;
+    cue.frame = CGRectMake(0, 0, 320, 44);
+    [host addSubview:cue];
+    NSArray<CALayer *> *dots = [cue valueForKey:@"dots"];
+    CALayer *group = [cue valueForKey:@"group"];
+    NSUInteger (^litAt)(double) = ^NSUInteger(double ms) {
+        [cue showTime:ms running:NO at:CACurrentMediaTime()];
+        [CATransaction flush];
+        NSUInteger mask = 0;
+        for (NSUInteger i = 0; i < dots.count; i++)
+            if (dots[i].presentationLayer.opacity > 0.95) mask |= 1 << i;
+        return mask;
+    };
+    [cue playFrom:1000 to:21000];
+    check(litAt(18000) == 0 && group.presentationLayer.opacity > 0.95 && litAt(18600) == 1 &&
+          litAt(19200) == 3 && litAt(19800) == 7 && group.presentationLayer.opacity > 0.95,
+          @"a long break saves three distinct cues for the lead-in");
+    litAt(20500);
+    check(group.presentationLayer && group.presentationLayer.opacity < 0.01, @"the cue is gone at row collapse");
+    double halfSpeedFrameMs = 500.0 / 120;
+    litAt(18380);
+    float first = dots.firstObject.presentationLayer.opacity;
+    litAt(18380 + halfSpeedFrameMs);
+    float second = dots.firstObject.presentationLayer.opacity;
+    litAt(18380 + 2 * halfSpeedFrameMs);
+    check(first < second && second < dots.firstObject.presentationLayer.opacity,
+          @"the first cue advances on consecutive 120 Hz frames at half speed");
+    litAt(18380);
+    check(fabs(dots.firstObject.presentationLayer.opacity - first) < 0.001,
+          @"a paused seek of less than ten milliseconds rewinds the visible cue");
+    cue.rightToLeft = YES;
+    [cue playFrom:1000 to:8000];
+    SGHarnessReducedMotion = @YES;
+    check(litAt(5600) == 4 && litAt(6200) == 6 && litAt(6800) == 7 && litAt(5600) == 4 &&
+          CATransform3DIsIdentity(group.presentationLayer.transform),
+          @"RTL cues rewind in reading order without scaling under Reduce Motion");
+    SGHarnessReducedMotion = @NO;
+    [cue removeFromSuperview];
+}
+
 static void motionChecks(UIWindow *window) {
     extern void SGHarnessPause(BOOL);
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    NSArray *keys = @[SGRKeyLyricsTranslation, SGRKeyLyricsTextOrder, SGRKeyLyricsPronunciation, SGKeyLyricsRomanised];
+    NSArray *keys = @[SGRKeyLyricsTranslation, SGRKeyLyricsTextOrder, SGRKeyLyricsPronunciation, SGKeyLyricsRomanised, SGRKeyLyricsLook];
     NSDictionary *saved = [defaults dictionaryWithValuesForKeys:keys];
     [defaults setObject:@[@"lyrics", @"pronunciation", @"translation"] forKey:SGRKeyLyricsTextOrder];
     for (NSString *key in @[SGRKeyLyricsTranslation, SGRKeyLyricsPronunciation, SGKeyLyricsRomanised])
         [defaults setBool:NO forKey:key];
     SGHarnessReducedMotion = @NO;
+    wordMotionChecks();
     SGHarnessPlayingTrack = @"motion";
     SGKaraokeLine *first = sungLine(84000, @"First");
     first.translation = @"Uno";
@@ -44,6 +172,7 @@ static void motionChecks(UIWindow *window) {
     UIViewController *root = [UIViewController new];
     window.rootViewController = root;
     [window makeKeyAndVisible];
+    cueChecks(root.view);
     SGRKaraokeView *view = [[SGRKaraokeView alloc] initWithFrame:CGRectMake(0, 0, 560, 320)];
     view.traitOverrides.displayScale = 2;
     [root.view addSubview:view];

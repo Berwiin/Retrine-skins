@@ -185,7 +185,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     UIScrollView *_strip;          // the presets, scrolled sideways when they do not all fit
     NSArray<UIButton *> *_chips;
     UIButton *_adjust;             // the sliders' button, after the last preset
-    UIButton *_drawingStyle;
+    UIButton *_drawingStyle, *_motion;
     UILabel *_note;
     UISelectionFeedbackGenerator *_feedback;
     BOOL _appeared, _showChosen;
@@ -235,6 +235,9 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     _drawingStyle = [UIButton buttonWithType:UIButtonTypeSystem];
     _drawingStyle.showsMenuAsPrimaryAction = YES;
     [_header addSubview:_drawingStyle];
+    _motion = [UIButton buttonWithType:UIButtonTypeSystem];
+    _motion.showsMenuAsPrimaryAction = YES;
+    [_header addSubview:_motion];
     [_header addSubview:_note];
     _feedback = [UISelectionFeedbackGenerator new];
     [self showLook];
@@ -249,7 +252,25 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
                            SGRLyricsStyleName(SGRLyricsStyleNow())];
     _drawingStyle.configuration = chipConfiguration(styleTitle, @"textformat", NO);
     _drawingStyle.menu = SGRLyricsStyleMenu(SGL(@"settings.lyricsstyle.menu", @"Lyrics Style"));
-    NSInteger chosen = SGRLyricsLookPresetIndex(SGRLyricsLookNow());
+    SGRLyricsLook look = SGRLyricsLookNow();
+    NSArray<NSString *> *motions = @[SGL(@"settings.lyricslook.motion.default", @"Default"),
+                                    SGL(@"settings.lyricslook.motion.natural", @"Natural"),
+                                    SGL(@"settings.lyricslook.motion.expressive", @"Expressive")];
+    NSString *title = [NSString stringWithFormat:SGL(@"settings.lyricslook.motion.choice", @"Word motion: %@"), motions[look.motion]];
+    _motion.configuration = chipConfiguration(title, @"waveform", NO);
+    NSMutableArray<UIAction *> *choices = [NSMutableArray array];
+    for (NSInteger i = 0; i < (NSInteger)motions.count; i++) {
+        UIAction *action = [UIAction actionWithTitle:motions[i] image:nil identifier:nil handler:^(UIAction *sender) {
+            SGRLyricsLook current = SGRLyricsLookNow();
+            if (current.motion == i) return;
+            current.motion = (SGRLyricsMotion)i;
+            SGRSetLyricsLook(current, sender);
+        }];
+        action.state = look.motion == i ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [choices addObject:action];
+    }
+    _motion.menu = [UIMenu menuWithChildren:choices];
+    NSInteger chosen = SGRLyricsLookPresetIndex(look);
     NSArray<NSString *> *names = SGRLyricsLookPresetNames();
     for (UIButton *chip in _chips) {
         BOOL lit = chip.tag == chosen;
@@ -270,9 +291,12 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
 
 - (void)chipTapped:(UIButton *)chip {
     NSUInteger i = (NSUInteger)chip.tag;
-    if (SGRLyricsLookPresetIndex(SGRLyricsLookNow()) == (NSInteger)i) return;
+    SGRLyricsLook current = SGRLyricsLookNow();
+    if (SGRLyricsLookPresetIndex(current) == (NSInteger)i) return;
     [_feedback selectionChanged];
-    SGRSetLyricsLook(SGRLyricsLookPreset(i), self);
+    SGRLyricsLook preset = SGRLyricsLookPreset(i);
+    preset.motion = current.motion;
+    SGRSetLyricsLook(preset, self);
 }
 
 - (void)adjustTapped {
@@ -319,8 +343,10 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     _showChosen = NO;
     CGFloat styleHeight = MAX(44, ceil([_drawingStyle sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height));
     _drawingStyle.frame = CGRectMake(inset, CGRectGetMaxY(_strip.frame) + kStripGap, inner, styleHeight);
+    CGFloat motionHeight = MAX(44, ceil([_motion sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height));
+    _motion.frame = CGRectMake(inset, CGRectGetMaxY(_drawingStyle.frame) + kStripGap, inner, motionHeight);
     CGFloat noteHeight = _note.text.length ? ceil([_note sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height) : 0;
-    _note.frame = CGRectMake(inset, CGRectGetMaxY(_drawingStyle.frame) + kNoteGap, inner, noteHeight);
+    _note.frame = CGRectMake(inset, CGRectGetMaxY(_motion.frame) + kNoteGap, inner, noteHeight);
     CGSize size = CGSizeMake(width, CGRectGetMaxY(_note.frame));
     if (CGSizeEqualToSize(_header.bounds.size, size)) return;
     _header.frame = (CGRect){CGPointZero, size};

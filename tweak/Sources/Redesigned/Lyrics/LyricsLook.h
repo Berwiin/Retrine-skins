@@ -5,12 +5,19 @@
 #import <UIKit/UIKit.h>
 #import "Shared/Lyrics/Lyrics.h"
 
-// size and spacing in points; blur, glow and wave as shares of Apple Music's, 1 being theirs and 0 none.
+typedef NS_ENUM(NSInteger, SGRLyricsMotion) {
+    SGRLyricsMotionDefault,
+    SGRLyricsMotionNatural,
+    SGRLyricsMotionExpressive,
+};
+
+// Size and spacing in points; blur, glow and wave as shares of the original. Motion is independent of the five sliders.
 typedef struct {
     CGFloat size, spacing, blur, glow, wave;
+    SGRLyricsMotion motion;
 } SGRLyricsLook;
 
-// The five as one dictionary; unset is the first preset, Apple Music's.
+// One dictionary; unset is the first preset with default motion.
 #define SGRKeyLyricsLook @"spotifyglass.redesign.lyricsLook"
 
 // Posted on the main queue when the look changes; the object is whoever changed it, nil for none named.

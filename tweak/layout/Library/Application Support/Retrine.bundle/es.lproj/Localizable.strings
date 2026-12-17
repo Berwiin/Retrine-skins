@@ -1825,6 +1825,10 @@
 "settings.lyricslook.format.percent" = "%.0f%%";
 "settings.lyricslook.format.pt" = "%.0f pt";
 "settings.lyricslook.glow.title" = "Brillo";
+"settings.lyricslook.motion.choice" = "Movimiento: %@";
+"settings.lyricslook.motion.default" = "Predeterminado";
+"settings.lyricslook.motion.expressive" = "Expresivo";
+"settings.lyricslook.motion.natural" = "Natural";
 "settings.lyricslook.place.default" = "Predeterminado";
 "settings.lyricslook.place.footer" = "Predeterminado usa Tamaño de texto. Un porcentaje cambia solo ese lugar.";
 "settings.lyricslook.place.full_screen" = "Horizontal y pantalla completa";

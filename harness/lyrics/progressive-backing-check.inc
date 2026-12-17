@@ -85,8 +85,8 @@ static void progressiveBackingChecks(UIWindow *window) {
     check((row(0).accessibilityTraits & UIAccessibilityTraitSelected) && (row(1).accessibilityTraits & UIAccessibilityTraitSelected),
           @"a paused scrub selects both overlapping rows before the new display link's first callback");
     scrub(8050);
-    check((row(0).accessibilityTraits & UIAccessibilityTraitSelected) && (row(1).accessibilityTraits & UIAccessibilityTraitSelected),
-          @"unset preference keeps the overlap selected on the first tick of a small paused scrub past the lead's end");
+    check(row(0) && !(row(0).accessibilityTraits & UIAccessibilityTraitSelected) && (row(1).accessibilityTraits & UIAccessibilityTraitSelected),
+          @"a paused scrub past the backing's end selects only the response on the first tick");
     scrub(1000);
     void (^toggle)(BOOL) = ^(BOOL on) {
         UIView *old = row(0);

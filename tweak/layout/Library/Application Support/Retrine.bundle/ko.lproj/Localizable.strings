@@ -1829,6 +1829,10 @@
 "settings.lyricslook.format.percent" = "%.0f%%";
 "settings.lyricslook.format.pt" = "%.0f pt";
 "settings.lyricslook.glow.title" = "발광";
+"settings.lyricslook.motion.choice" = "단어 움직임: %@";
+"settings.lyricslook.motion.default" = "기본";
+"settings.lyricslook.motion.expressive" = "풍부하게";
+"settings.lyricslook.motion.natural" = "자연스럽게";
 "settings.lyricslook.place.default" = "기본";
 "settings.lyricslook.place.footer" = "기본값은 ‘텍스트 크기’ 설정을 따릅니다. 백분율을 고르면 해당 위치의 크기만 바뀝니다.";
 "settings.lyricslook.place.full_screen" = "가로 및 전체 화면";

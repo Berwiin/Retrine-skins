@@ -152,6 +152,12 @@ static void readerChecks(UIWindow *window) {
         BOOL hold = [view lineUnder:touch] == moving;
         SGHarnessTap *tapAt = [SGHarnessTap new];
         tapAt.point = [scroll convertPoint:touch toView:nil];
+        NSInteger before = SGKaraokePositionMs();
+        SGHarnessPlayingTrack = @"reader-next";
+        [view tapped:tapAt];
+        check(SGKaraokePositionMs() == before && ![moving accessibilityActivate],
+              @"neither tap nor VoiceOver seeks the new track before its first display tick");
+        SGHarnessPlayingTrack = @"reader-a";
         [view tapped:tapAt];
         check(hold && SGKaraokePositionMs() == lines[2].start,
               @"hold and tap target the displayed verse, not its neighbour's destination");

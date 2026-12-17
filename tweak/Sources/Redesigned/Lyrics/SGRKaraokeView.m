@@ -77,7 +77,10 @@ static const NSTimeInterval kBrowseFade = 0.18;
 static const CGFloat kFuriganaShare = 0.36, kNoteShare = 0.48;
 static const NSTimeInterval kAwakeAfterPause = 5;   // Keep screen on lets the screen lock this long into a pause
 static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how long until it follows the song again
-static const double kClockSnapMs = 250, kClockPull = 0.08;
+static const double kClockSnapMs = 250;
+static const CFTimeInterval kClockEaseSeconds = 0.2;
+static const NSTimeInterval kPlacementSeconds = 0.7, kCascadeStepSeconds = 0.04, kCascadeMaxSeconds = 0.3;
+static const NSTimeInterval kReturnAdjustmentSeconds = 0.3;
 // After a tap seeks to a line, the clock holds at it until the player reports a position this near it,
 // or for this long at the most: the player takes a few frames to report a seek.
 static const double kSeekNearMs = 500;
@@ -118,6 +121,10 @@ typedef struct {
     NSInteger last, sung[kMostSung];
     NSUInteger count;
 } SGRVoiceBoundary;
+
+static NSInteger leadingVoice(const SGRVoiceBoundary *at) {
+    return at->count ? at->sung[0] : at->last;
+}
 
 static int compareVoiceEvents(const void *a, const void *b) {
     NSInteger x = ((const SGRVoiceEvent *)a)->ms, y = ((const SGRVoiceEvent *)b)->ms;
@@ -222,6 +229,8 @@ typedef struct {
     NSInteger _focus;       // the line the stack is arranged around, -1 before the first
     NSInteger _openBreak;   // the line the open break comes before, -1 while no break is open
     NSUInteger _arrangement;   // counts the changes to the three above, for the views in sight
+    double _cascadeRate;
+    BOOL _tapGlide;
     SGRKaraokeBreakView *_dots;
     NSInteger _dotsLine;   // the line the break the dots are timed for comes before
     CFTimeInterval _stillSince;   // when the position stopped moving, 0 while it moves
@@ -247,6 +256,7 @@ typedef struct {
     NSArray<SGKaraokeLine *> *_voicesOf;   // the lines _twoVoices was settled for
     BOOL _twoVoices;
     BOOL _showing;
+    NSMapTable<UIView *, NSNumber *> *_siblingAlphas;
     BOOL _detached, _restoringRows;
     SGKaraokeLine *_detachedAnchor;
     CGFloat _detachedAnchorY;
@@ -256,7 +266,7 @@ typedef struct {
     NSArray<SGLyricsLink *> *_creditLinks;
     CGFloat _fontSize, _margin, _lineGap, _blurScale, _maxBlur;
     BOOL _crediting;   // Show source, read once: the page asks for the source on every frame until it has one
-    double _clock;
+    double _clock, _clockRate;
     NSInteger _reported;
     CFTimeInterval _clockTime;
     NSInteger _seekTo;      // the line a tap seeked to, held by the clock until the player reports it
@@ -558,9 +568,7 @@ static BOOL timedVerse(SGKaraokeLine *line) {
 - (void)tapped:(UITapGestureRecognizer *)tap {
     [self stir];
     SGRKaraokeLineView *view = [self seekRowForTap:tap performOtherActions:YES];
-    if (!view) return;
-    [self flashPlateBehind:view];
-    [self seekToLine:view.line];
+    if (view.activate && view.activate()) [self flashPlateBehind:view];
 }
 
 // The plate is the line's own sublayer, under its words, so it rides the glide to the anchor with it.
@@ -1156,7 +1164,7 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
     if (anchor) {
         NSInteger index = anchor.integerValue;
         SGRKaraokeLineView *row = [self viewForLine:index];
-        [self placeLine:row at:index animated:NO];
+        [self placeLine:row at:index budget:0];
         offset = [self baselineOfLine:row at:index] - y;
     }
     BOOL animate = offset && !SGRReduceMotion() && UIView.areAnimationsEnabled;
@@ -1178,7 +1186,7 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
     }
     _scroll.contentOffset = CGPointZero;
     [self alignFade];
-    [self placeLinesAnimated:NO];
+    [self placeLinesWithBudget:0];
     _rebasedOffset = nil;
     [self syncSungRowsAt:now];
     _syncingSung = NO;
@@ -1203,7 +1211,7 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
     _syncingSung = YES;
     [self arrangeAt:now glide:YES];
     // The line sung tapped again, off a page scrolled by hand: nothing moved on, so the stack is put back.
-    if (_arrangement == arrangement) [self placeLinesAnimated:YES];
+    if (_arrangement == arrangement) [self placeLinesWithBudget:INFINITY];
     [self syncSungRowsAt:now];
     _syncingSung = NO;
 }
@@ -1244,8 +1252,7 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
     BOOL widthChanged = _lines && _builtWidth > 0 && self.bounds.size.width > 0 && self.bounds.size.width != _builtWidth;
     if (widthChanged) [self dropMeasuredLines];
     NSArray<SGKaraokeLine *> *linesBefore = _lines;
-    _clockTime = CACurrentMediaTime();
-    _clock = [self positionMs];
+    _clockTime = 0;
     [self tick];
     BOOL trackReloaded = (_lines != linesBefore);
     if (detached) {
@@ -1277,8 +1284,14 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
     [self refreshTranslationStatus];
 }
 
+- (void)didMoveToSuperview {
+    [super didMoveToSuperview];
+    [self syncSiblings];
+}
+
 - (void)didMoveToWindow {
     [super didMoveToWindow];
+    [self syncSiblings];
     if (!self.window) {
         NSNumber *anchor = [self browseAnchorAt:&_detachedAnchorY];
         _detachedAnchor = anchor ? _lines[anchor.unsignedIntegerValue] : nil;
@@ -1460,8 +1473,8 @@ static NSInteger plainRestPosition(SPTPlayerState *state) {
     } else {
         // A normal advancing report confirms the deadline rather than buying a display callback.
         // Both samples were truncated to milliseconds. A correction, stall or seek rechecks it.
-        double expected = _clock + (CACurrentMediaTime() - _clockTime) * 1000;
-        if (state.isPaused || !state.isPlaying || state.playbackSpeed != 1 || fabs(ms - expected) > 2)
+        double expected = _clock + (CACurrentMediaTime() - _clockTime) * 1000 * _clockRate;
+        if (state.isPaused || !state.isPlaying || state.playbackSpeed != _clockRate || fabs(ms - expected) > 2)
             [self resumeFrames];
     }
 }
@@ -1533,7 +1546,7 @@ static NSInteger plainRestPosition(SPTPlayerState *state) {
         // here, inside whatever animation resized the page, so the sung line rides along with it rather than
         // springing to the new anchor at the next line, and the band the height opens is filled in.
         _sightOffset = -CGFLOAT_MAX;
-        [self placeLinesAnimated:NO];
+        [self placeLinesWithBudget:0];
     }
     _placedHeight = self.bounds.size.height;
     _browseTimeLine = nil;
@@ -1758,7 +1771,7 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
                 return;
             }
             [self takeTops:tops rooms:rooms gap:gap];
-            [self placeLinesAnimated:NO];
+            [self placeLinesWithBudget:0];
         });
     });
 }
@@ -1827,10 +1840,10 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
     BOOL keepBrowse = _browsing && rooms && _backingRooms;
     _backingRooms = rooms;
     _backingUntil = -INFINITY;
-    _revealedBackings = rooms ? [self revealedBackingsAt:[self clockMs]] : nil;
+    double now = _plain ? 0 : [self clockMs];
+    _revealedBackings = rooms ? [self revealedBackingsAt:now] : nil;
     if (!keepBrowse) _browseRevealed = _browsing ? _revealedBackings : nil;
     if (!_sample && !_plain) {
-        NSInteger now = [self positionMs];
         if (now >= 0) {
             _sungCount = [self sungAt:now into:_sung focus:&_focus openBreak:&_openBreak];
             _arrangement++;
@@ -1912,7 +1925,7 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
     // Publish the entire visible band together; the normal creation budget can leave holes for several frames.
     _restoringRows = YES;
     [UIView performWithoutAnimation:^{
-        [self placeLinesAnimated:NO];
+        [self placeLinesWithBudget:0];
         if (anchor) [self restoreAnchor:anchor.unsignedIntegerValue viewportY:viewportY];
     }];
     [self showLinesInSight];
@@ -2728,7 +2741,10 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
         }
         view.activate = ^BOOL {
             SGRKaraokeView *owner = page;
-            if (!owner || owner->_plain || ![owner->_lines containsObject:source]) return NO;
+            SGRKaraokeLineView *row = weakView;
+            if (!owner || owner->_plain || !timedVerse(line) || owner->_shown[@(index)] != row ||
+                index >= (NSInteger)owner->_lines.count || owner->_lines[index] != source ||
+                ![row.sourceTrack isEqual:owner->_track] || ![row.sourceTrack isEqual:SGKaraokePlayingTrack()]) return NO;
             [owner seekToLine:line];
             return YES;
         };
@@ -2763,7 +2779,7 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
         [view markMeaning:self->_meanings[@(index)]];
         [self->_scroll addSubview:view];
         self->_shown[@(index)] = view;
-        [self placeLine:view at:index animated:NO];
+        [self placeLine:view at:index budget:0];
         if (!self->_plain && [self isSung:index] && !self->_syncingSung) {
             if ([self sungRowInPresentedViewport:view index:index]) {
                 [self->_staleSung removeIndex:(NSUInteger)index];
@@ -2913,7 +2929,7 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
 
 // One line's place in the stack: the anchor sits on the edge its text is aligned to, so it scales
 // toward its own text, and it dims and blurs with its distance from what is sung.
-- (void)placeLine:(SGRKaraokeLineView *)view at:(NSInteger)index animated:(BOOL)animated {
+- (void)placeLine:(SGRKaraokeLineView *)view at:(NSInteger)index budget:(NSTimeInterval)budget {
     CGFloat height = self.bounds.size.height;
     NSInteger distance = [self distanceOf:index], below = index - _focus;
     CGFloat left = view.right ? _builtWidth - _margin - view.bounds.size.width : _margin;
@@ -2933,14 +2949,37 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
         view.center = center;
         view.transform = transform;
     };
-    if (!animated || !near) {
+    NSTimeInterval delay = below > 0 ? MIN(kCascadeMaxSeconds, below * kCascadeStepSeconds) : 0;
+    placeInCascade(near ? budget : 0, delay, place);
+}
+
+static void placeInCascade(NSTimeInterval budget, NSTimeInterval delay, void (^place)(void)) {
+    if (!budget) {
         place();
         return;
     }
-    NSTimeInterval delay = below > 0 ? MIN(0.3, below * 0.04) : 0;
-    [UIView animateWithDuration:0.7 delay:delay usingSpringWithDamping:0.86 initialSpringVelocity:0
+    // Compress the whole wave together so the last row settles before the next lead.
+    double scale = MIN(1, budget / (kPlacementSeconds + kCascadeMaxSeconds));
+    [UIView animateWithDuration:kPlacementSeconds * scale delay:delay * scale usingSpringWithDamping:0.86 initialSpringVelocity:0
                         options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
                      animations:place completion:nil];
+}
+
+static void shortenCascade(CALayer *layer, CFTimeInterval time, NSTimeInterval budget) {
+    for (NSString *key in layer.animationKeys) {
+        CASpringAnimation *spring = (id)[layer animationForKey:key];
+        if (![spring isKindOfClass:CASpringAnimation.class] ||
+            !([spring.keyPath isEqual:@"position"] || [spring.keyPath isEqual:@"transform"] ||
+              [spring.keyPath isEqual:@"bounds"])) continue;
+        CFTimeInterval begin = spring.beginTime ?: time;
+        double remaining = begin - time + (spring.duration - spring.timeOffset) / spring.speed;
+        if (remaining <= budget) continue;
+        // Scale about the current instant: preserve the spring's phase, including a pending delay.
+        CASpringAnimation *faster = [spring copy];
+        faster.speed *= remaining / budget;
+        faster.beginTime = time + (begin - time) * budget / remaining;
+        [layer addAnimation:faster forKey:key];
+    }
 }
 
 - (void)updateFocusTop {
@@ -2954,28 +2993,28 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
 // The sung line rests at the anchor and the rest stack around it; lines below it follow a beat
 // later, the further down the later, as Apple Music's do. A line sung over it stays where it is
 // below, lit; the stack moves on to it once the line at the anchor is sung out.
-- (void)placeLinesAnimated:(BOOL)animated {
+- (void)placeLinesWithBudget:(NSTimeInterval)budget {
     [self stir];
     if (!_tops.count) return;
     if (_browsing) {
-        [self placeCreditAnimated:NO];
+        [self placeCreditWithBudget:0];
         [self updateScrollExtent];
         [self syncReenteredSungRows];
         return;
     }
     [self updateFocusTop];
-    animated = animated && !SGRReduceMotion();
-    BOOL returning = animated && [_scroll.layer animationForKey:kReturnMotion];
+    if (budget && SGRReduceMotion()) budget = 0;
+    BOOL returning = budget && [_scroll.layer animationForKey:kReturnMotion];
     [self showLinesInSight];
     void (^place)(void) = ^{
         for (NSNumber *key in self->_shown)
-            [self placeLine:self->_shown[key] at:key.integerValue animated:animated && !returning];
+            [self placeLine:self->_shown[key] at:key.integerValue budget:returning ? 0 : budget];
         [self placeBreak];
-        [self placeCreditAnimated:animated && !returning];
+        [self placeCreditWithBudget:returning ? 0 : budget];
     };
     if (returning) {
         // Playback can advance while bounds are springing. Ease only that layout delta, in phase across rows.
-        [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionBeginFromCurrentState |
+        [UIView animateWithDuration:MIN(kReturnAdjustmentSeconds, budget) delay:0 options:UIViewAnimationOptionBeginFromCurrentState |
             UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionCurveEaseOut animations:place completion:nil];
     } else place();
     [self updateScrollExtent];
@@ -3002,7 +3041,7 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
 
 // The credit, under the last line as Spotify's and Apple Music's are: it moves with the stack, so it is seen at the
 // song's end or scrolled to, rather than over every line.
-- (void)placeCreditAnimated:(BOOL)animated {
+- (void)placeCreditWithBudget:(NSTimeInterval)budget {
     if (!_tops.count || !_credit.text.length) return;
     CGFloat anchor = _browsing ? _browseAnchor : [self restingAnchor];
     NSInteger openBreak = _browsing ? _browseBreak : _openBreak;
@@ -3011,13 +3050,7 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
     CGFloat top = anchor + [self effectiveTopOfLine:_tops.count] - _focusTop + (openBreak >= 0 ? [self breakRoom] : 0) + kCreditGap;
     CGRect frame = CGRectMake(_margin, top, MIN(ceil(size.width), width), ceil(size.height));
     if (CGRectEqualToRect(_credit.frame, frame)) return;
-    if (!animated || _credit.hidden) {
-        _credit.frame = frame;
-        return;
-    }
-    [UIView animateWithDuration:0.7 delay:0.3 usingSpringWithDamping:0.86 initialSpringVelocity:0
-                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-                     animations:^{ self->_credit.frame = frame; } completion:nil];
+    placeInCascade(_credit.hidden ? 0 : budget, kCascadeMaxSeconds, ^{ self->_credit.frame = frame; });
 }
 
 // What a break is called: before the first line the intro; before a last line with no words, which some
@@ -3062,7 +3095,7 @@ static NSString *breakName(NSInteger line, NSArray<SGKaraokeLine *> *lines) {
     if (text == _credit.text || [text isEqualToString:_credit.text]) return;
     _credit.text = text;
     _credit.hidden = !_showing || !text.length;
-    [self placeCreditAnimated:NO];
+    [self placeCreditWithBudget:0];
     [self updateScrollExtent];
 }
 
@@ -3078,8 +3111,17 @@ static NSString *breakName(NSInteger line, NSArray<SGKaraokeLine *> *lines) {
 
 - (void)syncSiblings {
     if (_sample) return;
-    for (UIView *sibling in self.superview.subviews) {
-        if (sibling != self && _showing) sibling.alpha = 0;
+    UIView *host = _showing && self.window ? self.superview : nil;
+    for (UIView *sibling in _siblingAlphas.keyEnumerator.allObjects) {
+        if (host && sibling.superview == host) continue;
+        sibling.alpha = [_siblingAlphas objectForKey:sibling].doubleValue;
+        [_siblingAlphas removeObjectForKey:sibling];
+    }
+    for (UIView *sibling in host.subviews) {
+        if (sibling == self) continue;
+        if (!_siblingAlphas) _siblingAlphas = [NSMapTable weakToStrongObjectsMapTable];
+        if (![_siblingAlphas objectForKey:sibling]) [_siblingAlphas setObject:@(sibling.alpha) forKey:sibling];
+        sibling.alpha = 0;
     }
 }
 
@@ -3090,9 +3132,7 @@ static NSString *breakName(NSInteger line, NSArray<SGKaraokeLine *> *lines) {
     if (showing) [self queueAutomaticTranslation];
     if (showing && !_browsing) _scroll.contentOffset = CGPointZero;
     _credit.hidden = !showing || !_credit.text.length;
-    if (!_sample) for (UIView *sibling in self.superview.subviews) {
-        if (sibling != self) sibling.alpha = showing ? 0 : 1;
-    }
+    [self syncSiblings];
 }
 
 static SPTPlayerState *lyricsPlayerState(void) {
@@ -3107,30 +3147,40 @@ static SPTPlayerState *lyricsPlayerState(void) {
 // corrections. A seek or a new track is too far off to ease and is taken at once.
 - (double)clockMs {
     NSInteger raw = [self positionMs];
-    CFTimeInterval shown = [self frameTime];
+    CFTimeInterval shown = [self frameTime], read = _displayTarget ? CACurrentMediaTime() : shown;
+    SPTPlayerState *state = _sample ? nil : lyricsPlayerState();
+    double rate = _sample ? 1 : (state.isPlaying && !state.isPaused ? state.playbackSpeed : 0);
     if (_seekAt) {
-        // A paused player never moves, so the hold ends by the position or the time, not by motion.
-        BOOL reported = raw >= 0 && labs(raw - _seekTo) <= kSeekNearMs;
-        if (!reported && CACurrentMediaTime() - _seekAt < kSeekWait) {
+        // Adjacent fast lines can be closer than the reporting tolerance even before a seek lands.
+        BOOL reported = raw == _seekTo || (raw > _seekTo && raw - _seekTo <= kSeekNearMs &&
+                                           (_reported < _seekTo || raw < _reported));
+        if (!reported && read - _seekAt < kSeekWait) {
             _clock = _seekTo;
             _reported = raw;
             _clockTime = shown;
+            _clockRate = 0;
             return _clock;
         }
         _seekAt = 0;
+        _clockTime = 0;
     }
-    BOOL paused = _backingRooms != nil && !_sample && lyricsPlayerState().isPaused;
-    BOOL running = !paused && raw != _reported;
-    if (running) {
+    if (rate > 0 && (!_clockTime || raw != _reported)) {
         _stillSince = 0;
-    }
-    else if (!_stillSince || raw != _reported) _stillSince = shown;
-    double reported = raw + (running ? (shown - CACurrentMediaTime()) * 1000 : 0);
-    double predicted = _clock + (running ? (shown - _clockTime) * 1000 : 0);
+    } else if (!_stillSince || raw != _reported) _stillSince = shown;
+    if (raw < 0 || rate <= 0 || (_stillSince && shown - _stillSince >= kStillFor)) rate = 0;
+    double reported = raw + (shown - read) * 1000 * rate;
+    CFTimeInterval elapsed = shown - _clockTime;
+    double predicted = _clock + elapsed * 1000 * rate;
     double error = reported - predicted;
-    // Easing toward a stationary scrub exactly on a cue could leave it just short of the boundary forever.
-    _clock = paused || raw < 0 || fabs(error) > kClockSnapMs || (_backingRooms && !running) ? reported : predicted + error * kClockPull;
+    if (!_clockTime || !rate || _clockRate != rate || fabs(error) > kClockSnapMs) {
+        _clock = reported;
+    } else {
+        // A layout read between callbacks can precede the last display target.
+        if (elapsed <= 0) return _clock;
+        _clock = predicted - error * expm1(-elapsed / kClockEaseSeconds);
+    }
     _reported = raw;
+    _clockRate = rate;
     _clockTime = shown;
     return _clock;
 }
@@ -3188,6 +3238,7 @@ static SPTPlayerState *lyricsPlayerState(void) {
         [self leaveTranslationPage];
         _seekAt = 0;
         _seekTo = 0;
+        _clockTime = 0;
         _stillSince = 0;   // the last song's pause says nothing of this one's
         [self stir];   // a new song is drawn at full rate, paused or not
         [self dropLines];
@@ -3261,7 +3312,7 @@ static SPTPlayerState *lyricsPlayerState(void) {
     [self syncSungRowsAt:now];
     _syncingSung = NO;
     CFTimeInterval frame = [self frameTime];
-    if (_dots.superview) [_dots showTime:now running:!_stillSince || frame - _stillSince < kStillFor at:frame];
+    if (_dots.superview) [_dots showTime:now running:_clockRate == 1 at:frame];
     if (!_link || _link.paused || frame - _stirredAt <= kCalmAfter || _sightOffset != _scroll.contentOffset.y) return;
     if (_stillSince) {
         if (frame - _stillSince > kCalmAfter) _link.paused = YES;
@@ -3280,12 +3331,12 @@ static SPTPlayerState *lyricsPlayerState(void) {
         next = MIN(next, [row nextMotionAt:now]);
         if (next <= now) return;
     }
-    // clockMs predicts at 1x, as does the CA timeline for the dots. At another speed keep
-    // their per-frame corrections rather than projecting that clock across a sleep.
+    // Only the 1x break runs autonomously on the layer clock.
+    if (_clockRate <= 0 || (_openBreak >= 0 && _clockRate != 1)) return;
     // Sing can acquire lead while on, and retain it after switch-off. An output flush can
     // then advance this same state without a report; no wall-clock deadline is safe.
-    if (!_sample && (SGPlayerState().playbackSpeed != 1 || SGSingOn() || SGSingHeldLead() > 0)) return;
-    if (fabs(now - (_reported + (frame - CACurrentMediaTime()) * 1000)) > 2) return;
+    if (!_sample && (SGSingOn() || SGSingHeldLead() > 0)) return;
+    if (fabs(now - (_reported + (frame - CACurrentMediaTime()) * 1000 * _clockRate)) > 2) return;
     next = MIN(next, _boundaries[_cursor + 1].ms);
     if (_backingRooms) next = MIN(next, _backingUntil);
     SGRKaraokeBreak b = _breaks[_boundaries[_cursor].last + 1];
@@ -3294,7 +3345,7 @@ static SPTPlayerState *lyricsPlayerState(void) {
     if (b.end > b.start && collapse > now) next = MIN(next, collapse);
     // Resume in time to receive the display callback targeting the boundary, not one frame later.
     double lead = _link.targetTimestamp - _link.timestamp;
-    double wait = frame - CACurrentMediaTime() + (next - now) / 1000.0 - lead;
+    double wait = frame - CACurrentMediaTime() + (next - now) / (1000 * _clockRate) - lead;
     if (wait <= lead) return;
     _link.paused = YES;
     if (!isfinite(next)) return;   // last line: reports and UI events still wake the page
@@ -3311,11 +3362,40 @@ static SPTPlayerState *lyricsPlayerState(void) {
     [self tick];
 }
 
+// Overlapping voices can start and finish without moving the anchor.
+- (double)nextFocusAfter:(double)now {
+    if (_openBreak >= 0) return _breaks[_openBreak].end - kBreakCollapse * 1000;
+    for (NSUInteger i = _cursor; i < _boundaryCount; ++i) {
+        SGRVoiceBoundary *at = &_boundaries[i];
+        if (i != _cursor && leadingVoice(at) != _focus) return at->ms;
+        SGRKaraokeBreak pause = _breaks[at->last + 1];
+        if (pause.end > pause.start && pause.start > now && pause.start <= _boundaries[i + 1].ms)
+            return pause.start;
+    }
+    return _sample ? _sampleLength : INFINITY;
+}
+
+- (NSTimeInterval)placementBudgetAt:(double)now {
+    return _clockRate > 0 ? ([self nextFocusAfter:now] - now) / (1000 * _clockRate) : INFINITY;
+}
+
 // What is sung at `now` lit and the stack arranged around it; a jump of more than a couple of lines is
 // placed at once, unless it is a tapped line gliding over.
 - (void)arrangeAt:(double)now glide:(BOOL)glide {
     NSInteger sung[kMostSung], focus, openBreak;
+    NSUInteger previous = _cursor;
     NSUInteger count = [self sungAt:now into:sung focus:&focus openBreak:&openBreak];
+    BOOL tap = glide && !_sample;
+    if (tap || focus != _focus || openBreak != _openBreak) _tapGlide = tap;
+    else if (!_tapGlide && _clockRate > _cascadeRate && !_browsing && !SGRReduceMotion()) {
+        NSTimeInterval budget = [self placementBudgetAt:now];
+        if (budget < kPlacementSeconds + kCascadeMaxSeconds) {
+            CFTimeInterval time = [_scroll.layer convertTime:CACurrentMediaTime() fromLayer:nil];
+            for (SGRKaraokeLineView *row in _shown.allValues) shortenCascade(row.layer, time, budget);
+            shortenCascade(_credit.layer, time, budget);
+        }
+    }
+    _cascadeRate = _clockRate;
     NSIndexSet *revealed = [self revealedBackingsAt:now];
     BOOL backingChanged = revealed != _revealedBackings && ![revealed isEqualToIndexSet:_revealedBackings];
     _revealedBackings = revealed;
@@ -3332,14 +3412,17 @@ static SPTPlayerState *lyricsPlayerState(void) {
         for (NSUInteger j = 0; j < count; j++) {
             if (![self isSung:sung[j]]) [self viewForLine:sung[j]].active = YES;
         }
-        BOOL jump = labs(focus - _focus) > 2;   // a seek, not the song moving on
+        BOOL jump = labs(focus - _focus) > 2 && _cursor != previous + 1;
         memcpy(_sung, sung, count * sizeof(NSInteger));
         _sungCount = count;
         _focus = focus;
         _openBreak = openBreak;
         _arrangement++;
         if (openBreak < 0) [_dots removeFromSuperview];
-        [self placeLinesAnimated:glide || !jump];
+        NSTimeInterval budget = INFINITY;
+        if (jump && !glide) budget = 0;
+        else if (!tap) budget = [self placementBudgetAt:now];
+        [self placeLinesWithBudget:budget];
     } else {
         [self showLinesInSight];   // the page may be scrolling by hand, or springing back
     }
@@ -3370,7 +3453,7 @@ static SPTPlayerState *lyricsPlayerState(void) {
         return 0;
     }
     memcpy(sung, at->sung, at->count * sizeof(*sung));
-    *focus = at->count ? sung[0] : at->last;
+    *focus = leadingVoice(at);
     return at->count;
 }
 

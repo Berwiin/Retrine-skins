@@ -1825,6 +1825,10 @@
 "settings.lyricslook.format.percent" = "%.0f%%";
 "settings.lyricslook.format.pt" = "%.0f pt";
 "settings.lyricslook.glow.title" = "发光";
+"settings.lyricslook.motion.choice" = "逐词动效：%@";
+"settings.lyricslook.motion.default" = "默认";
+"settings.lyricslook.motion.expressive" = "生动";
+"settings.lyricslook.motion.natural" = "自然";
 "settings.lyricslook.place.default" = "默认";
 "settings.lyricslook.place.footer" = "默认使用“文字大小”。百分比只改变该位置的大小。";
 "settings.lyricslook.place.full_screen" = "横屏和全屏";

@@ -106,11 +106,11 @@ static const double kBreakCollapse = 0.5;
 
 // Three dots in place of the lines through an instrumental break, the way Apple Music keeps a long
 // pause from reading as lyrics gone missing: they come in as the break begins, breathe while it
-// lasts, fill one after another over its length and swell and go as the next line comes up.
+// lasts, then mark three beats before the next line comes up.
 //
 // All of it is one Core Animation timeline the length of the break, on a layer whose clock is laid
-// against the song's: set once as the break opens and again only when the song jumps, stops or
-// starts, so the frames in between cost the page nothing. The view itself is moved by the page like
+// against the song's: autonomous at 1x, otherwise sampled at the exact song time.
+// The view itself is moved by the page like
 // a line, so the clock is a layer inside it, where a stopped clock cannot stop that move too.
 @interface SGRKaraokeBreakView : UIView
 @property (nonatomic) BOOL right;         // against the right edge, where the line after it is

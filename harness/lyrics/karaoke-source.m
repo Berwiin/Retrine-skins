@@ -31,10 +31,13 @@ void HarnessEndLyricsWork(void) {
     HarnessDrainLyricsWork();
     HarnessStopClock();
 }
-#define dispatch_async HarnessLyricsAsync
-#define dispatch_time HarnessLyricsTime
-#define dispatch_after HarnessLyricsAfter
 #import "Redesigned/Kit/SGRTokens.h"
 NSNumber *SGHarnessReducedMotion;
 #define SGRReduceMotion() (SGHarnessReducedMotion ? SGHarnessReducedMotion.boolValue : SGRReduceMotion())
+#if __has_include("Redesigned/Lyrics/SGRKaraokeRows.m")
+#import "Redesigned/Lyrics/SGRKaraokeRows.m"
+#endif
+#define dispatch_async HarnessLyricsAsync
+#define dispatch_time HarnessLyricsTime
+#define dispatch_after HarnessLyricsAfter
 #import "Redesigned/Lyrics/SGRKaraokeView.m"

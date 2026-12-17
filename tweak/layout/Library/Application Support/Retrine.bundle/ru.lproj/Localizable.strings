@@ -1826,6 +1826,10 @@
 "settings.lyricslook.format.percent" = "%.0f%%";
 "settings.lyricslook.format.pt" = "%.0f пт";
 "settings.lyricslook.glow.title" = "Свечение";
+"settings.lyricslook.motion.choice" = "Движение слов: %@";
+"settings.lyricslook.motion.default" = "По умолчанию";
+"settings.lyricslook.motion.expressive" = "Выразительное";
+"settings.lyricslook.motion.natural" = "Естественное";
 "settings.lyricslook.place.default" = "По умолчанию";
 "settings.lyricslook.place.footer" = "«По умолчанию» использует размер текста. Процент меняет размер только в выбранном месте.";
 "settings.lyricslook.place.full_screen" = "Горизонтально и на весь экран";

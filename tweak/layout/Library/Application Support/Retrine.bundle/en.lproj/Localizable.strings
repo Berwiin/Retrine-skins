@@ -1840,6 +1840,10 @@
 "settings.lyricslook.format.percent" = "%.0f%%";
 "settings.lyricslook.format.pt" = "%.0f pt";
 "settings.lyricslook.glow.title" = "Glow";
+"settings.lyricslook.motion.choice" = "Word motion: %@";
+"settings.lyricslook.motion.default" = "Default";
+"settings.lyricslook.motion.expressive" = "Expressive";
+"settings.lyricslook.motion.natural" = "Natural";
 "settings.lyricslook.place.default" = "Default";
 "settings.lyricslook.place.footer" = "Default uses Text size. A percentage changes only that place.";
 "settings.lyricslook.place.full_screen" = "Landscape and full screen";
