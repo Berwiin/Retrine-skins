@@ -156,6 +156,9 @@ static void googleHolds(void) {
 #include "timing-check.inc"
 #ifdef SG_HARNESS_LYRICS_TOOLS
 #include "tools-check.inc"
+#ifdef SGRKeyLyricsRhymes
+#include "preview-check.inc"
+#endif
 #endif
 
 static void readingClocks(void) {
@@ -235,6 +238,12 @@ static void readingClocks(void) {
 }
 
 void SGHarnessRunTranslationCheck(UIWindow *window) {
+#if defined(SG_HARNESS_LYRICS_TOOLS) && defined(SGRKeyLyricsRhymes)
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"previewOnly"]) {
+        previewChecks(window);
+        exit(sg_failed);
+    }
+#endif
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"progressiveBackingOnly"]) {
         [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
             progressiveBackingChecks(window);
@@ -467,6 +476,9 @@ void SGHarnessRunTranslationCheck(UIWindow *window) {
         timingChecks(window);
 #ifdef SG_HARNESS_LYRICS_TOOLS
         toolsChecks(window);
+#ifdef SGRKeyLyricsRhymes
+        previewChecks(window);
+#endif
 #endif
         printf("%d failed\n", sg_failed);
         fflush(stdout);

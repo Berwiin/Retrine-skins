@@ -1801,6 +1801,8 @@
 "settings.lyrics.pronunciation.latin" = "Latin";
 "settings.lyrics.pronunciation.subtitle" = "Shows readings in your chosen alphabet.";
 "settings.lyrics.retry" = "Retry";
+"settings.lyrics.rhymes.subtitle" = "Underline rhyming words at the ends of nearby lines";
+"settings.lyrics.rhymes.title" = "Highlight English rhymes";
 "settings.lyrics.romanized.title" = "Pronunciation";
 "settings.lyrics.show_source.subtitle" = "Spicy Lyrics is always credited after the last line: its terms ask for it";
 "settings.lyrics.show_source.title" = "Show source";
@@ -2002,6 +2004,8 @@
 "settings.lyricstools.panel" = "Lyrics source & sync";
 "settings.lyricstools.player.search" = "Search Lyrics";
 "settings.lyricstools.player.search.none" = "None found yet, from LRCLIB or ALSong";
+"settings.lyricstools.preview.apply" = "Use these lyrics";
+"settings.lyricstools.preview.title" = "Lyrics preview";
 "settings.lyricstools.pronounce.failed" = "No Pronunciation";
 "settings.lyricstools.search.action" = "Search";
 "settings.lyricstools.search.automatic.footer" = "The sources on the Lyrics page choose again.";
@@ -3942,8 +3946,12 @@
 "settings.translation.models.manual.title" = "Enter a model";
 "settings.translation.models.nomatch" = "No models match";
 "settings.translation.models.openai.footer" = "This is the provider's whole model list. Not every model can translate.";
+"settings.translation.models.reasoning" = "Reasoning may slow translation";
 "settings.translation.models.retry" = "Try Again";
 "settings.translation.models.search" = "Search models";
+"settings.translation.models.text" = "Suitable for translation";
+"settings.translation.models.unknown" = "Text support unknown";
+"settings.translation.models.unsuitable" = "Not ideal for text translation";
 "settings.translation.none.title" = "No translation";
 "settings.translation.notes.subtitle" = "An AI service explains references under the lines when asked from the lyrics' menu";
 "settings.translation.notes.title" = "Cultural notes";

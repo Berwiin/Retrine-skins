@@ -380,5 +380,12 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
 @end
 
 UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArray<SGModSection *> *sections) {
-    return [[SGRLyricsPage alloc] initWithTitle:title note:intro sections:sections];
+    SGModRow *rhymes = SGOptionRow(SGL(@"settings.lyrics.rhymes.title", @"Highlight English rhymes"),
+                                   SGL(@"settings.lyrics.rhymes.subtitle", @"Underline rhyming words at the ends of nearby lines"),
+                                   SGRKeyLyricsRhymes);
+    rhymes.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsStyleDidChangeNotification object:nil];
+    };
+    return [[SGRLyricsPage alloc] initWithTitle:title note:intro
+                                      sections:[@[SGSection(nil, @[rhymes])] arrayByAddingObjectsFromArray:sections]];
 }

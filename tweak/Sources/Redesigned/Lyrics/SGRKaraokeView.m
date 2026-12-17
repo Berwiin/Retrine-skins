@@ -412,6 +412,8 @@ typedef struct {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sourceChosen:) name:SGLyricsSourceChosenNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookChanged) name:SGRLyricsLookDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGRLyricsStyleDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     // The menu says the song's offsets and whether its lyrics were picked by hand.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(offerExtras) name:SGLyricsOffsetsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(stir) name:SGLyricsOffsetsDidChangeNotification object:nil];
@@ -1823,7 +1825,10 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
                                                        translation:_hasTranslation && (_sample || SGFlag(SGRKeyLyricsTranslation, NO))
                                                          romanised:romanised];
     style.drawingStyle = SGRLyricsDrawingStyleForID(_sampleStyleIdentifier ?: SGRLyricsStyleNow());
-    BOOL japanese = [[self songLanguage] isEqual:@"ja"];
+    NSString *language = [self songLanguage];
+    style.highlightRhymes = SGFlag(SGRKeyLyricsRhymes, NO) &&
+        ([language isEqual:@"en"] || [language hasPrefix:@"en-"]);
+    BOOL japanese = [language isEqual:@"ja"];
     style.japanese = japanese;
     style.hangul = SGFlag(SGKeyLyricsPronunciationHangul, NO);
     style.hiragana = SGFlag(SGKeyLyricsJapaneseKana, NO);

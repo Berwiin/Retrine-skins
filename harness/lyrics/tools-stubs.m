@@ -43,6 +43,34 @@ void SGImportLRC(NSURL *url, NSString *uri, void (^completion)(NSString *, NSErr
     completion(linked, nil);
 }
 void SGLyricsUnpin(NSString *track) {}
+NSString *SGHarnessPicked;
+SGLyricsRequestContext *SGHarnessPreviewRequest;
+void (^SGHarnessPreviewReply)(SGLyricsResult *);
+BOOL SGLyricsPinIsAlsong(NSString *track) { return NO; }
+void SGLrcLibSearch(NSString *title, NSString *artist, NSInteger seconds, void (^done)(NSArray<NSDictionary *> *)) {
+    done(@[@{@"id": @41, @"title": @"Plain", @"record": @{@"id": @41, @"plainLyrics": @"First verse"}}]);
+}
+SGLyricsResult *SGLrcLibRecordResult(NSDictionary *record) {
+    SGLyricsResult *sheet = [SGLyricsResult new];
+    if (record[@"plainLyrics"]) sheet.karaokeLines = SGKaraokeStaticLines(@[record[@"plainLyrics"]]);
+    return sheet;
+}
+SGLyricsRequestContext *SGAlsongSearch(NSString *title, NSString *artist, NSInteger seconds, void (^done)(NSArray<NSDictionary *> *)) {
+    done(@[@{@"id": @"42", @"title": @"Timed"}]);
+    return nil;
+}
+void SGAlsongSheetIn(SGLyricsRequestContext *request, NSString *identifier, void (^done)(SGLyricsResult *)) {
+    SGHarnessPreviewRequest = request;
+    SGHarnessPreviewReply = [done copy];
+}
+void SGLyricsPickRecord(NSString *track, NSDictionary *record, BOOL (^current)(void), void (^done)(BOOL)) {
+    if (current()) SGHarnessPicked = [record[@"id"] description];
+    done(SGHarnessPicked != nil);
+}
+void SGLyricsPickAlsong(NSString *track, NSString *identifier, BOOL (^current)(void), void (^done)(BOOL)) {
+    if (current()) SGHarnessPicked = identifier;
+    done(SGHarnessPicked != nil);
+}
 NSNotificationName const SGLyricsOffersDidChangeNotification = @"test.offers";
 NSArray *SGLyricsOrder(void) { return @[SGImportedLRCKey, @"studio"]; }
 SGLyricsProvider *SGLyricsProviderFor(NSString *key) {

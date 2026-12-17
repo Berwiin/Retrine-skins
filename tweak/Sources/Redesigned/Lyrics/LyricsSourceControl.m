@@ -53,6 +53,20 @@ extern BOOL SGKaraokeLookupEnded(NSString *trackID);
     SGLyricsResult *_imported;
 }
 
++ (SGLyricsRequestContext *)previewRecord:(NSDictionary *)record alsong:(BOOL)alsong done:(void (^)(SGLyricsResult *))done {
+    if (!alsong) {
+        SGLyricsTransform(^id { return SGLrcLibRecordResult(record[@"record"]); }, done);
+        return nil;
+    }
+    SGLyricsRequestContext *request = [SGLyricsRequestContext new];
+    request.userInitiated = YES;
+    SGAlsongSheetIn(request, [record[@"id"] description], ^(SGLyricsResult *result) {
+        [request finishRequests];
+        if (!request.cancelled) done(result);
+    });
+    return request;
+}
+
 + (BOOL)missing:(NSString *)track {
     // A direct Spotify miss is announced by the keeper, not by the provider walk.
     return track.length && !SGKaraokeLooking(track) && !SGKaraokeReadingOffline(track) &&

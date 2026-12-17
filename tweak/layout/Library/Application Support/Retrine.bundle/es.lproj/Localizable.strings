@@ -1818,6 +1818,8 @@
 "settings.lyricslook.adjust.hint.a11y" = "Abre los controles deslizantes";
 "settings.lyricslook.adjust.value.custom" = "Personalizado";
 "settings.lyricslook.blur.title" = "Desenfoque";
+"settings.lyrics.rhymes.title" = "Resaltar rimas en inglés";
+"settings.lyrics.rhymes.subtitle" = "Subraya las palabras que riman al final de versos cercanos";
 "settings.lyricslook.anchor" = "Posición de la línea activa";
 "settings.lyricslook.anchor.center" = "Centro";
 "settings.lyricslook.anchor.top" = "Arriba";
@@ -2003,6 +2005,8 @@
 "settings.lyricstools.search.kind.plain" = "Sin sincronizar";
 "settings.lyricstools.search.kind.synced" = "Sincronizada";
 "settings.lyricstools.search.results.header" = "Resultados";
+"settings.lyricstools.preview.title" = "Vista previa de la letra";
+"settings.lyricstools.preview.apply" = "Usar esta letra";
 "settings.lyricstools.search.searching" = "Buscando";
 "settings.lyricstools.search.source.alsong" = "ALSong";
 "settings.lyricstools.search.source.lrclib" = "LRCLIB";
@@ -3929,6 +3933,10 @@
 "settings.translation.models.nomatch" = "Ningún modelo coincide";
 "settings.translation.models.openai.footer" = "Esta es toda la lista de modelos del proveedor. No todos los modelos sirven para traducir.";
 "settings.translation.models.retry" = "Reintentar";
+"settings.translation.models.text" = "Apto para traducir";
+"settings.translation.models.reasoning" = "El razonamiento puede ralentizar la traducción";
+"settings.translation.models.unsuitable" = "Poco adecuado para traducir texto";
+"settings.translation.models.unknown" = "No se sabe si admite texto";
 "settings.translation.models.search" = "Buscar modelos";
 "settings.translation.none.title" = "Sin traducción";
 "settings.translation.notes.subtitle" = "Un servicio de IA explica referencias debajo de las líneas cuando se solicita desde el menú de letras";

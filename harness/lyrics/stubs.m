@@ -345,8 +345,8 @@ NSNumber *SGLyricsPinnedID(NSString *trackID) { return nil; }
 #ifndef SG_HARNESS_LYRICS_TOOLS
 void SGRShowLyricsSync(NSString *trackID) { NSLog(@"harness: Sync for %@", trackID); }
 NSString *SGRLyricsSyncSummary(NSString *trackID) { return nil; }
-#endif
 void SGRShowLyricsSearch(NSString *trackID) { NSLog(@"harness: Search LRCLIB for %@", trackID); }
+#endif
 BOOL SGHarnessAwake;
 NSUInteger SGHarnessAwakeWrites;
 #if __has_include("awake-row-under-check.inc")

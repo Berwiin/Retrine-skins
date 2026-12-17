@@ -73,7 +73,7 @@ BOOL SGLyricsAISetModel(SGLyricsAI service, NSString *model) {
 
 // `limit` bounds the list a single reply may carry; the owned multi-page fetch passes NSUIntegerMax
 // because page count, not entry count, bounds it, and a silently cut list would be cached as complete.
-static NSArray<NSDictionary<NSString *, NSString *> *> *SGLyricsAIModelsCappedIn(SGLyricsAI service, id root, NSUInteger limit) {
+static NSArray<NSDictionary<NSString *, id> *> *SGLyricsAIModelsCappedIn(SGLyricsAI service, id root, NSUInteger limit) {
     if (![root isKindOfClass:NSDictionary.class]) return nil;
     BOOL gemini = service == SGLyricsAIGemini;
     id list = root[gemini ? @"models" : @"data"];
@@ -94,7 +94,15 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *SGLyricsAIModelsCappedIn
         if (!model || [seen containsObject:model]) continue;
         [seen addObject:model];
         NSString *label = SGLyricsAICleanModel(name);
-        [models addObject:label && ![label isEqualToString:model] ? @{@"id": model, @"name": label} : @{@"id": model}];
+        NSMutableDictionary *row = [NSMutableDictionary dictionaryWithObject:model forKey:@"id"];
+        if (label && ![label isEqualToString:model]) row[@"name"] = label;
+        for (NSString *key in @[@"architecture", @"input_modalities", @"output_modalities", @"modalities", @"capabilities",
+                                @"supportedGenerationMethods", @"supported_parameters", @"description", @"context_length",
+                                @"inputTokenLimit", @"outputTokenLimit", @"thinking"]) {
+            id value = entry[key];
+            if (value && value != NSNull.null) row[key] = value;
+        }
+        [models addObject:[row copy]];
     }
     // Gemini and Anthropic list theirs newest first; OpenAI-compatible services in no order of their own.
     if (service == SGLyricsAIOpenAI) [models sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
@@ -103,8 +111,60 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *SGLyricsAIModelsCappedIn
     return [models copy];
 }
 
-NSArray<NSDictionary<NSString *, NSString *> *> *SGLyricsAIModelsIn(SGLyricsAI service, id root) {
+NSArray<NSDictionary<NSString *, id> *> *SGLyricsAIModelsIn(SGLyricsAI service, id root) {
     return SGLyricsAIModelsCappedIn(service, root, 2000);
+}
+
+static NSSet *modelSignals(id value) {
+    NSMutableSet *signals = [NSMutableSet set];
+    if ([value isKindOfClass:NSString.class]) value = [value componentsSeparatedByString:@"+"];
+    if ([value isKindOfClass:NSArray.class] || [value isKindOfClass:NSDictionary.class]) {
+        for (id name in value) {
+            if (![name isKindOfClass:NSString.class] || ![name length]) continue;
+            if ([value isKindOfClass:NSDictionary.class]) {
+                id flag = value[name];
+                if ([flag isKindOfClass:NSDictionary.class]) flag = flag[@"supported"];
+                if (![flag isKindOfClass:NSNumber.class] || ![flag boolValue]) continue;
+            }
+            [signals addObject:[name lowercaseString]];
+        }
+    }
+    return signals;
+}
+
+SGModelFit SGLyricsModelFit(NSDictionary *model) {
+    NSDictionary *arch = [model[@"architecture"] isKindOfClass:NSDictionary.class] ? model[@"architecture"] : nil;
+    NSArray *path = [arch[@"modality"] isKindOfClass:NSString.class] ? [arch[@"modality"] componentsSeparatedByString:@"->"] : nil;
+    NSDictionary *modalities = [model[@"modalities"] isKindOfClass:NSDictionary.class] ? model[@"modalities"] : nil;
+    NSSet *inputs = modelSignals(arch[@"input_modalities"] ?: model[@"input_modalities"] ?: modalities[@"input"] ?: (path.count == 2 ? path.firstObject : nil));
+    NSSet *outputs = modelSignals(arch[@"output_modalities"] ?: model[@"output_modalities"] ?: modalities[@"output"] ?: (path.count == 2 ? path.lastObject : nil));
+    if ((inputs.count && ![inputs containsObject:@"text"]) || (outputs.count && ![outputs containsObject:@"text"])) return SGModelUnsuitable;
+    if (!inputs.count && !outputs.count && !modalities) {
+        NSSet *modes = modelSignals(model[@"modalities"]);
+        if (modes.count && ![modes containsObject:@"text"]) return SGModelUnsuitable;
+    }
+    NSSet *capabilities = modelSignals(model[@"capabilities"]);
+    BOOL text = [outputs containsObject:@"text"] || [capabilities intersectsSet:[NSSet setWithArray:
+        @[@"chat", @"chat_completion", @"chat_completions", @"text_generation", @"completion", @"translation"]]];
+    if (!text && [capabilities intersectsSet:[NSSet setWithArray:
+        @[@"embedding", @"embeddings", @"image_generation", @"moderation", @"speech", @"transcription", @"tts", @"asr", @"rerank"]]]) return SGModelUnsuitable;
+    NSString *name = [NSString stringWithFormat:@"%@ %@", model[@"id"], model[@"name"] ?: @""];
+    NSSet *words = modelSignals([name componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet]);
+    NSString *description = [model[@"description"] isKindOfClass:NSString.class] ? [model[@"description"] lowercaseString] : @"";
+    if (!text && ([words intersectsSet:[NSSet setWithArray:
+        @[@"embed", @"embedding", @"embeddings", @"moderation", @"rerank", @"reranker", @"tts", @"speech", @"asr", @"transcribe",
+          @"whisper", @"audio", @"image", @"imagen", @"dall", @"video", @"vision", @"realtime"]]] ||
+        [description containsString:@"image generation"] || [description containsString:@"text-to-speech"] ||
+        [description containsString:@"embedding model"])) return SGModelUnsuitable;
+    if ([words intersectsSet:[NSSet setWithArray:@[@"reasoner", @"reasoning", @"thinking", @"r1"]]] ||
+        [name rangeOfString:@"(?i)\\bo[0-9]+\\b" options:NSRegularExpressionSearch].length ||
+        [capabilities containsObject:@"reasoning"] || [capabilities containsObject:@"thinking"] ||
+        [modelSignals(model[@"supported_parameters"]) containsObject:@"reasoning"] ||
+        [model[@"thinking"] isEqual:@YES] || [description containsString:@"reasoning model"]) return SGModelReasoning;
+    if (text || [modelSignals(model[@"supportedGenerationMethods"]) containsObject:@"generatecontent"] ||
+        [words intersectsSet:[NSSet setWithArray:@[@"chat", @"instruct", @"gpt", @"claude", @"gemini", @"translate"]]] ||
+        [description containsString:@"text generation"] || [description containsString:@"translation"]) return SGModelText;
+    return SGModelUnknown;
 }
 
 static NSMutableDictionary<NSString *, NSArray *> *sg_modelLists;   // for the launch, by service, address and key
@@ -166,7 +226,7 @@ static NSString *modelListFailure(SGLyricsAI service, NSInteger status, NSError 
 // Gemini and Claude list up to 1000 models a page. Their next-page cursors are followed, at most
 // ten pages in all, and only a complete merged list is ever delivered or kept.
 SGLyricsAIModelLoad *SGLyricsAIFetchModels(SGLyricsAI service, BOOL fresh,
-                                           void (^done)(NSArray<NSDictionary<NSString *, NSString *> *> *, NSString *)) {
+                                           void (^done)(NSArray<NSDictionary<NSString *, id> *> *, NSString *)) {
     NSString *problem = nil;
     NSURLRequest *request = nil;
     switch (service) {

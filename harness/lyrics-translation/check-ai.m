@@ -198,7 +198,36 @@ static void checkModelLists(void) {
         @{@"name": @"models/text-embedding-004", @"supportedGenerationMethods": @[@"embedContent"]},
         @{@"name": @"models/gemini-2.5-flash", @"supportedGenerationMethods": @[@"generateContent"]},
         @{@"name": @42, @"supportedGenerationMethods": @[@"generateContent"]}, @"junk"]});
-    CHECK(([gemini isEqual:@[@{@"id": @"gemini-2.5-flash", @"name": @"Gemini 2.5 Flash"}]]));
+    CHECK(([gemini isEqual:@[@{@"id": @"gemini-2.5-flash", @"name": @"Gemini 2.5 Flash",
+                               @"supportedGenerationMethods": @[@"generateContent", @"countTokens"]}]]));
+    CHECK(SGLyricsModelFit(gemini.firstObject) == SGModelText);
+    NSArray *thinking = SGLyricsAIModelsIn(SGLyricsAIClaude, @{@"data": @[
+        @{@"id": @"alpha", @"capabilities": @{@"thinking": @{@"supported": @YES}}}]});
+    CHECK(SGLyricsModelFit(thinking.firstObject) == SGModelReasoning);
+    NSArray *catalog = SGLyricsAIModelsIn(SGLyricsAIOpenAI, @{@"data": @[
+        @{@"id": @"a-vision", @"architecture": @{@"input_modalities": @[@"text", @"image"], @"output_modalities": @[@"text"]},
+          @"context_length": @8192, @"description": @"Multilingual chat"},
+        @{@"id": @"b-chat", @"architecture": @{@"modality": @"text->image"}},
+        @{@"id": @"c", @"modalities": @{@"input": @[@"audio"], @"output": @[@"text"]}},
+        @{@"id": @"d", @"capabilities": @[@"chat", @"vision"]},
+        @{@"id": @"e", @"capabilities": @{@"chat": @NO, @"embeddings": @YES}},
+        @{@"id": @"f", @"supported_parameters": @[@"reasoning"]},
+        @{@"id": @"g", @"description": @"A text generation model"},
+        @{@"id": @"h", @"architecture": NSNull.null, @"capabilities": @[@1, NSNull.null]}]});
+    CHECK([catalog[0][@"context_length"] isEqual:@8192] && [catalog[0][@"description"] isEqual:@"Multilingual chat"]);
+    CHECK(SGLyricsModelFit(catalog[0]) == SGModelText);
+    CHECK(SGLyricsModelFit(catalog[1]) == SGModelUnsuitable);
+    CHECK(SGLyricsModelFit(catalog[2]) == SGModelUnsuitable);
+    CHECK(SGLyricsModelFit(catalog[3]) == SGModelText);
+    CHECK(SGLyricsModelFit(catalog[4]) == SGModelUnsuitable);
+    CHECK(SGLyricsModelFit(catalog[5]) == SGModelReasoning);
+    CHECK(SGLyricsModelFit(catalog[6]) == SGModelText);
+    CHECK(SGLyricsModelFit(catalog[7]) == SGModelUnknown);
+    for (NSString *name in @[@"text-embedding", @"image-gen", @"voice-tts", @"whisper", @"video", @"moderation", @"asr", @"vision-only"])
+        CHECK(SGLyricsModelFit(@{@"id": name}) == SGModelUnsuitable);
+    CHECK(SGLyricsModelFit(@{@"id": @"local-instruct"}) == SGModelText);
+    CHECK(SGLyricsModelFit(@{@"id": @"deep-reasoner"}) == SGModelReasoning);
+    puts("Translation suitability: modalities, capabilities, descriptions, families and unknown models passed");
     NSArray *claude = SGLyricsAIModelsIn(SGLyricsAIClaude, @{@"data": @[@{@"id": @"claude-sonnet-5", @"display_name": @"Claude Sonnet 5"},
                                                                        @{@"id": @"claude-haiku-4-5", @"display_name": @"claude-haiku-4-5"}]});
     CHECK(([claude isEqual:@[@{@"id": @"claude-sonnet-5", @"name": @"Claude Sonnet 5"}, @{@"id": @"claude-haiku-4-5"}]]));

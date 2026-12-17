@@ -1822,6 +1822,8 @@
 "settings.lyricslook.adjust.hint.a11y" = "슬라이더 열기";
 "settings.lyricslook.adjust.value.custom" = "사용자 지정";
 "settings.lyricslook.blur.title" = "흐림";
+"settings.lyrics.rhymes.title" = "영어 가사 라임 강조";
+"settings.lyrics.rhymes.subtitle" = "가까운 가사 줄 끝에서 운이 맞는 단어에 밑줄을 그어요";
 "settings.lyricslook.anchor" = "현재 가사 위치";
 "settings.lyricslook.anchor.center" = "가운데";
 "settings.lyricslook.anchor.top" = "위쪽";
@@ -2002,6 +2004,8 @@
 "settings.lyricstools.search.kind.plain" = "일반";
 "settings.lyricstools.search.kind.synced" = "싱크";
 "settings.lyricstools.search.results.header" = "결과";
+"settings.lyricstools.preview.title" = "가사 미리보기";
+"settings.lyricstools.preview.apply" = "이 가사 사용";
 "settings.lyricstools.search.searching" = "검색 중";
 "settings.lyricstools.search.source.alsong" = "알송";
 "settings.lyricstools.search.source.lrclib" = "LRCLIB";
@@ -3727,6 +3731,10 @@
 "settings.translation.models.nomatch" = "일치하는 모델이 없습니다";
 "settings.translation.models.openai.footer" = "제공업체의 전체 모델 목록입니다. 모든 모델이 번역을 지원하는 것은 아닙니다.";
 "settings.translation.models.retry" = "다시 시도";
+"settings.translation.models.text" = "번역에 적합";
+"settings.translation.models.reasoning" = "추론 때문에 번역이 느릴 수 있어요";
+"settings.translation.models.unsuitable" = "텍스트 번역에는 부적합";
+"settings.translation.models.unknown" = "텍스트 지원 여부 불명";
 "settings.translation.models.search" = "모델 검색";
 "settings.translation.none.title" = "번역 없음";
 "settings.translation.notes.subtitle" = "가사 메뉴에서 요청하면 AI 서비스가 줄 아래에 맥락을 설명";

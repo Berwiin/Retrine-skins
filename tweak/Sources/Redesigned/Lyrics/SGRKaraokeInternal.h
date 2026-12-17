@@ -28,6 +28,9 @@ static const double kBreakCollapse = 0.5;
 @property (nonatomic) BOOL hangul, hiragana;
 // Filled on the layout worker before publication; source words are immutable and shared by snapshots.
 @property (nonatomic, copy) NSDictionary<NSArray *, SGLyricsPreparedExtras *> *extras;
+@property (nonatomic) BOOL highlightRhymes;
+@property (nonatomic) BOOL duet;
+@property (nonatomic, copy) NSDictionary<NSArray *, NSValue *> *rhymeRanges;
 @property (nonatomic, copy) NSArray<NSNumber *> *lyricBaselines;
 // How bright the pronunciation's waiting words and a romanized line are, waiting and sung, and the same for the
 // translation and a cultural note: the usual ones times the Text sizes page's brightness, never above white.

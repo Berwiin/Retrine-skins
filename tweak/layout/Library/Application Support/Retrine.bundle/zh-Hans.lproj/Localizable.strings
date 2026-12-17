@@ -1818,6 +1818,8 @@
 "settings.lyricslook.adjust.hint.a11y" = "打开滑块设置";
 "settings.lyricslook.adjust.value.custom" = "自定义";
 "settings.lyricslook.blur.title" = "模糊";
+"settings.lyrics.rhymes.title" = "突出显示英文歌词中的押韵词";
+"settings.lyrics.rhymes.subtitle" = "为相近歌词行末尾的押韵词添加下划线";
 "settings.lyricslook.anchor" = "当前歌词位置";
 "settings.lyricslook.anchor.center" = "居中";
 "settings.lyricslook.anchor.top" = "顶部";
@@ -2003,6 +2005,8 @@
 "settings.lyricstools.search.kind.plain" = "纯文本";
 "settings.lyricstools.search.kind.synced" = "同步";
 "settings.lyricstools.search.results.header" = "结果";
+"settings.lyricstools.preview.title" = "歌词预览";
+"settings.lyricstools.preview.apply" = "使用此歌词";
 "settings.lyricstools.search.searching" = "搜索中";
 "settings.lyricstools.search.source.alsong" = "ALSong";
 "settings.lyricstools.search.source.lrclib" = "LRCLIB";
@@ -3929,6 +3933,10 @@
 "settings.translation.models.nomatch" = "没有匹配的模型";
 "settings.translation.models.openai.footer" = "这是服务商的完整模型列表。并非所有模型都支持翻译。";
 "settings.translation.models.retry" = "重试";
+"settings.translation.models.text" = "适合翻译";
+"settings.translation.models.reasoning" = "推理可能会减慢翻译速度";
+"settings.translation.models.unsuitable" = "不太适合文本翻译";
+"settings.translation.models.unknown" = "不确定是否支持文本";
 "settings.translation.models.search" = "搜索模型";
 "settings.translation.none.title" = "不翻译";
 "settings.translation.notes.subtitle" = "从歌词菜单请求时，AI 服务会在歌词行下方解释相关典故";

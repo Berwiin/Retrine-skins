@@ -194,7 +194,7 @@ BOOL SGLyricsAISetModel(SGLyricsAI service, NSString *model);
 // The service's models listed with its saved key, on main: the list, or nil and a message to show. A list is
 // kept for the launch by address and key unless `fresh`.
 SGLyricsAIModelLoad *SGLyricsAIFetchModels(SGLyricsAI service, BOOL fresh,
-                                           void (^done)(NSArray<NSDictionary<NSString *, NSString *> *> *models, NSString *error));
+                                           void (^done)(NSArray<NSDictionary<NSString *, id> *> *models, NSString *error));
 // The Translation section's row for each AI service (AIModelsPage.m). Its page holds the key and the model, and
 // for the OpenAI-compatible service the preset, the address and the connection test.
 SGModRow *SGLyricsAIServiceRow(SGLyricsAI service);

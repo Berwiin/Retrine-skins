@@ -1819,6 +1819,8 @@
 "settings.lyricslook.adjust.hint.a11y" = "Открывает ползунки";
 "settings.lyricslook.adjust.value.custom" = "Своё";
 "settings.lyricslook.blur.title" = "Размытие";
+"settings.lyrics.rhymes.title" = "Выделять рифмы на английском";
+"settings.lyrics.rhymes.subtitle" = "Подчёркивать рифмующиеся слова в конце близких строк";
 "settings.lyricslook.anchor" = "Положение текущей строки";
 "settings.lyricslook.anchor.center" = "По центру";
 "settings.lyricslook.anchor.top" = "Сверху";
@@ -2004,6 +2006,8 @@
 "settings.lyricstools.search.kind.plain" = "Обычный";
 "settings.lyricstools.search.kind.synced" = "Синхронизированный";
 "settings.lyricstools.search.results.header" = "Результаты";
+"settings.lyricstools.preview.title" = "Просмотр текста";
+"settings.lyricstools.preview.apply" = "Выбрать этот текст";
 "settings.lyricstools.search.searching" = "Поиск";
 "settings.lyricstools.search.source.alsong" = "ALSong";
 "settings.lyricstools.search.source.lrclib" = "LRCLIB";
@@ -3934,6 +3938,10 @@
 "settings.translation.models.nomatch" = "Подходящих моделей нет";
 "settings.translation.models.openai.footer" = "Это полный список моделей провайдера. Не каждая модель подходит для перевода.";
 "settings.translation.models.retry" = "Повторить";
+"settings.translation.models.text" = "Подходит для перевода";
+"settings.translation.models.reasoning" = "Рассуждения могут замедлить перевод";
+"settings.translation.models.unsuitable" = "Плохо подходит для перевода текста";
+"settings.translation.models.unknown" = "Поддержка текста неизвестна";
 "settings.translation.models.search" = "Поиск моделей";
 "settings.translation.none.title" = "Без перевода";
 "settings.translation.notes.subtitle" = "ИИ-сервис поясняет отсылки под строками по запросу из меню текста";

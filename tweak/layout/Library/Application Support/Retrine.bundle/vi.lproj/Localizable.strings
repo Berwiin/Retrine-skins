@@ -1740,6 +1740,8 @@
 "settings.lyricslook.adjust.hint.a11y" = "Mở các thanh trượt";
 "settings.lyricslook.adjust.value.custom" = "Tùy chỉnh";
 "settings.lyricslook.blur.title" = "Độ mờ";
+"settings.lyrics.rhymes.title" = "Làm nổi bật vần tiếng Anh";
+"settings.lyrics.rhymes.subtitle" = "Gạch chân các từ cùng vần ở cuối những dòng gần nhau";
 "settings.lyricslook.anchor" = "Vị trí dòng đang hát";
 "settings.lyricslook.anchor.center" = "Ở giữa";
 "settings.lyricslook.anchor.top" = "Trên cùng";
@@ -1925,6 +1927,8 @@
 "settings.lyricstools.search.kind.plain" = "Văn bản thường";
 "settings.lyricstools.search.kind.synced" = "Đã đồng bộ";
 "settings.lyricstools.search.results.header" = "Kết quả";
+"settings.lyricstools.preview.title" = "Xem trước lời bài hát";
+"settings.lyricstools.preview.apply" = "Dùng lời bài hát này";
 "settings.lyricstools.search.searching" = "Đang tìm kiếm";
 "settings.lyricstools.search.source.alsong" = "ALSong";
 "settings.lyricstools.search.source.lrclib" = "LRCLIB";
@@ -3851,6 +3855,10 @@
 "settings.translation.models.nomatch" = "Không có mô hình nào khớp";
 "settings.translation.models.openai.footer" = "Đây là toàn bộ danh sách mô hình của nhà cung cấp. Không phải mọi mô hình đều có thể dịch.";
 "settings.translation.models.retry" = "Thử lại";
+"settings.translation.models.text" = "Phù hợp để dịch";
+"settings.translation.models.reasoning" = "Suy luận có thể làm chậm quá trình dịch";
+"settings.translation.models.unsuitable" = "Không phù hợp để dịch văn bản";
+"settings.translation.models.unknown" = "Chưa rõ có hỗ trợ văn bản không";
 "settings.translation.models.search" = "Tìm mô hình";
 "settings.translation.none.title" = "Không dịch";
 "settings.translation.notes.subtitle" = "Dịch vụ AI giải thích các điển tích bên dưới từng dòng khi được yêu cầu từ menu lời bài hát";

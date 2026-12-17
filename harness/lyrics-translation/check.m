@@ -684,6 +684,7 @@ int main(int argc, const char **argv) {
             return 0;
         }
         if (argc > 1 && strcmp(argv[1], "--auto-retry-only") == 0) { checkAutoRetry(); return 0; }
+        if (argc > 1 && strcmp(argv[1], "--models-only") == 0) { checkModelLists(); return 0; }
         if (argc > 1 && strcmp(argv[1], "--ai-gaps-only") == 0) { checkAIGaps(); return 0; }
         if (argc > 1 && strcmp(argv[1], "--batches-only") == 0) { checkBatches(); return 0; }
         if (argc > 1 && strcmp(argv[1], "--prompt-only") == 0) { checkTranslationPrompt(); return 0; }

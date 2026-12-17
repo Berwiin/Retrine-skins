@@ -35,6 +35,7 @@ extern NSNotificationName const SGRLyricsLookDidChangeNotification;
 
 // Independent of the five look sliders. Missing or unknown IDs use the original drawing.
 #define SGRKeyLyricsStyle @"spotifyglass.redesign.lyricsStyle"
+#define SGRKeyLyricsRhymes @"spotifyglass.redesign.lyrics.rhymes"
 typedef NS_ENUM(NSUInteger, SGRLyricsDrawingStyle) {
     SGRLyricsDrawingAppleMusic,
     SGRLyricsDrawingAurora,
