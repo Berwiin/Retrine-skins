@@ -165,6 +165,9 @@ static void bindBarPlay(UIView *page) {
 @implementation SGRPlaylistHero {
     CAGradientLayer *_scrim, *_dissolve;   // the dissolve is the layer's mask
     __weak UIImageView *_cover;
+    CGFloat _coverWidth;
+    CGSize _coverPageSize;
+    BOOL _needsField;
     UIView *_surface;
     UITapGestureRecognizer *_tap;
 }
@@ -198,10 +201,10 @@ static void bindBarPlay(UIView *page) {
         _veil = [[SGRHeroVeil alloc] initWithHero:self];
         _veil.art = @[_picture.layer];
         _veil.stretchesItself = YES;
-        // The page's color is read off the main thread, so it can land after the last layout pass of the page.
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_fieldColorDidChange)
-                                                   name:SGRFieldColorDidChangeNotification object:nil];
     }
+    // Play and the veil can both be laid out before the palette arrives.
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_fieldColorDidChange:)
+                                               name:SGRFieldColorDidChangeNotification object:nil];
     return self;
 }
 
@@ -211,8 +214,11 @@ static void bindBarPlay(UIView *page) {
     [_tap.view removeGestureRecognizer:_tap];
 }
 
-- (void)sgr_fieldColorDidChange {
-    if (self.superview) _veil.color = SGRPlaylistFieldColor(self);
+- (void)sgr_fieldColorDidChange:(NSNotification *)note {
+    SGRArtworkField *field = note.object;
+    if (!field.accentPage || ![self isDescendantOfView:field.accentPage]) return;
+    _veil.color = field.fieldColor;
+    if (SGEnabled(SGRKeyPlayInPageColour)) [SGRPlaylistHeaderOf(self).viewIfLoaded setNeedsLayout];
 }
 
 - (void)openFrom:(UIView *)layout {
@@ -268,8 +274,13 @@ static void bindBarPlay(UIView *page) {
     return YES;
 }
 
+- (void)sgr_publishCoverIfNeeded {
+    if (_needsField) _needsField = !SGRPlaylistSetArtwork(self, _picture.image);
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
+    [self sgr_publishCoverIfNeeded];
     CGRect bounds = self.bounds;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -287,6 +298,7 @@ static void bindBarPlay(UIView *page) {
 }
 
 - (void)followCover:(UIImageView *)source {
+    [self sgr_publishCoverIfNeeded];
     if (!source) return;
     [self takeCover:source late:NO];
     if (_cover == source) return;
@@ -295,21 +307,28 @@ static void bindBarPlay(UIView *page) {
     SGRObserveImage(source, ^(UIImageView *view) { [weakSelf takeCover:view late:YES]; });
 }
 
-// Spotify loads the artwork at the size the cover square is asking for, and the square shrinks as the
-// header collapses: scrolled down it swapped a 105px copy in for the 254px one and the picture across the
-// top of the page went soft with it (trees/continuous/2.txt, 2026-09-17). So a copy is taken only while the
-// square is still at full size, which is the only time Spotify asks for one worth showing.
+// Spotify regenerates a mosaic as the square shrinks. Even above kMinHero a smaller rendition can
+// pick a different dominant color. Keep the largest square's copy until the page itself resizes.
 //
 // `late` is a cover that arrived after the header had laid out -- a playlist opened for the first time,
 // whose artwork is still being fetched while the page is already on screen. The log line says once that the
 // watch, and not one of the header's passes, is what filled the hero.
 - (void)takeCover:(UIImageView *)source late:(BOOL)late {
     UIImage *image = source.image;
-    if (!image || source.bounds.size.width < kMinHero || _picture.image == image) return;
+    CGFloat width = source.bounds.size.width;
+    if (!image || width < kMinHero) return;
+    if (_picture.image == image && _coverPageSize.width > 0) return;
+    CGSize pageSize = SGRPlaylistPageOf(self).bounds.size;
+    if (pageSize.width > 0 && pageSize.height > 0) {
+        if (_coverPageSize.width > 0 && !CGSizeEqualToSize(pageSize, _coverPageSize)) _coverWidth = 0;
+        _coverPageSize = pageSize;
+    }
+    if (_picture.image == image || width < _coverWidth) return;
+    _coverWidth = width;
 
     _picture.image = image;
-    // The page's field takes its color from the same picture.
-    SGRPlaylistSetArtwork(self, image);
+    _needsField = YES;
+    [self sgr_publishCoverIfNeeded];
     static BOOL logged;
     if (late && !logged) {
         logged = YES;
