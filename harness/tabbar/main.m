@@ -1165,6 +1165,134 @@ static BOOL stockLit(SGHarnessChrome *chrome, NSString *title) {
     return NO;
 }
 
+extern NSUInteger sgHarnessSelections;
+extern NSUInteger sgHarnessModSettingsOpens;
+static BOOL hasSpring(CALayer *layer);
+
+static void selectItem(UITabBar *bar, NSUInteger index) {
+    UITabBarItem *item = bar.items[index];
+    bar.selectedItem = item;
+    [bar.delegate tabBar:bar didSelectItem:item];
+}
+
+static void checkBarSelection(UITabBar *bar, UITabBarItem *expected) {
+    HARNESS_CHECK(bar.selectedItem == expected && [bar valueForKey:@"shown"] == expected);
+    UIView *lens = viewsNamed(bar, @"SGRLegacyLens").firstObject;
+    if (lens) {
+        HARNESS_CHECK(lens.hidden == !expected);
+        if (expected) {
+            UIView *button = viewsNamed(bar, @"SGRLegacyTabButton")[[bar.items indexOfObject:expected]];
+            HARNESS_CHECK(CGRectContainsPoint([button convertRect:button.bounds toView:lens.superview], lens.center));
+        }
+        return;
+    }
+    __block NSUInteger lit = 0;
+    SGForEachView(bar, ^(UIView *v) {
+        if (![v isKindOfClass:UIControl.class] || !((UIControl *)v).selected) return;
+        for (UIView *up = v.superview; up && up != bar; up = up.superview) {
+            if (![NSStringFromClass(up.class) containsString:@"SelectedContent"]) continue;
+            NSUInteger index = 0;
+            for (UIView *sibling in v.superview.subviews) {
+                if (sibling == v) break;
+                if ([sibling isKindOfClass:UIControl.class]) index++;
+            }
+            HARNESS_CHECK(index < bar.items.count && bar.items[index] == expected);
+            lit++;
+            break;
+        }
+    });
+    HARNESS_CHECK(lit == (expected ? 1 : 0));
+}
+
+static void checkHomeHold(SGHarnessChrome *chrome, UITabBar *main, UITabBar *apart, NSString *from) {
+    UITabBar *active = barHolding(chrome, from);
+    NSUInteger index = [[active.items valueForKey:@"accessibilityLabel"] indexOfObject:from];
+    HARNESS_CHECK(index < active.items.count && [main.items.firstObject.accessibilityLabel isEqual:@"Home"]);
+    UITabBarItem *selected = active.items[index];
+    selectItem(active, index);
+    [chrome.view.window layoutIfNeeded];
+    [CATransaction flush];
+    HARNESS_AWAIT(stockLit(chrome, from) && !hasSpring(chrome.tabs.bar.layer));
+    NSUInteger taps = navigationTaps, ticks = sgHarnessSelections, opens = sgHarnessModSettingsOpens;
+    UIWindow *window = chrome.view.window;
+    CGRect platter = shownPlatters(chrome).firstObject.CGRectValue;
+    CGPoint p = CGPointMake(CGRectGetMinX(platter) + platter.size.width / (2 * main.items.count), CGRectGetMidY(platter));
+    UIView *hit = [window hitTest:p withEvent:nil];
+    HARNESS_CHECK([hit isDescendantOfView:main] && [hit isKindOfClass:UIControl.class]);
+    dispatch_block_t unchanged = ^{
+        HARNESS_CHECK(navigationTaps == taps && sgHarnessSelections == ticks && stockLit(chrome, from));
+        checkBarSelection(main, active == main ? selected : nil);
+        checkBarSelection(apart, active == apart ? selected : nil);
+    };
+    unchanged();
+    UITouch *touch = SGHarnessTouchDown(window, p);
+    HARNESS_AWAIT((unchanged(), sgHarnessModSettingsOpens > opens));
+    HARNESS_CHECK(sgHarnessModSettingsOpens == opens + 1);
+    SGHarnessTouchUp(touch, p);
+    HARNESS_AWAIT((unchanged(), ![[main valueForKey:@"holding"] boolValue] && !hasSpring(chrome.tabs.bar.layer)));
+    SGHarnessTap(window, p);
+    HARNESS_AWAIT(stockLit(chrome, @"Home") && !hasSpring(chrome.tabs.bar.layer));
+    HARNESS_CHECK(navigationTaps == taps + 1 && sgHarnessSelections == ticks + 1 && sgHarnessModSettingsOpens == opens + 1);
+    checkBarSelection(main, main.items.firstObject);
+    checkBarSelection(apart, nil);
+    printf("PASS Home hold from %s and subsequent tap\n", from.UTF8String);
+}
+
+static void runTabActions(SGHarnessChrome *chrome) {
+    SGRSetNavbarStockURIs(@{@"Search":@"spotify:find"});
+    UITabBar *home = barHolding(chrome, @"Home"), *search = barHolding(chrome, @"Search");
+    HARNESS_CHECK(home && search && home != search);
+    UIButton *field = [[UIButton alloc] initWithFrame:CGRectMake(20, 120, 250, 48)];
+    field.accessibilityIdentifier = @"SearchHeaderFind.SearchBar";
+    __block NSUInteger openings = 0;
+    [field addAction:[UIAction actionWithHandler:^(UIAction *action) {
+        openings++;
+        ((UIView *)action.sender).hidden = YES;
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [chrome.view.window addSubview:field];
+    void (^tap)(UITabBar *) = ^(UITabBar *bar) {
+        selectItem(bar, 0);
+        [chrome.view layoutIfNeeded];
+    };
+    tap(search);
+    HARNESS_CHECK(stockLit(chrome, @"Search") && sgHarnessSelections == 1);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        HARNESS_CHECK(openings == 0);
+        [home setValue:@YES forKey:@"holding"];
+        selectItem(home, 0);
+        HARNESS_CHECK(!home.selectedItem && search.selectedItem == search.items.firstObject);
+        [home setValue:@NO forKey:@"holding"];
+        [chrome.view layoutIfNeeded];
+        HARNESS_CHECK(!home.selectedItem && search.selectedItem == search.items.firstObject);
+        HARNESS_CHECK(stockLit(chrome, @"Search") && sgHarnessSelections == 1);
+        SGSetEnabled(SGRKeyNavbarHaptics, NO);
+        tap(home);
+        HARNESS_CHECK(stockLit(chrome, @"Home") && sgHarnessSelections == 1);
+        SGSetEnabled(SGRKeyNavbarHaptics, YES);
+        SGSetEnabled(SGRKeyNavbarKeyboard, YES);
+        tap(search);
+        HarnessWhen(@"Search button activated", ^BOOL { return openings > 0; }, ^{
+            field.hidden = NO;
+            tap(search);
+            [field removeFromSuperview];
+            [chrome.view.window addSubview:field];
+            [chrome.tabs.bar setNeedsLayout];
+            [chrome.view layoutIfNeeded];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                HARNESS_CHECK(openings == 1 && sgHarnessSelections == 2);
+                [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyNavbarKeyboard];
+                [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyNavbarHaptics];
+                settled(chrome, ^{
+                    checkHomeHold(chrome, home, search, @"Search");
+                    checkHomeHold(chrome, home, search, @"Your Library");
+                    printf("PASS tab actions\n");
+                    exit(0);
+                });
+            });
+        });
+    });
+}
+
 static void whenSelected(SGHarnessChrome *chrome, NSString *title, dispatch_block_t then) {
     HarnessWhen([NSString stringWithFormat:@"Spotify selected %@", title], ^BOOL {
         return stockLit(chrome, title);
@@ -1749,6 +1877,10 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
             fflush(stdout);
             after(4.0, ^{ exit(0); });
         });
+        return;
+    }
+    if ([mode isEqual:@"actions"]) {
+        barReady(chrome, ^{ runTabActions(chrome); });
         return;
     }
     // `navsettings`: the Tab bar page over the bar (navsettings.m).

@@ -64,6 +64,8 @@ run "PASS launch with four visible glyphs" launch unlabeled
 run "PASS Search replaced during glyph drawing" launch reentrant
 run "PASS detached and replaced stock bars" launch replace-bar
 run "PASS composed organizer" organizer
+run "PASS custom Search" organizer preset
+run "PASS custom Search" organizer preset split
 run "PASS live titles and editor observation" observation
 run "PASS renamed Korean Search" organizer korean
 run "PASS renamed Korean Search" organizer korean find

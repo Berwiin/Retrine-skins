@@ -13,6 +13,8 @@
 //   ElementContentView<TabBarItemElement>, each with an SPTEncoreIconView and an SPTEncoreLabel.
 #import "Core/SGCore.h"
 #import "Navbar.h"
+#import "BarBackdrop.h"
+#import "Shared/Haptics/Haptics.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
@@ -53,6 +55,7 @@ static BOOL sg_keepApart;
 @property (nonatomic, strong) NSTimer *glyphTimer;
 @property (nonatomic, weak) UILongPressGestureRecognizer *hold;
 @property (nonatomic) BOOL holding;
+@property (nonatomic, weak) UIView *pendingSelection;
 // The other bar, when the split tabs have one of their own: a tab picked on one bar clears the other's.
 @property (nonatomic, weak) SGRSystemTabBar *partner;
 // The item last shown selected, so a tap on it can be told from a tap that changes the tab.
@@ -371,11 +374,13 @@ static NSString *sourceStockID(UIView *item, UILabel *label) {
     return label.text ?: SGRLastStockID(item);
 }
 
-// Search is identified by its stock destination, not its displayed title or position.
+// Search is identified by its destination, not its displayed title or position.
 static BOOL isSearch(UIView *item, SGRTabItemPass *pass) {
-    if (isOwnTab(item)) return NO;
-    NSString *title = sourceStockID(item, SGRTabViewsFor(item, pass).label);
-    NSString *uri = title ? SGRNavbarStockURIs()[title] : nil;
+    NSString *uri = SGRTabPresentation(item)[SGRNavbarURI];
+    if (!isOwnTab(item)) {
+        NSString *title = sourceStockID(item, SGRTabViewsFor(item, pass).label);
+        uri = title ? SGRNavbarStockURIs()[title] : nil;
+    }
     return [uri isEqualToString:kSearchURI] || [uri isEqualToString:kFindURI];
 }
 
@@ -517,6 +522,48 @@ static BOOL routeTap(UIView *item, BOOL send) {
 
 #pragma mark - the system bar
 
+static UIControl *searchFieldIn(UIWindow *window, UIView *root) {
+    if (!window.isKeyWindow || window.windowScene.activationState != UISceneActivationStateForegroundActive) return nil;
+    __block UIControl *field;
+    SGForEachView(root, ^(UIView *view) {
+        if (field || ![view isKindOfClass:UIControl.class] ||
+            ![view.accessibilityIdentifier isEqual:@"SearchHeaderFind.SearchBar"]) return;
+        CGPoint center = [view convertPoint:CGPointMake(CGRectGetMidX(view.bounds), CGRectGetMidY(view.bounds)) toView:window];
+        if ([[window hitTest:center withEvent:nil] isDescendantOfView:view]) field = (UIControl *)view;
+    });
+    return field.enabled ? field : nil;
+}
+
+static void openSearch(UIControl *field) {
+    if (!field || !SGHidden(SGRKeyNavbarKeyboard)) return;
+    UIControlEvents events = field.allControlEvents;
+    if (events & UIControlEventPrimaryActionTriggered) [field sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    else if (events & UIControlEventTouchUpInside) [field sendActionsForControlEvents:UIControlEventTouchUpInside];
+    else [field accessibilityActivate];
+}
+
+static BOOL destinationActive(UIView *source) {
+    UIView *confirmed = SGRNavbarConfirmedTab();
+    if (confirmed) return source == confirmed;
+    return !isOwnTab(source) && isActive(SGRTabViewsFor(source, nil).label);
+}
+
+static void confirmSelection(SGRSystemTabBar *main, UIView *active, UIControl *activatedField) {
+    if (!active || main.pendingSelection != active || (!activatedField && !destinationActive(active))) return;
+    main.pendingSelection = nil;
+    if (SGEnabled(SGRKeyNavbarHaptics)) SGPlayFeedback(SGFeedbackToggle);
+    if (activatedField) {
+        openSearch(activatedField);
+        return;
+    }
+    if (!SGHidden(SGRKeyNavbarKeyboard) || !isSearch(active, nil)) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (main.pendingSelection || !destinationActive(active)) return;
+        [main.window layoutIfNeeded];
+        openSearch(searchFieldIn(main.window, main.window));
+    });
+}
+
 // A name too long for its tab (one of the user's own, a split tab's circle) shrinks a little before UIKit cuts
 // it short, to 8 pt from 10.
 void SGRShrinkTabTitles(UIView *bar) {
@@ -570,9 +617,26 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
     noteGlassRow();
 }
 
+- (void)restoreHeldSelection {
+    [self.legacy releaseTracking:NO];
+    self.selectedItem = self.shown;
+    self.partner.selectedItem = self.partner.shown;
+    [self.legacy placeLens:NO];
+    [self.partner.legacy placeLens:NO];
+}
+
 - (void)tabBar:(UITabBar *)tabBar didSelectItem:(UITabBarItem *)item {
+    if (self.holding) {
+        [self restoreHeldSelection];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self restoreHeldSelection];
+        });
+        return;
+    }
     NSUInteger index = [self.items indexOfObject:item];
     if (index == NSNotFound || index >= self.sources.count) return;
+    SGRSystemTabBar *main = objc_getAssociatedObject(self.stockBar, &kBarKey);
+    main.pendingSelection = nil;
     BOOL again = item == self.shown;
     self.shown = item;
     // On the minimized bar the leading circle brings the whole bar back, as the Music app's does; passed on,
@@ -585,19 +649,24 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
     }
     // One of Spotify's own takes the light back from a tab of the mod's own.
     UIView *source = self.sources[index];
+    BOOL switching = !again && !destinationActive(source);
     if (!isOwnTab(source)) SGRNavbarForgetTab();
-    // Home tapped while on Home pops Spotify's stack, which would take Mod Settings straight off it.
-    if (!self.holding && !routeTap(source, YES)) {
+    if (!routeTap(source, YES)) {
         syncBar(self.stockBar, nil);
         return;
     }
     self.partner.selectedItem = nil;
     self.partner.shown = nil;
     [self.partner.legacy placeLens:NO];
+    if (switching) {
+        main.pendingSelection = source;
+        confirmSelection(main, source, nil);
+    }
     // Spotify repaints its labels a moment later; a tap it did not take snaps the selection back.
     UIView *stockBar = self.stockBar;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (stockBar) syncBar(stockBar, nil);
+        if (main.pendingSelection == source && !isOwnTab(source)) main.pendingSelection = nil;
     });
 }
 
@@ -617,25 +686,34 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
     return nearest ? itemOfButton(self, nearest) : nil;
 }
 
-// UIView asks itself this for its own recognizers too, so only the hold is answered here.
-- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
-    if (recognizer != self.hold) return [super gestureRecognizerShouldBegin:recognizer];
-    NSUInteger index = [self.items indexOfObject:[self itemAt:[recognizer locationInView:self]]];
+- (BOOL)isHomeAt:(CGPoint)point {
+    NSUInteger index = [self.items indexOfObject:[self itemAt:point]];
     return index < self.sources.count && isHome(self.sources[index], self.stockBar);
 }
 
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
-    return YES;
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
+    return recognizer != self.hold || [self isHomeAt:[touch locationInView:self]];
+}
+
+// UIView asks itself this for its own recognizers too, so only the hold is answered here.
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
+    if (recognizer != self.hold) return [super gestureRecognizerShouldBegin:recognizer];
+    return [self isHomeAt:[recognizer locationInView:self]];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
+    return recognizer == self.hold && [other.view isDescendantOfView:self];
 }
 
 - (void)held:(UILongPressGestureRecognizer *)hold {
     if (hold.state == UIGestureRecognizerStateBegan) {
         self.holding = YES;
+        [self restoreHeldSelection];
         SGOpenModSettings(self);
     } else if (hold.state != UIGestureRecognizerStateChanged) {
         // The bar may still pick Home as the finger lifts, after this.
         __weak typeof(self) weakSelf = self;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
             weakSelf.holding = NO;
         });
     }
@@ -693,19 +771,15 @@ static void logBarOnce(UITabBar *bar) {
 #pragma mark - the fade under the bars
 
 // The pages darken toward the bottom of the screen under the glass bar and the now playing bar, from clear
-// a little above the now playing card to half black at the screen's foot, so a row going under the glass
-// reads as passing behind it. Never darker than half: the glass still has the page to lens. The fade is the
+// above the now playing card to half black at the screen's foot by default. The fade is the
 // stock bar's own subview, behind the glass, so it slides away with the bar when a page hides it; Spotify's
 // bar does not clip, or the glass bar would not have stood over the now playing bar before the room was made.
-@interface SGRBarFade : UIView
+@interface SGRBarFade : SGRBarBackdrop
 @property (nonatomic, strong) NSArray<NSLayoutConstraint *> *placement;
 @property (nonatomic, strong) NSLayoutConstraint *glassTop;
 @end
 
 @implementation SGRBarFade
-+ (Class)layerClass {
-    return CAGradientLayer.class;
-}
 @end
 
 // The now playing card (56), its gap over the bar (8) and 24 more, whether a song is playing or not.
@@ -713,8 +787,9 @@ const CGFloat SGRBarFadeAbovePt = 88;
 
 void SGRStyleBarFade(CAGradientLayer *layer) {
     // Eased rather than straight, so the fade has no edge where it starts.
-    layer.colors = @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.3].CGColor,
-                     (id)[UIColor colorWithWhite:0 alpha:0.5].CGColor];
+    CGFloat strength = SGRBackdropValue(SGRKeyNavbarStrength) / 100.0;
+    layer.colors = @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor, (id)[UIColor colorWithWhite:0 alpha:strength * 0.6].CGColor,
+                     (id)[UIColor colorWithWhite:0 alpha:strength].CGColor];
     layer.locations = @[@0, @0.5, @1];
 }
 
@@ -737,11 +812,10 @@ static void placeFade(UIView *stockBar, CGFloat glassHeightPt) {
         fade = [SGRBarFade new];
         fade.translatesAutoresizingMaskIntoConstraints = NO;
         fade.userInteractionEnabled = NO;
-        SGRStyleBarFade((CAGradientLayer *)fade.layer);
         objc_setAssociatedObject(stockBar, &kFadeKey, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     NSLayoutConstraint *leading = fade.placement.firstObject;
-    CGFloat top = -glassHeightPt - SGRBarFadeAbovePt;
+    CGFloat top = -glassHeightPt - SGRBackdropValue(SGRKeyNavbarRange);
     if (fade.superview != stockBar || leading.secondItem != container || !leading.active) {
         if (leading) [NSLayoutConstraint deactivateConstraints:fade.placement];
         if (fade.superview != stockBar) [stockBar insertSubview:fade atIndex:0];
@@ -764,6 +838,7 @@ static void placeFade(UIView *stockBar, CGFloat glassHeightPt) {
 // the one this file follows rather than the one Navbar.x composed (SGRRefreshTabBar): the fade is this file's, and
 // it is on that bar whether or not the composition found its row.
 void SGRRefreshBarFade(void) {
+    [(SGRBarFade *)objc_getAssociatedObject(sg_stockBar, &kFadeKey) refresh];
     [sg_stockBar setNeedsLayout];
 }
 
@@ -789,6 +864,8 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
         [bar addSubview:bar.legacy];
     }
     UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:bar action:@selector(held:)];
+    hold.delaysTouchesBegan = YES;
+    hold.cancelsTouchesInView = YES;
     hold.delegate = bar;
     [bar addGestureRecognizer:hold];
     bar.hold = hold;
@@ -921,7 +998,7 @@ static UIView *selectedSource(SGRSystemTabBar *bar) {
 // wherever the row holds it, as the Music app keeps Search there. Nil for neither.
 static UIView *trailingTab(NSArray<UIView *> *sources, NSArray<UIView *> *apart, SGRTabItemPass *pass) {
     if (apart.count) return apart.lastObject;
-    for (UIView *source in sources) if (isSearch(source, pass)) return source;
+    for (UIView *source in sources) if (!isOwnTab(source) && isSearch(source, pass)) return source;
     return nil;
 }
 
@@ -1076,8 +1153,11 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
     BOOL hideLabels = SGHidden(SGRKeyNavbarHideLabels);
     SGRSystemTabBar *apartBar = objc_getAssociatedObject(stockBar, &kApartBarKey);
     UIView *active = SGRNavbarLitTab();
+    if (bar.pendingSelection && isOwnTab(bar.pendingSelection) && active != bar.pendingSelection)
+        bar.pendingSelection = nil;
     if (![sources containsObject:active]) active = nil;
     for (UIView *source in sources) if (!active && isActive(SGRTabViewsFor(source, pass).label)) active = source;
+    confirmSelection(bar, active, nil);
     if (!active) {
         UIView *previous = selectedSource(bar);
         if (![sources containsObject:previous]) previous = selectedSource(apartBar);
@@ -1812,6 +1892,11 @@ static void itemDidLayOut(UIView *item) {
         if (!covered && request == sg_request) SGRSetTabBarMinimized(NO, YES);
         UIView *bar = sg_stockBar;
         if (bar) syncBar(bar, nil);
+        // A Search URI can select the hidden stock tab instead of pushing a page.
+        SGRSystemTabBar *main = objc_getAssociatedObject(bar, &kBarKey);
+        UIView *source = main.pendingSelection;
+        if (source && isOwnTab(source) && isSearch(source, nil) && controller.viewIfLoaded.window == main.window)
+            confirmSelection(main, source, searchFieldIn(main.window, controller.viewIfLoaded));
     });
 }
 // The message bar coming or going changes the view's safe area before Spotify lays the bar out for it,

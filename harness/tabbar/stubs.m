@@ -42,6 +42,7 @@ BOOL SGRTabIsApart(UIView *item) {
 }
 // The tab the `lit` launch word sets by hand.
 UIView *SGRNavbarLitTab(void) { return sgHarnessLitTab; }
+UIView *SGRNavbarConfirmedTab(void) { return sgHarnessLitTab; }
 void SGRNavbarForgetTab(void) {
     if (sgHarnessLitTab) NSLog(@"[harness] the lit tab forgotten");
     sgHarnessLitTab = nil;
@@ -101,7 +102,10 @@ void SGRPlayerShowQueue(UIView *from, BOOL fromBar) {}
 // Shared/Player/PlayerEvents.x
 NSString *const SGPlayerTransitionNotification = @"spotifyglass.playerTransition";
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
-void SGPlayFeedback(SGFeedback feedback) {}
+NSUInteger sgHarnessSelections;
+void SGPlayFeedback(SGFeedback feedback) {
+    if (feedback == SGFeedbackToggle) sgHarnessSelections++;
+}
 void SGPrepareFeedback(SGFeedback feedback) {}
 SGShownTrack *SGShownTrackUpcoming(SPTPlayerTrack *track) { return nil; }
 void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *)) { done(nil); }

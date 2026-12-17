@@ -506,6 +506,8 @@ static void runChecks(UIWindowScene *scene) {
         checkSongBackups(store, suite);
         checkAppearanceBackups(store, suite);
         NSDictionary *switches = @{@"spotifyglass.speed.remember":@NO, @"spotifyglass.redesign.player.litDevice":@NO,
+                                   SGRKeyNavbarHaptics:@NO, SGRKeyNavbarKeyboard:@YES, SGRKeyNavbarBlur:@34,
+                                   SGRKeyNavbarStrength:@65, SGRKeyNavbarRange:@109,
                                    SGKeyDJQueue:@YES, SGKeyDJQueuePickButton:@NO, SGKeyDJQueueSetMode:@1};
         NSDictionary *sliders = @{@"spotifyglass.speed.savedRate":@1.75, @"spotifyglass.speed.savedPitch":@3,
                                   SGKeyDJQueueSession:@{@"currentUID":@"local-only"}};

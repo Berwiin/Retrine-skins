@@ -11,7 +11,6 @@
 @class SGRLegacyTabButton;
 @interface SGRLegacyPlatterView ()
 - (void)track:(CGPoint)point;
-- (void)releaseTracking:(BOOL)pick;
 @end
 
 @interface SGRLegacyTabButton : UIButton

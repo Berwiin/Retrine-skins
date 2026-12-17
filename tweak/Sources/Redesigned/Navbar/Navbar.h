@@ -10,6 +10,11 @@
 // The redesign's black fade under the glass bar and the now playing bar (TabBar.x's SGRBarFade). On unless switched
 // off; applies as soon as the bar lays out again. Spotify's own fade under its bar stays off either way.
 #define SGRKeyNavbarFade @"spotifyglass.redesign.navbar.fade"
+#define SGRKeyNavbarHaptics @"spotifyglass.redesign.navbar.haptics"
+#define SGRKeyNavbarKeyboard @"spotifyglass.redesign.navbar.searchKeyboard"
+#define SGRKeyNavbarBlur @"spotifyglass.redesign.navbar.blurPercent"
+#define SGRKeyNavbarStrength @"spotifyglass.redesign.navbar.fadePercent"
+#define SGRKeyNavbarRange @"spotifyglass.redesign.navbar.fadeAbovePt"
 // Apple symbols: the glass bar draws each of Spotify's own tabs with an SF Symbol for the page it opens (TabBar.x), on
 // the bar, the Tab bar page's preview and its list; a tab of the mod's own keeps the icon picked for it. On unless
 // switched off; applies as soon as the bar lays out again.
@@ -69,8 +74,9 @@ NSArray<UIView *> *SGRComposedTabItems(UIView *tabBar);
 void SGRRefreshTabBar(void);
 // Whether a tab of the composed row is one of the split tabs at its trailing end, for TabBar.x's second bar.
 BOOL SGRTabIsApart(UIView *item);
-// The tab of the mod's own whose page is on screen, which the glass bar shows selected; nil when none is.
+// The light can precede the page while Spotify dispatches a link.
 UIView *SGRNavbarLitTab(void);
+UIView *SGRNavbarConfirmedTab(void);
 // A tap on one of Spotify's tabs: no tab of the mod's own is lit any more.
 void SGRNavbarForgetTab(void);
 

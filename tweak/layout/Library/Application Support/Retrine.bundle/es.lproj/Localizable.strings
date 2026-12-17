@@ -3700,6 +3700,12 @@
 "settings.tabbar.drop" = "Suelta una pestaña aquí";
 "settings.tabbar.fade.subtitle" = "La página se oscurece hacia la parte inferior de la pantalla, detrás de la barra de pestañas y la de reproducción";
 "settings.tabbar.fade.title" = "Difuminar bajo la barra";
+"settings.tabbar.blur" = "Desenfoque del fondo";
+"settings.tabbar.strength" = "Intensidad del degradado";
+"settings.tabbar.range" = "Altura sobre la barra";
+"settings.tabbar.reset_backdrop" = "Restablecer desenfoque y degradado";
+"settings.tabbar.haptics" = "Vibrar al cambiar de pestaña";
+"settings.tabbar.keyboard" = "Abrir el teclado al ir a Buscar";
 "settings.tabbar.fallback" = "No hay pestañas visibles. La barra muestra las pestañas estándar disponibles hasta que muestres una.";
 "settings.tabbar.intro" = "Arrastra para reordenar, toca para mostrar u ocultar.";
 "settings.tabbar.item.hidden.a11y" = "Oculta";

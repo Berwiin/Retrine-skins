@@ -3622,6 +3622,12 @@
 "settings.tabbar.drop" = "Thả tab vào đây";
 "settings.tabbar.fade.subtitle" = "Trang sẽ tối dần về phía cuối màn hình, phía sau thanh tab và thanh đang phát";
 "settings.tabbar.fade.title" = "Làm mờ dần dưới thanh";
+"settings.tabbar.blur" = "Độ mờ nền";
+"settings.tabbar.strength" = "Độ đậm của lớp chuyển màu";
+"settings.tabbar.range" = "Chiều cao phía trên thanh";
+"settings.tabbar.reset_backdrop" = "Đặt lại độ mờ và lớp chuyển màu";
+"settings.tabbar.haptics" = "Rung khi chuyển thẻ";
+"settings.tabbar.keyboard" = "Mở bàn phím khi chuyển sang Tìm kiếm";
 "settings.tabbar.fallback" = "Không có tab nào hiển thị. Thanh sẽ hiện các tab mặc định khả dụng cho đến khi bạn hiện một tab.";
 "settings.tabbar.intro" = "Kéo để sắp xếp lại, chạm để hiện hoặc ẩn.";
 "settings.tabbar.item.hidden.a11y" = "Đã ẩn";

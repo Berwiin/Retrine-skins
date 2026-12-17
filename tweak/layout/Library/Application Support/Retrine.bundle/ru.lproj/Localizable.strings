@@ -3705,6 +3705,12 @@
 "settings.tabbar.drop" = "Перетащите вкладку сюда";
 "settings.tabbar.fade.subtitle" = "Страница затемняется к нижнему краю экрана за панелью вкладок и панелью воспроизведения";
 "settings.tabbar.fade.title" = "Затемнение под панелью";
+"settings.tabbar.blur" = "Размытие фона";
+"settings.tabbar.strength" = "Степень затемнения";
+"settings.tabbar.range" = "Высота над панелью";
+"settings.tabbar.reset_backdrop" = "Сбросить размытие и затемнение";
+"settings.tabbar.haptics" = "Вибрация при смене вкладки";
+"settings.tabbar.keyboard" = "Открывать клавиатуру при переходе в поиск";
 "settings.tabbar.fallback" = "Нет видимых вкладок. На панели показываются доступные стандартные вкладки, пока вы не включите хотя бы одну.";
 "settings.tabbar.intro" = "Перетащите для изменения порядка, нажмите для показа или скрытия.";
 "settings.tabbar.item.hidden.a11y" = "Скрыто";

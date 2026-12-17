@@ -28,5 +28,6 @@ run() {
 }
 
 run "PASS fade batch" fade toggle batch
+run "PASS tab actions" actions split
 run "PASS all navsettings" navsettings
 echo "PASS tab bar fade checks"

@@ -3,6 +3,7 @@
 // out of the preview.
 #import <UIKit/UIKit.h>
 #import "../harness-fail.h"
+#import "../harness-wait.h"
 #import "Core/SGViewTree.h"
 #import "Core/SGPrefs.h"
 #import "Redesigned/Navbar/Navbar.h"
@@ -49,6 +50,61 @@ void SGHarnessToggleEditorRow(UITableView *table, NSIndexPath *path) {
     [check sendActionsForControlEvents:UIControlEventTouchUpInside];
 }
 
+static UIView *backdrop(UIView *root) {
+    __block UIView *found;
+    SGForEachView(root, ^(UIView *view) {
+        if ([view isKindOfClass:NSClassFromString(@"SGRBarBackdrop")]) found = view;
+    });
+    HARNESS_CHECK(found);
+    return found;
+}
+
+static void checkBackdrop(UIView *view, CGFloat alpha, CGFloat blur) {
+    CAGradientLayer *gradient = (id)view.layer.sublayers.lastObject;
+    HARNESS_CHECK([gradient isKindOfClass:CAGradientLayer.class]);
+    HARNESS_CHECK(fabs(CGColorGetAlpha((__bridge CGColorRef)gradient.colors.lastObject) - alpha) < 0.001);
+    UIVisualEffectView *effect = (id)view.subviews.firstObject;
+    if (blur == 0) {
+        HARNESS_CHECK(!effect);
+    } else {
+        HARNESS_CHECK([effect isKindOfClass:UIVisualEffectView.class]);
+        CAGradientLayer *mask = (id)effect.maskView.layer;
+        HARNESS_CHECK(fabs(CGColorGetAlpha((__bridge CGColorRef)mask.colors.lastObject) - blur) < 0.001);
+    }
+}
+
+static void adjustBackdrop(UITableView *table, UIView *preview, UIView *root) {
+    UIView *live = backdrop(root), *sample = backdrop(preview);
+    CGFloat liveHeight = live.bounds.size.height, sampleHeight = sample.bounds.size.height;
+    checkBackdrop(live, 0.5, 0);
+    checkBackdrop(sample, 0.5, 0);
+    NSArray *keys = @[SGRKeyNavbarBlur, SGRKeyNavbarStrength, SGRKeyNavbarRange];
+    NSArray *bad = @[@999, @(-10), @"bad"], *bounded = @[@100, @0, @88], *changes = @[@42, @70, @60];
+    for (NSInteger i = 0; i < 3; i++) {
+        [NSUserDefaults.standardUserDefaults setObject:bad[i] forKey:keys[i]];
+        NSIndexPath *path = [NSIndexPath indexPathForRow:i + 1 inSection:3];
+        UITableViewCell *cell = [table.dataSource tableView:table cellForRowAtIndexPath:path];
+        __block UISlider *slider;
+        SGForEachView(cell, ^(UIView *v) {
+            if ([v isKindOfClass:UISlider.class]) slider = (id)v;
+        });
+        HARNESS_CHECK(slider && slider.value == [bounded[i] floatValue]);
+        slider.value = [changes[i] floatValue];
+        [slider sendActionsForControlEvents:UIControlEventValueChanged];
+    }
+    [root layoutIfNeeded];
+    [preview layoutIfNeeded];
+    checkBackdrop(live, 0.7, 0.42);
+    checkBackdrop(sample, 0.7, 0.42);
+    HARNESS_CHECK(liveHeight - live.bounds.size.height == 28 && sampleHeight - sample.bounds.size.height == 28);
+    [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:4 inSection:3]];
+    [root layoutIfNeeded];
+    [preview layoutIfNeeded];
+    checkBackdrop(live, 0.5, 0);
+    checkBackdrop(sample, 0.5, 0);
+    HARNESS_CHECK(live.bounds.size.height == liveHeight && sample.bounds.size.height == sampleHeight);
+}
+
 void SGHarnessRunNavbarPage(SGHarnessChrome *chrome, void (^barChecked)(BOOL on)) {
     UIViewController *owner = (UIViewController *)chrome;
     // What Navbar.x records off Spotify's bar, which the harness does not compile: the mock's tabs.
@@ -61,8 +117,9 @@ void SGHarnessRunNavbarPage(SGHarnessChrome *chrome, void (^barChecked)(BOOL on)
     nav.modalPresentationStyle = UIModalPresentationOverFullScreen;
     [owner presentViewController:nav animated:NO completion:nil];
     [nav.view layoutIfNeeded];
-    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
     UITableView *table = ((UITableViewController *)nav.topViewController).tableView;
+    HARNESS_AWAIT(switchNamed(table, @"Fade under the bar") && previewIn(table.tableHeaderView).window);
+    adjustBackdrop(table, previewIn(table.tableHeaderView), owner.view);
     UISwitch *toggle = switchNamed(table, @"Fade under the bar");
     UIView *preview = previewIn(table.tableHeaderView);
     if (!toggle || !toggle.on || !preview) HARNESS_FAIL(@"the fade switch %@, the preview %@", toggle ? (toggle.on ? @"on" : @"off") : @"missing", preview);

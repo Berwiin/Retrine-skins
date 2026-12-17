@@ -3531,6 +3531,12 @@
 "settings.tabbar.custom_off.footer" = "끄면 막대에 Spotify 고유 탭이 원래 순서대로 표시됩니다. 직접 구성한 목록은 다시 켤 때를 위해 유지됩니다.";
 "settings.tabbar.fade.subtitle" = "화면 하단으로 갈수록 탭 막대와 지금 재생 중 막대 뒤의 페이지가 어두워집니다";
 "settings.tabbar.fade.title" = "막대 아래 페이드 효과";
+"settings.tabbar.blur" = "배경 흐림 강도";
+"settings.tabbar.strength" = "페이드 강도";
+"settings.tabbar.range" = "막대 위로 퍼지는 높이";
+"settings.tabbar.reset_backdrop" = "배경 흐림 및 페이드 초기화";
+"settings.tabbar.haptics" = "탭 전환 시 진동";
+"settings.tabbar.keyboard" = "검색 탭에서 키보드 열기";
 "settings.tabbar.intro" = "드래그하여 순서를 변경하고, 탭하여 표시하거나 숨깁니다.";
 "settings.tabbar.item.hidden.a11y" = "숨김";
 "settings.tabbar.item.hint_edit" = "탭을 열어 편집합니다";

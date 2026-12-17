@@ -92,6 +92,24 @@ static void runLegacy(UIWindow *window) {
         SGHarnessTouchUp(edgeTouch,p);
         HARNESS_AWAIT(navigationTaps || unrelatedTaps);
         HARNESS_CHECK(navigationTaps == 1 && unrelatedTaps == 0);
+        UIView *mainLens = viewsNamed(main, @"SGRLegacyLens").firstObject;
+        UIView *apartLens = viewsNamed(apart, @"SGRLegacyLens").firstObject;
+        HARNESS_CHECK(mainLens && apartLens);
+        NSUInteger ticks = sgHarnessSelections;
+        [main setValue:@YES forKey:@"holding"];
+        UIView *homeButton = [platters.firstObject hitTest:CGPointMake(30,31) withEvent:nil];
+        HARNESS_CHECK([homeButton accessibilityActivate]);
+        HARNESS_CHECK(!main.selectedItem && apart.selectedItem == apart.items.firstObject);
+        HARNESS_CHECK(mainLens.hidden && !apartLens.hidden);
+        [main setValue:@NO forKey:@"holding"];
+        [chrome.view layoutIfNeeded];
+        HARNESS_CHECK(!main.selectedItem && apart.selectedItem == apart.items.firstObject);
+        HARNESS_CHECK(mainLens.hidden && !apartLens.hidden && stockLit(chrome, @"Create"));
+        HARNESS_CHECK(navigationTaps == 1 && sgHarnessSelections == ticks);
+        if ([args containsObject:@"five"] && !regular && ![args containsObject:@"opaque"]) {
+            checkHomeHold(chrome, main, apart, @"Create");
+            checkHomeHold(chrome, main, apart, @"Search");
+        }
         if ([args containsObject:@"material"] && ![args containsObject:@"opaque"] && !regular) {
             UIView *platter = platters.firstObject;
             CGPoint at = [platter convertPoint:CGPointMake(30,31) toView:window];
