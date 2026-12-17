@@ -89,9 +89,32 @@ UIView *SGRFindByIdentifier(UIView *view, NSString *identifier, const void *key)
 }
 @end
 
+@interface NotesStack : UIStackView
+@property (nonatomic, weak) SGRAlbumNoteView *visibleNote;
+@end
+@implementation NotesStack
+- (void)willRemoveSubview:(UIView *)subview {
+    CHECK(subview != self.visibleNote);
+    [super willRemoveSubview:subview];
+}
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    CHECK([self.visibleNote.notes[@"short"] length] > 0);
+}
+- (void)expectContinuousNoteDuring:(dispatch_block_t)updates {
+    SGRAlbumNoteView *note = (SGRAlbumNoteView *)self.arrangedSubviews[1];
+    CHECK([note isKindOfClass:SGRAlbumNoteView.class]);
+    self.visibleNote = note;
+    [note addObserver:self forKeyPath:@"notes" options:NSKeyValueObservingOptionInitial context:NULL];
+    updates();
+    [note removeObserver:self forKeyPath:@"notes"];
+    CHECK(self.arrangedSubviews[1] == note);
+    self.visibleNote = nil;
+}
+@end
+
 @interface NotesPage : NSObject
 @property (nonatomic, strong) UIView *page, *header;
-@property (nonatomic, strong) UIStackView *stack;
+@property (nonatomic, strong) NotesStack *stack;
 @property (nonatomic, strong) NotesCollection *list;
 @property (nonatomic, strong) NotesCell *footer;
 @property (nonatomic, strong) UILabel *count;
@@ -101,7 +124,8 @@ UIView *SGRFindByIdentifier(UIView *view, NSString *identifier, const void *key)
 static NotesPage *openPage(NSUInteger count, NSString *uri) {
     NotesPage *fixture = [NotesPage new];
     fixture.page = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 800)];
-    fixture.stack = [[UIStackView alloc] initWithFrame:fixture.page.bounds];
+    fixture.page.traitOverrides.displayScale = 2;
+    fixture.stack = [[NotesStack alloc] initWithFrame:fixture.page.bounds];
     fixture.stack.axis = UILayoutConstraintAxisVertical;
     [fixture.page addSubview:fixture.stack];
     fixture.header = [UIView new];
@@ -295,13 +319,24 @@ static void checkIndexRowCoverage(void) {
     CHECK(!SGRAlbumNotesEdition(page.page)[@"explicit"]);
     showTrack(row, 25, @"Last", nil);
     CHECK([SGRAlbumNotesEdition(page.page)[@"explicit"] isEqual:@NO]);
-    CHECK(page.stack.arrangedSubviews.count == 3);
+    [page.stack expectContinuousNoteDuring:^{
+        [page.list reloadData];
+        CHECK(!SGRAlbumNotesEdition(page.page)[@"explicit"]);
+        SGRAlbumNotesUpdate(page.header, page.page, @"Fixture Echo", @"Signals", cleanURI);
+        for (NSUInteger i = 0; i < 26; ++i) showTrack(row, i, @"Clean", nil);
+        CHECK([SGRAlbumNotesEdition(page.page)[@"explicit"] isEqual:@NO]);
+    }];
     page.count.text = @"27 songs";
     [page.footer layoutSubviews];
     CHECK(!SGRAlbumNotesEdition(page.page)[@"explicit"] && page.stack.arrangedSubviews.count == 2);
-    replyToBatch(nil, 503, nil);
-    replyToBatch = nil;
-    puts("album notes: full row coverage uses the index before the footer; conflicting count refused");
+    page.count.text = @"26 songs";
+    [page.footer layoutSubviews];
+    [page.stack expectContinuousNoteDuring:^{
+        [page.list reloadData];
+        answerBatch(@NO);
+        CatalogWait(^BOOL { return [SGRAlbumNotesEdition(page.page)[@"explicit"] isEqual:@NO]; });
+    }];
+    puts("album notes: cold reload held the note through row and rating recovery; conflicting count refused");
 }
 
 static void checkRetainedAlbum(void) {
@@ -321,6 +356,14 @@ static void checkRetainedAlbum(void) {
     CatalogWait(^BOOL { return page.stack.arrangedSubviews.count == 3; });
     SGRAlbumNoteView *note = (SGRAlbumNoteView *)page.stack.arrangedSubviews[1];
     CHECK([note.notes[@"short"] isEqual:@"The clean alternate."] && note.userInteractionEnabled);
+
+    NotesPage *reopened = openPage(26, cleanURI);
+    CHECK(reopened.stack.arrangedSubviews.count == 3);
+    CatalogWait(^BOOL { return replyToBatch != nil; });
+    NotesCell *track = slot(reopened);
+    for (NSUInteger i = 0; i < 26; ++i) showTrack(track, i, @"Clean", nil);
+    [reopened.stack expectContinuousNoteDuring:^{ [reopened.list reloadData]; }];
+    answerBatch(@NO);
 
     placement = SGRAlbumNotesUnderTracks;
     SGRAlbumNotesUpdate(page.header, page.page, @"Fixture Echo", @"Signals", cleanURI);
@@ -392,6 +435,17 @@ static void checkBeforeScrolling(void) {
     CHECK(footerPage.stack.arrangedSubviews.count == 2);
     SGRAlbumNoteView *footerNote = footer.subviews.lastObject;
     CHECK([footerNote.notes[@"short"] isEqual:@"Bright & spare.\n\nA second paragraph."]);
+    placement = SGRAlbumNotesUnderPlay;
+    NotesPage *returned = openPage(26, cleanURI);
+    CatalogWait(^BOOL { return replyToBatch != nil; });
+    NotesCell *row = slot(returned);
+    for (NSUInteger i = 0; i < 26; ++i) showTrack(row, i, @"Clean", nil);
+    [returned.stack expectContinuousNoteDuring:^{ [returned.list reloadData]; }];
+    answerBatch(@YES);
+    CatalogWait(^BOOL { return [SGRAlbumNotesEdition(returned.page)[@"explicit"] isEqual:@YES]; });
+    CHECK(returned.stack.arrangedSubviews.count == 2);
+    placement = SGRAlbumNotesUnderTracks;
+    puts("album notes: A-B-A reload preserved the note until a conflicting rating arrived");
     puts("album notes: pre-scroll clean and explicit editions, both placements, localized inline action and wrapping passed");
 }
 
@@ -786,6 +840,24 @@ int main(int argc, const char **argv) {
         afterHoursLabel.accessibilityIdentifier = @"Album.Copyright";
         [afterHoursCopyright.contentView addSubview:afterHoursLabel];
         CHECK(SGRAlbumNotesFooterHeight(afterHoursCopyright, 390) > 0);
+
+        placement = SGRAlbumNotesUnderPlay;
+        NotesPage *refused = makePage(22);
+        NotesCell *explicitRow = slot(refused);
+        showTrack(explicitRow, 0, @"First", @"Components.UI.ExplicitIcon");
+        CHECK(refused.stack.arrangedSubviews.count == 3);
+        [refused.list reloadData];
+        __block BOOL cleared = NO;
+        SGMotionCacheClear(^(BOOL complete) { CHECK(complete); cleared = YES; });
+        CatalogWait(^BOOL { return cleared; });
+        NSDictionary *original = CatalogFixture;
+        CatalogFixture = @{@"results": @{@"albums": @{@"data": noNotes}}};
+        [refused.footer layoutSubviews];
+        showTrack(explicitRow, 0, @"First", @"Components.UI.ExplicitIcon");
+        CHECK(refused.stack.arrangedSubviews.count == 3);
+        CatalogWait(^BOOL { return refused.stack.arrangedSubviews.count == 2; });
+        CatalogFixture = original;
+        puts("album notes: same-edition catalog refusal removed the retained note");
 
         SGMotionAlbumNotes(@"Fixture Echo", @"Quiet", edition, ^(NSDictionary *value) { CHECK(value == nil); done++; });
         CatalogWait(^BOOL { return done == 4; });
