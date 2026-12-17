@@ -1190,6 +1190,13 @@
 "settings.home.pill.devices" = "Устройства";
 "settings.home.playing_color.subtitle" = "Использовать цвет обложки текущей песни за заголовком Главной";
 "settings.home.playing_color.title" = "Цвет играющей песни";
+"settings.home.ambient.title" = "Плавный перелив фона";
+"settings.home.ambient.subtitle" = "Цвета обложки текущего трека плавно переливаются на главной странице и в медиатеке";
+"settings.home.ambient.speed" = "Скорость движения";
+"settings.home.ambient.slow" = "Медленно";
+"settings.home.ambient.normal" = "Обычно";
+"settings.home.ambient.fast" = "Быстро";
+"settings.home.ambient.beat" = "Пульсация в такт музыке";
 "settings.home.playlists.row.title" = "Плейлисты";
 "settings.home.podcasts.subtitle" = "Чипы «Подкасты» и «Аудиокниги» в меню фильтров Главной";
 "settings.home.podcasts.title" = "Подкасты и аудиокниги";
@@ -1431,6 +1438,11 @@
 "settings.library.menu.sort" = "Сортировка";
 "settings.library.playing_color.subtitle" = "Использовать цвет обложки текущей песни за шапкой Медиатеки";
 "settings.library.playing_color.title" = "Цвет играющей песни";
+"settings.library.liked.title" = "Обложка «Любимых треков»";
+"settings.library.liked.default" = "По умолчанию";
+"settings.library.liked.light" = "Голубая";
+"settings.library.liked.cobalt" = "Кобальтовая";
+"settings.library.liked.navy" = "Тёмно-синяя";
 "settings.library.preview.a11y" = "Предпросмотр «Моей медиатеки»";
 "settings.library.preview.chips" = "Кнопки фильтров";
 "settings.library.preview.menu" = "Меню сортировки и вида";

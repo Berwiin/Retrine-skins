@@ -1749,6 +1749,8 @@ static void run(void) {
         puts("[harness] PASS Korean Home filter");
         exit(0);
     }
+    extern void CheckPageAmbient(UIView *, void (*)(NSString *, BOOL (^)(void)));
+    CheckPageAmbient(host().view, waitFor);
     for (NSNumber *height in @[@20.7, @23]) {
         checkPlainHeading(height.doubleValue, UIContentSizeCategoryLarge);
         checkPlainHeading(height.doubleValue, UIContentSizeCategoryAccessibilityExtraExtraExtraLarge);

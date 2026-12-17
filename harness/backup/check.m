@@ -422,6 +422,8 @@ static void checkSongBackups(NSUserDefaults *store, NSString *suite) {
 
 static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     NSDictionary *saved = @{@"spotifyglass.redesign.lyricsTextLook.translation.scale":@110,
+        @"spotifyglass.redesign.pageAmbient":@YES, @"spotifyglass.redesign.pageAmbient.beat":@NO,
+        @"spotifyglass.redesign.pageAmbient.speed":@2, @"spotifyglass.redesign.library.likedStyle":@3,
         @"spotifyglass.redesign.lyricsTextLook.pronunciation.brightness":@140,
         @"spotifyglass.redesign.lyricsTextLook.lyrics.weight":@2,
         @"spotifyglass.lyrics.pip.background.mode":@4, @"spotifyglass.lyrics.pip.background.color":@0xFFFFFF,
@@ -429,6 +431,8 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     importSettings(exportSettings(saved), store, @{});
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:saved]);
     NSDictionary *invalid = @{@"spotifyglass.redesign.lyricsTextLook.translation.scale":@111,
+        @"spotifyglass.redesign.pageAmbient":@2, @"spotifyglass.redesign.pageAmbient.beat":@"true",
+        @"spotifyglass.redesign.pageAmbient.speed":@3, @"spotifyglass.redesign.library.likedStyle":@1.5,
         @"spotifyglass.redesign.lyricsTextLook.pronunciation.brightness":@45,
         @"spotifyglass.redesign.lyricsTextLook.lyrics.weight":@YES,
         @"spotifyglass.redesign.lyricsTextLook.lyrics.brightness":@100,

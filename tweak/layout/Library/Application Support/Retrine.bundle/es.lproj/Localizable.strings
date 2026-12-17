@@ -1190,6 +1190,13 @@
 "settings.home.pill.devices" = "Dispositivos";
 "settings.home.playing_color.subtitle" = "Usa el color de portada de la canción actual detrás del título de Inicio";
 "settings.home.playing_color.title" = "Color de la canción en reproducción";
+"settings.home.ambient.title" = "Fondo en movimiento";
+"settings.home.ambient.subtitle" = "Los colores de la portada que suena se mueven suavemente por Inicio y Tu biblioteca";
+"settings.home.ambient.speed" = "Velocidad del movimiento";
+"settings.home.ambient.slow" = "Lenta";
+"settings.home.ambient.normal" = "Normal";
+"settings.home.ambient.fast" = "Rápida";
+"settings.home.ambient.beat" = "Pulsar al ritmo de la música";
 "settings.home.playlists.row.title" = "Playlists";
 "settings.home.podcasts.subtitle" = "Los chips Pódcasts y Audiolibros en el menú de filtros de Inicio";
 "settings.home.podcasts.title" = "Pódcasts y audiolibros";
@@ -1430,6 +1437,11 @@
 "settings.library.menu.sort" = "Ordenar";
 "settings.library.playing_color.subtitle" = "Usa el color de portada de la canción actual detrás del encabezado de Tu biblioteca";
 "settings.library.playing_color.title" = "Color de la canción en reproducción";
+"settings.library.liked.title" = "Portada de Canciones que te gustan";
+"settings.library.liked.default" = "Predeterminada";
+"settings.library.liked.light" = "Azul claro";
+"settings.library.liked.cobalt" = "Azul cobalto";
+"settings.library.liked.navy" = "Azul marino";
 "settings.library.preview.a11y" = "Vista previa de Tu biblioteca";
 "settings.library.preview.chips" = "Chips de filtro";
 "settings.library.preview.menu" = "Menú de orden y vista";

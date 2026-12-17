@@ -1,6 +1,79 @@
 #import "LibraryRows.gen.m"
 #import "../harness-fail.h"
 
+@interface SGRLikedBackdrop : UIView
+@end
+@implementation SGRLikedBackdrop
++ (Class)layerClass { return CAGradientLayer.class; }
+@end
+UIView *SGRPlaylistPageOf(UIView *view) { return view.superview; }
+
+static double linearChannel(uint8_t value) {
+    double c = value / 255.0;
+    return c < 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+
+static double light(const uint8_t *rgb) {
+    return 0.2126 * linearChannel(rgb[0]) + 0.7152 * linearChannel(rgb[1]) + 0.0722 * linearChannel(rgb[2]);
+}
+
+static void checkLikedGlass(UIImageView *badge) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    id prior = [prefs objectForKey:SGRKeyLikedStyle];
+    UIView *page = [UIView new], *layout = [UIView new], *backdrop = [SGRLikedBackdrop new];
+    [page addSubview:backdrop];
+    [page addSubview:layout];
+    CAGradientLayer *wash = (id)backdrop.layer;
+    NSArray *original = @[(id)UIColor.blueColor.CGColor, (id)UIColor.purpleColor.CGColor, (id)UIColor.blackColor.CGColor];
+    wash.colors = original;
+    void (^selectStyle)(NSInteger) = ^(NSInteger style) {
+        [prefs setInteger:style forKey:SGRKeyLikedStyle];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRLikedStyleChanged object:nil];
+    };
+    selectStyle(0);
+    UIImage *standard = badge.image;
+    CGRect frame = CGRectMake(36, 20, 60, 60);
+    SGRPlaceLikedArtwork(layout, layout, frame, 8);
+    CALayer *detail = layout.layer.sublayers.lastObject;
+    HARNESS_CHECK(detail.contents == (__bridge id)standard.CGImage && [wash.colors isEqual:original] && !detail.borderWidth);
+    double previous = 1;
+    NSMutableSet *palettes = [NSMutableSet set];
+    for (NSInteger style = 1; style <= 3; style++) {
+        selectStyle(style);
+        HARNESS_CHECK(detail.contents == (__bridge id)badge.image.CGImage && CGRectEqualToRect(detail.frame, frame));
+        HARNESS_CHECK(badge.layer.borderWidth > 0 && detail.borderWidth > 0 && ![wash.colors isEqual:original]);
+        [palettes addObject:wash.colors];
+        NSArray *selected = wash.colors;
+        [backdrop removeFromSuperview];
+        SGRPlaceLikedArtwork(layout, layout, CGRectZero, 8);
+        HARNESS_CHECK(!detail.superlayer);
+        backdrop = [SGRLikedBackdrop new];
+        [page addSubview:backdrop];
+        wash = (id)backdrop.layer;
+        wash.colors = original;
+        SGRPlaceLikedArtwork(layout, layout, frame, 8);
+        HARNESS_CHECK(detail.superlayer == layout.layer && detail.contents == (__bridge id)badge.image.CGImage &&
+                      [wash.colors isEqual:selected]);
+        uint8_t pixels[100][100][4];
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef ctx = CGBitmapContextCreate(pixels, 100, 100, 8, 400, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGContextDrawImage(ctx, CGRectMake(0, 0, 100, 100), badge.image.CGImage);
+        CGContextRelease(ctx);
+        CGColorSpaceRelease(space);
+        double heart = light(pixels[50][50]), fill = light(pixels[50][17]);
+        double contrast = (heart + 0.05) / (fill + 0.05);
+        HARNESS_CHECK(heart > 0.98 && contrast >= 4.5 && fill < previous);
+        HARNESS_CHECK(pixels[50][17][2] > pixels[50][17][1] && light(pixels[2][50]) > light(pixels[20][50]) + 0.12);
+        previous = fill;
+        printf("PASS glass %ld: heart contrast %.2f:1\n", (long)style, contrast);
+    }
+    HARNESS_CHECK(palettes.count == 3);
+    selectStyle(0);
+    HARNESS_CHECK(badge.image == standard && !badge.layer.borderWidth && !detail.borderWidth && [wash.colors isEqual:original]);
+    [prefs setObject:prior forKey:SGRKeyLikedStyle];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRLikedStyleChanged object:nil];
+}
+
 static __weak UIView *extraArt, *extraCell;
 @interface FixtureCovers : NSObject
 @end
@@ -124,6 +197,61 @@ static void checkBackingPixel(UIView *item) {
     HARNESS_CHECK(pixel[0] > 25 && pixel[0] == pixel[1] && pixel[1] == pixel[2] && pixel[3] == 255);
 }
 
+static void checkLikedReturn(UICollectionViewCell *cell, LibraryFixture *list, LibraryTile *tile) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    id saved = [prefs objectForKey:SGRKeyLikedStyle];
+    UIImageView *native = (id)tile.subviews.firstObject;
+    UIImageView *badge = (id)tile.subviews.lastObject;
+    native.backgroundColor = UIColor.purpleColor;
+    for (NSNumber *grid in @[@NO, @YES]) {
+        tile.superview.accessibilityIdentifier = grid.boolValue ? @"Components.UI.CardLibrary" : @"Playlist.Row.Library";
+        tile.accessibilityIdentifier = grid.boolValue ? @"Components.UI.CardLibrary.Artwork" : @"Artwork.Row.Library";
+        [tile showStock:YES grid:grid.boolValue];
+        for (NSInteger style = 1; style <= 3; style++) {
+            [prefs setInteger:style forKey:SGRKeyLikedStyle];
+            [NSNotificationCenter.defaultCenter postNotificationName:SGRLikedStyleChanged object:nil];
+            UIImage *chosen = SGRLikedArtwork();
+            [cell removeFromSuperview];
+            [cell prepareForReuse];
+            [tile showStock:NO grid:grid.boolValue];
+            [list addSubview:cell];
+            [cell layoutIfNeeded];
+            HARNESS_CHECK(!badge.superview);
+            [tile showStock:YES grid:grid.boolValue];
+            native.image = nil;
+            [cell layoutIfNeeded];
+            HARNESS_CHECK(badge.superview == tile && badge.image == chosen && !badge.hidden && badge.alpha == 1);
+            [tile bringSubviewToFront:native];
+            uint8_t pixel[4] = {};
+            CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            CGContextRef ctx = CGBitmapContextCreate(pixel, 1, 1, 8, 4, space, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+            CGColorSpaceRelease(space);
+            HARNESS_CHECK(ctx);
+            CGContextScaleCTM(ctx, 2, 2);
+            CGContextTranslateCTM(ctx, -CGRectGetMidX(tile.bounds), -CGRectGetMidY(tile.bounds));
+            [tile.layer renderInContext:ctx];
+            CGContextRelease(ctx);
+            if (pixel[0] <= 245 || pixel[1] <= 245 || pixel[2] <= 245)
+                HARNESS_FAIL(@"heart covered in %@ style %ld: rgba %d %d %d %d; badge %@ z=%g image=%d, native %@ z=%g",
+                             tile.accessibilityIdentifier, (long)style, pixel[0], pixel[1], pixel[2], pixel[3],
+                             NSStringFromCGRect(badge.frame), badge.layer.zPosition, !!badge.layer.contents,
+                             NSStringFromCGRect(native.frame), native.layer.zPosition);
+            list.itemIndex = 2;
+            native.image = [UIImage systemImageNamed:@"music.note"];
+            [cell layoutIfNeeded];
+            HARNESS_CHECK(!badge.superview && native.alpha == 1);
+            list.itemIndex = 9;
+            native.image = nil;
+            [cell layoutIfNeeded];
+            HARNESS_CHECK(badge.superview == tile && badge.image == chosen);
+        }
+    }
+    [prefs setObject:saved forKey:SGRKeyLikedStyle];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRLikedStyleChanged object:nil];
+    HARNESS_CHECK(badge.image == SGRLikedArtwork());
+    puts("PASS all three blue styles on row/grid return, late stock raster, foreground heart and binder rejection");
+}
+
 static void checkFilterReuse(UICollectionViewCell *cell, UIWindowScene *scene) {
     CGRect bounds = CGRectMake(0, 0, 402, 80);
     UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
@@ -158,6 +286,7 @@ static void checkFilterReuse(UICollectionViewCell *cell, UIWindowScene *scene) {
         checkBackingPixel(item);
     };
     expectLiked();
+    checkLikedGlass((id)tile.subviews.lastObject);
     [cell prepareForReuse];
     HARNESS_CHECK([tile.subviews isEqual:native] && item.layer.sublayers.firstObject == tile.layer);
     expectLiked();
@@ -178,6 +307,7 @@ static void checkFilterReuse(UICollectionViewCell *cell, UIWindowScene *scene) {
     HARNESS_CHECK(!cell.window && [tile.subviews isEqual:native]);
     [list addSubview:cell];
     expectLiked();
+    checkLikedReturn(cell, list, tile);
     [cell prepareForReuse];
     [cell removeFromSuperview];
     [item removeFromSuperview];

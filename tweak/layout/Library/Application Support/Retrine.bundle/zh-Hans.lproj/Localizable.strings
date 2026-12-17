@@ -1190,6 +1190,13 @@
 "settings.home.pill.devices" = "设备";
 "settings.home.playing_color.subtitle" = "在首页标题背后使用当前歌曲的封面颜色";
 "settings.home.playing_color.title" = "正在播放歌曲的颜色";
+"settings.home.ambient.title" = "流动背景";
+"settings.home.ambient.subtitle" = "让当前歌曲的封面色彩在首页和音乐库的背景中缓缓流动";
+"settings.home.ambient.speed" = "流动速度";
+"settings.home.ambient.slow" = "慢";
+"settings.home.ambient.normal" = "正常";
+"settings.home.ambient.fast" = "快";
+"settings.home.ambient.beat" = "随音乐节拍改变亮度";
 "settings.home.playlists.row.title" = "歌单";
 "settings.home.podcasts.subtitle" = "首页筛选菜单中的“播客”和“有声读物”标签";
 "settings.home.podcasts.title" = "播客和有声读物";
@@ -1430,6 +1437,11 @@
 "settings.library.menu.sort" = "排序";
 "settings.library.playing_color.subtitle" = "在音乐库标题背后使用当前歌曲的封面颜色";
 "settings.library.playing_color.title" = "正在播放歌曲的颜色";
+"settings.library.liked.title" = "“已点赞的歌曲”封面";
+"settings.library.liked.default" = "默认";
+"settings.library.liked.light" = "浅蓝色";
+"settings.library.liked.cobalt" = "钴蓝色";
+"settings.library.liked.navy" = "海军蓝";
 "settings.library.preview.a11y" = "“你的音乐库”预览";
 "settings.library.preview.chips" = "筛选标签";
 "settings.library.preview.menu" = "排序与视图菜单";

@@ -26,6 +26,7 @@
 #import "Redesigned/Kit/SGRPlayingColour.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
+#import "SGRPageAmbient.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
 
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
@@ -1452,6 +1453,7 @@ static void reconcileHome(UIView *root) {
     }
     if (root == sg_pageView && SGRHomeLook() && [page.accessibilityIdentifier hasPrefix:@"HomePageView"] &&
         (!legacyFeed() || holder.page == page)) layoutTint(page);
+    if (root == sg_pageView) SGRLayoutPageAmbient(root, page, list);
 }
 
 static void layoutHeader(UIViewController *page);

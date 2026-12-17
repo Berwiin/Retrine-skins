@@ -1161,6 +1161,13 @@
 "settings.headgestures.try.subtitle" = "Listens after the tone and says what it picked up";
 "settings.headgestures.try.title" = "Try it";
 
+"settings.home.ambient.beat" = "Pulse to the beat";
+"settings.home.ambient.fast" = "Fast";
+"settings.home.ambient.normal" = "Normal";
+"settings.home.ambient.slow" = "Slow";
+"settings.home.ambient.speed" = "Motion speed";
+"settings.home.ambient.subtitle" = "Let the current cover’s colors drift across Home and Your Library";
+"settings.home.ambient.title" = "Flowing background";
 "settings.home.cards_from.title" = "Cards from";
 "settings.home.dj.title" = "DJ";
 "settings.home.filter" = "Filter Home";
@@ -1443,6 +1450,11 @@
 "settings.library.compact.note" = "Folders keep their chips. Whenever the menu cannot reach Spotify's controls, the chips stay.";
 "settings.library.compact.subtitle" = "Hides the filter chips under the title. A menu beside it sorts, switches between list and grid, and clears a filter, through Spotify's own controls.";
 "settings.library.compact.title" = "Compact library";
+"settings.library.liked.cobalt" = "Cobalt";
+"settings.library.liked.default" = "Default";
+"settings.library.liked.light" = "Light Blue";
+"settings.library.liked.navy" = "Navy";
+"settings.library.liked.title" = "Liked Songs artwork";
 "settings.library.menu.a11y" = "Sort and view";
 "settings.library.menu.change_view" = "Change view";
 "settings.library.menu.clear_filter" = "Clear filter";

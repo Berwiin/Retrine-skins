@@ -69,6 +69,7 @@
 #import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Library.h"
+#import "Redesigned/Home/SGRPageAmbient.h"
 #import "Redesigned/Kit/SGRPass.h"
 
 // Spotify's own inset for the header's controls: a 48pt button flush against the header's trailing edge has its
@@ -668,6 +669,9 @@ static void layoutFolder(UIView *page) {
 - (void)layoutSubviews {
     %orig;
     layoutRoot((UIView *)self);
+    UIView *page = (UIView *)self;
+    if ([NSUserDefaults.standardUserDefaults boolForKey:SGRKeyPageAmbient])
+        SGRLayoutPageAmbient(page, page, SGRLibraryListIn(page));
 }
 %end
 

@@ -107,7 +107,7 @@ static void roundCorners(UIView *artwork, CGFloat radius) {
     if (!layer.masksToBounds) layer.masksToBounds = YES;
 }
 
-static char kDetailsKey, kGroupKey, kRowWatchKey, kPinWatchKey;
+static char kDetailsKey, kGroupKey, kRowWatchKey, kPinWatchKey, kLikedImageKey;
 static const CGFloat kStatusSide = 12;
 
 @interface SGRLibraryDetail : NSObject
@@ -266,7 +266,7 @@ static void hairline(UIView *cell, UIView *thumb) {
     }
 }
 
-static void likedArtwork(UIView *cell, UIView *art, BOOL grid);
+static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid);
 
 static UIView *artworkIn(UIView *root) {
     return SGRFindByIdentifier(root, @"Artwork.Row.Library", &kThumbKey)
@@ -279,13 +279,22 @@ static BOOL gridArtwork(UIView *art) {
 
 @interface SGRLibraryRowWatch : NSObject
 @property(nonatomic, weak) UIView *cell, *item, *pin;
+@property(nonatomic, weak) UIImageView *nativeImage;
+@property(nonatomic) CGFloat concealedAlpha;
 @property(nonatomic) BOOL observingLayout, refreshing;
 - (void)detach;
 - (void)refreshWithArtwork:(UIView *)art;
 @end
 
 @implementation SGRLibraryRowWatch
+- (void)revealImage {
+    if (_concealedAlpha && _nativeImage.alpha == 0) _nativeImage.alpha = _concealedAlpha;
+    _concealedAlpha = 0;
+}
 - (void)detach {
+    [self revealImage];
+    if (_nativeImage) SGRObserveImageForKey(_nativeImage, &kLikedImageKey, nil);
+    _nativeImage = nil;
     if (_pin) SGRObserveVisibilityForKey(_pin, &kPinWatchKey, nil);
     if (_observingLayout && _item) SGRObserveLayout(_item, nil);
     _pin = nil;
@@ -301,7 +310,33 @@ static BOOL gridArtwork(UIView *art) {
     BOOL attached = [item isDescendantOfView:cell];
     if (attached && !art) art = artworkIn(item);
     BOOL grid = gridArtwork(art);
-    likedArtwork(cell, attached && !navigation ? art : nil, grid);
+    // The native image can arrive after both the cell and its row have finished layout.
+    UIImageView *native = nil;
+    if (attached && (grid || [row isEqual:@"Playlist.Row.Library"])) {
+        native = (id)SGFirstView(art, ^BOOL(UIView *view) {
+            return [view isKindOfClass:UIImageView.class] && SGClassEndsWith(view.class, @"EncoreImageView");
+        });
+    }
+    if (_nativeImage != native) {
+        [self revealImage];
+        if (_nativeImage) SGRObserveImageForKey(_nativeImage, &kLikedImageKey, nil);
+        _nativeImage = native;
+        if (native) {
+            __weak SGRLibraryRowWatch *weakSelf = self;
+            SGRObserveImageForKey(native, &kLikedImageKey, ^(UIImageView *source) {
+                SGRLibraryRowWatch *watch = weakSelf;
+                if (watch.nativeImage == source) [watch.cell setNeedsLayout];
+            });
+        }
+    }
+    BOOL liked = likedArtwork(cell, attached && !navigation ? art : nil, grid);
+    // A stock image can come to the front after layout. Keep its source intact for the next bind.
+    if (liked && native != art) {
+        if (native.alpha > 0) {
+            _concealedAlpha = native.alpha;
+            native.alpha = 0;
+        }
+    } else [self revealImage];
     UIView *pin = styleDetails(cell, attached && !navigation ? item : nil);
     if (pin != _pin) {
         if (_pin) SGRObserveVisibilityForKey(_pin, &kPinWatchKey, nil);
@@ -357,7 +392,7 @@ static void watchRow(UIView *cell, UIView *item, UIView *art) {
 + (BOOL)isNewLikedSongsPlaylistWithUrl:(NSURL *)url;
 @end
 
-static void likedArtwork(UIView *cell, UIView *art, BOOL grid) {
+static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid) {
     static char key;
     UIImageView *badge = objc_getAssociatedObject(cell, &key);
     NSURL *uri = art ? [NSClassFromString(@"SGRLibraryItem") stockPlaylistIn:cell artwork:art grid:grid] : nil;
@@ -365,20 +400,24 @@ static void likedArtwork(UIView *cell, UIView *art, BOOL grid) {
     if (![validator respondsToSelector:@selector(isNewLikedSongsPlaylistWithUrl:)] ||
         ![validator isNewLikedSongsPlaylistWithUrl:uri]) {
         [badge removeFromSuperview];
-        return;
+        return NO;
     }
     if (!badge) {
-        badge = [[UIImageView alloc] initWithImage:SGRLikedArtwork()];
+        badge = [UIImageView new];
+        SGRFollowLikedStyle(badge);
         // The holder can still have zero bounds on the cell's last layout pass.
         badge.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         badge.layer.cornerCurve = kCACornerCurveContinuous;
         badge.clipsToBounds = YES;
         objc_setAssociatedObject(cell, &key, badge, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
+    } else if (badge.image != SGRLikedArtwork()) SGRPaintLikedTarget(badge);
+    badge.hidden = NO;
+    badge.alpha = 1;
     badge.layer.cornerRadius = grid ? SGRRadiusCover : SGRRadiusThumb;
     if (!CGRectEqualToRect(badge.frame, art.bounds)) badge.frame = art.bounds;
     if (badge.superview != art) [art addSubview:badge];
     else if (art.subviews.lastObject != badge) [art bringSubviewToFront:badge];
+    return YES;
 }
 
 static void style(UIView *cell) {

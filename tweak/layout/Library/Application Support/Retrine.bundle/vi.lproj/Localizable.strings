@@ -1112,6 +1112,13 @@
 "settings.home.pill.devices" = "Thiết bị";
 "settings.home.playing_color.subtitle" = "Dùng màu ảnh bìa bài đang phát phía sau tiêu đề Trang chủ";
 "settings.home.playing_color.title" = "Màu của bài đang phát";
+"settings.home.ambient.title" = "Nền chuyển động";
+"settings.home.ambient.subtitle" = "Màu ảnh bìa của bài đang phát chuyển động nhẹ nhàng trên Trang chủ và trong Thư viện";
+"settings.home.ambient.speed" = "Tốc độ chuyển động";
+"settings.home.ambient.slow" = "Chậm";
+"settings.home.ambient.normal" = "Bình thường";
+"settings.home.ambient.fast" = "Nhanh";
+"settings.home.ambient.beat" = "Thay đổi độ sáng theo nhịp nhạc";
 "settings.home.playlists.row.title" = "Danh sách phát";
 "settings.home.podcasts.subtitle" = "Các mục Podcast và Sách nói trong menu lọc của Trang chủ";
 "settings.home.podcasts.title" = "Podcast và sách nói";
@@ -1352,6 +1359,11 @@
 "settings.library.menu.sort" = "Sắp xếp";
 "settings.library.playing_color.subtitle" = "Dùng màu ảnh bìa bài đang phát phía sau phần đầu Thư viện";
 "settings.library.playing_color.title" = "Màu của bài đang phát";
+"settings.library.liked.title" = "Ảnh bìa Bài hát đã thích";
+"settings.library.liked.default" = "Mặc định";
+"settings.library.liked.light" = "Xanh da trời nhạt";
+"settings.library.liked.cobalt" = "Xanh coban";
+"settings.library.liked.navy" = "Xanh hải quân";
 "settings.library.preview.a11y" = "Xem trước Thư viện của bạn";
 "settings.library.preview.chips" = "Thẻ lọc";
 "settings.library.preview.menu" = "Menu sắp xếp và xem";

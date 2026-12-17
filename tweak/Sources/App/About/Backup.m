@@ -17,6 +17,8 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
+#import "Redesigned/Home/SGRPageAmbient.h"
+#import "Redesigned/Library/SGRLikedArtwork.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Player/DJQueue.h"
 #import "Shared/Player/SpeedPitchSongs.h"
@@ -222,6 +224,8 @@ static Class kindOf(id value) {
 // Most settings use fallback arguments, not NSRegistrationDomain. Describe those portable
 // settings here; never let the document itself decide the type of an unset preference.
 static Class settingClass(NSString *key, NSDictionary *registered) {
+    if ([key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] ||
+        [key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle]) return NSNumber.class;
     if ([key isEqual:SGKeyDJQueue] || [key isEqual:SGKeyDJQueuePickButton] || [key isEqual:SGKeyDJQueueSetMode]) return NSNumber.class;
     if ([key isEqual:SGKeyLegacyGlass]) return NSNumber.class;
     Class kind = kindOf(registered[key]);
@@ -365,6 +369,11 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     }
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
+    if ([key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat]) return [value isEqual:@0] || [value isEqual:@1];
+    if ([key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle]) {
+        if (CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
+        return [@[@0, @1, @2] containsObject:value] || ([key isEqual:SGRKeyLikedStyle] && [value isEqual:@3]);
+    }
     if (SGIsMenuLayoutKey(key)) {
         if (!SGRMenuLayoutValid(key, value)) return NO;
     } else if ([key isEqual:SGKeySpeedPitchSongs]) {

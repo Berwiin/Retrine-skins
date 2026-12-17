@@ -2,6 +2,7 @@
 #import "../album/motion-player-double.h"
 #import "../shared/placeholder-artwork.m"
 #import "../shared/no-music-spectrum.h"
+void SGRLayoutPageAmbient(UIView *owner, UIView *page, UIScrollView *list) {}
 
 // Shared/AlbumQueue/AlbumQueueMenu.x: a tapped album header ⋯ records its album for the menu; no menu here.
 void SGAlbumQueueMarkSource(UIView *view) {}
