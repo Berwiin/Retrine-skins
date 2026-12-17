@@ -684,7 +684,9 @@ static void checkLateHeading(BOOL overline) {
     drainMainQueue();
     HARNESS_CHECK(title.alpha == 0 && caption.alpha == 0);
     UIAccessibilityCustomAction *action = button.accessibilityCustomActions.firstObject;
-    HARNESS_CHECK([action.name isEqual:@"Show all"] && action.actionHandler(action) && opened);
+    HARNESS_CHECK([action.name isEqual:@"Show all"]);
+    HARNESS_CHECK(action.actionHandler(action));
+    HARNESS_CHECK(opened);
     HARNESS_CHECK(heading.gestureRecognizers.firstObject.enabled);
     [heading layoutIfNeeded];
     UILabel *drawn = nil, *secondary = nil;

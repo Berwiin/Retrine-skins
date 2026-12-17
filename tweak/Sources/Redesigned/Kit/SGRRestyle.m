@@ -778,14 +778,14 @@ static UIControl *firstControlIn(UIView *source) {
     return control;
 }
 
-// Spotify says a button is off through the control's enabled flag or, for an Encore control that has no
-// such flag, through the not-enabled accessibility trait on it or on the view that wraps it. Not through
-// userInteractionEnabled, which the redesign's concealment changes on purpose.
+// UIKit can synthesize NotEnabled on a UIControl when concealment turns off touches.
+// Its enabled flag remains authoritative then; a wrapper's own trait still applies.
 BOOL SGRSourceEnabled(UIView *source) {
     if (!source) return NO;
     UIControl *control = firstControlIn(source);
-    if (control && !control.enabled) return NO;
-    return !((source.accessibilityTraits | control.accessibilityTraits) & UIAccessibilityTraitNotEnabled);
+    if (source != control && (source.accessibilityTraits & UIAccessibilityTraitNotEnabled)) return NO;
+    if (!control) return YES;
+    return control.enabled && (!control.userInteractionEnabled || !(control.accessibilityTraits & UIAccessibilityTraitNotEnabled));
 }
 
 BOOL SGRActivate(UIView *source) {
