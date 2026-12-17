@@ -2093,6 +2093,15 @@
 "settings.mod.backup.import_confirm.alert.title" = "Import settings?";
 "settings.mod.backup.invalid_file.alert.message" = "Pick a file made by Export settings.";
 "settings.mod.backup.invalid_file.alert.title" = "Not a settings file";
+"settings.mod.capture.copy" = "Copy summary";
+"settings.mod.capture.issue" = "Open GitHub issue";
+"settings.mod.capture.preview" = "Bug report preview";
+"settings.mod.capture.recording" = "Screen recording";
+"settings.mod.capture.review" = "Review bug report";
+"settings.mod.capture.screenshot" = "Screenshot";
+"settings.mod.capture.share" = "Share";
+"settings.mod.capture.subtitle" = "Turn on to preview a report after a screenshot or screen recording. Nothing is shared until you choose.";
+"settings.mod.capture.title" = "Offer bug reports after captures";
 "settings.mod.export_settings.title" = "Export settings";
 "settings.mod.import_settings.title" = "Import settings";
 "settings.mod.include_betas.subtitle" = "Offer test builds ahead of each release";

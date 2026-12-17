@@ -197,6 +197,11 @@ SGModPage *SGStoragePage(void) {
 
 UIViewController *SGAboutPage(void) {
     __block __weak SGModPage *owner = nil;
+    SGModRow *capture = SGOptionRow(SGL(@"settings.mod.capture.title", @"Offer bug reports after captures"),
+        SGL(@"settings.mod.capture.subtitle", @"Turn on to preview a report after a screenshot or screen recording. Nothing is shared until you choose."),
+        SGKeyCaptureReport);
+    capture.changed = ^(BOOL on) { SGRefreshCaptureReport(); };
+    capture.visible = ^BOOL{ return !SGHidden(SGKeyStock); };
     SGModRow *language = SGChoiceRow(SGL(@"settings.mod.language.title", @"Language"), nil, SGKeyLanguage,
         @[SGL(@"settings.mod.language.system", @"System"),
           SGL(@"settings.mod.language.english", @"English"),
@@ -240,6 +245,7 @@ UIViewController *SGAboutPage(void) {
             SGWithSymbol(SGActionRow(SGL(@"settings.mod.import_settings.title", @"Import settings"), nil, ^{ SGImportSettings(owner); }), @"square.and.arrow.down"),
         ]),
         SGSection(SGL(@"settings.mod.support", @"Support & diagnostics"), @[
+            SGWithSymbol(capture, @"camera.viewfinder"),
             SGWithSymbol(SGActionRow(SGL(@"settings.mod.share_diagnostics.title", @"Share diagnostics"), SGL(@"settings.mod.share_diagnostics.subtitle", @"For a bug report: versions, ad counts, this launch's log and Spotify's config. Song names can show."),
                                    ^{ SGShareDiagnostics(owner); }), @"stethoscope"),
             SGWithNew(SGWithSymbol(SGPageRow(SGL(@"settings.mod.report.title", @"Report a problem"), ^UIViewController *{ return SGReportListPage(); }), @"exclamationmark.bubble"), @"reportProblem"),

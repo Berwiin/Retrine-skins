@@ -2136,6 +2136,15 @@
 "settings.mod.storage.open" = "Открыть настройки хранилища Spotify";
 "settings.mod.storage.title" = "Хранилище";
 "settings.mod.support" = "Поддержка и диагностика";
+"settings.mod.capture.title" = "Предлагать сообщить об ошибке";
+"settings.mod.capture.subtitle" = "Включите, чтобы просматривать отчёт после снимка или записи экрана. Только вы решаете, отправлять ли его.";
+"settings.mod.capture.review" = "Посмотреть отчёт об ошибке";
+"settings.mod.capture.preview" = "Просмотр отчёта об ошибке";
+"settings.mod.capture.copy" = "Скопировать сводку";
+"settings.mod.capture.share" = "Поделиться";
+"settings.mod.capture.issue" = "Открыть обращение на GitHub";
+"settings.mod.capture.screenshot" = "Снимок экрана";
+"settings.mod.capture.recording" = "Запись экрана";
 "settings.mod.title" = "Мод";
 "settings.mod.tour.title" = "Обзор возможностей";
 "settings.mod.update.all_releases.subtitle" = "Все версии, эта и предыдущие";

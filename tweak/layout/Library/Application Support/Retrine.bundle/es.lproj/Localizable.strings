@@ -2134,6 +2134,15 @@
 "settings.mod.storage.open" = "Abrir ajustes de almacenamiento de Spotify";
 "settings.mod.storage.title" = "Almacenamiento";
 "settings.mod.support" = "Soporte y diagnósticos";
+"settings.mod.capture.title" = "Sugerir informar de errores tras una captura";
+"settings.mod.capture.subtitle" = "Activa esta opción para revisar un informe después de capturar o grabar la pantalla. Tú decides si lo compartes.";
+"settings.mod.capture.review" = "Revisar informe de error";
+"settings.mod.capture.preview" = "Vista previa del informe";
+"settings.mod.capture.copy" = "Copiar resumen";
+"settings.mod.capture.share" = "Compartir";
+"settings.mod.capture.issue" = "Abrir una incidencia en GitHub";
+"settings.mod.capture.screenshot" = "Captura de pantalla";
+"settings.mod.capture.recording" = "Grabación de pantalla";
 "settings.mod.title" = "Mod";
 "settings.mod.tour.title" = "Recorrido de bienvenida";
 "settings.mod.update.all_releases.subtitle" = "Cada versión, esta y las anteriores";

@@ -2056,6 +2056,15 @@
 "settings.mod.storage.open" = "Mở cài đặt lưu trữ Spotify";
 "settings.mod.storage.title" = "Lưu trữ";
 "settings.mod.support" = "Hỗ trợ & chẩn đoán";
+"settings.mod.capture.title" = "Gợi ý báo lỗi sau khi chụp hoặc quay màn hình";
+"settings.mod.capture.subtitle" = "Bật để xem trước báo cáo sau khi chụp hoặc quay màn hình. Chỉ chia sẻ khi bạn chọn.";
+"settings.mod.capture.review" = "Xem lại báo cáo lỗi";
+"settings.mod.capture.preview" = "Xem trước báo cáo lỗi";
+"settings.mod.capture.copy" = "Sao chép tóm tắt";
+"settings.mod.capture.share" = "Chia sẻ";
+"settings.mod.capture.issue" = "Mở vấn đề trên GitHub";
+"settings.mod.capture.screenshot" = "Ảnh chụp màn hình";
+"settings.mod.capture.recording" = "Bản ghi màn hình";
 "settings.mod.title" = "Mod";
 "settings.mod.tour.title" = "Giới thiệu chào mừng";
 "settings.mod.update.all_releases.subtitle" = "Mọi phiên bản, từ bản này và các bản trước đó";

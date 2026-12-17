@@ -2134,6 +2134,15 @@
 "settings.mod.storage.open" = "打开 Spotify 存储设置";
 "settings.mod.storage.title" = "存储";
 "settings.mod.support" = "支持与诊断";
+"settings.mod.capture.title" = "截屏或录屏后提示报告问题";
+"settings.mod.capture.subtitle" = "开启后，可在截屏或结束录屏后预览问题报告。只有你选择分享时才会发送。";
+"settings.mod.capture.review" = "查看问题报告";
+"settings.mod.capture.preview" = "问题报告预览";
+"settings.mod.capture.copy" = "复制摘要";
+"settings.mod.capture.share" = "分享";
+"settings.mod.capture.issue" = "在 GitHub 上创建议题";
+"settings.mod.capture.screenshot" = "截屏";
+"settings.mod.capture.recording" = "录屏";
 "settings.mod.title" = "Mod";
 "settings.mod.tour.title" = "欢迎引导";
 "settings.mod.update.all_releases.subtitle" = "所有版本，包括当前及更早的版本";

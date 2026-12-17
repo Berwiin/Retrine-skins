@@ -27,12 +27,14 @@ SGFlagCatalog SGGetFlagCatalog(void) {
 @property UIViewController *last;
 @end
 @implementation ExportPresenter
+- (UIViewController *)presentedViewController { return self.last; }
 - (void)presentViewController:(UIViewController *)controller animated:(BOOL)animated completion:(void (^)(void))completion {
     self.last = controller;
 }
 @end
 static ExportPresenter *owner;
 UIViewController *SGTopController(void) { return owner; }
+#import "capture-check.m"
 
 // Model UIKit forwarding presentation from a pushed page to its navigation controller.
 @interface ImportNavigation : UINavigationController
@@ -444,6 +446,7 @@ static void runChecks(UIWindowScene *scene) {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         NSString *domain = NSBundle.mainBundle.bundleIdentifier;
         NSDictionary *initialDomain = [defaults persistentDomainForName:domain];
+        checkCaptureReports(scene);
         NSString *correctionsKey = @"spotifyglass.redesign.lyrics.lineCorrections";
         NSDictionary *corrections = @{@"spotify:track:private123": @{@"1000|source|0": @"private edited words"}};
         [defaults setObject:@{@"currentUID":@"private"} forKey:SGKeyDJQueueSession];
@@ -565,6 +568,7 @@ static void runChecks(UIWindowScene *scene) {
         HARNESS_CHECK([portable[@"spotifyglass.registered"] isEqual:@2] && [portable[@"spotifyglass.flag.bad"] isEqual:@YES] &&
             [portable[@"spotifyglass.artistBlock.list"] count] == 1 && !portable[@"spotifyglass.motion.sources"]);
         NSDictionary *choices = @{@"spotifyglass.homeGradientTint":@3, @"spotifyglass.homeGradientStrength":@2,
+            SGKeyCaptureReport:@YES,
             main:@[own, search], apart:@[@{@"id":@"Create", @"title":@"New", @"icon":@"plus"}, home],
             @"spotifyglass.lockscreen.lyricsSize":@2, @"spotifyglass.lockscreen.keepWidgetCover":@YES,
             @"spotifyglass.homeGradientHeight":@1, @"spotifyglass.navbar.layout":@[@{@"id":@"home", @"hidden":@NO}],

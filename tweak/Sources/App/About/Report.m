@@ -132,6 +132,10 @@ typedef NS_ENUM(NSInteger, SGReportRecordingState) {
     SGReportRecordingStopping,    // Stop asked for the file; the completion handler keeps it
 };
 static SGReportRecordingState sg_recordingState = SGReportRecordingIdle;
+
+BOOL SGReportRecordingActive(void) {
+    return sg_recordingState != SGReportRecordingIdle;
+}
 static UIWindow *sg_capsuleWindow;
 static UIButton *sg_capsuleStop;
 static SGReportPage *sg_recordingPage;   // kept while a recording runs, so Stop can go back to it

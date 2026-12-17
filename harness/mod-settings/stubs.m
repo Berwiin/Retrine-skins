@@ -147,6 +147,7 @@ BOOL SGSingSpatial(void) { return NO; }
 
 BOOL SGCheckForUpdate(BOOL force) { return NO; }
 void SGWatchForUpdates(void) {}
+void SGRefreshCaptureReport(void) {}
 // Signing.m is the real one: its row stays away while the harness's own signature is sound, and its
 // "Signed until" row shows once the .app holds an embedded.mobileprovision (README).
 BOOL SGOnboardingShowing(void) { return NO; }

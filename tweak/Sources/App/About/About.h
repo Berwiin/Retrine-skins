@@ -99,3 +99,7 @@ SGModPage *SGStoragePage(void);
 // to add more text or a recording, refresh the diagnostics, send again or delete it. The screen is
 // recorded with ReplayKit in the app, microphone off, and a red Stop floats over Spotify until it ends.
 UIViewController *SGReportListPage(void);            // the page, opening a new report at its top
+
+#define SGKeyCaptureReport @"spotifyglass.captureReport"
+void SGRefreshCaptureReport(void);
+BOOL SGReportRecordingActive(void);

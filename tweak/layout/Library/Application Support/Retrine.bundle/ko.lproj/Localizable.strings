@@ -3103,6 +3103,15 @@
 "settings.appearance.pages.header" = "페이지 및 배지";
 "settings.appearance.theme.header" = "테마";
 "settings.mod.support" = "지원 및 진단";
+"settings.mod.capture.title" = "화면 캡처 후 버그 신고 제안";
+"settings.mod.capture.subtitle" = "켜면 스크린샷을 찍거나 화면 녹화를 마친 뒤 신고 내용을 미리 볼 수 있어요. 직접 공유하기 전에는 아무것도 전송되지 않아요.";
+"settings.mod.capture.review" = "버그 신고 내용 확인";
+"settings.mod.capture.preview" = "버그 신고 미리보기";
+"settings.mod.capture.copy" = "요약 복사";
+"settings.mod.capture.share" = "공유";
+"settings.mod.capture.issue" = "GitHub 이슈 열기";
+"settings.mod.capture.screenshot" = "스크린샷";
+"settings.mod.capture.recording" = "화면 녹화";
 "settings.privacy.statistics.summary" = "광고 %@ · 원격 측정 %@";
 "settings.privacy.statistics.title" = "차단 통계";
 "settings.player.photo.choose" = "사진 선택";
