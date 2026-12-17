@@ -2,16 +2,10 @@
 #import "Shared/Player/SongMenuURI.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
+#import "ArtistControls.h"
 
 @protocol SGArtistFetchOptions <NSObject>
 @property (nonatomic) NSTimeInterval minimumUpdateInterval;
-@end
-
-@protocol SGArtistTrack <NSObject>
-@property (nonatomic, readonly) NSURL *URL;
-@property (nonatomic, readonly) NSURL *albumURL;
-@property (nonatomic, readonly) BOOL isPlayStatePlayable;
-@property (nonatomic, readonly) NSArray<id<SGArtistTrack>> *artists;
 @end
 
 @protocol SGArtistResponse <NSObject>
@@ -60,6 +54,13 @@ static NSArray<Protocol *> *trackPolicy(NSArray<Protocol *> *fields) {
     for (Protocol *field in fields) appendField(policy, field);
     appendField(policy, urlField);
     appendField(policy, artistsField);
+    if ([fields containsObject:pageFields]) {
+        for (NSString *field in @[@"SPTCollectionPlatformFieldName", @"SPTCollectionPlatformTrackAlbumName"]) {
+            NSString *name = [NSString stringWithFormat:@"_TtP24Collection_DataLoaderAPI%lu%@_", (unsigned long)field.length, field];
+            Protocol *extra = NSProtocolFromString(name);
+            if (extra) appendField(policy, extra);
+        }
+    }
     return policy.array;
 }
 
@@ -105,10 +106,26 @@ static NSString *artistURI(NSURL *url) {
 @property (nonatomic, strong) NSNumber *count;
 @property (nonatomic, strong) NSURL *context;
 @property (nonatomic, copy) NSArray<id<SGArtistTrack>> *pageTracks;
+@property (nonatomic, strong) SGArtistList *list;
+@property (nonatomic) NSUInteger offlineStatus;
+@property (nonatomic, weak) UITableView *table;
+- (void)publishTracks;
 - (void)publishMetadata;
 @end
 
 @implementation SGArtistScope
+- (void)publishTracks {
+    if (!self.tracksToken.cleanup || !self.list.source) return;
+    NSArray *displayed = self.list.displayed;
+    if (self.table && ![displayed isEqualToArray:self.pageTracks]) SGArtistSelectionChanged(self.table, displayed);
+    self.pageTracks = displayed;
+    id<SGArtistResponse> result = [responseClass new];
+    result.items = displayed;
+    result.unfilteredLength = self.list.source.count;
+    result.unrangedLength = result.length = displayed.count;
+    result.availableOfflineStatus = self.offlineStatus;
+    self.update(result);
+}
 - (void)publishMetadata {
     id<SGArtistMetadata> source = self.metadata;
     if (!source || !self.count || !self.metadataToken.cleanup || !self.tracksToken.cleanup) return;
@@ -177,16 +194,23 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
                 }
             }
         }
-        id<SGArtistResponse> result = [responseClass new];
-        result.items = matches;
-        result.unfilteredLength = result.unrangedLength = result.length = matches.count;
-        result.availableOfflineStatus = snapshot.availableOfflineStatus;
+        NSUInteger status = snapshot.availableOfflineStatus;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (generation != self.generation || !scope.tracksToken.cleanup) return;
             BOOL changed = !scope.count || scope.count.unsignedIntegerValue != matches.count;
             scope.count = @(matches.count);
-            if (scope.context) scope.pageTracks = result.items;
-            scope.update(result);
+            if (scope.context) {
+                if (!scope.list) scope.list = [SGArtistList new];
+                scope.list.source = matches;
+                scope.offlineStatus = status;
+                [scope publishTracks];
+            } else {
+                id<SGArtistResponse> result = [responseClass new];
+                result.items = matches;
+                result.unfilteredLength = result.unrangedLength = result.length = matches.count;
+                result.availableOfflineStatus = status;
+                scope.update(result);
+            }
             if (changed) [scope publishMetadata];
         });
     });
@@ -209,6 +233,7 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
         if (response) [self filter:response generation:generation for:scope];
         else {
             scope.count = nil;
+            scope.list.source = nil;
             scope.pageTracks = nil;
             if (scope.error) scope.error(error);
         }
@@ -331,8 +356,27 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
 
 @interface SGLikedTracks : NSObject
 + (NSURL *)artistTrackIn:(id)binder row:(NSInteger)row;
++ (NSURL *)artistContextIn:(id)binder;
 + (NSURL *)playbackContextIn:(id)binder shuffling:(BOOL *)shuffle;
 @end
+
+static SGArtistScope *artistScope(UITableView *table, NSURL *page) {
+    SGArtistScope *available;
+    for (SGArtistScope *scope in activePages) {
+        if (!scope.tracksToken.cleanup) continue;
+        if (scope.table == table && (!page || [scope.context isEqual:page])) return scope;
+        if (!scope.table && [scope.context isEqual:page]) available = scope;
+    }
+    available.table = table;
+    return available;
+}
+
+SGArtistControls *SGArtistSearch(UITableView *table) {
+    SGArtistScope *scope = artistScope(table, nil) ?: artistScope(table, [SGLikedTracks artistContextIn:table.dataSource]);
+    if (!scope.list) return nil;
+    __weak SGArtistScope *weakScope = scope;
+    return [[SGArtistControls alloc] initWithList:scope.list changed:^{ [weakScope publishTracks]; }];
+}
 
 @interface SPTPlayerContext : NSObject
 + (instancetype)contextWithTracks:(NSArray *)tracks;
@@ -355,42 +399,46 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
 - (id)playContext:(SPTPlayerContext *)context options:(SPTPlayOptions *)options;
 @end
 
-static void observeArtistCommand(id<SGLikedCommand> task, NSString *command) {
+static void observeArtistCommand(id<SGLikedCommand> task, NSString *command, id player, SGArtistQueue *queue) {
+    if (task) [queue submittedTo:player];
     if (![task respondsToSelector:@selector(addErrorCallback:on:)]) {
         SGLog(@"liked songs: artist %@ returned no observable task", command);
         return;
     }
+    __weak id weakPlayer = player;
     [task addErrorCallback:^(NSError *error) {
+        [queue rejectedBy:weakPlayer];
         SGLog(@"liked songs: artist %@ rejected (%@ %ld)", command, error.domain, (long)error.code);
     } on:dispatch_get_main_queue()];
 }
 
 // CollectionArtistTrack.contextURL is the page request URL. The list endpoint's
 // URI describes different membership and must not identify these explicit tracks.
-static BOOL playArtist(id binder, NSURL *selected) {
+static BOOL playArtist(UITableView *table, NSURL *selected) {
     BOOL shuffle = NO;
-    NSURL *page = [SGLikedTracks playbackContextIn:binder shuffling:&shuffle];
+    NSURL *page = [SGLikedTracks playbackContextIn:table.dataSource shuffling:&shuffle];
+    SGArtistScope *scope = artistScope(table, page);
+    if (scope.pageTracks && !scope.pageTracks.count) return YES;
     if (!page) {
         SGLog(@"liked songs: no unlocked artist playback context");
         return NO;
     }
-    for (SGArtistScope *scope in activePages) {
-        if (!scope.tracksToken.cleanup || ![scope.context isEqual:page]) continue;
+    if (scope) {
         NSArray<id<SGArtistTrack>> *items = scope.pageTracks;
         if (!items.count) return items != nil;
         id<SGLikedPlayer> player = SGPlayer();
         if (![player respondsToSelector:@selector(playContext:options:)]) return NO;
-        SPTPlayerState *state = SGPlayerState();
-        if (!selected && (state.isPlaying || state.isPaused) &&
-            [SGURIString(state.contextURI) isEqual:page.absoluteString]) {
-            if (state.isPaused) observeArtistCommand([player resume:nil], @"resume");
-            else observeArtistCommand([player pause:nil], @"pause");
+        SGArtistQueue *queue = [[SGArtistQueue alloc] initWithContext:page items:items];
+        SGArtistCommand command = selected ? SGArtistPlay : [queue headerCommandFor:player state:SGPlayerState()];
+        if (command != SGArtistPlay) {
+            if (command == SGArtistResume) observeArtistCommand([player resume:nil], @"resume", player, nil);
+            else observeArtistCommand([player pause:nil], @"pause", player, nil);
             return YES;
         }
         NSMutableArray<SPTPlayerTrack *> *tracks = [NSMutableArray array];
         BOOL found = NO;
         for (id<SGArtistTrack> item in items) {
-            if (!item.isPlayStatePlayable) continue;
+            if (!item.isPlayStatePlayable || !item.URL) continue;
             NSURL *url = item.URL;
             SPTPlayerTrack *track = [[NSClassFromString(@"SPTPlayerTrack") alloc]
                 initWithURI:url albumURI:item.albumURL artistURI:item.artists.firstObject.URL andUID:nil];
@@ -401,7 +449,7 @@ static BOOL playArtist(id binder, NSURL *selected) {
         if (!tracks.count || (selected && !found)) {
             SGLog(@"liked songs: artist selection unavailable (%lu playable of %lu)",
                 (unsigned long)tracks.count, (unsigned long)items.count);
-            return NO;
+            return YES;
         }
         if (!selected) selected = tracks[shuffle ? arc4random_uniform((uint32_t)tracks.count) : 0].URI;
         SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") contextWithTracks:tracks];
@@ -413,7 +461,7 @@ static BOOL playArtist(id binder, NSURL *selected) {
         options.skipTo = [[NSClassFromString(@"SPTSkipToTrack") alloc] initWithTrackURI:selected];
         if (!context || !options.skipTo) return NO;
         SGLog(@"liked songs: artist play %lu tracks, shuffle %d", (unsigned long)tracks.count, shuffle);
-        observeArtistCommand([player playContext:context options:options], @"play");
+        observeArtistCommand([player playContext:context options:options], @"play", player, queue);
         return YES;
     }
     SGLog(@"liked songs: no active scope for artist playback context");
@@ -424,7 +472,7 @@ static BOOL playArtist(id binder, NSURL *selected) {
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section == 0) {
         NSURL *url = [SGLikedTracks artistTrackIn:self row:indexPath.row];
-        if (url && playArtist(self, url)) {
+        if (url && playArtist(table, url)) {
             [table deselectRowAtIndexPath:indexPath animated:YES];
             return;
         }
@@ -447,7 +495,7 @@ static BOOL playArtist(id binder, NSURL *selected) {
             if (!SGClassEndsWith(page.class, @"CollectionArtistViewController")) continue;
             static char tableKey;
             UITableView *table = (id)SGFindIdentifier([(UIViewController *)page viewIfLoaded], @"CollectionArtistView.tableView", &tableKey);
-            if (table.dataSource && playArtist(table.dataSource, nil)) return;
+            if (table.dataSource && playArtist(table, nil)) return;
             break;
         }
     }

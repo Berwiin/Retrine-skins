@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
+#import "Settings/SGLikedColorRow.inc"
 #import "SGRAccent.h"
 #import "SGRField.h"
 #import "SGRGlass.h"
@@ -103,6 +104,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         SGWithSymbol(SGSearchIdentified(mode, SGRKeyAccentAuto), @"paintbrush"),
         SGWithSymbol(SGSearchIdentified(menu, @"menu.redesigned.accentPreset"), @"paintpalette"),
         SGWithSymbol(SGSearchIdentified(colour, SGRKeyAccent), @"eyedropper"),
+        SGLikedColorRow(SGRPickedAccentRGB(), SGRPickAccent),
     ]);
     NSMutableArray *sections = [NSMutableArray arrayWithObject:accent];
     NSMutableArray *glass = [NSMutableArray array];

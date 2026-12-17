@@ -211,15 +211,29 @@
 
 "dj.unavailable" = "Next DJ Set unavailable";
 
+"liked.all" = "Select All";
+
+"liked.color" = "Multi-select color";
+
 "liked.confirm" = "Remove from Liked Songs? (%lu)";
 
 "liked.failed" = "Couldn’t update the selected songs.";
 
+"liked.follow" = "Follow Accent";
+
+"liked.none" = "Deselect All";
+
 "liked.queue_failed" = "Couldn’t confirm the selection was queued. Check the queue before trying again.";
+
+"liked.recent" = "Recently Added";
 
 "liked.remove" = "Remove from Liked Songs";
 
 "liked.selected" = "Selected: %lu";
+
+"liked.sort" = "Sort by";
+
+"liked.visible" = "Select Visible Songs";
 
 "menu.album" = "Album menu";
 

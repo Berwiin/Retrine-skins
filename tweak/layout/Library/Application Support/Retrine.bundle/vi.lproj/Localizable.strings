@@ -136,6 +136,13 @@
 "liked.queue_failed" = "Không thể xác nhận đã thêm bài hát vào hàng chờ. Hãy kiểm tra hàng chờ trước khi thử lại.";
 "liked.remove" = "Xóa khỏi Bài hát đã thích";
 "liked.selected" = "Đã chọn: %lu";
+"liked.all" = "Chọn tất cả";
+"liked.none" = "Bỏ chọn tất cả";
+"liked.color" = "Màu khi chọn nhiều bài";
+"liked.follow" = "Dùng màu nhấn";
+"liked.recent" = "Mới thêm";
+"liked.sort" = "Sắp xếp theo";
+"liked.visible" = "Chọn bài hát đang hiển thị";
 "common.reset" = "Đặt lại";
 "common.save" = "Lưu";
 

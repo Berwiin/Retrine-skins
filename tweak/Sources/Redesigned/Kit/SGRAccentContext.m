@@ -6,6 +6,7 @@
 #import "SGRField.h"
 #import "Core/SGPrefs.h"
 #import "Core/SGTopController.h"
+#import "Settings/SGEffectiveAccent.h"
 #import <objc/runtime.h>
 #import <stdatomic.h>
 
@@ -206,6 +207,10 @@ void SGRAccentStart(void) {
     [accent artwork];
     [accent refresh];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserverForName:SGEffectiveAccentRequested object:nil queue:nil usingBlock:^(NSNotification *note) {
+        id<SGEffectiveAccentConsumer> consumer = note.object;
+        [consumer observeAccent:SGRAccentRGB notification:SGRAccentDidChangeNotification];
+    }];
     [center addObserverForName:SGRFieldColorDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         SGRArtworkField *field = note.object;
         // Only SGRPageFieldIn supplies an accentPage. A player field is not a browsing page.

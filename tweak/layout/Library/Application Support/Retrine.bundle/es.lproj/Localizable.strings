@@ -167,6 +167,13 @@
 "liked.queue_failed" = "No se pudo confirmar si se añadieron las canciones. Revisa la cola antes de volver a intentarlo.";
 "liked.remove" = "Quitar de Tus me gusta";
 "liked.selected" = "Selección: %lu";
+"liked.all" = "Seleccionar todo";
+"liked.none" = "Deseleccionar todo";
+"liked.color" = "Color de selección múltiple";
+"liked.follow" = "Usar color de acento";
+"liked.recent" = "Añadidas recientemente";
+"liked.sort" = "Ordenar por";
+"liked.visible" = "Seleccionar canciones visibles";
 
 "common.reset" = "Restablecer";
 

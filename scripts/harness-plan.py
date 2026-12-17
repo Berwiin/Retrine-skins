@@ -278,7 +278,7 @@ HARNESSES = [
     {"name": "Player lyric preview margin", "dir": "player-lyric-line", "theos": True,
      "run": "sh harness/player-lyric-line/margin-check.sh"},
     {"name": "Playlist chip row", "dir": "playlist", "theos": True,
-     "run": "sh harness/playlist/chip-check.sh"},
+     "run": "sh harness/playlist/chip-check.sh && bash harness/liked-songs/check.sh"},
     {"name": "Player refinements", "dir": "player-refinements", "theos": True,
      "run": "sh harness/player-refinements/check.sh"},
     {"name": "Player upcoming tracks", "dir": "player",

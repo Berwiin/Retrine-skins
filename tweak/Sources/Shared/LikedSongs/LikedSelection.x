@@ -4,12 +4,15 @@
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Player/SongMenu.h"
+#import "LikedMarks.h"
+#import "ArtistControls.h"
 
 @interface SGLikedTracks : NSObject
 + (id)playlistModel:(id)controller;
 + (id)renderedTrackIn:(UIView *)content;
 + (id)legacyTrackIn:(UIView *)view;
 + (NSURL *)artistTrackIn:(id)binder row:(NSInteger)row;
++ (NSArray *)artistRowsIn:(id)binder;
 @end
 
 @protocol SGLikedPlaylistModel <NSObject>
@@ -55,54 +58,21 @@ static NSString *trackURI(UIScrollView *list, UIView *cell) {
             if (identifier.length) uri = [@"spotify:track:" stringByAppendingString:identifier];
         }
     }
-    uri = SGSongMenuCanonicalURI(uri);
-    return SGSpotifyValidURI(uri, @"track") ? uri : nil;
+    return SGLikedValidTrack(uri);
 }
 
 static char pageKey, selectionKey, markKey, titleKey, listKey;
-
-@interface SGLikedMark : UIControl
-@property (nonatomic, copy) NSString *uri;
-@property (nonatomic, strong) UIImageView *indicator;
-@end
-
-@implementation SGLikedMark
-- (instancetype)initWithFrame:(CGRect)frame {
-    if (!(self = [super initWithFrame:frame])) return nil;
-    self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    self.isAccessibilityElement = YES;
-    _indicator = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"circle"]
-                                  highlightedImage:[UIImage systemImageNamed:@"checkmark.circle.fill"]];
-    _indicator.backgroundColor = [UIColor colorWithWhite:0.12 alpha:1];
-    _indicator.clipsToBounds = YES;
-    [self addSubview:_indicator];
-    self.selected = NO;
-    return self;
-}
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    CGFloat side = 26, margin = 16;
-    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    _indicator.frame = CGRectMake(rtl ? margin : self.bounds.size.width - side - margin,
-                                  (self.bounds.size.height - side) / 2, side, side);
-    _indicator.layer.cornerRadius = side / 2;
-}
-- (void)setSelected:(BOOL)selected {
-    [super setSelected:selected];
-    _indicator.highlighted = selected;
-    _indicator.tintColor = selected ? UIColor.systemGreenColor : UIColor.whiteColor;
-    self.backgroundColor = selected ? [UIColor.systemGreenColor colorWithAlphaComponent:0.14] : UIColor.clearColor;
-    self.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
-}
-@end
 
 @interface SGLikedSelection : NSObject
 @property (nonatomic, weak) UIViewController *page;
 @property (nonatomic, weak) UIScrollView *list;
 @property (nonatomic, weak) UINavigationItem *navigation;
+@property (nonatomic, strong) SGArtistControls *controls;
+@property (nonatomic) BOOL artistBindingPending;
 @property (nonatomic, strong) UIBarButtonItem *selectButton, *cancelButton, *actions;
 @property (nonatomic) BOOL supplementsBack;
-@property (nonatomic, strong) NSMutableOrderedSet<NSString *> *selected;
+@property (nonatomic, strong) SGLikedMarks *choices;
+@property (nonatomic, readonly) NSMutableOrderedSet<NSString *> *selected;
 @property (nonatomic, strong) NSHashTable<SGLikedMark *> *marks;
 - (void)refresh;
 - (void)install;
@@ -110,6 +80,55 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 @end
 
 @implementation SGLikedSelection
+- (NSMutableOrderedSet<NSString *> *)selected { return self.choices.selected; }
+
+- (void)bindArtistControls {
+    if (self.controls) return;
+    UITableView *table = (id)self.list;
+    self.controls = SGArtistSearch(table);
+    if (!self.controls) return;
+    static char headerKey;
+    UIView *page = self.page.viewIfLoaded;
+    [self.controls installOn:page table:table header:SGFindIdentifier(page, @"PL.Header", &headerKey)];
+}
+
+- (void)deferArtistBinding {
+    if (self.artistBindingPending) return;
+    self.artistBindingPending = YES;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SGLikedSelection *selection = weakSelf;
+        if (!selection.artistBindingPending) return;
+        selection.artistBindingPending = NO;
+        if (objc_getAssociatedObject(selection.list, &pageKey) == selection &&
+            objc_getAssociatedObject(selection.page, &pageKey) == selection)
+            [selection bindArtistControls];
+    });
+}
+
+- (SGLikedRows *)rows {
+    NSMutableDictionary *rows = [NSMutableDictionary dictionary];
+    NSArray *urls;
+    if ([self.list isKindOfClass:UITableView.class]) {
+        UITableView *table = (id)self.list;
+        urls = [SGLikedTracks artistRowsIn:table.dataSource];
+    } else {
+        UICollectionView *list = (id)self.list;
+        for (UICollectionViewCell *cell in list.visibleCells) {
+            NSIndexPath *path = [list indexPathForCell:cell];
+            NSString *uri = trackURI(list, cell);
+            if (!path || !uri) continue;
+            rows[path] = uri;
+        }
+        return rows;
+    }
+    [urls enumerateObjectsUsingBlock:^(id url, NSUInteger index, BOOL *stop) {
+        if (![url isKindOfClass:NSURL.class]) return;
+        NSString *uri = SGLikedValidTrack([url absoluteString]);
+        if (uri) rows[[NSIndexPath indexPathForItem:index inSection:0]] = uri;
+    }];
+    return rows;
+}
 - (void)showButtons:(NSArray<UIBarButtonItem *> *)buttons {
     UINavigationItem *item = self.navigation;
     NSMutableArray *left = [NSMutableArray array];
@@ -135,15 +154,59 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 
 - (void)updateCount {
     self.actions.title = [NSString stringWithFormat:@"%lu ▾", (unsigned long)self.selected.count];
-    self.actions.enabled = self.selected.count > 0;
     self.actions.accessibilityLabel = [NSString stringWithFormat:SGL(@"liked.selected", @"Selected: %lu"), (unsigned long)self.selected.count];
 }
 
 - (void)begin {
-    self.selected = [NSMutableOrderedSet orderedSet];
+    self.choices = [[SGLikedMarks alloc] initWithList:self.list];
     self.marks = [NSHashTable weakObjectsHashTable];
     self.cancelButton = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:self action:@selector(cancel)];
     __weak typeof(self) weakSelf = self;
+    self.choices.rows = ^{ return [weakSelf rows]; };
+    self.choices.changed = ^{
+        [weakSelf updateCount];
+        [weakSelf refresh];
+    };
+    self.actions = [[UIBarButtonItem alloc] initWithTitle:nil menu:[UIMenu menuWithChildren:@[
+        [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
+            completion([weakSelf menuActions] ?: @[]);
+        }]
+    ]]];
+    [self updateCount];
+    objc_setAssociatedObject(self.list, &selectionKey, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [self install];
+    [self refresh];
+}
+
+- (NSArray *)bulkTracks:(BOOL *)complete {
+    SGLikedRows *rows = self.rows;
+    NSArray *paths = [rows.allKeys sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableArray *uris = [NSMutableArray arrayWithCapacity:paths.count];
+    for (NSIndexPath *path in paths) [uris addObject:rows[path]];
+    *complete = YES;
+    if ([self.list isKindOfClass:UITableView.class]) return uris;
+    NSArray *playlist = SGLikedPlaylistURIs((id)self.list, self.page, uris);
+    *complete = playlist != nil;
+    return playlist ?: uris;
+}
+
+- (NSArray *)menuActions {
+    BOOL complete;
+    NSArray *uris = [self bulkTracks:&complete];
+    NSMutableArray *actions = [NSMutableArray array];
+    __weak typeof(self) weakSelf = self;
+    if (uris.count && ![self.choices allSelected:uris]) {
+        NSString *title = complete ? SGL(@"liked.all", @"Select All") : SGL(@"liked.visible", @"Select Visible Songs");
+        [actions addObject:[UIAction actionWithTitle:title image:[UIImage systemImageNamed:@"checkmark.circle"]
+            identifier:nil handler:^(UIAction *action) {
+                BOOL currentComplete = NO;
+                NSArray *current = [weakSelf bulkTracks:&currentComplete];
+                if (currentComplete == complete) [weakSelf.choices selectAll:current];
+            }]];
+    }
+    if (!self.selected.count) return actions;
+    [actions addObject:[UIAction actionWithTitle:SGL(@"liked.none", @"Deselect All") image:[UIImage systemImageNamed:@"circle"]
+        identifier:nil handler:^(UIAction *action) { [weakSelf.choices deselectAll]; }]];
     UIAction *playlist = [UIAction actionWithTitle:SGL(@"settings.context_menu.quick.add_to_playlist", @"Add to Playlist")
         image:[UIImage systemImageNamed:@"text.badge.plus"] identifier:nil handler:^(UIAction *action) { [weakSelf addToPlaylist]; }];
     UIAction *queue = [UIAction actionWithTitle:SGL(@"settings.album.queue.add", @"Add to Queue")
@@ -151,11 +214,8 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     UIAction *remove = [UIAction actionWithTitle:SGL(@"liked.remove", @"Remove from Liked Songs")
         image:[UIImage systemImageNamed:@"heart.slash"] identifier:nil handler:^(UIAction *action) { [weakSelf confirmRemoval]; }];
     remove.attributes = UIMenuElementAttributesDestructive;
-    self.actions = [[UIBarButtonItem alloc] initWithTitle:nil menu:[UIMenu menuWithChildren:@[playlist, queue, remove]]];
-    [self updateCount];
-    objc_setAssociatedObject(self.list, &selectionKey, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [self install];
-    [self refresh];
+    [actions addObjectsFromArray:@[playlist, queue, remove]];
+    return actions;
 }
 
 - (void)end {
@@ -165,7 +225,8 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
         [mark removeFromSuperview];
     }
     self.marks = nil;
-    self.selected = nil;
+    [self.choices detach];
+    self.choices = nil;
 }
 - (void)cancel {
     [self end];
@@ -185,7 +246,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
         SGLikedMark *mark = objc_getAssociatedObject(cell, &markKey);
         NSString *uri = trackURI(list, cell);
         if (!uri) {
-            if (mark) mark.hidden = YES;
+            [mark bind:nil selected:NO];
             continue;
         }
         if (!mark) {
@@ -195,14 +256,11 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
             objc_setAssociatedObject(cell, &markKey, mark, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             [cell addSubview:mark];
         }
-        mark.hidden = NO;
         if (![mark.uri isEqualToString:uri]) {
-            mark.uri = uri;
             UIView *title = SGFindIdentifier(cell, @"Track.Row.Content.Title", &titleKey);
             mark.accessibilityLabel = title.accessibilityLabel ?: cell.accessibilityLabel ?: self.selectButton.accessibilityLabel;
         }
-        BOOL selected = [self.selected containsObject:uri];
-        if (mark.selected != selected) mark.selected = selected;
+        [mark bind:uri selected:[self.selected containsObject:uri]];
     }
 }
 
@@ -269,11 +327,30 @@ static void attach(UIViewController *page, BOOL artist) {
         objc_setAssociatedObject(page, &pageKey, selection, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     [selection install];
+    if (artist) {
+        objc_setAssociatedObject(selection.list, &pageKey, selection, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [selection bindArtistControls];
+    }
 }
 
 static void detach(UIViewController *page) {
-    [objc_getAssociatedObject(page, &pageKey) uninstall];
+    SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
+    selection.artistBindingPending = NO;
+    if (selection.list) objc_setAssociatedObject(selection.list, &pageKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [selection.controls detach];
+    [selection uninstall];
     objc_setAssociatedObject(page, &pageKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+void SGArtistSelectionChanged(UITableView *table, NSArray<id<SGArtistTrack>> *tracks) {
+    SGLikedSelection *selection = objc_getAssociatedObject(table, &selectionKey);
+    if (!selection) return;
+    NSMutableSet *available = [NSMutableSet set];
+    for (id<SGArtistTrack> track in tracks) {
+        NSString *uri = SGLikedValidTrack(track.URL.absoluteString);
+        if (uri) [available addObject:uri];
+    }
+    [selection.choices restrictTo:available];
 }
 
 %hook _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController
@@ -319,6 +396,9 @@ static void detach(UIViewController *page) {
 %hook SPTTableView
 - (void)layoutSubviews {
     %orig;
+    SGLikedSelection *page = objc_getAssociatedObject(self, &pageKey);
+    if (page.controls) [page.controls position];
+    else [page deferArtistBinding];
     [(SGLikedSelection *)objc_getAssociatedObject(self, &selectionKey) refresh];
 }
 %end
