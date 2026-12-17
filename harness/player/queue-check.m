@@ -311,6 +311,8 @@ static UIView *findReorderControl(UIView *view) {
 - (void)tableView:(UITableView *)table didCancelReorderingRowAtIndexPath:(NSIndexPath *)path;
 - (SPTPlayerTrack *)trackAt:(NSIndexPath *)path;
 - (CGFloat)restOffset;
+- (void)goToRest;
+- (void)setHeadHeight:(CGFloat)height;
 - (void)playerStateDidReport:(SPTPlayerState *)state;
 @end
 
@@ -538,7 +540,128 @@ static CGFloat visibleSongY(UITableView *table, NSString *title) {
         if ([((UIListContentConfiguration *)cell.contentConfiguration).text isEqual:title])
             return CGRectGetMinY([cell convertRect:cell.bounds toView:table.window]);
     }
-    HARNESS_FAIL(@"expected visible Upcoming song: %@", title);
+    HARNESS_FAIL(@"expected visible queue song: %@", title);
+}
+
+static void checkReadingPosition(SGRPlayerQueueController *list) {
+    UITableView *table = list.tableView;
+    QueueState *previousState = state;
+    QueuePlayer *previousPlayer = player;
+    state = [QueueState new];
+    state.playbackId = @"reading";
+    player = [QueuePlayer new];
+    player.currentQueue = [QueueSnapshot new];
+    NSMutableArray<QueueTrack *> *songs = [NSMutableArray array];
+    for (NSInteger i = 0; i < 40; i++) {
+        NSString *name = [NSString stringWithFormat:@"Song %ld", (long)i];
+        [songs addObject:song(name, name)];
+    }
+    [songs[9] setValue:@"spotify:track:nine" forKey:@"URI"];
+    void (^play)(NSUInteger, BOOL) = ^(NSUInteger i, BOOL omitHistory) {
+        NSArray *past = [songs subarrayWithRange:NSMakeRange(0, i)];
+        NSArray *future = [songs subarrayWithRange:NSMakeRange(i + 1, songs.count - i - 1)];
+        [state setValue:songs[i] forKey:@"track"];
+        [state setValue:omitHistory ? @[] : past.reverseObjectEnumerator.allObjects forKey:@"reverse"];
+        [state setValue:future forKey:@"future"];
+        player.currentQueue.track = songs[i];
+        player.currentQueue.prevTracks = past;
+        player.currentQueue.nextTracks = future;
+        state.queueRevision = songs[i].UID;
+        [list playerStateDidReport:state];
+        [table layoutIfNeeded];
+    };
+    void (^finishFetch)(void) = ^{
+        player.delayFetch = NO;
+        HARNESS_CHECK(player.reply);
+        player.reply(player.currentQueue);
+        player.reply = nil;
+        [table layoutIfNeeded];
+    };
+    play(7, NO);
+    [list goToRest];
+    table.contentOffset = CGPointMake(0, [list restOffset] + queueHeadHeight + 10);
+    [table layoutIfNeeded];
+    check(!table.tracking && !table.dragging && !table.decelerating &&
+          [renderedTitle(table, row(2, 0)) isEqual:@"Song 8"], @"the first Upcoming song is visible off rest");
+    CGFloat y = visibleSongY(table, @"Song 9");
+    play(8, NO);
+    check(fabs(visibleSongY(table, @"Song 9") - y) < 1,
+          @"when the first visible song starts, the next visible Upcoming song stays in place");
+    [list goToRest];
+    CGFloat rest = [list restOffset];
+    play(9, NO);
+    check([list restOffset] > rest && fabs(table.contentOffset.y - [list restOffset]) < 1,
+          @"advance at rest follows the new end of History");
+    table.contentOffset = CGPointMake(0, [list restOffset] + 520);
+    [table layoutIfNeeded];
+    y = visibleSongY(table, @"Song 20");
+    check(!table.tracking && !table.dragging && !table.decelerating, @"Upcoming scroll has settled");
+    player.delayFetch = YES;
+    play(10, NO);
+    check(fabs(visibleSongY(table, @"Song 20") - y) < 1, @"advance preserves the visible Upcoming occurrence");
+    player.currentQueue.nextTracks = [songs subarrayWithRange:NSMakeRange(12, 28)];
+    finishFetch();
+    check(fabs(visibleSongY(table, @"Song 20") - y) < 1, @"the fetched queue can lose another earlier occurrence without moving the reader");
+    [list setHeadHeight:queueHeadHeight + 30];
+    [table layoutIfNeeded];
+    check(fabs(visibleSongY(table, @"Song 20") - y) < 1, @"a header resize keeps the same Upcoming song in place");
+    [list setHeadHeight:queueHeadHeight];
+    [list goToRest];
+    check(fabs(table.contentOffset.y - [list restOffset]) < 1, @"opening the page explicitly returns to rest");
+
+    table.contentOffset = CGPointMake(0, 140);
+    [table layoutIfNeeded];
+    y = visibleSongY(table, @"Song 5");
+    check(!table.tracking && !table.dragging && !table.decelerating, @"History scroll has settled");
+    play(11, NO);
+    check(fabs(visibleSongY(table, @"Song 5") - y) < 1, @"eviction of the oldest History song keeps the visible occurrence in place");
+    table.contentOffset = CGPointMake(0, 140);
+    [table layoutIfNeeded];
+    y = visibleSongY(table, @"Song 6");
+    player.delayFetch = YES;
+    play(12, YES);
+    finishFetch();
+    check(fabs(visibleSongY(table, @"Song 6") - y) < 1,
+          @"an empty intermediate reverse does not lose the History reading position before the fetch");
+
+    table.contentOffset = CGPointMake(0, 140);
+    [table layoutIfNeeded];
+    y = visibleSongY(table, @"Song 6");
+    player.delayFetch = YES;
+    play(13, YES);
+    NSMutableArray *revised = [player.currentQueue.prevTracks mutableCopy];
+    [revised removeObject:songs[4]];
+    player.currentQueue.prevTracks = revised;
+    finishFetch();
+    check(fabs(visibleSongY(table, @"Song 6") - y) < 1,
+          @"losing the first visible History song keeps the next surviving rows in place");
+
+    player.delayFetch = YES;
+    play(14, YES);
+    [list goToRest];
+    finishFetch();
+    check(fabs(table.contentOffset.y - [list restOffset]) < 1,
+          @"an explicit return to rest wins over a delayed History fetch");
+    UIEdgeInsets inset = table.contentInset;
+    UIEdgeInsets padded = inset;
+    padded.top += CGRectGetHeight([table rectForRowAtIndexPath:row(0, 0)]);
+    table.contentInset = padded;
+    table.contentOffset = CGPointMake(0, 30);
+    [table layoutIfNeeded];
+    check([renderedTitle(table, row(0, 0)) isEqual:@"Song 4"], @"the oldest History row is still visible before eviction");
+    y = visibleSongY(table, @"Song 5");
+    play(15, NO);
+    check(fabs(visibleSongY(table, @"Song 5") - y) < 1,
+          @"evicting the visible oldest History song preserves the second row when the top inset allows it");
+    table.contentInset = inset;
+    table.contentOffset = CGPointMake(0, 140);
+    [table layoutIfNeeded];
+    play(0, NO);
+    check(table.numberOfSections == 2 && fabs(table.contentOffset.y + table.adjustedContentInset.top) < 1,
+          @"losing the entire History anchor clamps to the new top");
+    state = previousState;
+    player = previousPlayer;
+    [list playerStateDidReport:state];
 }
 
 static void checkSubmittedReports(SGRPlayerQueueController *list, NSIndexPath *from, NSIndexPath *to) {
@@ -583,10 +706,13 @@ static void checkSubmittedReports(SGRPlayerQueueController *list, NSIndexPath *f
     report(state.queueRevision);
     check(queueReloads == loads, @"the new playing song waits for the deferred end");
     drainMainQueue();
+    check(fabs(controlsYInViewport(list)) < 1 && player.moves == moves + 3,
+          @"the deferred track change keeps the scrolled list off rest without another write");
+    [list goToRest];
+    [table layoutIfNeeded];
     check([renderedTitle(table, row(upcoming, 0)) isEqual:@"Upcoming 49"] &&
-          [renderedTitle(table, row(upcoming, 1)) isEqual:@"Upcoming 48"] &&
-          fabs(controlsYInViewport(list) - table.adjustedContentInset.top - queueHeadHeight) < 1 && player.moves == moves + 3,
-          @"the new playing song places its state-reported Upcoming rows at rest");
+          [renderedTitle(table, row(upcoming, 1)) isEqual:@"Upcoming 48"],
+          @"the new playing song renders its state-reported Upcoming order");
     dropRow(list, row(upcoming, 0), row(upcoming, 1));
     check(player.moves == moves + 3, @"a new playing song cannot authorize a second write on the submitted revision");
 
@@ -723,6 +849,7 @@ static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *pag
     outer.frame = CGRectMake(0, 0, 320, 460);
     page.view.frame = outer.bounds;
     [page.view layoutIfNeeded];
+    checkReadingPosition(list);
     NSMutableArray *next = [NSMutableArray array];
     for (NSInteger i = 0; i < 50; i++) {
         NSString *title = [NSString stringWithFormat:@"Upcoming %ld", (long)i];

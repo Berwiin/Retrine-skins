@@ -315,9 +315,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     // The sections as shown, and the blend into the first song to come.
     NSArray<SGRQueueGroup *> *_groups;
     NSString *_blendText;
-    // The Music app's list opens on the songs to come, History above them: placed so once for the song playing, and
-    // again for the next one while nobody is scrolling it.
-    NSString *_placedFor;
+    BOOL _placed;
     // The Music app's snapping between rest and History: where a drag started, and its tick.
     CGFloat _dragStart;
     UIImpactFeedbackGenerator *_feedback;
@@ -601,11 +599,8 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
 
 #import "Redesigned/Player/PlayerQueueHistory.inc"
 
-// Before the list changes: whether it rests, and when `current` is a song that was to come (a pick, a skip, the song
-// ending), where the song after it stands on screen. Read from the list as it still is.
-- (void)noteStandingAtRest:(BOOL *)atRest anchorKey:(NSString **)anchorKey anchorY:(CGFloat *)anchorY current:(SPTPlayerTrack *)current {
+- (void)noteAdvanceAtRest:(SPTPlayerTrack *)current {
     UITableView *table = self.tableView;
-    *atRest = fabs(table.contentOffset.y - [self restOffset]) < 1.5;
     NSString *currentKey = historyKey(current);
     if (!currentKey || [currentKey isEqualToString:historyKey(_current) ?: @""]) return;
     NSUInteger at = NSNotFound, byURI = NSNotFound;
@@ -619,9 +614,9 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     }
     // Diagnostic (docs/tweaks.md, Queue): what the list knew when the playing song changed, so a pick that jumps instead
     // of rising can be read from `make log`.
-    SGLog(@"redesign queue: playing song changed to %@ (uid %@), found by uid pair at %ld, by URI alone at %ld of %lu to come; offset %.0f, rest %.0f, at rest %d",
+    SGLog(@"redesign queue: playing song changed to %@ (uid %@), found by uid pair at %ld, by URI alone at %ld of %lu to come; offset %.0f, rest %.0f",
           uri, queueValue(current, @"UID"), at == NSNotFound ? -1L : (long)at, byURI == NSNotFound ? -1L : (long)byURI,
-          (unsigned long)_tracks.count, table.contentOffset.y, [self restOffset], (int)*atRest);
+          (unsigned long)_tracks.count, table.contentOffset.y, [self restOffset]);
     // The song that began playing is its row by URI when the queue's uid for it is not the one the row carries.
     if (at == NSNotFound) at = byURI;
     _pickedSnap = nil;
@@ -633,7 +628,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         NSMutableArray<NSValue *> *frames = [NSMutableArray array];
         for (NSUInteger i = 0; i < at; i++) {
             NSString *skippedKey = historyKey(_tracks[i]);
-            NSIndexPath *path = skippedKey ? [self pathOfKey:skippedKey] : nil;
+            NSIndexPath *path = skippedKey ? [self pathOfKey:skippedKey history:NO] : nil;
             if (!path || path.section >= table.numberOfSections || path.row >= [table numberOfRowsInSection:path.section]) continue;
             UITableViewCell *cell = [table cellForRowAtIndexPath:path];
             if (!cell || cell.hidden || cell.alpha <= 0.01) continue;
@@ -651,7 +646,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         }
     }
     NSString *pickedKey = at == NSNotFound ? nil : historyKey(_tracks[at]);
-    NSIndexPath *picked = pickedKey ? [self pathOfKey:pickedKey] : nil;
+    NSIndexPath *picked = pickedKey ? [self pathOfKey:pickedKey history:NO] : nil;
     UITableViewCell *pickedCell = picked && picked.section < table.numberOfSections && picked.row < [table numberOfRowsInSection:picked.section]
         ? [table cellForRowAtIndexPath:picked] : nil;
     if (pickedCell && !pickedCell.hidden && pickedCell.alpha > 0.01) {
@@ -664,22 +659,21 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     }
     if (at == NSNotFound || at + 1 >= _tracks.count) return;
     NSString *key = historyKey(_tracks[at + 1]);
-    NSIndexPath *path = key ? [self pathOfKey:key] : nil;
+    NSIndexPath *path = key ? [self pathOfKey:key history:NO] : nil;
     if (!path || path.section >= table.numberOfSections || path.row >= [table numberOfRowsInSection:path.section]) return;
     CGRect row = [table rectForRowAtIndexPath:path];
     CGFloat y = CGRectGetMinY(row) - table.contentOffset.y;
     BOOL shown = y > -row.size.height && y < table.bounds.size.height;
     SGLog(@"redesign queue: anchor row is %@ at %.0f", shown ? @"on screen" : @"off screen", y);
     if (shown) {
-        *anchorKey = key;
-        *anchorY = y;
+        _anchorKey = key;
+        _anchorY = y;
     }
 }
 
-// The row of a song to come, by historyKey.
-- (NSIndexPath *)pathOfKey:(NSString *)key {
+- (NSIndexPath *)pathOfKey:(NSString *)key history:(BOOL)history {
     for (NSUInteger s = 0; s < _groups.count; s++) {
-        if (!_groups[s].upcoming) continue;
+        if (!(history ? _groups[s].history : _groups[s].upcoming)) continue;
         NSArray<SPTPlayerTrack *> *tracks = _groups[s].tracks;
         for (NSUInteger r = 0; r < tracks.count; r++) {
             if ([historyKey(tracks[r]) isEqualToString:key]) return [NSIndexPath indexPathForRow:(NSInteger)r inSection:(NSInteger)s];
@@ -693,26 +687,18 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         _heldShow = @[next ?: NSNull.null, past ?: NSNull.null, current ?: NSNull.null, snapshot ?: NSNull.null];
         return;
     }
-    BOOL atRest = NO;
-    CGFloat oldRest = 0, oldOffset = 0;
-    BOOL preserveOffset = NO;
-    NSString *anchorKey = nil;
-    CGFloat anchorY = 0;
-    if (_musicStyle && self.isViewLoaded && self.tableView.window) {
-        [self noteStandingAtRest:&atRest anchorKey:&anchorKey anchorY:&anchorY current:current];
-        preserveOffset = !atRest && [_placedFor isEqualToString:[self placementKey:current]];
-        if (preserveOffset) {
-            oldRest = [self restOffset];
-            oldOffset = self.tableView.contentOffset.y;
-        }
-    }
+    dispatch_block_t restore = [self readingPositionFor:current];
+    if (_musicStyle && !restore && self.isViewLoaded && self.tableView.window) [self noteAdvanceAtRest:current];
     _displayedDJ = snapshot;
     _tracks = snapshot ? snapshot.tracks : queueTracks(next, kMaxRows, NO);
     _past = past;
-    NSArray *history = queueTracks(past, NSUIntegerMax, YES);
+    // An empty reverse before the queue answers isn't authoritative. Keep the rows being read,
+    // not a pending offset: the fetch then anchors wherever the user has moved in the meantime.
+    BOOL holdHistory = restore && !past.count && _reportedKey && !_completedKey && self.tableView.contentOffset.y < [self restOffset];
+    NSArray *history = holdHistory ? _history : queueTracks(past, NSUIntegerMax, YES);
     // Carried on from a pick (see _carry): what the page showed, then what Spotify has recorded since the song picked
     // played (nothing before), each song once, at its latest place, never the song playing.
-    BOOL carried = _musicStyle && _carry;
+    BOOL carried = _musicStyle && _carry && !holdHistory;
     if (carried) history = _carryPhase < 2 ? @[] : [self carriedOn:history];
     _history = history.count > kHistoryRows ? [history subarrayWithRange:NSMakeRange(history.count - kHistoryRows, kHistoryRows)] : history;
     if (_musicStyle && _hiddenHistory.count) {
@@ -744,23 +730,14 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         if (_musicStyle) [self placeEmpty];
         else self.tableView.backgroundView = _tracks.count || (_showsHistory && _history.count) || current ? nil : _empty;
         _pinnedSection = NSNotFound;
-        if (_musicStyle) {
-            // The list was at rest and its content changed: History's length does, so the rest moves, and the list goes
-            // to the new one. The state's report and the queue's that follows it differ in History, which left the list
-            // off rest, the toggles held at the top and the thumbnail carried away.
-            if (atRest) _placedFor = nil;
-            if (anchorKey) {
-                _anchorKey = anchorKey;
-                _anchorY = anchorY;
-            }
+        if (_musicStyle && !restore) {
+            _placed = NO;
+            _slideRemaining = [self slideOnScreen];
         }
-        if (_musicStyle) _slideRemaining = [self slideOnScreen];
-        [self.tableView reloadData];
-        [self placeAtUpcomingForcingLayout:YES];
+        [self reloadRestoring:restore];
         // Taken by a slide placing started, or left unused where placing stopped early (not at rest, a finger on the
         // list, gliding back): never left for a later placing to slide by.
         _slideRemaining = 0;
-        if (preserveOffset) [self restoreOffsetY:oldOffset + [self restOffset] - oldRest];
     }
     [self showBlend];
 }
