@@ -803,6 +803,31 @@ static void placeMark(SGRTitleMark *mark, UIView *titleView, UILabel *title) {
     if (![mark.tintColor isEqual:SGRSecondary()]) mark.tintColor = SGRSecondary();
 }
 
+static void fadeOverflow(UIView *view, UILabel *title) {
+    static char key;
+    CAGradientLayer *fade = objc_getAssociatedObject(view, &key);
+    if (view.layer.mask && view.layer.mask != fade) return;
+    CGFloat width = view.bounds.size.width;
+    if (width <= 0 || title.intrinsicContentSize.width <= width + 0.5) {
+        if (fade && view.layer.mask == fade) view.layer.mask = nil;
+        return;
+    }
+    if (!fade) {
+        fade = [CAGradientLayer layer];
+        fade.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
+        objc_setAssociatedObject(view, &key, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    BOOL rtl = view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat edge = MIN(title.font.pointSize / width, 0.2);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    fade.frame = view.bounds;
+    fade.startPoint = CGPointMake(rtl ? edge : 1 - edge, 0.5);
+    fade.endPoint = CGPointMake(rtl ? 0 : 1, 0.5);
+    if (view.layer.mask != fade) view.layer.mask = fade;
+    [CATransaction commit];
+}
+
 static void placeRowNow(void) {
     sg_videoSlotReady = NO;
     UIView *titleView = sg_titleView, *artistView = sg_artistView;
@@ -880,6 +905,7 @@ static void placeRowNow(void) {
     widenRow(titleView, title, drawn ? side + side * kMarkGapPerSide : 0);
     // Hiding a holder can collapse the badge stack during widening, even without a mark to draw.
     if (badges) [container layoutIfNeeded];
+    fadeOverflow(titleView, title);
     if (shown) placeMark(mark, titleView, title);
     if (badges && artistView.superview == container) {
         BOOL others = NO;

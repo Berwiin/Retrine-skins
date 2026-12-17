@@ -267,6 +267,9 @@ void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines) { sg
 void SGKaraokeRequestLyrics(NSString *trackID) {}
 NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.karaokeLinesKept";
 BOOL SGKaraokeLooking(NSString *trackID) { return NO; }
+BOOL SGKaraokeLookupEnded(NSString *trackID) { return trackID != nil; }
+BOOL SGLyricsPlaybackRequestsActive(void) { return NO; }
+NSNotificationName const SGLyricsPlaybackRequestsDidIdleNotification = @"harness.lyrics.idle";
 // No player, but for the settings and automix scenarios, whose recorder counts the commands sent to it.
 id SGKaraokePlayer(void) {
     const char *scenario = getenv("HARNESS_SCENARIO");

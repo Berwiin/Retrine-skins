@@ -1834,9 +1834,7 @@ static void loadLyrics(void) {
                                                       [owner isEqual:@"spotify:track:harnessG"] &&
                                                       thumbnail().image == exactG &&
                                                       [SGRPlayerField() valueForKey:@"_image"] == exactG);
-                                        // Landscape lyrics handover (B2): skip G -> H while offline with delayed receipt
-                                        // must clear visible landscape cover and field to neutral while keeping Kit's
-                                        // last-published artwork G intact, then update both when verified H arrives.
+                                        // Keep the outgoing landscape frame until verified artwork arrives.
                                         SGRPlayerShowLandscape(YES);
                                         // The artwork can arrive before UIKit starts the turn. A return request
                                         // then sees the initial portrait orientation, not a completed round trip.
@@ -1848,17 +1846,16 @@ static void loadLyrics(void) {
                                             UIImageView *landCover = [land valueForKey:@"_cover"];
                                             SGRArtworkField *landField = [land valueForKey:@"_field"];
                                             UILabel *landTitle = [land valueForKey:@"_title"];
+                                            UIColor *outgoingColor = landField.fieldColor;
                                             serve(imageURI(@"1111"), solid(UIColor.redColor), 0.1, YES);
                                             [self playTrack:@"spotify:track:harnessH" image:imageURI(@"1111")];
                                             NSString *owner = nil;
                                             HARNESS_CHECK(SGRNowPlayingArtwork(&owner, NULL) == exactG &&
                                                           [owner isEqual:@"spotify:track:harnessG"]);
                                             HARNESS_CHECK([landTitle.text isEqual:@"spotify:track:harnessH"] &&
-                                                          landCover.image == nil &&
-                                                          [landField valueForKey:@"_image"] == nil &&
-                                                          landField.paletteColor == nil &&
-                                                          landField.resolvedColor == nil &&
-                                                          [landField.fieldColor isEqual:SGRFieldShownColor(SGRNeutralField())]);
+                                                          landCover.image == exactG &&
+                                                          [landField valueForKey:@"_image"] == exactG &&
+                                                          [landField.fieldColor isEqual:outgoingColor]);
                                             UIImage *greenH = solid(UIColor.greenColor);
                                             setFixtureContent(self->_cover.superview, fixtureURL(SGPlayerState().track));
                                             self->_cover.image = greenH;

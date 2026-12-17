@@ -73,16 +73,27 @@ static int redraws;
 static const CGFloat kSquareAspect = 1.05, kStillLeastPixels = 300;
 
 @interface SGRPlayerMotionView : UIView
+@property (nonatomic) BOOL inCover;
+@property (nonatomic, copy) void (^gaveUp)(NSString *);
 @property (nonatomic, strong) UIImage *stillImage;
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster;
 - (void)showStill:(UIImage *)cover;
 - (void)handover;
+- (void)stop;
+- (void)appear:(BOOL)animated then:(dispatch_block_t)done;
 @end
+static dispatch_block_t finishIncoming;
+static BOOL holdIncoming;
 @implementation SGRPlayerMotionView
-- (UIWindow *)window { return (UIWindow *)screen; }
+- (UIWindow *)window { return inScreen ? (UIWindow *)screen : nil; }
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster {}
 - (void)showStill:(UIImage *)cover { self.stillImage = cover; }
 - (void)handover {}
+- (void)stop {}
+- (void)appear:(BOOL)animated then:(dispatch_block_t)done {
+    if (animated && holdIncoming) finishIncoming = [done copy];
+    else done();
+}
 @end
 
 // The track Spotify reports playing, and whether the follower walks it on a restart, as SGMotionFollower does.
@@ -154,12 +165,13 @@ static void SGMotionPoster(NSURL *file, void (^done)(UIImage *poster)) {
     else done(tallPoster);
 }
 
-static void showInCover(NSString *track, NSURL *file, UIImage *poster) {
-    sg_coverClip = [SGRPlayerMotionView new];
-    sg_shown = track;
-    sg_motionFile = file;
-    sg_motionPoster = poster;
+static UIView *fixtureSleeve;
+static void attachCoverClip(void) {
+    inScreen = NO;
+    [fixtureSleeve addSubview:sg_coverClip];
+    inScreen = YES;
 }
+static void SGRPlayerCoverRolesChanged(void) {}
 
 static void showBehind(NSString *track, NSString *name, void (^draw)(SGRPlayerMotionView *motion)) {
     rebuilds++;
@@ -636,6 +648,33 @@ static void inactiveWithoutClip(void) {
     HARNESS_CHECK(sg_follower.restarts == 2);
 }
 
+static void squareClipHandover(void) {
+    seat();
+    forget();
+    fixtureSleeve = [UIView new];
+    UIImage *savedPoster = tallPoster;
+    tallPoster = imageOf(100, 100);
+    stillOn = NO;
+    show(kTrack, fileA);
+    UIView *outgoing = sg_coverClip;
+    holdIncoming = YES;
+    NSString *next = @"spotify:track:next";
+    HARNESS_CHECK(beginTrack(next));
+    show(next, fileB);
+    HARNESS_CHECK(finishIncoming && outgoing != sg_coverClip && fixtureSleeve.subviews.firstObject == outgoing &&
+                  fixtureSleeve.subviews.lastObject == sg_coverClip && outgoing.alpha == 1 && !outgoing.hidden);
+    inScreen = NO;
+    finishIncoming();
+    HARNESS_CHECK(!outgoing.superview && fixtureSleeve.subviews.count == 1 && sg_coverClip.superview == fixtureSleeve);
+    finishIncoming = nil;
+    holdIncoming = NO;
+    fixtureSleeve = nil;
+    inScreen = YES;
+    tallPoster = savedPoster;
+    forget();
+    puts("motion lifecycle: square successor covers the outgoing clip before its removal");
+}
+
 static void squareClipStillPreference(void) {
     seat();
     forget();
@@ -891,7 +930,7 @@ static void stillSurvivesBackgroundAndHandover(void) {
     puts("motion lifecycle: static stills survive backgrounding and handover while revoking invalid artwork immediately");
 }
 
-int main(void) { @autoreleasepool {
+int main(void) { @autoreleasepool { @try {
     screen = [[MotionScreen alloc] initWithFrame:CGRectMake(0, 0, 402, 874)];
     screen.traitOverrides.displayScale = 3;
     overlay = [[UIView alloc] initWithFrame:screen.bounds];
@@ -933,6 +972,7 @@ int main(void) { @autoreleasepool {
     fieldThroughDrag();
     noClipWalkedAgain();
     fieldUnderStandIns();
+    squareClipHandover();
     squareClipStillPreference();
     motionHeldOffWithStill();
     posterFailureFallsBackToStill();
@@ -940,4 +980,4 @@ int main(void) { @autoreleasepool {
     transitionProducer();
     puts("motion lifecycle: all checks passed");
     return 0;
-} }
+} @catch (NSException *e) { HARNESS_FAIL(@"%@", e); } } }

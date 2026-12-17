@@ -449,6 +449,7 @@ CGRect SGRSettledPlayerRect(UIWindow *window);
 FOUNDATION_EXPORT NSNotificationName const SGRPlayerVisibilityDidChangeNotification;
 @class SGRProgressClock;
 extern __thread __unsafe_unretained SGRProgressClock *SGRWritingProgress;
+BOOL SGRPlayerScrubOwns(UIView *output);
 void SGRProgressSliderWrote(UISlider *slider);
 void SGRProgressOutputMounted(UIView *view);
 void SGRProgressRailChanged(UISlider *slider, BOOL tracking);

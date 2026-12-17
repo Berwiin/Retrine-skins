@@ -6,6 +6,7 @@
 #import "../harness-fail.h"
 #import <objc/runtime.h>
 #import <stdatomic.h>
+#import <CoreText/SFNTLayoutTypes.h>
 
 // Window geometry, not a desktop application. Mount delivers the same visibility notification
 // as UIKit; geometry in these flat fixtures is already expressed in window coordinates.
@@ -23,6 +24,7 @@ static TrackerNode *surface;
 - (instancetype)init { if ((self = [super init])) _alpha = 1; return self; }
 - (id)window { return _superview.window ?: (self == surface ? self : nil); }
 - (id)windowScene { return self; }
+- (BOOL)isDescendantOfView:(id)view { return self == view || [_superview isDescendantOfView:view]; }
 - (void)didMoveToWindow {}
 - (id)screen { return self; }
 - (CGFloat)scale { return 3; }
@@ -43,11 +45,16 @@ static IMP publish(Method method, IMP imp) {
     return original;
 }
 #define method_setImplementation publish
-#define UILabel TrackerLabel
 #import "Shared/Lyrics/SGLyricsClockHold.m"
 #import "PlayerProgress.m"
-#undef UILabel
 #undef method_setImplementation
+
+BOOL SGRRollingDigitsWatched(UILabel *label) { return NO; }
+void SGRRollingDigitsMovedToWindow(UILabel *label) {}
+void SGRRollingDigitsTextChanged(UILabel *label, NSAttributedString *before) {}
+void SGRBackdropInkObserve(UIView *view, void (^changed)(void)) {}
+UIColor *SGRInkFor(UIView *view, CGFloat alpha, CGFloat lightAlpha, BOOL *plusL) { return UIColor.whiteColor; }
+#include "digits.inc"
 
 static CGRect cover;
 static BOOL lyrics, twoColumns;
@@ -82,35 +89,49 @@ static void settled(CGRect rect) {
     cover = rect;
     [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
 }
-@interface TrackerSlider : TrackerNode
+@interface TrackerSliderBase : TrackerNode
 @property float value;
 @property float minimumValue, maximumValue;
 @property (getter=isTracking) BOOL tracking;
 - (CGRect)trackRectForBounds:(CGRect)bounds;
 @end
-@implementation TrackerSlider
+@implementation TrackerSliderBase
 - (CGRect)trackRectForBounds:(CGRect)bounds { return bounds; }
-- (void)setValue:(float)value animated:(BOOL)animated {
-    if (SGRWritingProgress) SGRProgressSliderWrote((UISlider *)self);
-    self.value = value;
-}
+- (void)setValue:(float)value animated:(BOOL)animated { _value = value; }
 @end
 
 NSString *SGURIString(id uri) { return uri; }
+static UIView *durationUnit;
+UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *key) {
+    return root == durationUnit && [identifier isEqual:@"now-playing-time-take-label"] ? root : nil;
+}
 static BOOL deferLayout(UIView *view) { return NO; }
 #include "seek-hold.inc"
 
-static void checkRelease(void) {
+static char kBarKey;
+typedef UIView SGRBarRail;
+static BOOL nativeSplitSupersedes(UISlider *slider, SGRBarRail *rail) { return NO; }
+static BOOL mountedRail(UISlider *slider, SGRBarRail *rail) { return NO; }
+static void placeRestingRail(UISlider *slider, SGRBarRail *rail) {}
+@interface TrackerSlider : TrackerSliderBase
+@end
+@implementation TrackerSlider
+- (id)window { return durationUnit && self.superview == (id)durationUnit ? surface : [super window]; }
+#include "slider-setters.inc"
+@end
+
+static void checkRelease(TrackerSlider *slider) {
     playback = [TrackerPlayback new];
     playback.duration = 200;
     playback.URI = @"song";
-    TrackerSlider *slider = [TrackerSlider new];
     slider.minimumValue = 10;
     slider.maximumValue = 110;
     slider.value = 85;
     sg_scrubSlider = (UISlider *)slider;
     sg_scrubTrack = playback.URI;
-    HARNESS_CHECK(holdScrubRelease((UISlider *)slider));
+}
+
+static void finishRelease(TrackerSlider *slider) {
     playback.timestamp = NSDate.distantPast;
     playback.positionAsOfTimestamp = 150;
     HARNESS_CHECK(seekHeld());
@@ -120,7 +141,9 @@ static void checkRelease(void) {
     playback.positionAsOfTimestamp = 150;
     HARNESS_CHECK(!seekHeld());
     playback.URI = @"next";
+    sg_scrubSlider = (UISlider *)slider;
     HARNESS_CHECK(!holdScrubRelease((UISlider *)slider));
+    sg_scrubSlider = nil;
     puts("drag release: rejects stale timestamps and old positions, acknowledges the scaled target, rejects changed track");
 }
 
@@ -244,6 +267,56 @@ static TrackerSlider *railIn(TrackerNode *parent) {
     slider.bounds = CGRectMake(0, 0, 342, 17);
     slider.superview = parent;
     return slider;
+}
+
+@interface NowPlaying_ElementsImpl_ScrubWeakWrapper : NSObject
+@property (nonatomic) TrackerSlider *slider;
+@property (nonatomic) UILabel *elapsed, *remaining;
+@end
+@implementation NowPlaying_ElementsImpl_ScrubWeakWrapper
+- (void)displayLinkFired:(id)link {
+    [_slider setValue:31 animated:NO];
+    _elapsed.text = @"0:42";
+    _remaining.attributedText = [[NSAttributedString alloc] initWithString:@"-2:38"];
+}
+@end
+
+static void checkStyledScrub(void) {
+    durationUnit = [UIView new];
+    NowPlaying_ElementsImpl_ScrubWeakWrapper *tracker = [NowPlaying_ElementsImpl_ScrubWeakWrapper new];
+    tracker.slider = railIn((id)durationUnit);
+    tracker.elapsed = [UILabel new];
+    tracker.remaining = [UILabel new];
+    tracker.elapsed.accessibilityIdentifier = @"now-playing-time-take-label-internal";
+    tracker.remaining.accessibilityIdentifier = @"now-playing-time-remaning-label-internal";
+    for (UILabel *label in @[tracker.elapsed, tracker.remaining]) {
+        [durationUnit addSubview:label];
+        SGRTimeLabelStyle(label);
+    }
+    TrackerLink *link = [TrackerLink displayLinkWithTarget:tracker selector:@selector(displayLinkFired:)];
+    checkRelease(tracker.slider);
+    tracker.elapsed.text = @"2:30";
+    tracker.remaining.text = @"-0:50";
+    [tracker displayLinkFired:link];
+    HARNESS_CHECK(tracker.slider.value == 85 && [tracker.elapsed.text isEqual:@"2:30"] &&
+                  [tracker.remaining.text isEqual:@"−0:50"]);
+    tracker.elapsed.text = @"0:42";
+    tracker.remaining.attributedText = [[NSAttributedString alloc] initWithString:@"-2:38"];
+    HARNESS_CHECK([tracker.elapsed.text isEqual:@"0:42"] && [tracker.remaining.text isEqual:@"−2:38"]);
+    tracker.elapsed.text = @"2:30";
+    tracker.remaining.text = @"-0:50";
+    HARNESS_CHECK(holdScrubRelease((UISlider *)tracker.slider));
+    sg_scrubSlider = nil;
+    [tracker displayLinkFired:link];
+    HARNESS_CHECK(tracker.slider.value == 85 && [tracker.elapsed.text isEqual:@"2:30"] &&
+                  [tracker.remaining.text isEqual:@"−0:50"]);
+    finishRelease(tracker.slider);
+    [tracker displayLinkFired:link];
+    HARNESS_CHECK(tracker.slider.value == 31 && [tracker.elapsed.text isEqual:@"0:42"] &&
+                  [tracker.remaining.text isEqual:@"−2:38"]);
+    [link invalidate];
+    durationUnit = nil;
+    puts("styled scrub: plain and attributed times accept the vetoed value on drag and release; slider follows only after release");
 }
 
 static void checkBindingAndRange(TrackerNode *bar) {
@@ -495,6 +568,7 @@ int main(void) { @autoreleasepool { @try {
     bar.accessibilityIdentifier = @"SPTNowPlayingBar";
     bar.superview = surface;
     checkNativeMode(bar);
+    hookTimeLabels(TrackerLabel.class);
     SGLyricsClockHoldInstall(TrackerLink.class, TrackerScreen.class);
     installProgress(TrackerLink.class);
     checkRiveHold();
@@ -642,7 +716,7 @@ int main(void) { @autoreleasepool { @try {
     HARNESS_CHECK(m.isPaused && t.isPaused && empty.isPaused);
     checkBindingAndRange(bar);
     checkLyricsOwnerForClass(TrackerLink.class);
-    checkRelease();
+    checkStyledScrub();
     puts("progress: native/redesigned shared lyrics clock hold (main + off-main), covered mini 20/0/20 Hz, detached/mounted times 0/20 Hz, unknown 20 Hz; first reveal and requested pause passed");
     return 0;
 } @catch (NSException *e) { HARNESS_FAIL(@"%@", e); } } }

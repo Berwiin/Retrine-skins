@@ -563,6 +563,9 @@ static void clear(BOOL animated) {
 }
 
 static void showInCover(NSString *track, NSURL *file, UIImage *poster) {
+    if (sg_motion) clear(YES);
+    SGRPlayerMotionView *previous = sg_coverClip;
+    [previous stop];
     SGRPlayerMotionView *clip = [[SGRPlayerMotionView alloc] initWithFrame:CGRectZero];
     clip.inCover = YES;
     sg_coverClip = clip;
@@ -577,7 +580,8 @@ static void showInCover(NSString *track, NSURL *file, UIImage *poster) {
     sg_motionFile = file;
     sg_motionPoster = poster;
     attachCoverClip();
-    [clip appear:seen(clip) then:^{}];
+    if (previous && previous.superview != clip.superview) SGRPlayerCoverRolesChanged();
+    [clip appear:seen(clip) then:^{ [previous removeFromSuperview]; }];
     SGLog(@"redesign player: animated artwork %@ in the cover, %.0fx%.0f", file.lastPathComponent, poster.size.width, poster.size.height);
 }
 
@@ -642,7 +646,6 @@ static void show(NSString *track, NSURL *file) {
         if ([sg_handoverTimedOut isEqualToString:track]) sg_handoverTimedOut = nil;
         sg_shownChoice = SGAlbumCoverChoice(SGPlayerState().track.metadata[@"album_uri"], nil);
         if (inCover) {
-            clear(YES);
             showInCover(track, file, poster);
             return;
         }
@@ -731,7 +734,6 @@ void SGRPlayerStillChanged(void) {
             NSString *track = sg_shown;
             NSURL *file = sg_motionFile;
             UIImage *poster = sg_motionPoster;
-            clear(YES);
             showInCover(track, file, poster);
         }
     }

@@ -270,10 +270,11 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 - (void)syncArtworkAnimated:(BOOL)animated {
     NSString *owner = nil, *identity = nil;
     UIImage *art = SGRNowPlayingArtwork(&owner, &identity);
-    NSString *playing = SGURIString(SGPlayerState().track.URI);
-    if (playing && ![owner isEqualToString:playing]) {
+    SPTPlayerTrack *track = SGPlayerState().track;
+    NSString *playing = SGURIString(track.URI);
+    if (![owner isEqualToString:playing]) {
+        if (art && playing && SGRTrackArtworkSource(track, NULL)) return;
         art = nil;
-        identity = nil;
     }
     _cd.artwork = art;
     if (!art) {
@@ -296,15 +297,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [self syncArtworkAnimated:YES];
 }
 
-// Lines in: the lines' layout at once. None (the player's own verdict, after its grace): the cover's.
-// Otherwise the layout stays, so a track change does not flash between the two. A track change alone never
-// takes the lines away: the player may not have heard of it yet, and would still count the last one's grace.
-// The player turned with its lyrics closed (Landscape player) has the cover's layout whatever the track has.
+// A state report may precede the lyrics watcher's new grace. Only its verdict can expand the cover.
 - (void)updateBare:(BOOL)mayGoBare {
-    BOOL bare = _bare;
-    if (!SGRPlayerLyricsOpen()) bare = YES;
-    else if (SGRPlayerLyricsAvailable()) bare = NO;
-    else if (mayGoBare && SGRPlayerLyricsNone()) bare = YES;
+    BOOL bare = !SGRPlayerLyricsOpen() ||
+        (!SGRPlayerLyricsAvailable() && (mayGoBare ? SGRPlayerLyricsNone() : _bare));
     if (bare == _bare) return;
     _bare = bare;
     SGLog(@"redesign player: landscape %@", bare ? @"without lines, the cover takes the screen" : @"with lines");
@@ -348,12 +344,12 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (_cd) _cd.playbackVisible = SGFlag(SGRKeyPlayerCoverCD, NO) && state.isPlaying && !state.isPaused;
-    if (!state) return;
     NSString *track = SGURIString(state.track.URI);
-    if (track && ![track isEqualToString:_track]) {
+    if (track != _track && ![track isEqualToString:_track]) {
         _track = track;
         [self syncArtworkAnimated:YES];
     }
+    if (!state) return;
     [self updateBare:NO];
     [self updateTitleForState:state];
     [_play setImage:[UIImage systemImageNamed:state.isPaused ? @"play.fill" : @"pause.fill" withConfiguration:

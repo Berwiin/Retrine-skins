@@ -961,6 +961,15 @@ static BOOL holdScrubRelease(UISlider *slider) {
     return YES;
 }
 
+BOOL SGRPlayerScrubOwns(UIView *output) {
+    UISlider *slider = sg_scrubSlider;
+    if (!slider && sg_seekSlider && seekHeld()) slider = sg_seekSlider;
+    if (!slider || !slider.window) return NO;
+    if (output == slider) return YES;
+    UIView *unit = timesAround(slider);
+    return unit && [output isDescendantOfView:unit];
+}
+
 static BOOL reversedRail(UISlider *slider) {
     return thumbCentre(slider, slider.minimumValue) > thumbCentre(slider, slider.maximumValue);
 }
@@ -1529,6 +1538,7 @@ static void silenceConfiguredTrack(UISlider *slider, BOOL minimum) {
 %hook _TtCO17NowPlaying_ECMKit11ProgressBar6Slider
 - (void)setValue:(float)value {
     UISlider *slider = (UISlider *)self;
+    if (SGRWritingProgress && SGRPlayerScrubOwns(slider)) return;
     SGRBarRail *rail = objc_getAssociatedObject(self, &kBarKey);
     BOOL repaint = nativeSplitSupersedes(slider, rail);
     %orig;
@@ -1562,9 +1572,12 @@ static void silenceConfiguredTrack(UISlider *slider, BOOL minimum) {
     if (layout) layout->idleRevision = layout->mixRevision = 0;
 }
 - (void)setValue:(float)value animated:(BOOL)animated {
+    if (SGRWritingProgress) {
+        SGRProgressSliderWrote((UISlider *)self);
+        if (SGRPlayerScrubOwns((UISlider *)self)) return;
+    }
     SGRBarRail *rail = objc_getAssociatedObject(self, &kBarKey);
     BOOL repaint = nativeSplitSupersedes((UISlider *)self, rail);
-    if (SGRWritingProgress) SGRProgressSliderWrote((UISlider *)self);
     UISlider *slider = (UISlider *)self;
     if (animated || slider.isTracking) {
         SGRBarStep *step = objc_getAssociatedObject(slider, &kStepKey);

@@ -12,6 +12,7 @@
 
 @interface SGRLandscapeLyricsController : UIViewController
 - (void)setControlsShown:(BOOL)shown;
+- (void)updateBare:(BOOL)mayGoBare;
 @end
 
 static int failed, checked;
@@ -187,7 +188,9 @@ static void afterVisibleCompletion(void) {
 static void runChecks(void) {
     extern UIImage *SGTitleHarnessArtwork;
     extern NSString *SGTitleHarnessArtworkOwner;
-    SGTitleHarnessArtwork = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8)] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 3;
+    SGTitleHarnessArtwork = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8) format:format] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
         [UIColor.redColor setFill]; UIRectFill(CGRectMake(0, 0, 8, 8));
     }];
     SGTitleHarnessArtworkOwner = @"spotify:track:A";
@@ -195,6 +198,7 @@ static void runChecks(void) {
     SGTitleHarnessMissingLines = YES;
     screen = [SGRLandscapeLyricsController new];
     [screen loadViewIfNeeded];
+    screen.view.traitOverrides.displayScale = 3;
     screen.view.frame = CGRectMake(0, 0, 844, 390);
     [screen.view layoutIfNeeded];
     UIImageView *cover = field(@"cover");
@@ -205,25 +209,53 @@ static void runChecks(void) {
     [screen.view layoutIfNeeded];
     HARNESS_CHECK(!disc.superview && CGRectGetWidth(cover.frame) == CGRectGetHeight(cover.frame) &&
                   CGRectGetMaxY(cover.frame) < CGRectGetMinY([field(@"title") frame]));
+    CGRect split = cover.frame;
+    UIView *stage = field(@"stage");
+    SGTitleHarnessLoading = YES;
+    [screen updateBare:YES];
+    HARNESS_CHECK(stage.superview && CGRectEqualToRect(cover.frame, split));
+    SGTitleHarnessLoading = NO;
+    SGTitleHarnessMissingLines = YES;
+    [screen updateBare:YES];
+    HARNESS_CHECK(!stage.superview && cover.frame.size.width > split.size.width);
+    SGTitleHarnessMissingLines = NO;
+    SGTitleHarnessLoading = YES;
+    [screen updateBare:YES];
+    HARNESS_CHECK(stage.superview && CGRectEqualToRect(cover.frame, split));
+    SGTitleHarnessLyricsClosed = YES;
+    [screen updateBare:YES];
+    HARNESS_CHECK(!stage.superview && cover.frame.size.width > split.size.width);
+    SGTitleHarnessLoading = SGTitleHarnessLyricsClosed = NO;
+    [screen updateBare:YES];
+    check(stage.superview && CGRectEqualToRect(cover.frame, split), @"loading stays split; confirmed none and closed use bare mode");
     UIView *backdrop = field(@"field");
     id oldPixels = backdrop.layer.contents;
     HARNESS_CHECK(cover.image == SGTitleHarnessArtwork && oldPixels);
-    // Track change while Kit still holds A's last-published artwork clears landscape cover and field to neutral.
+    UIImage *artA = SGTitleHarnessArtwork;
     SGTitleHarnessState(@"spotify:track:pendingB", @"Song Pending B", @"Artist Pending B", NO);
-    check(!cover.image && !backdrop.layer.contents && SGRNowPlayingArtwork(NULL, NULL) == SGTitleHarnessArtwork,
-          @"skip with delayed B receipt clears landscape cover and field while preserving Kit last-published artwork");
+    check(cover.image == artA && backdrop.layer.contents == oldPixels,
+          @"delayed track B retains A's cover and backdrop");
+    SGTitleHarnessArtwork = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8) format:format] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [UIColor.blueColor setFill]; UIRectFill(CGRectMake(0, 0, 8, 8));
+    }];
     SGTitleHarnessArtworkOwner = @"spotify:track:pendingB";
     [NSNotificationCenter.defaultCenter postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
-    check(cover.image == SGTitleHarnessArtwork && backdrop.layer.contents != nil,
-          @"matching artwork publication restores landscape cover and field");
+    check(cover.image == SGTitleHarnessArtwork && backdrop.layer.contents == (__bridge id)SGTitleHarnessArtwork.CGImage &&
+          backdrop.layer.contents != oldPixels, @"B's publication replaces both landscape images");
+    SGTitleHarnessState(@"spotify:track:no-source", @"No source", @"Artist", NO);
+    check(!cover.image && !backdrop.layer.contents, @"a track without an artwork source clears both images");
+    SGTitleHarnessArtwork = artA;
     SGTitleHarnessArtworkOwner = @"spotify:track:A";
     SGTitleHarnessState(@"spotify:track:A", @"Song A", @"Artist A", NO);
-    oldPixels = backdrop.layer.contents;
-    HARNESS_CHECK(cover.image == SGTitleHarnessArtwork && oldPixels);
+    HARNESS_CHECK(cover.image == artA && backdrop.layer.contents == oldPixels);
+    SGTitleHarnessClearState();
+    check(!cover.image && !backdrop.layer.contents, @"cleared playback removes both images while Kit still holds A");
+    SGTitleHarnessState(@"spotify:track:A", @"Song A", @"Artist A", NO);
+    HARNESS_CHECK(cover.image == artA && backdrop.layer.contents == oldPixels);
     SGTitleHarnessArtwork = nil;
     SGTitleHarnessArtworkOwner = nil;
     [NSNotificationCenter.defaultCenter postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
-    check(!cover.image && backdrop.layer.contents != oldPixels, @"clearing landscape artwork removes the cover and resets its field");
+    check(!cover.image && !backdrop.layer.contents, @"revoked artwork removes the cover and resets its field");
     textIs(@"Song A", @"Artist A", @"viewDidLoad displays original metadata");
     SGTitleHarnessAnswer(@"A", @"번역 A", @"가수 A");
     textIs(@"Song A", @"Artist A", @"provider answer alone cannot update labels before notification");

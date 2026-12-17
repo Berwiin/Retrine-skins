@@ -10,6 +10,10 @@ static UIView *sg_titleElement;
 static char kColumnKey;
 static CGRect artworkArea, artworkCover;
 static const CGFloat SGRSideMargin = 24, SGRGrid = 8;
+static const CGFloat SGRRadiusArtwork = 12, SGRRadiusCover = 8;
+static CGFloat SGRPlayerCoverScale(void) { return 0.73; }
+static UIView *SGRowIn(UIView *view) { return view; }
+static void SGRShownTitleSlide(CGFloat slide) {}
 static CGRect SGFrameIn(UIView *view, UIView *host) { return [view convertRect:view.bounds toView:host]; }
 static CGRect SGRPlayerArtworkAreaIn(UIView *host) { return artworkArea; }
 static CGRect SGRPlayerCoverFrameIn(UIView *host) { return artworkCover; }
@@ -444,6 +448,29 @@ static void checkCarriedReversal(void) {
     NSLog(@"PASS a page fading out leaves the stage only once its own fade out has ended");
 }
 
+static void checkPausedPanels(UIView *host) {
+    host.traitOverrides.displayScale = 3;
+    artworkArea = CGRectMake(0, 106, 393, 444);
+    artworkCover = CGRectMake(70.575, 196.575, 251.85, 251.85);
+    sg_open = YES;
+    UIView *thumb = [[UIView alloc] initWithFrame:artworkCover];
+    for (NSNumber *queue in @[@NO, @YES, @NO]) {
+        turnRide(queue.boolValue, NO);
+        SGRLyricsLayout layout = layoutIn(host, NO);
+        HARNESS_CHECK(layout.ok && fabs(thumbRadius(layout, NO) - 8.76) < 0.001);
+        thumb.transform = pageThumbTransform(layout);
+        placeTitleRow(layout);
+        HARNESS_CHECK(fabs(thumb.frame.origin.x - 24) < 0.001 && fabs(thumb.frame.origin.y - 114) < 0.001 &&
+                      fabs(thumb.frame.size.width - 72) < 0.001 && fabs(thumbRadius(layout, YES) * thumb.transform.a - 8) < 0.001);
+        CGRect title = SGFrameIn(sg_titleElement, host);
+        HARNESS_CHECK(title.origin.x == 112 && title.origin.y == 118 && CGRectGetMaxY(layout.stage) == 606);
+    }
+    sg_open = NO;
+    placeTitleRow((SGRLyricsLayout){0});
+    HARNESS_CHECK(CGRectEqualToRect(SGFrameIn(sg_titleElement, host), CGRectMake(24, 550, 260, 64)));
+    NSLog(@"PASS paused panel round trip: sleeve corners, collapsed frame, title origin and clearance over duration");
+}
+
 int main(void) {
     @autoreleasepool {
         UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 393, 852)];
@@ -469,6 +496,7 @@ int main(void) {
             }
         }
         NSLog(@"PASS lyric viewport stays at {0,186,393,420} throughout cover paging");
+        checkPausedPanels(host);
         // A newly laid-out row was not in the original fade set; it must stay hidden and wake only if it fits.
         UIView *volume = [UIView new];
         sg_alone = YES;

@@ -17,8 +17,8 @@ fade = source[source.index("static void fadeControls("):source.index("// Where t
 stage_path = pathlib.Path(sys.argv[1]).with_name("PlayerLyricsStage.inc")
 stage = stage_path.read_text() if stage_path.is_file() else source
 turn = stage[stage.index("// The latest turn of the one column's stage"):stage.index("// The layout the queue page was last placed with")]
-ride = (source[source.index("// How far the queue page's list has moved from rest"):source.index("static void placeTitleRow(")] +
-        source[source.index("// The thumbnail and the title row fade as the list"):source.index("// The corners as they will be drawn")])
+ride = (source[source.index("// How far the queue page's list has moved from rest"):source.index("#pragma mark - opening and closing")] +
+        source[source.index("static CGAffineTransform thumbTransform("):source.index("#pragma mark - the lines on their own")])
 header = pathlib.Path(sys.argv[1]).with_name("Player.h").read_text()
 safe = header[header.index("static inline CGRect SGRPlayerVisibleSafeArea"):header.index("#pragma mark - the lyrics")]
 pathlib.Path(sys.argv[2]).write_text(constants + "\n" + safe + "\n" + measurements + "\n" + ride + "\n" + fade + "\n" + turn)
@@ -29,5 +29,13 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK"
     "$HERE/lyrics-layout-check.m" -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
     -o "$OUT/lyrics-layout-check"
 "$OUT/lyrics-layout-check"
+sed -n '/^static const CGFloat kScreenRadiusFallback/,/^#pragma mark - Compact overlay transition/p' \
+    "$SRC/Redesigned/Player/PlayerMorph.x" > "$OUT/morph.inc"
+xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK" \
+    -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$OUT" -I"$SRC" \
+    "$HERE/morph-cancel-check.m" "$SRC/Redesigned/Player/PlayerCoverCD.m" \
+    -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics -o "$OUT/morph"
+"$OUT/morph"
 fi
+if [ "${HARNESS_DEVICE_PHASE:-}" = catalyst ]; then exit 0; fi
 python3 "$HERE/ipad-check.py" --screenshots "${PLAYER_SCREENSHOTS:-$OUT/frames}"

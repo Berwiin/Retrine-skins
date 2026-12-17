@@ -30,7 +30,10 @@ void SGTitleHarnessState(id uri, NSString *title, NSString *artist, BOOL paused)
     [state setValue:@(!paused) forKey:@"isPlaying"];
     for (id<SGPlayerStateObserver> observer in observers.allObjects) [observer playerStateDidChange:state];
 }
-void SGTitleHarnessClearState(void) { state = nil; }
+void SGTitleHarnessClearState(void) {
+    state = nil;
+    for (id<SGPlayerStateObserver> observer in observers.allObjects) [observer playerStateDidChange:nil];
+}
 SPTPlayerState *SGPlayerState(void) { return state; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
     if (!observers) observers = [NSHashTable weakObjectsHashTable];
@@ -72,11 +75,11 @@ BOOL SGEnabled(NSString *key) {
     return [key isEqualToString:SGRKeyLyricsAutoHide];
 }
 SGRLyricsHide SGRLyricsHideMode(void) { return SGRLyricsHideAll; }
-BOOL SGTitleHarnessMissingLines;
-BOOL SGRPlayerLyricsAvailable(void) { return !SGTitleHarnessMissingLines; }
+BOOL SGTitleHarnessMissingLines, SGTitleHarnessLoading, SGTitleHarnessLyricsClosed;
+BOOL SGRPlayerLyricsAvailable(void) { return !SGTitleHarnessMissingLines && !SGTitleHarnessLoading; }
 BOOL SGRPlayerLyricsNone(void) { return SGTitleHarnessMissingLines; }
 // The lyrics turned sideways: with them closed the screen is the player's, laid out without lines.
-BOOL SGRPlayerLyricsOpen(void) { return YES; }
+BOOL SGRPlayerLyricsOpen(void) { return !SGTitleHarnessLyricsClosed; }
 BOOL SGRPlayerPageOpen(void) { return SGRPlayerLyricsOpen(); }
 void SGRBackdropInkObserve(UIView *view, void (^changed)(void)) {}
 UIColor *SGRInkFor(UIView *view, CGFloat alpha, CGFloat lightAlpha, BOOL *plusL) {
@@ -98,6 +101,10 @@ void SGRequireClasses(NSArray<NSString *> *names) {}
 id SGKaraokePlayer(void) { return nil; }
 UIImage *SGTitleHarnessArtwork;
 NSString *SGTitleHarnessArtworkOwner;
+NSString *SGRTrackArtworkSource(SPTPlayerTrack *track, NSURL **url) {
+    NSString *uri = SGURIString(track.URI);
+    return [uri isEqual:@"spotify:track:no-source"] ? nil : uri;
+}
 UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
     if (uri) *uri = SGTitleHarnessArtwork ? (SGTitleHarnessArtworkOwner ?: SGURIString(state.track.URI)) : nil;
     return SGTitleHarnessArtwork;

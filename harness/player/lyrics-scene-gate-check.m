@@ -305,6 +305,10 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return tra
 NSInteger SGKaraokePositionMs(void) { return g_positionMs; }
 NSInteger SGKaraokeDelayMs(void) { return 0; }
 BOOL SGKaraokeLooking(NSString *trackID) { return NO; }
+static BOOL sourceActive;
+BOOL SGKaraokeLookupEnded(NSString *trackID) { return SGKaraokeLinesForTrack(trackID) != nil; }
+BOOL SGLyricsPlaybackRequestsActive(void) { return sourceActive; }
+NSNotificationName const SGLyricsPlaybackRequestsDidIdleNotification = @"harness.lyrics.idle";
 BOOL SGLyricsLoadFailed(NSString *trackID) { return NO; }
 void SGLyricsRetry(NSString *trackID) {}
 void SGKaraokeSeek(NSInteger ms) { g_positionMs = ms; }
@@ -1148,6 +1152,23 @@ static void runSceneGateChecks(UIWindowScene *scene) {
         HARNESS_CHECK(g_setOpenCalls == 0 && sg_gate_isLyricsOpen() == YES);
         HarnessAdvanceClock(2 * NSEC_PER_SEC);
         HARNESS_CHECK(g_setOpenCalls == 1 && g_lastSetOpen == NO && sg_gate_isLyricsOpen() == NO);
+        sg_gate_setLyricsState(YES, NO, hostB, &thumbViewB);
+        sourceActive = YES;
+        publishTrackWithoutLyrics(@"spotify:track:slow");
+        HarnessAdvanceClock(5 * NSEC_PER_SEC);
+        HARNESS_CHECK(sg_gate_isLyricsOpen() && !SGRPlayerLyricsNone());
+        publishTrack(@"spotify:track:slow", @"Late lines", nil, art1);
+        sourceActive = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsPlaybackRequestsDidIdleNotification object:nil];
+        HARNESS_CHECK(sg_gate_isLyricsOpen() && SGRPlayerLyricsAvailable());
+        sourceActive = YES;
+        publishTrackWithoutLyrics(@"spotify:track:slow-miss");
+        HarnessAdvanceClock(5 * NSEC_PER_SEC);
+        HARNESS_CHECK(sg_gate_isLyricsOpen());
+        sourceActive = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsPlaybackRequestsDidIdleNotification object:nil];
+        HARNESS_CHECK(!sg_gate_isLyricsOpen() && SGRPlayerLyricsNone());
+        puts("lyrics: native requests still loading after grace keep split eligibility until lines or a miss");
         HarnessStopClock();
 
         puts("lyrics scene gate: multi-scene isolation, B1 karaoke restyle/size, B2 no-lyrics grace/close, B3 karaoke reattach/transition passed");
