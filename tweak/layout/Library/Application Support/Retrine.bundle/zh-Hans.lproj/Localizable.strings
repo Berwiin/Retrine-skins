@@ -305,6 +305,15 @@
 "player.audio_quality.yes" = "是";
 
 "player.grabber.close" = "关闭播放器";
+"player.video.add" = "添加视频";
+"player.video.confirm" = "移除此音乐视频？";
+"player.video.error" = "无法打开视频。请选择可播放的 MP4、MOV 或 M4V 文件。";
+"player.video.fill" = "填满屏幕";
+"player.video.fit" = "适应屏幕";
+"player.video.inline" = "在封面上显示";
+"player.video.remove_error" = "无法移除音乐视频。";
+"player.video.title" = "音乐视频";
+"player.video.watch" = "全屏观看";
 
 "player.menu.add.save" = "保存到你的音乐库";
 "player.menu.add.saved" = "更改保存位置";

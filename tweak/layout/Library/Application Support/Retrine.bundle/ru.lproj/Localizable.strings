@@ -305,6 +305,15 @@
 "player.audio_quality.yes" = "Да";
 
 "player.grabber.close" = "Закрыть плеер";
+"player.video.add" = "Добавить видео";
+"player.video.confirm" = "Удалить этот клип?";
+"player.video.error" = "Не удалось открыть видео. Выберите воспроизводимый файл MP4, MOV или M4V.";
+"player.video.fill" = "Заполнить экран";
+"player.video.fit" = "Вписать в экран";
+"player.video.inline" = "Показывать на обложке";
+"player.video.remove_error" = "Не удалось удалить клип.";
+"player.video.title" = "Клип";
+"player.video.watch" = "Смотреть на весь экран";
 
 "player.menu.add.save" = "Добавить в медиатеку";
 "player.menu.add.saved" = "Изменить, где сохранено";

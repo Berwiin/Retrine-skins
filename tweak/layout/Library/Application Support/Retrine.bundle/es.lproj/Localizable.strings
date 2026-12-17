@@ -305,6 +305,15 @@
 "player.audio_quality.yes" = "Sí";
 
 "player.grabber.close" = "Cerrar reproductor";
+"player.video.add" = "Añadir vídeo";
+"player.video.confirm" = "¿Eliminar este vídeo musical?";
+"player.video.error" = "No se pudo abrir el vídeo. Elige un archivo MP4, MOV o M4V que se pueda reproducir.";
+"player.video.fill" = "Llenar la pantalla";
+"player.video.fit" = "Ajustar a la pantalla";
+"player.video.inline" = "Mostrar en la portada";
+"player.video.remove_error" = "No se pudo eliminar el vídeo musical.";
+"player.video.title" = "Vídeo musical";
+"player.video.watch" = "Ver a pantalla completa";
 
 "player.menu.add.save" = "Guardar en Tu biblioteca";
 "player.menu.add.saved" = "Cambiar dónde se guarda";

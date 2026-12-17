@@ -24,6 +24,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/PlayerEvents.h"
+#import "Shared/CustomVideo/CustomVideo.h"
 #import "Shared/Player/PlayerState.h"
 #import "Player.h"
 #import "PlayerCoverCD.h"
@@ -779,7 +780,7 @@ static void orientationChanged(BOOL active) {
     UIDeviceOrientation orientation = UIDevice.currentDevice.orientation;
     if (sg_generatingOrientation && UIDeviceOrientationIsLandscape(orientation)) {
         BOOL wanted = SGFlag(SGRKeyPlayerLandscape, NO) || (SGRPlayerLyricsOpen() && SGEnabled(SGRKeyLyricsLandscape));
-        if (!sg_shut && wanted) SGRPlayerShowLandscape(YES);
+        if (!sg_shut && wanted && !SGCustomVideos().fullscreen) SGRPlayerShowLandscape(YES);
     } else if (orientation == UIDeviceOrientationPortrait) {
         sg_shut = NO;
         SGRPlayerShowLandscape(NO);

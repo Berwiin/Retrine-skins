@@ -365,6 +365,16 @@
 "player.speed_pitch.unavailable" = "Unavailable";
 "player.speed_pitch.unavailable_here" = "Unavailable here";
 
+"player.video.add" = "Add Video";
+"player.video.confirm" = "Remove this music video?";
+"player.video.error" = "Couldn’t open the video. Choose a playable MP4, MOV, or M4V file.";
+"player.video.fill" = "Fill Screen";
+"player.video.fit" = "Fit to Screen";
+"player.video.inline" = "Show on Cover";
+"player.video.remove_error" = "Couldn’t remove the music video.";
+"player.video.title" = "Music Video";
+"player.video.watch" = "Watch Full Screen";
+
 "player.video_switch.audio" = "Switch to audio";
 
 "player.volume" = "Volume";

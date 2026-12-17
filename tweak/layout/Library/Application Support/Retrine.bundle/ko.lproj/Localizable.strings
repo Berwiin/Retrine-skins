@@ -345,6 +345,15 @@
 "player.audio_quality.title" = "오디오 품질";
 "player.audio_quality.yes" = "예";
 "player.grabber.close" = "플레이어 닫기";
+"player.video.add" = "동영상 추가";
+"player.video.confirm" = "이 뮤직비디오를 삭제할까요?";
+"player.video.error" = "동영상을 열 수 없습니다. 재생 가능한 MP4, MOV 또는 M4V 파일을 선택하세요.";
+"player.video.fill" = "화면 채우기";
+"player.video.fit" = "화면에 맞추기";
+"player.video.inline" = "커버에 표시";
+"player.video.remove_error" = "뮤직비디오를 삭제할 수 없습니다.";
+"player.video.title" = "뮤직비디오";
+"player.video.watch" = "전체 화면으로 보기";
 "player.menu.add.save" = "내 라이브러리에 저장하기";
 "player.menu.add.saved" = "저장 위치 변경하기";
 "player.speed_pitch.animated_artwork" = "움직이는 아트워크";

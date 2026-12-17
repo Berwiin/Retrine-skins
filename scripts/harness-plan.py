@@ -237,7 +237,7 @@ HARNESSES = [
     {"name": "Player backdrop ink", "dir": "player",
      "run": "sh harness/player/backdrop-ink-check.sh"},
     {"name": "Player motion lifecycle", "dir": "player",
-     "run": "sh harness/player/motion-lifecycle-check.sh"},
+     "run": "sh harness/player/motion-lifecycle-check.sh && sh harness/custom-video/check.sh"},
     {"name": "Player footer disc", "dir": "player", "theos": True,
      "run": "sh harness/player/footer-disc-check.sh"},
     {"name": "Player footer route", "dir": "player", "theos": True,

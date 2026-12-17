@@ -78,6 +78,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Player/SpeedPitch.h"
+#import "Shared/CustomVideo/CustomVideo.h"
 #import "Player.h"
 #import "PlayerCoverSlot.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
@@ -318,6 +319,7 @@ static BOOL seen(UIView *view) {
 #import "Redesigned/Player/PlayerMotionView.inc"
 
 static SGRPlayerMotionView *sg_coverClip;   // a square clip, in the cover rather than behind the player
+static __weak UIView *sg_customVideo;
 static NSString *sg_track;   // the track playing
 static NSString *sg_shown;   // the track sg_motion is the clip of
 #if SG_CLOVER
@@ -437,12 +439,13 @@ BOOL SGRPlayerCoverHidden(void) {
 }
 
 BOOL SGRPlayerMotionOwnsSlot(UIView *slot) {
-    return !coverWanted() || (sg_coverClip && sg_coverClip.superview == slot);
+    return !coverWanted() || (sg_coverClip && sg_coverClip.superview == slot) || (sg_customVideo && sg_customVideo.superview == slot);
 }
 
 void SGRPlayerLyricStageTakesCover(BOOL takes) {
     if (takes == sg_stageTakesCover) return;
     sg_stageTakesCover = takes;
+    [SGCustomVideos() refresh];
     SGRPlayerCoverRolesChanged();
     setCoverShown(coverWanted(), SGRPlayerBackgroundFromArtwork(SGRPlayerBackground()));
 }
@@ -459,6 +462,7 @@ static void attachCoverClip(void);
 void SGRPlayerMotionCoverLaidOut(void) {
     setCoverShown(coverWanted(), NO);
     attachCoverClip();
+    [SGCustomVideos() refresh];
 }
 
 // The square clip goes into the cover on screen when it has none to be in: Spotify is still laying out
@@ -521,7 +525,7 @@ static BOOL motionAllowed(void) {
 // What Animated artwork is shown under: Animated chosen and Spotify's video not showing.
 // Video clips additionally require motionAllowed(); static full-screen stills do not.
 static BOOL animatedBackground(void) {
-    return SGRPlayerBackground() == SGRPlayerBackgroundAnimated && !videoShowing();
+    return SGRPlayerBackground() == SGRPlayerBackgroundAnimated && !videoShowing() && !sg_customVideo;
 }
 
 static BOOL clipWanted(void) {
@@ -766,6 +770,7 @@ BOOL SGRPlayerVisualiserFallbackWanted(void) {
 }
 
 void SGRPlayerMotionLyricsChanged(void) {
+    [SGCustomVideos() refresh];
     [sg_motion setBlurred:SGRPlayerPageOpen() animated:sg_motion.window != nil];
     SGRPlayerBackdropLyricsChanged();
 }
@@ -778,7 +783,10 @@ static void videoSurface(id unit, BOOL attached) {
         if (videoShowing() == was) return;
         SGLog(@"redesign player: Spotify's video %@", was ? @"gone, the clip looked up again" : @"showing, the clip away");
         // Track the surface now, but never take a clip view down inside Spotify's callback.
-        dispatch_async(dispatch_get_main_queue(), ^{ [sg_follower restart]; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [SGCustomVideos() refresh];
+            [sg_follower restart];
+        });
     };
     if (NSThread.isMainThread) update(); else dispatch_async(dispatch_get_main_queue(), update);
 }
@@ -948,6 +956,20 @@ static void lifecycleChanged(NSNotificationName name) {
     if (!SGRedesignedUI()) return;
     SGRPlayerReconcileFallbackSwitches();
     sg_videos = [NSHashTable weakObjectsHashTable];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SGCustomVideo *videos = SGCustomVideos();
+        [videos useCover:^UIView *{
+            if (!consumerVisible() || videoShowing() || sg_stageTakesCover || SGRPlayerPageOpen()) return nil;
+            return SGRPlayerShowingCover();
+        } motionChanged:^(UIView *video) {
+            sg_customVideo = video;
+            if (video && (sg_motion || sg_coverClip)) clear(NO);
+            SGRPlayerCoverRolesChanged();
+            [sg_follower restart];
+        }];
+        [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayerVisibilityDidChangeNotification object:nil queue:nil
+            usingBlock:^(NSNotification *note) { [videos refresh]; }];
+    });
     // Here rather than on the clip's view, which is gone while they hold it off: the track is walked again
     // as these conditions change. Power and thermal state can be reported off the main thread, which must not wait for main
     // (AGENTS.md), so the observer takes it where it is posted and hops.

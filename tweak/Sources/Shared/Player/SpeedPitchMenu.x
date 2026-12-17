@@ -38,6 +38,7 @@
 #import "SpeedPitchSongs.h"
 #import "Core/SGLocalize.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
+#import "Shared/CustomVideo/CustomVideo.h"
 
 // A menu this soon after the more button's tap is the player's.
 static const NSTimeInterval kMenuAfterTap = 3;
@@ -125,6 +126,7 @@ static char kBlockKey, kDecidedKey, kWatchedKey, kShownAtKey, kRowsInKey;
 @property (nonatomic, weak) UITableView *table;
 @property (nonatomic) BOOL inFooter;
 @property (nonatomic, weak) SGSpeedPitchContainer *container;
+- (void)addVideoMenu:(UIViewController *)sheet;
 - (void)placeInTable;
 // The sliders alone, always open, for the redesign's panel under the ⋯ (SGPlayerShowSpeedPitchPanel).
 @property (nonatomic) BOOL panelOnly;
@@ -132,7 +134,7 @@ static char kBlockKey, kDecidedKey, kWatchedKey, kShownAtKey, kRowsInKey;
 
 @implementation SGSpeedPitchView {
     UIControl *_row;
-    UIButton *_pipRow;
+    UIButton *_pipRow, *_videoRow;
     UIImageView *_icon, *_chevron;
     UILabel *_title, *_summary;
     UIView *_panel;
@@ -328,6 +330,21 @@ static void placeTick(UISlider *slider) {
          + (SGPlayerMenuOffersAnimatedArtwork() ? kRowHeight : 0);
 }
 
+- (void)addVideoMenu:(UIViewController *)sheet {
+    UIMenu *menu = [SGCustomVideos() menuFrom:self sheet:sheet];
+    if (!menu) return;
+    _videoRow = [UIButton buttonWithConfiguration:_pipRow.configuration primaryAction:nil];
+    _videoRow.titleLabel.font = _pipRow.titleLabel.font;
+    _videoRow.titleLabel.numberOfLines = 2;
+    _videoRow.contentHorizontalAlignment = _pipRow.contentHorizontalAlignment;
+    [_videoRow setTitleColor:primary() forState:UIControlStateNormal];
+    [_videoRow setTitle:menu.title forState:UIControlStateNormal];
+    [_videoRow setImage:paintedSymbol(@"film", 20, UIImageSymbolWeightRegular, secondary()) forState:UIControlStateNormal];
+    _videoRow.menu = menu;
+    _videoRow.showsMenuAsPrimaryAction = YES;
+    [self addSubview:_videoRow];
+}
+
 // Set after init, which drew the values for the sheet's closed block: drawn again open.
 - (void)setPanelOnly:(BOOL)panelOnly {
     _panelOnly = panelOnly;
@@ -379,6 +396,7 @@ static void placeTick(UISlider *slider) {
     _animatedName.frame = CGRectMake(titleX, 0, MAX(0, CGRectGetMinX(_animated.frame) - kGrid - titleX), kRowHeight);
     _pipRow.frame = CGRectMake(0, (sg_open ? CGRectGetMaxY(_panel.frame) : kRowHeight)
         + (_animatedRow ? kRowHeight : 0), width, kRowHeight);
+    _videoRow.frame = CGRectMake(0, CGRectGetMaxY(_pipRow.frame), width, kRowHeight);
 }
 
 #pragma mark state
@@ -534,7 +552,7 @@ static NSString *pitchText(float pitch) {
         self.container = container;
     }
     CGFloat width = table.bounds.size.width;
-    self.frame = CGRectMake(0, container ? self.frame.origin.y : 0, width, [SGSpeedPitchView heightOpen:sg_open]);
+    self.frame = CGRectMake(0, container ? self.frame.origin.y : 0, width, [SGSpeedPitchView heightOpen:sg_open] + (_videoRow ? kRowHeight : 0));
     UIView *host = container ?: self;
     if (container) {
         CGRect frame = container.frame;
@@ -847,6 +865,7 @@ static void install(UIViewController *menu) {
         }
         BOOL headerFree = !table.tableHeaderView || table.tableHeaderView.bounds.size.height < 1;
         block = [[SGSpeedPitchView alloc] initWithFrame:CGRectMake(0, 0, width, [SGSpeedPitchView heightOpen:sg_open])];
+        [block addVideoMenu:menu];
         block.table = table;
         block.inFooter = !headerFree;
         objc_setAssociatedObject(menu, &kBlockKey, block, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

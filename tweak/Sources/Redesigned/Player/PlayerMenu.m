@@ -31,6 +31,7 @@
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Core/SGLocalize.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
+#import "Shared/CustomVideo/CustomVideo.h"
 #import "PlayerQueue.h"
 #import "ShareCards.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
@@ -327,7 +328,11 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
     NSString *name = SGRPlayerPrimaryBackgroundNames()[kind];
     background.subtitle = kind == SGRPlayerBackgroundVisualiser ? [NSString stringWithFormat:@"%@ · %@", name,
         SGRVisualiserStyleNames()[[SGRVisualiserStyleIDs() indexOfObject:SGRVisualiserStyle()]]] : name;
-    [items addObject:background];
+    UIMenu *video = [SGCustomVideos() menuFrom:button sheet:nil];
+    // Keep the two visual controls in the same slot in customized player menu layouts.
+    if (video) [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:background.identifier
+        options:UIMenuOptionsDisplayInline children:@[video, background]]];
+    else [items addObject:background];
     NSString *lyricsTrack = lyricsMenuTrack();
     if (lyricsTrack) [items addObject:lyricsSourceItem(lyricsTrack, button)];
     return items;
