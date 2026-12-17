@@ -1,5 +1,60 @@
 # Changelog
 
+## [1.0.2](https://github.com/oneulddu/Retrine/compare/v1.0.2-beta.5...v1.0.2) (2026-12-17)
+
+
+### Fixes
+
+* Pixie Manager 1.5 오프라인 백업·가사 기능 이식 ([4e96c9e](https://github.com/oneulddu/Retrine/commit/4e96c9ecd0a46a3ea093cc98e9969a49dbf990c1))
+* Spotify 9.2.6 플레이리스트 스크롤 네비게이션 재생 버튼 숨김 ([#217](https://github.com/oneulddu/Retrine/issues/217)) ([0370b0b](https://github.com/oneulddu/Retrine/commit/0370b0b5fdaaf9694b256288729d8cb65e716757))
+* 가사 프로바이더 오류 수정·Open Lyrics 추가 및 병렬 기본값 개편 ([fd47ecc](https://github.com/oneulddu/Retrine/commit/fd47ecc32f9bb9235a3cc7a7481ff370bf5280b8))
+* 기본 셰이더 팩 번들링 및 레거시 셰이더 경로·폰트 호환 추가 ([89997b6](https://github.com/oneulddu/Retrine/commit/89997b6d66a65cfb26e15d7361d921585eb7ff8e))
+* 라이브러리 필터 칩 아래 정렬 행 겹침 수정 ([#213](https://github.com/oneulddu/Retrine/issues/213)) ([481b8db](https://github.com/oneulddu/Retrine/commit/481b8db43e8ab2c3c95f55b99537e3db7e42cee9))
+* 메뉴 동작 직후 재탭 시 기본 시트 누출 방지 ([#210](https://github.com/oneulddu/Retrine/issues/210)) ([6f5ec28](https://github.com/oneulddu/Retrine/commit/6f5ec28ebcfe0139c71cb1ba8a712db449a964cc))
+* 비디오 우선 플레이스홀더 커버에서 가사 열림 및 미리보기 겹침 수정 ([073104a](https://github.com/oneulddu/Retrine/commit/073104a44ac8f9ee6f7d5a105b53fb2b89903141))
+* 앨범·플레이리스트 재생 곡 페이지 색상 토글 추가 ([#219](https://github.com/oneulddu/Retrine/issues/219)) ([f66173c](https://github.com/oneulddu/Retrine/commit/f66173cf06974f47647bb8a061f10e9164a5e5a3))
+* 잠금 화면 카드 피커에 WebKit 성능 안내 추가 ([1656038](https://github.com/oneulddu/Retrine/commit/16560388fce96694e5c399bd9e881b495c024dde))
+* 재설계 앨범 설명 사전 로드 및 인라인 더 보기 표시 추가 ([#220](https://github.com/oneulddu/Retrine/issues/220)) ([186cfc4](https://github.com/oneulddu/Retrine/commit/186cfc44a16b330205eaf0ae77e7a5152e7f4329))
+* 저장된 움직이는 앨범 커버 재진입 시 점프 방지 ([#187](https://github.com/oneulddu/Retrine/issues/187)) ([074c5aa](https://github.com/oneulddu/Retrine/commit/074c5aa1ed6521cbd68a414269d88c2e6de66890))
+* 좋아요한 곡 다중 선택 및 아티스트별 전체 크레딧 표시 ([#215](https://github.com/oneulddu/Retrine/issues/215)) ([e15e928](https://github.com/oneulddu/Retrine/commit/e15e928270e521d1565f56a3d973c644e8057e20))
+* 플레이어 더보기 시트 채택 실패 및 이중 메뉴 회귀 수정 ([de07772](https://github.com/oneulddu/Retrine/commit/de0777275f47b77199ff488e003015b70c776c91))
+* 플레이어 배지 숨김 시 아티스트 라벨 좌측 이중 이동 수정 ([19f2d79](https://github.com/oneulddu/Retrine/commit/19f2d79ae1ae162a1df5b84000f0272222b8f683))
+* 플레이어 스와이프 정지·아티스트 시트·미니플레이어·스킵 수정 ([#213](https://github.com/oneulddu/Retrine/issues/213), [#214](https://github.com/oneulddu/Retrine/issues/214)) ([ef4ab72](https://github.com/oneulddu/Retrine/commit/ef4ab7294f9551b656708fe9a2cefe703b1bdfc4))
+* 한국어 기본 가사 소스에서 ALSong 제외 ([b5b55c1](https://github.com/oneulddu/Retrine/commit/b5b55c14179944c0a3b03dabce8affa362d7478b))
+* 헤더 더보기 버튼 지연 마운트 시 플레이어 메뉴 동작 유실 수정 ([9b63611](https://github.com/oneulddu/Retrine/commit/9b6361150bc0f9fa7f4376c55c5759c79eeaf25d))
+
+
+### Chores
+
+* 1.0.2 정식 출시 ([5db725f](https://github.com/oneulddu/Retrine/commit/5db725fb8b1f402862d2617b8ec63c49c663501f))
+
+<!-- en -->
+**English**
+
+### Fixes
+
+* Ported offline backup and lyrics features from Pixie Manager 1.5 ([4e96c9e](https://github.com/oneulddu/Retrine/commit/4e96c9ecd0a46a3ea093cc98e9969a49dbf990c1))
+* Hide playlist scroll navigation play button for Spotify 9.2.6 ([#217](https://github.com/oneulddu/Retrine/issues/217)) ([0370b0b](https://github.com/oneulddu/Retrine/commit/0370b0b5fdaaf9694b256288729d8cb65e716757))
+* Fixed lyric provider errors, added Open Lyrics, and revamped parallel defaults ([fd47ecc](https://github.com/oneulddu/Retrine/commit/fd47ecc32f9bb9235a3cc7a7481ff370bf5280b8))
+* Bundled default shader pack and added legacy shader path and font compatibility ([89997b6](https://github.com/oneulddu/Retrine/commit/89997b6d66a65cfb26e15d7361d921585eb7ff8e))
+* Fixed sort row overlap below library filter chips ([#213](https://github.com/oneulddu/Retrine/issues/213)) ([481b8db](https://github.com/oneulddu/Retrine/commit/481b8db43e8ab2c3c95f55b99537e3db7e42cee9))
+* Prevented underlying sheet leak when re-tapping immediately after a menu action ([#210](https://github.com/oneulddu/Retrine/issues/210)) ([6f5ec28](https://github.com/oneulddu/Retrine/commit/6f5ec28ebcfe0139c71cb1ba8a712db449a964cc))
+* Fixed lyrics opening and preview overlapping on video-priority placeholder covers ([073104a](https://github.com/oneulddu/Retrine/commit/073104a44ac8f9ee6f7d5a105b53fb2b89903141))
+* Added a color toggle for the album/playlist now playing page ([#219](https://github.com/oneulddu/Retrine/issues/219)) ([f66173c](https://github.com/oneulddu/Retrine/commit/f66173cf06974f47647bb8a061f10e9164a5e5a3))
+* Added WebKit performance notice to the lock screen card picker ([1656038](https://github.com/oneulddu/Retrine/commit/16560388fce96694e5c399bd9e881b495c024dde))
+* Added preloading and inline 'see more' display for redesigned album descriptions ([#220](https://github.com/oneulddu/Retrine/issues/220)) ([186cfc4](https://github.com/oneulddu/Retrine/commit/186cfc44a16b330205eaf0ae77e7a5152e7f4329))
+* Prevent jumping when re-entering saved animated album covers ([#187](https://github.com/oneulddu/Retrine/issues/187)) ([074c5aa](https://github.com/oneulddu/Retrine/commit/074c5aa1ed6521cbd68a414269d88c2e6de66890))
+* Multi-select liked songs and display full credits by artist ([#215](https://github.com/oneulddu/Retrine/issues/215)) ([e15e928](https://github.com/oneulddu/Retrine/commit/e15e928270e521d1565f56a3d973c644e8057e20))
+* Fixed player more sheet adoption failure and duplicate menu regression ([de07772](https://github.com/oneulddu/Retrine/commit/de0777275f47b77199ff488e003015b70c776c91))
+* Fixed artist label shifting left twice when hiding player badge ([19f2d79](https://github.com/oneulddu/Retrine/commit/19f2d79ae1ae162a1df5b84000f0272222b8f683))
+* Fixed player swipe-to-stop, artist sheet, mini-player, and skipping ([#213](https://github.com/oneulddu/Retrine/issues/213), [#214](https://github.com/oneulddu/Retrine/issues/214)) ([ef4ab72](https://github.com/oneulddu/Retrine/commit/ef4ab7294f9551b656708fe9a2cefe703b1bdfc4))
+* Exclude ALSong from default Korean lyrics sources ([b5b55c1](https://github.com/oneulddu/Retrine/commit/b5b55c14179944c0a3b03dabce8affa362d7478b))
+* Fixed player menu action loss during delayed mounting of the header More button ([9b63611](https://github.com/oneulddu/Retrine/commit/9b6361150bc0f9fa7f4376c55c5759c79eeaf25d))
+
+### Chores
+
+* 1.0.2 official release ([5db725f](https://github.com/oneulddu/Retrine/commit/5db725fb8b1f402862d2617b8ec63c49c663501f))
+
 ## [1.0.2-beta.5](https://github.com/oneulddu/Retrine/compare/v1.0.2-beta.4...v1.0.2-beta.5) (2026-12-15)
 
 
