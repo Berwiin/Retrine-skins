@@ -1817,6 +1817,14 @@
 "settings.lyricslook.adjust.hint.a11y" = "Открывает ползунки";
 "settings.lyricslook.adjust.value.custom" = "Своё";
 "settings.lyricslook.blur.title" = "Размытие";
+"settings.lyricslook.anchor" = "Положение текущей строки";
+"settings.lyricslook.anchor.center" = "По центру";
+"settings.lyricslook.anchor.top" = "Сверху";
+"settings.lyricslook.anchor.upper" = "Выше центра";
+"settings.lyricslook.context" = "Соседние строки";
+"settings.lyricslook.context.balanced" = "По 3 строки до и после";
+"settings.lyricslook.context.compact" = "По 1 строке до и после";
+"settings.lyricslook.context.full" = "Все строки";
 "settings.lyricslook.choice.apple_music" = "Apple Music";
 "settings.lyricslook.choice.calm" = "Спокойный";
 "settings.lyricslook.choice.compact" = "Компактный";
@@ -1957,7 +1965,9 @@
 "settings.lyricstools.menu.reload" = "Перезагрузить текст";
 "settings.lyricstools.menu.retranslate" = "Перевести снова";
 "settings.lyricstools.menu.retranslate.subtitle" = "Заменяет созданный здесь перевод";
-"settings.lyricstools.menu.search" = "Поиск в LRCLIB";
+"settings.lyricstools.import" = "Импорт LRC…";
+"settings.lyricstools.import.replace" = "Использовать импортированный файл вместо выбранного текста этой песни?";
+"settings.lyricstools.panel" = "Источник и синхронизация текста";
 "settings.lyricstools.menu.search.pinned" = "Выбрано вручную";
 "settings.lyricstools.menu.simulate_words" = "Имитация пословной синхронизации";
 "settings.lyricstools.menu.simulate_words.scope" = "Для всех песен";
@@ -2021,7 +2031,6 @@
 "settings.lyricstools.sync.route.none" = "Воспроизведение на этом iPhone. Подключите наушники или колонку, чтобы задать им отдельную поправку для всех песен.";
 "settings.lyricstools.sync.song.title" = "Эта песня";
 "settings.lyricstools.sync.summary.song" = "Песня %@";
-"settings.lyricstools.sync.title" = "Синхронизация";
 "settings.lyricstools.sync.value.format" = "%@ мс";
 "settings.lyricstools.translation.kept" = "Для строк, которые не удалось перевести, сохранён прежний перевод.";
 

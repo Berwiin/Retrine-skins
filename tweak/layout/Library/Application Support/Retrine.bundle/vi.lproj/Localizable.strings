@@ -1738,6 +1738,14 @@
 "settings.lyricslook.adjust.hint.a11y" = "Mở các thanh trượt";
 "settings.lyricslook.adjust.value.custom" = "Tùy chỉnh";
 "settings.lyricslook.blur.title" = "Độ mờ";
+"settings.lyricslook.anchor" = "Vị trí dòng đang hát";
+"settings.lyricslook.anchor.center" = "Ở giữa";
+"settings.lyricslook.anchor.top" = "Trên cùng";
+"settings.lyricslook.anchor.upper" = "Phía trên trung tâm";
+"settings.lyricslook.context" = "Các dòng xung quanh";
+"settings.lyricslook.context.balanced" = "3 dòng trước và sau";
+"settings.lyricslook.context.compact" = "1 dòng trước và sau";
+"settings.lyricslook.context.full" = "Tất cả các dòng";
 "settings.lyricslook.choice.apple_music" = "Apple Music";
 "settings.lyricslook.choice.calm" = "Dịu nhẹ";
 "settings.lyricslook.choice.compact" = "Gọn nhẹ";
@@ -1878,7 +1886,9 @@
 "settings.lyricstools.menu.reload" = "Tải lại lời bài hát";
 "settings.lyricstools.menu.retranslate" = "Dịch lại";
 "settings.lyricstools.menu.retranslate.subtitle" = "Thay thế bản dịch đã tạo tại đây";
-"settings.lyricstools.menu.search" = "Tìm trên LRCLIB";
+"settings.lyricstools.import" = "Nhập tệp LRC…";
+"settings.lyricstools.import.replace" = "Dùng tệp vừa nhập thay cho lời đã chọn của bài hát này?";
+"settings.lyricstools.panel" = "Nguồn và đồng bộ lời bài hát";
 "settings.lyricstools.menu.search.pinned" = "Đã chọn thủ công";
 "settings.lyricstools.menu.simulate_words" = "Mô phỏng đồng bộ từng từ";
 "settings.lyricstools.menu.simulate_words.scope" = "Cho mọi bài hát";
@@ -1942,7 +1952,6 @@
 "settings.lyricstools.sync.route.none" = "Đang phát trên iPhone này. Kết nối tai nghe hoặc loa để đặt độ lệch riêng cho thiết bị đó, áp dụng cho mọi bài hát.";
 "settings.lyricstools.sync.song.title" = "Bài hát này";
 "settings.lyricstools.sync.summary.song" = "Bài hát %@";
-"settings.lyricstools.sync.title" = "Đồng bộ";
 "settings.lyricstools.sync.value.format" = "%@ ms";
 "settings.lyricstools.translation.kept" = "Những dòng không dịch được sẽ giữ nguyên bản dịch trước đó.";
 

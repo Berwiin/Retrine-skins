@@ -11,10 +11,20 @@ typedef NS_ENUM(NSInteger, SGRLyricsMotion) {
     SGRLyricsMotionExpressive,
 };
 
+typedef NS_ENUM(NSInteger, SGRLyricsAnchor) {
+    SGRLyricsAnchorDefault, SGRLyricsAnchorTop, SGRLyricsAnchorUpperMiddle, SGRLyricsAnchorCenter,
+};
+
+typedef NS_ENUM(NSInteger, SGRLyricsContext) {
+    SGRLyricsContextFull, SGRLyricsContextCompact, SGRLyricsContextBalanced,
+};
+
 // Size and spacing in points; blur, glow and wave as shares of the original. Motion is independent of the five sliders.
 typedef struct {
     CGFloat size, spacing, blur, glow, wave;
     SGRLyricsMotion motion;
+    SGRLyricsAnchor anchor;
+    SGRLyricsContext context;
 } SGRLyricsLook;
 
 // One dictionary; unset is the first preset with default motion.

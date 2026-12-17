@@ -40,6 +40,12 @@ static SGRLyricsMotion motionChoice(id value) {
     return SGRLyricsMotionDefault;
 }
 
+static NSInteger validChoice(id value, NSInteger last) {
+    if (![value isKindOfClass:NSNumber.class]) return 0;
+    NSInteger index = [value integerValue];
+    return index > 0 && index <= last && [value isEqual:@(index)] ? index : 0;
+}
+
 SGRLyricsLook SGRLyricsLookNow(void) {
     SGRLyricsLook look = presets[0];
     NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGRKeyLyricsLook];
@@ -50,6 +56,8 @@ SGRLyricsLook SGRLyricsLookNow(void) {
     look.glow = stored(saved, @"glow", look.glow, kLeast.glow, kMost.glow);
     look.wave = stored(saved, @"wave", look.wave, kLeast.wave, kMost.wave);
     look.motion = motionChoice(saved[@"motion"]);
+    look.anchor = validChoice(saved[@"anchor"], SGRLyricsAnchorCenter);
+    look.context = validChoice(saved[@"context"], SGRLyricsContextBalanced);
     return look;
 }
 
@@ -61,6 +69,8 @@ void SGRSetLyricsLook(SGRLyricsLook look, id changer) {
         @"glow": @(held(look.glow, kLeast.glow, kMost.glow)),
         @"wave": @(held(look.wave, kLeast.wave, kMost.wave)),
         @"motion": @(motionChoice(@(look.motion))),
+        @"anchor": @(validChoice(@(look.anchor), SGRLyricsAnchorCenter)),
+        @"context": @(validChoice(@(look.context), SGRLyricsContextBalanced)),
     } forKey:SGRKeyLyricsLook];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsLookDidChangeNotification object:changer];
 }

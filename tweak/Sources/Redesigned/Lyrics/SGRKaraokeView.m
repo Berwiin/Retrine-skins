@@ -11,6 +11,7 @@
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import "SGRKaraokeInternal.h"
 #import "LyricsText.h"
+#import "LyricsSourceControl.h"
 #import "MeaningSheet.h"
 #import "LyricCardPicker.h"
 #import "SongLanguage.h"
@@ -252,6 +253,9 @@ typedef struct {
     UIView *_statusBox;     // between the two: automatic translation's note, faded with the extras
     SGRTranslationStatusView *_status;
     UIButton *_loadFailure;
+    UIScrollView *_empty;
+    UIStackView *_emptyActions;
+    UILabel *_emptyMessage;
     CGFloat _builtWidth, _placedHeight;
     NSArray<SGKaraokeLine *> *_voicesOf;   // the lines _twoVoices was settled for
     BOOL _twoVoices;
@@ -265,6 +269,8 @@ typedef struct {
     NSString *_creditSource;   // the source the credit was settled on, nil until the lyrics name one
     NSArray<SGLyricsLink *> *_creditLinks;
     CGFloat _fontSize, _margin, _lineGap, _blurScale, _maxBlur;
+    SGRLyricsAnchor _anchor;
+    NSInteger _contextRadius;
     BOOL _crediting;   // Show source, read once: the page asks for the source on every frame until it has one
     double _clock, _clockRate;
     NSInteger _reported;
@@ -362,7 +368,26 @@ typedef struct {
     _loadFailure.tintColor = UIColor.whiteColor;
     _loadFailure.hidden = YES;
     [_loadFailure addTarget:self action:@selector(retryLyrics) forControlEvents:UIControlEventTouchUpInside];
-    [self addSubview:_loadFailure];
+    _empty = [UIScrollView new];
+    _empty.hidden = YES;
+    _empty.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    _empty.scrollsToTop = NO;
+    _emptyMessage = [UILabel new];
+    _emptyMessage.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+    _emptyMessage.adjustsFontForContentSizeCategory = YES;
+    _emptyMessage.textColor = UIColor.whiteColor;
+    _emptyMessage.textAlignment = NSTextAlignmentCenter;
+    _emptyMessage.numberOfLines = 0;
+    _emptyActions = [[UIStackView alloc] initWithArrangedSubviews:@[_emptyMessage, _loadFailure]];
+    _emptyActions.axis = UILayoutConstraintAxisVertical;
+    _emptyActions.spacing = 8;
+    [_loadFailure.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    [_emptyActions addArrangedSubview:[self recoveryButton:SGL(@"settings.lyricstools.import", @"Import LRC…")
+                                                   symbol:@"doc.badge.plus" action:@selector(importLyrics)]];
+    [_emptyActions addArrangedSubview:[self recoveryButton:SGL(@"settings.lyricstools.panel", @"Lyrics source & sync")
+                                                   symbol:@"slider.horizontal.3" action:@selector(showTools)]];
+    [_empty addSubview:_emptyActions];
+    [self addSubview:_empty];
     // A snapshot changed: the note is drawn again, and nothing is asked of any translator from here.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(translationProgressChanged:) name:SGRAutoTranslationProgressDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(wordTimingChanged) name:SGLyricsWordTimingDidChangeNotification object:nil];
@@ -479,6 +504,8 @@ typedef struct {
     _lineGap = look.spacing;
     _blurScale = look.blur;
     _maxBlur = kMaxBlur * look.blur;
+    _anchor = look.anchor;
+    _contextRadius = look.context == SGRLyricsContextCompact ? 1 : look.context == SGRLyricsContextBalanced ? 3 : NSIntegerMax;
     SGRKaraokeSetWordScales(look.glow, look.wave);
 }
 
@@ -601,6 +628,7 @@ static BOOL timedVerse(SGKaraokeLine *line) {
 - (BOOL)untimed { return _plain; }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
+    if ([touch.view isDescendantOfView:_empty]) return NO;
     if (recognizer == _tap && self.tapYieldsToHost && self.tapYieldsToHost(touch)) {
         [self showPress:NO];
         return NO;
@@ -1067,6 +1095,7 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
         [view finishRestyle];
         [view.layer removeAnimationForKey:@"position"];
         [view.layer removeAnimationForKey:@"transform"];
+        view.alpha = 1;
         view.blur = 0;
     }
     [self updateBrowseTime];
@@ -1507,12 +1536,19 @@ static NSInteger plainRestPosition(SPTPlayerState *state) {
         [self refreshCreditStyle];
     }
     [self alignFade];
-    CGFloat failureWidth = MAX(0, self.bounds.size.width - 2 * _margin);
-    CGFloat failureHeight = MAX(44, [_loadFailure sizeThatFits:CGSizeMake(failureWidth, CGFLOAT_MAX)].height + 24);
-    _loadFailure.frame = CGRectMake(_margin, (self.bounds.size.height - failureHeight) / 2, failureWidth, failureHeight);
     _scroll.contentSize = self.bounds.size;
     BOOL player = _sizePlace == SGRLyricsPlacePlayer;
     CGFloat side = player ? kPlayerExtrasSide : kExtrasSide, bottom = player ? kPlayerExtrasBottom : kExtrasBottom;
+    if (!_empty.hidden) {
+        CGFloat inset = !_sing.hidden || (_extrasBox && !_extrasBox.hidden) ? side + bottom : 0;
+        CGFloat width = MAX(0, self.bounds.size.width - 2 * _margin);
+        CGFloat height = MAX(0, self.bounds.size.height - inset);
+        _empty.frame = CGRectMake(_margin, 0, width, height);
+        CGSize size = [_emptyActions systemLayoutSizeFittingSize:CGSizeMake(width, 0)
+            withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
+        _emptyActions.frame = CGRectMake(0, MAX(0, (height - size.height) / 2), width, size.height);
+        _empty.contentSize = CGSizeMake(width, MAX(height, size.height));
+    }
     _sing.frame = CGRectMake(self.bounds.size.width - _margin - side, self.bounds.size.height - side - bottom, side, side);
     if (_extrasBox && !_extrasBox.hidden) {
         _extrasBox.frame = CGRectMake(_margin, self.bounds.size.height - side - bottom, side, side);
@@ -2163,17 +2199,11 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
     [self setNeedsLayout];
 }
 
-// Sync, Search LRCLIB and Reload Lyrics as they always were, under a heading of how the lines shown are timed and
-// where they came from; for lines timed by the line, the word estimate's switch above them, which applies at once.
+// Timing and source belong to the displayed sheet; adjustments belong to the song.
 + (UIMenu *)songToolsFor:(NSString *)track view:(SGRKaraokeView *)view {
-    UIAction *sync = [UIAction actionWithTitle:SGL(@"settings.lyricstools.menu.sync", @"Sync") image:[UIImage systemImageNamed:@"timer"] identifier:nil
+    UIAction *sync = [UIAction actionWithTitle:SGL(@"settings.lyricstools.panel", @"Lyrics source & sync") image:[UIImage systemImageNamed:@"slider.horizontal.3"] identifier:nil
                                        handler:^(UIAction *action) { SGRShowLyricsSync(track); }];
     sync.subtitle = SGRLyricsSyncSummary(track);
-    UIAction *search = [UIAction actionWithTitle:SGL(@"settings.lyricstools.menu.search", @"Search LRCLIB") image:[UIImage systemImageNamed:@"magnifyingglass"] identifier:nil
-                                         handler:^(UIAction *action) { SGRShowLyricsSearch(track); }];
-    if (SGLyricsPinnedID(track)) search.subtitle = SGL(@"settings.lyricstools.menu.search.pinned", @"Picked by hand");
-    UIAction *reload = [UIAction actionWithTitle:SGL(@"settings.lyricstools.menu.reload", @"Reload Lyrics") image:[UIImage systemImageNamed:@"arrow.clockwise"] identifier:nil
-                                         handler:^(UIAction *action) { SGLyricsReload(track); }];
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
     // Only the lines this view shows for the same song say anything about timing.
     NSArray<SGKaraokeLine *> *lines = view && [view->_track isEqual:track] ? view->_lines : nil;
@@ -2198,7 +2228,7 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
             [children addObject:estimate];
         }
     }
-    [children addObjectsFromArray:@[sync, search, reload]];
+    [children addObject:sync];
     return [UIMenu menuWithTitle:heading image:nil identifier:nil options:UIMenuOptionsDisplayInline children:children];
 }
 
@@ -2669,8 +2699,14 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
     return NO;
 }
 
-// Where the sung line rests: anchorTop when set, else kAnchor of the height.
+// The host supplies the default. User positions stay inside its lyrics viewport.
 - (CGFloat)restingAnchor {
+    if (!_plain && _anchor != SGRLyricsAnchorDefault) {
+        CGFloat height = self.bounds.size.height;
+        if (_anchor == SGRLyricsAnchorTop) return height * kEdgeFade;
+        CGFloat center = _anchor == SGRLyricsAnchorCenter ? 0.5 : 1.0 / 3;
+        return MAX(height * kEdgeFade, height * center - _font.lineHeight / 2);
+    }
     return _anchorTop > 0 ? _anchorTop : self.bounds.size.height * kAnchor;
 }
 
@@ -2685,6 +2721,7 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
 - (void)setAnchorTop:(CGFloat)anchorTop {
     if (_anchorTop == anchorTop) return;
     _anchorTop = anchorTop;
+    _placedHeight = 0;
     if (!SGViewForegroundActive(self)) {
         _pendingLayout = YES;
         return;
@@ -2948,6 +2985,7 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
         if (room) [view setBackingRevealed:revealed room:room];
         view.center = center;
         view.transform = transform;
+        view.alpha = self->_browsing || distance <= self->_contextRadius ? 1 : 0.16;
     };
     NSTimeInterval delay = below > 0 ? MIN(kCascadeMaxSeconds, below * kCascadeStepSeconds) : 0;
     placeInCascade(near ? budget : 0, delay, place);
@@ -3101,6 +3139,7 @@ static NSString *breakName(NSInteger line, NSArray<SGKaraokeLine *> *lines) {
 
 - (NSArray *)accessibilityElements {
     NSMutableArray *elements = [NSMutableArray array];
+    if (!_empty.hidden) [elements addObject:_empty];
     for (NSNumber *key in [[_shown allKeys] sortedArrayUsingSelector:@selector(compare:)]) [elements addObject:_shown[key]];
     if (_extrasBox && !_extrasBox.hidden) [elements addObject:_extrasBox];
     if (_status.showsNote && _statusBox.alpha > 0) [elements addObject:_status];
@@ -3243,8 +3282,9 @@ static SPTPlayerState *lyricsPlayerState(void) {
         [self stir];   // a new song is drawn at full rate, paused or not
         [self dropLines];
     }
-    NSArray<SGKaraokeLine *> *kept = _lines && track ? [self linesFor:track] : nil;
-    if (kept && kept != _lines && kept != _reconciled) {
+    NSArray<SGKaraokeLine *> *kept = track ? [self linesFor:track] : nil;
+    if (kept && !kept.count && _lines) [self dropLines];
+    if (_lines && kept && kept != _lines && kept != _reconciled) {
         if (SGRKaraokeSamePresentedLines(_lines, kept)) {
             // Pending analysis, prepared extras and row actions belong to this snapshot's object identities.
             _reconciled = kept;
@@ -3273,15 +3313,14 @@ static SPTPlayerState *lyricsPlayerState(void) {
             [self dropMeasuredLines];
         }
     }
-    if (!_lines && track && (_lines = [self linesFor:track])) {
+    if (!_lines && kept.count) {
+        _lines = kept;
         SGLog(@"karaoke: showing %lu lines of %@", (unsigned long)_lines.count, track);
         [self timeLines];
         [self setNeedsLayout];
     }
-    BOOL failed = !_sample && !_lines.count && SGLyricsLoadFailed(track);
-    _loadFailure.hidden = !failed;
-    _loadFailure.enabled = failed && !SGKaraokeLooking(track);
-    [self setShowing:_tops != nil || failed];
+    if (!_lines || !_empty.hidden) [self updateRecoveryFor:track kept:kept];
+    [self setShowing:_tops != nil || !_empty.hidden];
     // Keep screen on: held while lines are shown and the song moves, let go a few seconds into a pause.
     if (_plain && _lines.count) [self plainAwake];
     else if (!_sample && !_tops.count) {
@@ -3356,9 +3395,49 @@ static SPTPlayerState *lyricsPlayerState(void) {
     [NSRunLoop.mainRunLoop addTimer:_boundaryWake forMode:NSRunLoopCommonModes];
 }
 
-// The keeper retires stale requests; retry never creates a separate UI-only lookup.
+- (UIButton *)recoveryButton:(NSString *)title symbol:(NSString *)symbol action:(SEL)action {
+    UIButtonConfiguration *config = [UIButtonConfiguration grayButtonConfiguration];
+    config.title = title;
+    config.image = [UIImage systemImageNamed:symbol];
+    config.imagePadding = 6;
+    config.baseForegroundColor = UIColor.whiteColor;
+    UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
+    [button.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    return button;
+}
+
+- (void)updateRecoveryFor:(NSString *)track kept:(NSArray *)kept {
+    BOOL eligible = !_sample && !_nativeLyricsFallback && track.length && !_lines.count;
+    BOOL loading = eligible && SGKaraokeLooking(track);
+    BOOL failed = eligible && !loading && SGLyricsLoadFailed(track);
+    BOOL show = eligible && (loading || failed || kept || [SGRLyricsSourcesControlClass() missing:track]);
+    NSString *message = !show || failed ? nil : loading ? SGL(@"settings.locallyrics.viewer.loading", @"Loading lyrics…")
+                                                       : SGL(@"settings.lyricstools.search.empty", @"No lyrics found");
+    if (_empty.hidden == !show && (_emptyMessage.text == message || [_emptyMessage.text isEqual:message])) return;
+    _empty.hidden = !show;
+    _emptyMessage.text = message;
+    _emptyMessage.hidden = !message;
+    _loadFailure.hidden = !show || loading;
+    [_loadFailure setTitle:failed || !show ? SGL(@"settings.lyrics.load_failed", @"Couldn't load lyrics · Retry") :
+        SGL(@"settings.lyrics.retry", @"Retry") forState:UIControlStateNormal];
+    _empty.contentOffset = CGPointZero;
+    [self setNeedsLayout];
+}
+
+- (void)showTools {
+    if ([_track isEqual:SGKaraokePlayingTrack()]) SGRShowLyricsSync(_track);
+}
+
+- (void)importLyrics {
+    if ([_track isEqual:SGKaraokePlayingTrack()]) [SGRLyricsSourcesControlClass() importForTrack:_track];
+}
+
 - (void)retryLyrics {
-    SGLyricsRetry(_track);
+    if (![_track isEqual:SGKaraokePlayingTrack()] || SGKaraokeLooking(_track)) return;
+    NSArray *kept = SGKaraokeLinesForTrack(_track);
+    if (kept && !kept.count) SGLyricsReload(_track);
+    else SGLyricsRetry(_track);
     [self tick];
 }
 

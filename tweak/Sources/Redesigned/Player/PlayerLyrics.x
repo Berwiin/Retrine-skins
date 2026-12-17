@@ -37,6 +37,7 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
+#import "Redesigned/Lyrics/LyricsSourceControl.h"
 #import "Redesigned/Lyrics/SGRSingButton.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Sing/Sing.h"
@@ -710,7 +711,8 @@ static void placeTitleRow(SGRLyricsLayout l) {
 BOOL SGRPlayerLyricsAvailable(void) {
     if ([SGURIString(SGPlayerState().track.URI) hasPrefix:@"spotify:media:"]) return NO;
     NSString *track = SGKaraokePlayingTrack();
-    return track != nil && (SGKaraokeLinesForTrack(track) != nil || SGLyricsLoadFailed(track));
+    return track != nil && (SGKaraokeLinesForTrack(track) != nil || SGLyricsLoadFailed(track) ||
+                            [SGRLyricsSourcesControlClass() missing:track]);
 }
 
 BOOL SGRPlayerLyricsOpen(void) {

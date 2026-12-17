@@ -1816,6 +1816,14 @@
 "settings.lyricslook.adjust.hint.a11y" = "打开滑块设置";
 "settings.lyricslook.adjust.value.custom" = "自定义";
 "settings.lyricslook.blur.title" = "模糊";
+"settings.lyricslook.anchor" = "当前歌词位置";
+"settings.lyricslook.anchor.center" = "居中";
+"settings.lyricslook.anchor.top" = "顶部";
+"settings.lyricslook.anchor.upper" = "中间偏上";
+"settings.lyricslook.context" = "上下文范围";
+"settings.lyricslook.context.balanced" = "上下各 3 行";
+"settings.lyricslook.context.compact" = "上下各 1 行";
+"settings.lyricslook.context.full" = "全部歌词";
 "settings.lyricslook.choice.apple_music" = "Apple Music";
 "settings.lyricslook.choice.calm" = "舒缓";
 "settings.lyricslook.choice.compact" = "紧凑";
@@ -1956,7 +1964,9 @@
 "settings.lyricstools.menu.reload" = "重新加载歌词";
 "settings.lyricstools.menu.retranslate" = "再次翻译";
 "settings.lyricstools.menu.retranslate.subtitle" = "替换此处生成的译文";
-"settings.lyricstools.menu.search" = "搜索 LRCLIB";
+"settings.lyricstools.import" = "导入 LRC…";
+"settings.lyricstools.import.replace" = "要用导入的文件替换为这首歌选定的歌词吗？";
+"settings.lyricstools.panel" = "歌词来源与同步";
 "settings.lyricstools.menu.search.pinned" = "手动挑选";
 "settings.lyricstools.menu.simulate_words" = "模拟逐字时间轴";
 "settings.lyricstools.menu.simulate_words.scope" = "适用于所有歌曲";
@@ -2020,7 +2030,6 @@
 "settings.lyricstools.sync.route.none" = "正在此 iPhone 上播放。连接耳机或扬声器后，可为其设置独立的偏移，并应用于每首歌曲。";
 "settings.lyricstools.sync.song.title" = "当前歌曲";
 "settings.lyricstools.sync.summary.song" = "歌曲 %@";
-"settings.lyricstools.sync.title" = "同步";
 "settings.lyricstools.sync.value.format" = "%@ 毫秒";
 "settings.lyricstools.translation.kept" = "无法翻译的歌词行会保留之前的译文。";
 

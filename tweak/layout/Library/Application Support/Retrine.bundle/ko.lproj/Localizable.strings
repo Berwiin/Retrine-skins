@@ -1820,6 +1820,14 @@
 "settings.lyricslook.adjust.hint.a11y" = "슬라이더 열기";
 "settings.lyricslook.adjust.value.custom" = "사용자 지정";
 "settings.lyricslook.blur.title" = "흐림";
+"settings.lyricslook.anchor" = "현재 가사 위치";
+"settings.lyricslook.anchor.center" = "가운데";
+"settings.lyricslook.anchor.top" = "위쪽";
+"settings.lyricslook.anchor.upper" = "가운데보다 위";
+"settings.lyricslook.context" = "주변 가사 범위";
+"settings.lyricslook.context.balanced" = "앞뒤 3줄씩";
+"settings.lyricslook.context.compact" = "앞뒤 1줄씩";
+"settings.lyricslook.context.full" = "모든 줄";
 "settings.lyricslook.choice.apple_music" = "Apple Music";
 "settings.lyricslook.choice.calm" = "차분하게";
 "settings.lyricslook.choice.compact" = "조밀하게";
@@ -1955,7 +1963,9 @@
 "settings.lyricstools.menu.reload" = "가사 다시 불러오기";
 "settings.lyricstools.menu.retranslate" = "다시 번역";
 "settings.lyricstools.menu.retranslate.subtitle" = "여기서 만든 번역을 바꿈";
-"settings.lyricstools.menu.search" = "LRCLIB 검색";
+"settings.lyricstools.import" = "LRC 가져오기…";
+"settings.lyricstools.import.replace" = "이 곡에 선택한 가사 대신 가져온 파일을 사용할까요?";
+"settings.lyricstools.panel" = "가사 출처 및 싱크";
 "settings.lyricstools.menu.search.pinned" = "직접 고름";
 "settings.lyricstools.menu.simulate_words" = "단어 단위 싱크 추정";
 "settings.lyricstools.menu.simulate_words.scope" = "모든 곡";
@@ -2019,7 +2029,6 @@
 "settings.lyricstools.sync.route.none" = "이 iPhone에서 재생 중입니다. 헤드폰이나 스피커를 연결하면 그 기기만의 오프셋을 정할 수 있고, 모든 곡에 적용됩니다.";
 "settings.lyricstools.sync.song.title" = "이 곡";
 "settings.lyricstools.sync.summary.song" = "곡 %@";
-"settings.lyricstools.sync.title" = "싱크";
 "settings.lyricstools.sync.value.format" = "%@ ms";
 "settings.lyricstools.translation.kept" = "번역하지 못한 줄은 이전 번역을 그대로 유지합니다.";
 

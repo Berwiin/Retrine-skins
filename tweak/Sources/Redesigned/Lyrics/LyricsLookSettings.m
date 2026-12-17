@@ -107,8 +107,30 @@ static void presentStyleSheet(UIViewController *owner) {
         sizeRow(SGL(@"settings.lyricslook.place.full_screen", @"Landscape and full screen"), SGRLyricsPlaceFullScreen),
     ];
     NSString *placesFooter = SGL(@"settings.lyricslook.place.footer", @"Default uses Text size. A percentage changes only that place.");
+    NSArray *anchors = @[SGL(@"settings.lyricslook.place.default", @"Default"),
+                         SGL(@"settings.lyricslook.anchor.top", @"Top"),
+                         SGL(@"settings.lyricslook.anchor.upper", @"Upper middle"),
+                         SGL(@"settings.lyricslook.anchor.center", @"Center")];
+    NSArray *ranges = @[SGL(@"settings.lyricslook.context.full", @"All lines"),
+                        SGL(@"settings.lyricslook.context.compact", @"1 line each side"),
+                        SGL(@"settings.lyricslook.context.balanced", @"3 lines each side")];
+    NSArray *follow = @[
+        SGMenuRow(SGL(@"settings.lyricslook.anchor", @"Active line position"), anchors,
+                  ^NSString *{ return anchors[SGRLyricsLookNow().anchor]; }, ^(NSInteger index) {
+            SGRLyricsLook look = SGRLyricsLookNow();
+            look.anchor = index;
+            SGRSetLyricsLook(look, nil);
+        }),
+        SGMenuRow(SGL(@"settings.lyricslook.context", @"Surrounding lines"), ranges,
+                  ^NSString *{ return ranges[SGRLyricsLookNow().context]; }, ^(NSInteger index) {
+            SGRLyricsLook look = SGRLyricsLookNow();
+            look.context = index;
+            SGRSetLyricsLook(look, nil);
+        }),
+    ];
     SGRLyricsStyleSheet *page = [[SGRLyricsStyleSheet alloc] initWithTitle:SGL(@"settings.lyricslook.title", @"Tune look") intro:nil
                                                                  sections:@[SGNotedSection(nil, rows, footer),
+                                                                            SGNotedSection(nil, follow, nil),
                                                                             SGNotedSection(SGL(@"settings.lyricslook.place.header", @"Size in each place"),
                                                                                            places, placesFooter)]
                                                                    footer:nil];
@@ -296,6 +318,8 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     [_feedback selectionChanged];
     SGRLyricsLook preset = SGRLyricsLookPreset(i);
     preset.motion = current.motion;
+    preset.anchor = current.anchor;
+    preset.context = current.context;
     SGRSetLyricsLook(preset, self);
 }
 

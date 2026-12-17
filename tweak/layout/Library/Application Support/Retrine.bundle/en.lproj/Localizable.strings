@@ -1830,12 +1830,20 @@
 "settings.lyricslook.adjust.a11y" = "Adjust";
 "settings.lyricslook.adjust.hint.a11y" = "Opens the sliders";
 "settings.lyricslook.adjust.value.custom" = "Custom";
+"settings.lyricslook.anchor" = "Active line position";
+"settings.lyricslook.anchor.center" = "Center";
+"settings.lyricslook.anchor.top" = "Top";
+"settings.lyricslook.anchor.upper" = "Upper middle";
 "settings.lyricslook.blur.title" = "Blur";
 "settings.lyricslook.choice.apple_music" = "Apple Music";
 "settings.lyricslook.choice.calm" = "Calm";
 "settings.lyricslook.choice.compact" = "Compact";
 "settings.lyricslook.choice.large" = "Large";
 "settings.lyricslook.choice.vivid" = "Vivid";
+"settings.lyricslook.context" = "Surrounding lines";
+"settings.lyricslook.context.balanced" = "3 lines each side";
+"settings.lyricslook.context.compact" = "1 line each side";
+"settings.lyricslook.context.full" = "All lines";
 "settings.lyricslook.footer" = "Blur is how much the lines away from the one sung soften. Glow and Wave are how strongly a held word glows and its letters rise. 100% is Apple Music's.";
 "settings.lyricslook.format.percent" = "%.0f%%";
 "settings.lyricslook.format.pt" = "%.0f pt";
@@ -1944,6 +1952,8 @@
 "settings.lyricstext.weight.choice.regular" = "Regular";
 "settings.lyricstext.weight.choice.semibold" = "Semibold";
 
+"settings.lyricstools.import" = "Import LRC…";
+"settings.lyricstools.import.replace" = "Use the imported file instead of this song’s selected lyrics?";
 "settings.lyricstools.meaning.artist" = "Meaning from the artist";
 "settings.lyricstools.menu.ai.service" = "the service you pick";
 "settings.lyricstools.menu.bing" = "Translate with Bing";
@@ -1971,7 +1981,6 @@
 "settings.lyricstools.menu.reload" = "Reload Lyrics";
 "settings.lyricstools.menu.retranslate" = "Translate Again";
 "settings.lyricstools.menu.retranslate.subtitle" = "Replaces the translation made here";
-"settings.lyricstools.menu.search" = "Search LRCLIB";
 "settings.lyricstools.menu.search.pinned" = "Picked by hand";
 "settings.lyricstools.menu.simulate_words" = "Simulate Word Timing";
 "settings.lyricstools.menu.simulate_words.scope" = "For all songs";
@@ -1988,6 +1997,7 @@
 "settings.lyricstools.menu.translation.scope" = "For all songs";
 "settings.lyricstools.menu.translation.show" = "Show Translation";
 "settings.lyricstools.notes.failed" = "No Notes";
+"settings.lyricstools.panel" = "Lyrics source & sync";
 "settings.lyricstools.player.search" = "Search Lyrics";
 "settings.lyricstools.player.search.none" = "None found yet, from LRCLIB or ALSong";
 "settings.lyricstools.pronounce.failed" = "No Pronunciation";
@@ -2035,7 +2045,6 @@
 "settings.lyricstools.sync.route.none" = "Playing on this iPhone. Connect headphones or a speaker to give them an offset of their own, kept for every song.";
 "settings.lyricstools.sync.song.title" = "This song";
 "settings.lyricstools.sync.summary.song" = "Song %@";
-"settings.lyricstools.sync.title" = "Sync";
 "settings.lyricstools.sync.value.format" = "%@ ms";
 "settings.lyricstools.translation.kept" = "Lines that could not be translated keep their previous translation.";
 

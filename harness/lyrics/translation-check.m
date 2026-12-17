@@ -22,6 +22,7 @@ void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines);
 typedef void (^SGHarnessDone)(NSArray<NSString *> *, NSString *);
 static int sg_failed;
 static UIAlertController *sg_alert;
+static UIViewController *sg_sheet;
 static SGHarnessDone sg_held;
 
 static void check(BOOL ok, NSString *what) {
@@ -66,6 +67,7 @@ static void addToLookupChecks(void) {
 
 static void caught(UIViewController *self, SEL _cmd, UIViewController *shown, BOOL animated, void (^completion)(void)) {
     if ([shown isKindOfClass:UIAlertController.class]) sg_alert = (UIAlertController *)shown;
+    else sg_sheet = shown;
 }
 
 static SGKaraokeLine *sungLine(NSInteger start, NSString *text) {
@@ -151,6 +153,9 @@ static void googleHolds(void) {
 #include "progressive-backing-check.inc"
 #include "motion-check.inc"
 #include "timing-check.inc"
+#ifdef SG_HARNESS_LYRICS_TOOLS
+#include "tools-check.inc"
+#endif
 
 void SGHarnessRunTranslationCheck(UIWindow *window) {
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"progressiveBackingOnly"]) {
@@ -382,6 +387,9 @@ void SGHarnessRunTranslationCheck(UIWindow *window) {
         progressiveBackingChecks(window);
         motionChecks(window);
         timingChecks(window);
+#ifdef SG_HARNESS_LYRICS_TOOLS
+        toolsChecks(window);
+#endif
         printf("%d failed\n", sg_failed);
         fflush(stdout);
         exit(sg_failed);

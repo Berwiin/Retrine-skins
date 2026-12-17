@@ -39,6 +39,7 @@
 #import <stdatomic.h>
 #import "Player.h"
 #import "PlayerLyricLine.h"
+#import "PlayerLyricLineReading.h"
 #import "PlayerLyricFit.h"
 #import "PlayerQueue.h"
 

@@ -8,6 +8,7 @@
 #import "Headers/SPTPlayer.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "LyricsTools.h"
+#import "LyricsSourceControl.h"
 
 // The steps the buttons move an offset by, and the most a step can reach either way.
 static const NSInteger kSmallStep = 10, kLargeStep = 100;
@@ -242,7 +243,7 @@ static UILabel *label(UIFontTextStyle style, UIFontWeight weight, UIColor *color
     ]];
 
     UILabel *title = label(UIFontTextStyleTitle2, UIFontWeightBold, SGRPrimary());
-    title.text = SGL(@"settings.lyricstools.sync.title", @"Sync");
+    title.text = SGL(@"settings.lyricstools.panel", @"Lyrics source & sync");
     title.accessibilityTraits = UIAccessibilityTraitHeader;
     UILabel *song = label(UIFontTextStyleSubheadline, UIFontWeightRegular, SGRSecondary());
     NSDictionary *info = songOf(_track);
@@ -253,6 +254,8 @@ static UILabel *label(UIFontTextStyle style, UIFontWeight weight, UIColor *color
     [_stack addArrangedSubview:head];
 
     NSString *track = _track;
+    SGRLyricsSourceControl *sources = [[SGRLyricsSourcesControlClass() alloc] initWithTrack:track];
+    if (sources) [_stack addArrangedSubview:sources];
     _song = [[SGROffsetControl alloc] initWithTitle:SGL(@"settings.lyricstools.sync.song.title", @"This song") symbol:@"music.note"
                                                 get:^NSInteger { return SGLyricsTrackOffsetMs(track); }
                                                 set:^(NSInteger ms) { SGLyricsSetTrackOffsetMs(track, ms); }];

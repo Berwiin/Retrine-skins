@@ -1816,6 +1816,14 @@
 "settings.lyricslook.adjust.hint.a11y" = "Abre los controles deslizantes";
 "settings.lyricslook.adjust.value.custom" = "Personalizado";
 "settings.lyricslook.blur.title" = "Desenfoque";
+"settings.lyricslook.anchor" = "Posición de la línea activa";
+"settings.lyricslook.anchor.center" = "Centro";
+"settings.lyricslook.anchor.top" = "Arriba";
+"settings.lyricslook.anchor.upper" = "Centro superior";
+"settings.lyricslook.context" = "Líneas cercanas";
+"settings.lyricslook.context.balanced" = "3 antes y 3 después";
+"settings.lyricslook.context.compact" = "1 antes y 1 después";
+"settings.lyricslook.context.full" = "Todas las líneas";
 "settings.lyricslook.choice.apple_music" = "Apple Music";
 "settings.lyricslook.choice.calm" = "Suave";
 "settings.lyricslook.choice.compact" = "Compacto";
@@ -1956,7 +1964,9 @@
 "settings.lyricstools.menu.reload" = "Recargar letra";
 "settings.lyricstools.menu.retranslate" = "Traducir de nuevo";
 "settings.lyricstools.menu.retranslate.subtitle" = "Reemplaza la traducción hecha aquí";
-"settings.lyricstools.menu.search" = "Buscar en LRCLIB";
+"settings.lyricstools.import" = "Importar LRC…";
+"settings.lyricstools.import.replace" = "¿Usar el archivo importado en lugar de la letra seleccionada para esta canción?";
+"settings.lyricstools.panel" = "Fuente y sincronización de la letra";
 "settings.lyricstools.menu.search.pinned" = "Elegida manualmente";
 "settings.lyricstools.menu.simulate_words" = "Simular sincronización por palabra";
 "settings.lyricstools.menu.simulate_words.scope" = "Para todas las canciones";
@@ -2020,7 +2030,6 @@
 "settings.lyricstools.sync.route.none" = "Sonando en este iPhone. Conecta auriculares o un altavoz para darles su propio ajuste, guardado para todas las canciones.";
 "settings.lyricstools.sync.song.title" = "Esta canción";
 "settings.lyricstools.sync.summary.song" = "Canción %@";
-"settings.lyricstools.sync.title" = "Sincronización";
 "settings.lyricstools.sync.value.format" = "%@ ms";
 "settings.lyricstools.translation.kept" = "Las líneas que no se pudieron traducir conservan su traducción anterior.";
 
