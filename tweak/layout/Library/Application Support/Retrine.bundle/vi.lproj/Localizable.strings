@@ -3316,6 +3316,7 @@
 "settings.report.what.placeholder" = "Có vấn đề gì vậy?";
 "settings.report.what.title" = "Có vấn đề gì";
 
+"settings.search.accept" = "Hoàn tất cụm từ tìm kiếm";
 "settings.search.airpods.keywords" = "cử chỉ đầu gật lắc tai nghe airpods";
 "settings.search.albums.keywords" = "album ảnh bìa ghi chú ghi công";
 "settings.search.all_flags.keywords" = "cấu hình từ xa cờ tính năng ghi đè";

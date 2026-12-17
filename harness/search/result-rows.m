@@ -163,10 +163,221 @@ static void expectLateCovers(UICollectionView *list, UIImage *art) {
     HARNESS_CHECK(outside.cover.layer.cornerRadius == 0 && !outside.cover.clipsToBounds);
 }
 
+@interface QueryField : UITextView
+@property(nonatomic) BOOL composing;
+@property(nonatomic) BOOL editing;
+@end
+@implementation QueryField
+- (BOOL)isFirstResponder { return self.editing; }
+- (UITextRange *)markedTextRange { return self.composing ? self.selectedTextRange : nil; }
+- (CGRect)caretRectForPosition:(UITextPosition *)position { return CGRectMake(110, 9, 2, 26); }
+- (NSWritingDirection)baseWritingDirectionForPosition:(UITextPosition *)position inDirection:(UITextStorageDirection)direction {
+    return NSWritingDirectionNatural;
+}
+@end
+
+static UIButton *actionIn(UIView *host, NSString *name) {
+    return (UIButton *)SGFirstView(host, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UIButton.class] && [v.accessibilityLabel isEqual:name] && !v.hidden;
+    });
+}
+
+// A command-line Catalyst process has no UIApplication to dispatch target/action.
+static void tap(UIButton *button) {
+    for (id target in button.allTargets) {
+        for (NSString *name in [button actionsForTarget:target forControlEvent:UIControlEventTouchUpInside]) {
+            SEL action = NSSelectorFromString(name);
+            void (*send)(id, SEL) = (void *)[target methodForSelector:action];
+            send(target, action);
+        }
+    }
+}
+
+static void completion(void) {
+    SearchPage page = searchPage();
+    page.page.accessibilityIdentifier = @"AutocompleteSERPViewController";
+    [page.field removeFromSuperview];
+    QueryField *field = [[QueryField alloc] initWithFrame:CGRectMake(0, 0, 270, 44)];
+    field.accessibilityIdentifier = @"SearchBarSearch.TextField";
+    [page.header addSubview:field];
+    field.editing = YES;
+    field.text = @"Bl";
+    field.selectedRange = NSMakeRange(2, 0);
+    field.font = [UIFont systemFontOfSize:17];
+    field.adjustsFontForContentSizeCategory = YES;
+    UILabel *first, *second;
+    page.list.suggestion = suggestionCell(page.list, @"bladee", &first);
+    page.list.first = suggestionCell(page.list, @"Blue", &second);
+    page.list.visiblePaths = @[[NSIndexPath indexPathForItem:1 inSection:0], [NSIndexPath indexPathForItem:0 inSection:0]];
+    [page.list layoutSubviews];
+    UIButton *hint = actionIn(page.header, @"Complete search");
+    HARNESS_CHECK([hint.currentTitle isEqual:@"adee"] && [hint.accessibilityValue isEqual:@"Bladee"]);
+    HARNESS_CHECK(hint.isAccessibilityElement && (hint.accessibilityTraits & UIAccessibilityTraitButton));
+    HARNESS_CHECK(CGRectGetMinX(hint.frame) > 112 && CGRectGetMaxX(hint.frame) <= 270);
+    CGPoint point = hint.center;
+    HARNESS_CHECK([page.header hitTest:point withEvent:nil] == hint);
+    field.selectedRange = NSMakeRange(1, 0);
+    HARNESS_CHECK(hint.hidden && [[page.header hitTest:point withEvent:nil] isDescendantOfView:field]);
+    field.selectedRange = NSMakeRange(2, 0);
+    HARNESS_CHECK(!hint.hidden);
+    field.selectedTextRange = [field textRangeFromPosition:field.beginningOfDocument toPosition:field.endOfDocument];
+    HARNESS_CHECK(hint.hidden && [[page.header hitTest:point withEvent:nil] isDescendantOfView:field]);
+    field.selectedRange = NSMakeRange(2, 0);
+    HARNESS_CHECK(!hint.hidden && [field.text isEqual:@"Bl"]);
+    first.text = @"The Black Keys";
+    tap(hint);
+    HARNESS_CHECK(hint.hidden && [field.text isEqual:@"Bl"]);
+    [page.list layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"ue"]);
+    [page.list.suggestion prepareForReuse];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").accessibilityValue isEqual:@"Blue"]);
+    [page.list.first prepareForReuse];
+    HARNESS_CHECK(!actionIn(page.header, @"Complete search"));
+    field.selectedRange = NSMakeRange(0, 0);
+    field.selectedRange = NSMakeRange(2, 0);
+    HARNESS_CHECK(!actionIn(page.header, @"Complete search"));
+    [page.list layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"ue"]);
+    second.text = @"Bl";
+    [page.list layoutSubviews];
+    HARNESS_CHECK(!actionIn(page.header, @"Complete search"));
+    first.text = @"bladee";
+    [page.list layoutSubviews];
+    hint = actionIn(page.header, @"Complete search");
+    tap(hint);
+    HARNESS_CHECK([field.text isEqual:@"Bladee"] && hint.hidden);
+    field.font = [UIFont systemFontOfSize:23];
+    field.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    first.text = @"ابجد";
+    field.text = @"اب";
+    field.selectedRange = NSMakeRange(2, 0);
+    [page.list layoutSubviews];
+    HARNESS_CHECK(!hint.hidden && CGRectGetMaxX(hint.frame) < 110 && hint.titleLabel.font.pointSize == 23);
+    field.text = @"한";
+    first.text = @"한국";
+    field.selectedRange = NSMakeRange(1, 0);
+    [page.list layoutSubviews];
+    HARNESS_CHECK(!hint.hidden && [hint.currentTitle isEqual:@"국"]);
+    field.composing = YES;
+    tap(hint);
+    [page.list layoutSubviews];
+    HARNESS_CHECK(hint.hidden && [field.text isEqual:@"한"] && field.markedTextRange);
+    field.composing = NO;
+    [NSNotificationCenter.defaultCenter postNotificationName:UITextViewTextDidChangeNotification object:field];
+    HARNESS_CHECK(!hint.hidden);
+    first.text = @"대한민국";
+    [page.list layoutSubviews];
+    HARNESS_CHECK(hint.hidden);
+    first.text = @"한국";
+    [page.list layoutSubviews];
+    HARNESS_CHECK(!hint.hidden);
+    field.text = @"";
+    HARNESS_CHECK(hint.hidden);
+    field.text = @"한";
+    field.selectedRange = NSMakeRange(1, 0);
+    [page.list layoutSubviews];
+    HARNESS_CHECK(!hint.hidden);
+    field.editing = NO;
+    [NSNotificationCenter.defaultCenter postNotificationName:UITextViewTextDidEndEditingNotification object:field];
+    HARNESS_CHECK(hint.hidden);
+    field.editing = YES;
+    [page.list layoutSubviews];
+    HARNESS_CHECK(!hint.hidden);
+    page.list.visiblePaths = @[];
+    [page.list layoutSubviews];
+    HARNESS_CHECK(!hint.superview);
+    page.list.visiblePaths = @[[NSIndexPath indexPathForItem:0 inSection:0]];
+    [page.list layoutSubviews];
+    HARNESS_CHECK(actionIn(page.header, @"Complete search"));
+    page.list.visiblePaths = nil;
+    [page.list reportWindow:NO];
+    HARNESS_CHECK(!actionIn(page.header, @"Complete search"));
+    NSLog(@"PASS inline completion");
+}
+
+@interface StockSave : UIButton @end
+@implementation StockSave
+- (void)sendActionsForControlEvents:(UIControlEvents)events {
+    if (events == UIControlEventTouchUpInside) self.selected = YES;
+}
+@end
+
+static UIView *saveIn(UIView *host) {
+    return SGFirstView(host, ^BOOL(UIView *v) {
+        return [v.accessibilityLabel isEqual:@"Add to playlist"];
+    });
+}
+
+static void saveTrack(void) {
+    SearchPage page = searchPage();
+    page.list.accessibilityIdentifier = @"search.results";
+    ResultRow *row = resultRow(page.list, 0);
+    page.list.first = row.cell;
+    UIView *host = row.cell.contentView;
+    UIControl *track = [[UIControl alloc] initWithFrame:host.bounds];
+    track.accessibilityIdentifier = @"Components.UI.TrackRowSearch";
+    [host addSubview:track];
+    UIButton *menu = [UIButton new];
+    menu.frame = CGRectMake(210, 8, 48, 48);
+    menu.accessibilityIdentifier = @"Components.UI.ContextMenuButton";
+    [track addSubview:menu];
+    UIView *slot = [[UIView alloc] initWithFrame:CGRectMake(250, 8, 50, 48)];
+    slot.accessibilityIdentifier = @"Components.TrackRowSearch.SaveButton";
+    [track addSubview:slot];
+    UIButton *stock = [[StockSave alloc] initWithFrame:CGRectMake(16, 0, 18, 48)];
+    stock.accessibilityIdentifier = @"Components.UI.AddToButton";
+    [slot addSubview:stock];
+    UIView *forwarder = [[UIView alloc] initWithFrame:slot.bounds];
+    [slot addSubview:forwarder];
+    layOut(page.list, @[row]);
+    UIView *button = saveIn(host);
+    HARNESS_CHECK(button.isAccessibilityElement && (button.accessibilityTraits & UIAccessibilityTraitButton));
+    HARNESS_CHECK(CGRectEqualToRect(button.frame, CGRectMake(250, 8, 50, 48)));
+    HARNESS_CHECK(textContrastOn(UIColor.whiteColor, slot.subviews.firstObject.backgroundColor) >= 4.5);
+    HARNESS_CHECK([host hitTest:CGPointMake(100, 32) withEvent:nil] == track);
+    HARNESS_CHECK([host hitTest:CGPointMake(230, 32) withEvent:nil] == menu);
+    HARNESS_CHECK([host hitTest:button.center withEvent:nil] == forwarder);
+    HARNESS_CHECK([button.accessibilityValue isEqual:@"Not saved"]);
+    HARNESS_CHECK([button accessibilityActivate] && stock.selected);
+    HARNESS_CHECK([button.accessibilityValue isEqual:@"Saved"] && (button.accessibilityTraits & UIAccessibilityTraitSelected));
+    stock.selected = NO;
+    stock.enabled = NO;
+    HARNESS_CHECK(!(button.accessibilityTraits & UIAccessibilityTraitSelected) && ![button accessibilityActivate]);
+    [page.list reconfigureItemsAtIndexPaths:@[[NSIndexPath indexPathForItem:0 inSection:0]]];
+    HARNESS_CHECK(!button.superview && slot.subviews.firstObject == stock);
+    row.cell.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    slot.frame = CGRectMake(0, 8, 50, 48);
+    menu.frame = CGRectMake(42, 8, 48, 48);
+    stock.enabled = YES;
+    [row.cell layoutSubviews];
+    UIView *next = saveIn(host);
+    HARNESS_CHECK(CGRectEqualToRect(next.frame, CGRectMake(0, 8, 50, 48)) && ![button accessibilityActivate]);
+    [row.cell prepareForReuse];
+    HARNESS_CHECK(!next.superview);
+    for (NSString *kind in @[@"Components.UI.AutocompleteRowSearch", @"Components.UI.RecentItemRowSearch", @"Components.UI.ArtistRowSearch"]) {
+        track.accessibilityIdentifier = kind;
+        [row.cell layoutSubviews];
+        HARNESS_CHECK(!saveIn(host));
+    }
+    track.accessibilityIdentifier = @"Components.UI.TrackRowSearch";
+    row.cell.frame = CGRectMake(0, 0, 300, 160);
+    [row.cell layoutSubviews];
+    HARNESS_CHECK(!saveIn(host));
+    row.cell.frame = kRow;
+    page.list.accessibilityIdentifier = nil;
+    [row.cell layoutSubviews];
+    HARNESS_CHECK(!saveIn(host));
+    NSLog(@"PASS track quick-add");
+}
+
 int main(void) { @autoreleasepool {
     pending = [NSMutableArray new];
     spotifyFont = [UIFont systemFontOfSize:15];
     spotifyGray = [UIColor colorWithWhite:0.7 alpha:1];
+    [[UITraitCollection traitCollectionWithDisplayScale:2] performAsCurrentTraitCollection:^{
+        completion();
+        saveTrack();
+    }];
     SearchPage page = searchPage();
     _TtC18Search_FeatureImpl29TouchCancellingCollectionView *list = page.list;
     page.page.accessibilityIdentifier = @"AutocompleteSERPViewController";

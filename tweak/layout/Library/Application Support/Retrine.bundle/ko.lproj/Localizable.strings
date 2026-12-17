@@ -3271,6 +3271,7 @@
 "settings.report.what.placeholder" = "무엇이 잘못됐나요?";
 "settings.report.what.title" = "무엇이 잘못됐나요";
 
+"settings.search.accept" = "검색어 자동 완성";
 "settings.search.airpods.keywords" = "머리 제스처 끄덕이기 흔들기 헤드폰 이어폰 airpods 에어팟";
 "settings.search.albums.keywords" = "앨범 커버 소개 크레딧 노트";
 "settings.search.all_flags.keywords" = "원격 구성 피처 플래그 오버라이드 remote config feature flags";

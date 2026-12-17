@@ -10,6 +10,9 @@
 
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGEnabled(NSString *key) { return YES; }
+NSString *SGL(NSString *key, NSString *english) { return english; }
+const CGFloat SGRGlassCircleSize = 44;
+const CGFloat SGRGrid = 8;
 
 static BOOL mockIncreaseContrast;
 const NSTimeInterval SGRCrossfade = 0.35;
@@ -95,6 +98,7 @@ static UIImage *picture(void) {
 // a section of its own.
 @interface _TtC18Search_FeatureImpl29TouchCancellingCollectionView : UICollectionView
 @property(nonatomic) BOOL empty;
+@property(nonatomic, copy) NSArray<NSIndexPath *> *visiblePaths;
 @property(nonatomic) BOOL suggestionsOnly;
 @property(nonatomic) BOOL splitSections;
 @property(nonatomic) BOOL emptyFirstSection;
@@ -120,7 +124,8 @@ static UIImage *picture(void) {
 - (void)insertSections:(NSIndexSet *)sections {}
 - (void)deleteSections:(NSIndexSet *)sections {}
 - (void)moveSection:(NSInteger)from toSection:(NSInteger)to {}
-- (UIWindow *)window { return _attached ? (UIWindow *)(id)self : super.window; }
+- (NSArray *)indexPathsForVisibleItems { return _visiblePaths ?: @[]; }
+- (UIWindow *)window { return _attached || _visiblePaths ? (UIWindow *)(id)self : super.window; }
 - (void)reportWindow:(BOOL)attached {
     _attached = attached;
     [self didMoveToWindow];

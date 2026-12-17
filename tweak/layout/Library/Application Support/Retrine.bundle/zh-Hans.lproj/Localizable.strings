@@ -3394,6 +3394,7 @@
 "settings.report.what.placeholder" = "出了什么问题？";
 "settings.report.what.title" = "出现了什么问题";
 
+"settings.search.accept" = "补全搜索词";
 "settings.search.airpods.keywords" = "头部手势 点头 摇头 耳机 AirPods";
 "settings.search.albums.keywords" = "专辑 封面 注释 制作人员";
 "settings.search.all_flags.keywords" = "远程配置 功能开关 覆盖 remote config feature flags overrides";

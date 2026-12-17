@@ -3394,6 +3394,7 @@
 "settings.report.what.placeholder" = "¿Qué salió mal?";
 "settings.report.what.title" = "Qué salió mal";
 
+"settings.search.accept" = "Completar búsqueda";
 "settings.search.airpods.keywords" = "gestos cabeza asentir sacudir auriculares airpods";
 "settings.search.albums.keywords" = "álbum portada notas créditos";
 "settings.search.all_flags.keywords" = "configuración remota feature flags anulaciones";

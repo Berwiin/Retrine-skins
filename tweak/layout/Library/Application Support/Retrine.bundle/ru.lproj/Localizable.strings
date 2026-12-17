@@ -3398,6 +3398,7 @@
 "settings.report.what.placeholder" = "Что пошло не так?";
 "settings.report.what.title" = "Что пошло не так";
 
+"settings.search.accept" = "Дополнить запрос";
 "settings.search.airpods.keywords" = "жесты головой кивок покачивание наушники airpods";
 "settings.search.albums.keywords" = "альбом обложка заметки участники";
 "settings.search.all_flags.keywords" = "удалённая конфигурация флаги функций переопределения";

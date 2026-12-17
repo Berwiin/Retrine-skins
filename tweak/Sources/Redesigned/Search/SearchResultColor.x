@@ -43,6 +43,7 @@ static NSString *const kScrimClass = @"_TtCO22Reprise_LiquidGlassKit11LiquidGlas
 
 static char kState, kRow, kQuery, kCard, kLine, kHeaderWash;
 static Class sg_listClass, sg_headerClass, sg_scrimClass;
+static BOOL sg_color;
 
 @class SGRSearchWash;
 
@@ -562,12 +563,20 @@ static void styleCard(SGRSearchWash *wash) {
 #pragma mark - suggestions
 
 // What is typed in the search field: Spotify's own text view (SearchBarSearch.TextField) in the header.
-static NSString *typedQuery(UICollectionView *list) {
+static UITextView *searchField(UICollectionView *list) {
     static char fieldKey;
     id field = SGFindIdentifier(headerOf(list), @"SearchBarSearch.TextField", &fieldKey);
-    id text = [field respondsToSelector:@selector(text)] ? [field text] : nil;
-    return [text isKindOfClass:NSString.class] ? [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : nil;
+    return [field isKindOfClass:UITextView.class] ? field : nil;
 }
+
+static UILabel *suggestionLabel(UIView *query) {
+    if (![query.accessibilityIdentifier isEqual:kSuggestionRow]) return nil;
+    return (UILabel *)SGFirstView(query, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length && SGShownUnder(view, query);
+    });
+}
+
+#import "SearchActions.inc"
 
 // The part of the suggestion that matches what is typed in SGRPrimary, the rest of it in SGRSecondary; all of it in
 // SGRPrimary when nothing matches. Spotify's font and every other attribute of its text stay.
@@ -587,10 +596,11 @@ static void inkSuggestion(UILabel *label, NSString *typed) {
 // trailing edge, a layer with its actions off so a reused row does not slide it into place. Any other row hides it.
 static void styleSuggestion(UICollectionViewCell *cell, UIView *query) {
     CALayer *line = objc_getAssociatedObject(cell, &kLine);
-    UILabel *text = ![query.accessibilityIdentifier isEqual:kSuggestionRow] ? nil : (UILabel *)SGFirstView(query, ^BOOL(UIView *view) {
-        return [view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length;
-    });
-    if (text) inkSuggestion(text, typedQuery((UICollectionView *)cell.superview));
+    UILabel *text = suggestionLabel(query);
+    if (text) {
+        NSString *typed = searchField((UICollectionView *)cell.superview).text;
+        inkSuggestion(text, [typed stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]);
+    }
     if (!text) {
         if (line && !line.hidden) line.hidden = YES;
         return;
@@ -617,6 +627,9 @@ static void styleSuggestion(UICollectionViewCell *cell, UIView *query) {
 
 static void styleRow(UICollectionViewCell *cell) {
     UIView *query = queryRow(cell);
+    updateSave(cell);
+    if (query || objc_getAssociatedObject(cell, &kHintRow)) updateCompletion((UICollectionView *)cell.superview);
+    if (!sg_color) return;
     styleSuggestion(cell, query);
     if (resultRow(cell)) roundCovers(cell);
     SGRSearchWash *wash = objc_getAssociatedObject(cell, &kRow);
@@ -701,7 +714,9 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
 - (void)layoutSubviews {
     %orig;
     UICollectionView *list = (UICollectionView *)self;
-    if (!hasResults(list)) { clear(list); return; }
+    if (!hasResults(list)) { removeCompletion(list); clear(list); return; }
+    updateCompletion(list);
+    if (!sg_color) return;
     BOOL none = NO;
     NSIndexPath *path = topPath(list, &none);
     UICollectionViewCell *row = path ? [list cellForItemAtIndexPath:path] : nil;
@@ -742,10 +757,11 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
 - (void)didMoveToWindow {
     %orig;
     UICollectionView *list = (UICollectionView *)self;
-    if (!list.window) clear(list);
+    if (!list.window) { removeCompletion(list); clear(list); }
     else [list setNeedsLayout];
 }
 - (void)reloadData {
+    removeCompletion((UICollectionView *)self);
     clear((UICollectionView *)self);
     %orig;
 }
@@ -754,6 +770,10 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
     %orig;
 }
 - (void)reconfigureItemsAtIndexPaths:(NSArray *)paths {
+    UICollectionView *list = (UICollectionView *)self;
+    if (resultList(list)) {
+        for (NSIndexPath *path in paths) resetActions([list cellForItemAtIndexPath:path]);
+    }
     if (affectsTop((UICollectionView *)self, paths, NO)) clear((UICollectionView *)self);
     %orig;
 }
@@ -795,8 +815,10 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
     UICollectionView *list = (UICollectionView *)cell.superview;
     if ([list isKindOfClass:sg_listClass] && resultList(list)) styleRow(cell);
+    else resetActions(cell);
 }
 - (void)prepareForReuse {
+    resetActions((UICollectionViewCell *)self);
     unstyleCard((UICollectionViewCell *)self);
     SGRSearchWash *wash = objc_getAssociatedObject(self, &kRow);
     if (wash) {
@@ -812,6 +834,8 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
 }
 %end
 
+%end
+%group ResultImages
 // A placeholder can be replaced with an entirely new image view after the row was laid out.
 %hook UIImageView
 - (void)didMoveToWindow {
@@ -828,11 +852,14 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    if (!SGEnabled(SGRKeySearchResultColor)) return;
+    sg_color = SGEnabled(SGRKeySearchResultColor);
     sg_listClass = NSClassFromString(@"_TtC18Search_FeatureImpl29TouchCancellingCollectionView");
     sg_headerClass = NSClassFromString(@"_TtC18Search_FeatureImpl20HeaderViewController");
     sg_scrimClass = NSClassFromString(kScrimClass);
     if (sg_listClass) {
         %init(ResultLists, SGRResultList = sg_listClass);
+        if (sg_color) {
+            %init(ResultImages);
+        }
     }
 }
