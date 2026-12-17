@@ -1,6 +1,5 @@
 #pragma once
 #import <Foundation/Foundation.h>
-#import "OfflineLyricsPatch.h"
 
 // Offline lyrics run only when the build patched Spotify's lyrics repository to read its SQLite table afresh
 // (tools/patch_lyrics_offline_cache.py). Vitrine finds this with dlsym.

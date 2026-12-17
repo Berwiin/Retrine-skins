@@ -1,15 +1,14 @@
 #pragma once
 #import <Foundation/Foundation.h>
-#import "OfflineBackupPatch.h"
 
 // Offline Backup runs only when the build patched Spotify for it: without that patch the core turns Offline access on
 // by itself, the server refuses that token (7028) and every download is removed. Retrine finds this with dlsym.
-BOOL SAPOfflineBackupPatched(void);
+__attribute__((visibility("default"))) BOOL SAPOfflineBackupPatched(void);
 
 // The offline-backup account attribute, or nil when the build did not patch Spotify for it. The server sends
 // DISABLED; from 9.2.6 the core serves the backup list only for UNRESTRICTED.
 static inline NSString *SAPOfflineBackupValueForVersion(NSString *version) {
-    if (!SAP_OFFLINE_BACKUP_PATCHED) return nil;
+    if (!SAPOfflineBackupPatched()) return nil;
     return [version ?: @"" compare:@"9.2.6" options:NSNumericSearch] == NSOrderedAscending ? @"ENABLED" : @"UNRESTRICTED";
 }
 static inline NSString *SAPOfflineBackupValue(void) {

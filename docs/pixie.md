@@ -127,7 +127,7 @@ Ported from 1.5 (and the upstream Vitrine-vendored Pixie code those features nee
 - **Offline Backup.** `NativeDownloads/tools/patch_offline_access_default.py` and
   `patch_offline_backup_default.py` change Spotify's Offline access and Offline Backup
   defaults by code shape. The builder applies both or neither (`offline_backup` in the
-  build's JSON report) and writes `OfflineBackupPatch.h`. Only then does
+  build's JSON report) and sets the companion’s backup byte only when both applied. Only then does
   `NativeDownloads/src/Spotify/OfflineBackup.m` run: it follows Offline access, remembers
   it across launches so the manager shows it at once, reads the backup's track count, adds
   the backup row to Your Library once per Spotify version and switches Offline access as
@@ -204,8 +204,8 @@ is enabled and not paused. The two lyrics pages use the same opt-in.
   Spotify 9.1.90 to 9.2.6 (and upstream's 9.2.8 layout). If it finds no match or more than one, it changes nothing. `NativeDownloads/tests/target_foundation.py`
   checks that the patch applies once on 9.1.90, 9.2.0 and 9.2.2. The builder,
   `NativeDownloads/tools/build_retrine_9190.py`, passes whether the patch applied into `NativeDownloads/tools/companion_build.py`,
-  which writes `OfflineLyricsPatch.h` (`SAP_OFFLINE_LYRICS_PATCHED`, 1 or 0), and Pixie exports it as
-  `SAPOfflineLyricsPatched`. The checked-in default in `NativeDownloads/src/Generated/OfflineLyricsPatch.h` is 0:
+  which sets the lyrics byte in the target-specific companion before signing. The two independent bytes in
+  `__TEXT,__sap_offline` default to zero in prebuilt and jailbreak binaries. When `SAPOfflineLyricsPatched` is false,
   Pixie then posts none of the notifications below and Retrine writes nothing.
 - `NativeDownloads/src/Spotify/OfflineLyrics.m` lists the tracks of each download Spotify is asked to add or remove.
   It covers Spotify's own download controls (`NativeDownloads/src/Spotify/NativeOfflineAdapter.m`), the offline

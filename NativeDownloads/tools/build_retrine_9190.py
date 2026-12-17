@@ -19,7 +19,7 @@ from patch_key_request_mode import patch as patch_key_mode, key_header
 from patch_native_trace import patch as patch_native_trace,header as native_trace_header
 from pixie_target import V9190, PROFILES, select_profile, artifact_name, bundle_metadata
 from generate_target import generate_headers, validate_headers, headers as generate_target_headers
-from companion_build import build_companion, copy_prebuilt_companion
+from companion_build import build_companion, configure_companion, copy_prebuilt_companion
 import assembled_template
 from signing_metadata import sign_preserving_entitlements
 from fix_sideload_dependencies import substrate_dependencies, pin_substrate_dependency
@@ -336,11 +336,10 @@ def main():
             retrine = staged_retrine
         companion = temporary / "SpotifyAudioProbe.dylib"
         if args.kit:
-            copy_prebuilt_companion(companion, args.kit, profile, offline_lyrics_patched=offline_lyrics["applied"],
-                                    offline_backup_patched=backup["applied"])
+            copy_prebuilt_companion(companion, args.kit, profile)
         else:
-            build_companion(companion, temporary, profile, offline_lyrics_patched=offline_lyrics["applied"],
-                            offline_backup_patched=backup["applied"])
+            build_companion(companion, temporary, profile)
+        configure_companion(companion, lyrics=offline_lyrics["applied"], backup=backup["applied"])
         binary = temporary / "Spotify"
         # Preserve cyan's existing application entitlements, including App Groups.
         entitlement_file = temporary / "entitlements.plist"

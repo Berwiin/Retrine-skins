@@ -2,6 +2,7 @@
 #import "NativeAdmission.h"
 #import "OfflineLimits.h"
 #import "OfflineBackup.h"
+#import "OfflineLyrics.h"
 #import "WireProto.h"
 #import "DiagnosticTrace.h"
 #import <objc/runtime.h>
@@ -28,7 +29,12 @@ static char taskKindKey;
 static const NSUInteger maximumBody = 4 * 1024 * 1024;
 static NSString *const cacheKey = @"eeveeCachedCustomizeData";
 
-__attribute__((visibility("default"))) BOOL SAPOfflineBackupPatched(void) { return SAP_OFFLINE_BACKUP_PATCHED; }
+// Assembly requires exactly two bytes before signing: no ASan redzone or constant-folded defaults.
+static const volatile struct { uint8_t lyrics, backup; } offlinePatches
+    __attribute__((section("__TEXT,__sap_offline"), no_sanitize("address"))) = {0, 0};
+
+BOOL SAPOfflineLyricsPatched(void) { return offlinePatches.lyrics == 1; }
+BOOL SAPOfflineBackupPatched(void) { return offlinePatches.backup == 1; }
 static NSDictionary *flags(void) {
     NSMutableDictionary *flags = [@{@"offline": @1, @"can-use-offline": @1,
              @"max-offline-downloads-per-device": @(SAPMinimumTrackLimit), @"max-offline-tracks": @(SAPMinimumTrackLimit)} mutableCopy];
