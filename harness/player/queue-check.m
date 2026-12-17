@@ -1203,19 +1203,21 @@ static void run(void) {
     CALayer *bar = mark.layer.sublayers.firstObject;
     [CATransaction flush];
     until(@"foreground playback starts", ^BOOL { return bar.animationKeys.count > 0; });
-    CGFloat sample = bar.presentationLayer.transform.m22;
-    until(@"bar height changes with the clock", ^BOOL { return fabs(bar.presentationLayer.transform.m22 - sample) > .05; });
+    CGFloat sample = bar.presentationLayer.bounds.size.height;
+    until(@"bar height changes with the clock", ^BOOL { return fabs(bar.presentationLayer.bounds.size.height - sample) > 1; });
     currentCell.transform = CGAffineTransformMakeTranslation(0, -CGRectGetHeight(window.bounds) * 2);
     HARNESS_CHECK(!bar.animationKeys.count);
     currentCell.transform = CGAffineTransformIdentity;
     [currentCell layoutIfNeeded];
     HARNESS_CHECK(bar.animationKeys.count);
-    CFTimeInterval phase = [bar animationForKey:@"transform.scale.y"].beginTime;
+    CFTimeInterval phase = [bar animationForKey:@"bounds.size.height"].beginTime;
     [currentCell setNeedsLayout]; [currentCell layoutIfNeeded];
-    check([bar animationForKey:@"transform.scale.y"].beginTime == phase, @"row layout preserves the bar phase");
+    check([bar animationForKey:@"bounds.size.height"].beginTime == phase, @"row layout preserves the bar phase");
     [state setValue:@YES forKey:@"isPaused"];
     for (id<SGPlayerStateObserver> observer in observers.allObjects) [observer playerStateDidChange:state];
-    check(!bar.animationKeys.count && bar.transform.m22 > 0 && bar.transform.m22 < .5, @"pause exposes a low nonblank static bar");
+    CALayer *peak = mark.layer.sublayers[mark.layer.sublayers.count / 2];
+    check(!bar.animationKeys.count && bar.bounds.size.height >= bar.bounds.size.width && bar.bounds.size.height * 2 < peak.bounds.size.height,
+          @"pause exposes a low nonblank static bar");
     [state setValue:@NO forKey:@"isPaused"];
     reduceMotion = YES;
     [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
