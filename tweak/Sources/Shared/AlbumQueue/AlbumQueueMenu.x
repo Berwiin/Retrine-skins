@@ -3,9 +3,7 @@
 #import "AlbumQueue.h"
 #import "Shared/GlassNotice/SGGlassNotice.h"
 
-@interface SGAlbumQueuePage : NSObject
-+ (NSString *)albumURI:(id)controller;
-@end
+#import "AlbumPage.h"
 
 static char kURIKey, kRowKey, kNativeKey, kSeenKey;
 static NSString *sg_pending;
@@ -19,13 +17,7 @@ static NSString *SGAlbumQueueURIForView(UIView *view) {
     UIView *page = view;
     while (page && ![page isKindOfClass:pageClass]) page = page.superview;
     if (!page) return nil;
-    NSString *uri;
-    for (UIResponder *r = page.nextResponder; r; r = r.nextResponder) {
-        if ([r isKindOfClass:UIViewController.class]) {
-            uri = [SGAlbumQueuePage albumURI:r];
-            if (uri) break;
-        }
-    }
+    NSString *uri = SGAlbumPageURI(page);
     if (!SGAlbumQueueIsAlbumURI(uri)) return nil;
     NSString *identifier = [SGAlbumQueueButtonPrefix stringByAppendingString:[uri substringFromIndex:@"spotify:album:".length]];
     if (![view.accessibilityIdentifier isEqualToString:identifier]) return nil;

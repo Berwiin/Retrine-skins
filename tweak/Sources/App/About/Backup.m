@@ -24,6 +24,7 @@
 #import "Redesigned/Home/SGRPageAmbient.h"
 #import "Redesigned/Library/SGRLikedArtwork.h"
 #import "Shared/LikedSongs/LikedSearch.h"
+#import "Shared/AlbumSearch/AlbumSearch.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Player/DJQueue.h"
 #import "Shared/Player/SpeedPitchSongs.h"
@@ -241,7 +242,8 @@ static BOOL barTintSetting(NSString *key) {
 
 static Class settingClass(NSString *key, NSDictionary *registered) {
     if ([key isEqual:SGRKeyMotionMode] || [key isEqual:SGRKeyHapticPolicy]) return NSNumber.class;
-    if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] ||
+    if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] ||
+        [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] ||
         [key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle]) return NSNumber.class;
     if (barTintSetting(key)) return NSNumber.class;
     if ([key isEqual:SGKeyDJQueue] || [key isEqual:SGKeyDJQueuePickButton] || [key isEqual:SGKeyDJQueueSetMode]) return NSNumber.class;
@@ -389,7 +391,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     }
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
-    if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGRKeyPageAmbient] ||
+    if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] || [key isEqual:SGRKeyPageAmbient] ||
         [key isEqual:SGRKeyPageAmbientBeat] || [key isEqual:SGRKeyPodcast])
         return [value isEqual:@0] || [value isEqual:@1];
     if ([key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle] ||

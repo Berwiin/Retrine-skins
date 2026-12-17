@@ -391,6 +391,9 @@
 "settings.album.queue.songs_format" = "%lu bài hát";
 "settings.album.title" = "Album";
 "settings.album.track_numbers" = "Số thứ tự bài hát";
+"album.search" = "Tên bài hát hoặc nghệ sĩ";
+"settings.album.search" = "Kéo xuống để tìm bài hát";
+"settings.album.search_hint" = "Kéo xuống ở đầu album hoặc EP để tìm theo tên bài hát hoặc tên nghệ sĩ, kể cả nghệ sĩ góp giọng.";
 "settings.album.tracks.header" = "Bài hát";
 
 "settings.appearance.accent.choice.custom" = "Tùy chỉnh";

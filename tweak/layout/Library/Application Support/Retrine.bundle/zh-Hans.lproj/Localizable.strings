@@ -469,6 +469,9 @@
 "settings.album.queue.songs_format" = "%lu 首歌曲";
 "settings.album.title" = "专辑";
 "settings.album.track_numbers" = "曲目编号";
+"album.search" = "歌曲名或艺人";
+"settings.album.search" = "下拉搜索歌曲";
+"settings.album.search_hint" = "在专辑或 EP 顶部下拉，即可按歌曲名或艺人名搜索，也能搜到合作艺人。";
 "settings.album.tracks.header" = "曲目";
 
 "settings.appearance.accent.choice.custom" = "自定义";

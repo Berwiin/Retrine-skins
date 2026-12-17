@@ -469,6 +469,9 @@
 "settings.album.queue.songs_format" = "%lu canciones";
 "settings.album.title" = "Álbumes";
 "settings.album.track_numbers" = "Números de pista";
+"album.search" = "Título de la canción o artista";
+"settings.album.search" = "Desliza hacia abajo para buscar canciones";
+"settings.album.search_hint" = "Desliza hacia abajo al inicio de un álbum o EP para buscar por título o artista, incluidos los artistas invitados.";
 "settings.album.tracks.header" = "Pistas";
 
 "settings.appearance.accent.choice.custom" = "Personalizado";

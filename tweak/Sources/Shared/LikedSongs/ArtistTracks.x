@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Shared/Player/SongMenuURI.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/TrackPlayback.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 #import "ArtistControls.h"
 
@@ -378,28 +379,7 @@ SGArtistControls *SGArtistSearch(UITableView *table) {
     return [[SGArtistControls alloc] initWithList:scope.list changed:^{ [weakScope publishTracks]; }];
 }
 
-@interface SPTPlayerContext : NSObject
-+ (instancetype)contextWithTracks:(NSArray *)tracks;
-@property (nonatomic, strong) NSURL *URI;
-@end
-@interface SPTPlayerTrack (SGLikedPlayback)
-- (instancetype)initWithURI:(NSURL *)uri albumURI:(NSURL *)album artistURI:(NSURL *)artist andUID:(NSString *)uid;
-@end
-@interface SPTSkipToTrack : NSObject
-- (instancetype)initWithTrackURI:(NSURL *)uri;
-@end
-@interface SPTPlayOptions : NSObject
-@property (nonatomic, copy) SPTPlayerOptionOverrides *playerOptionsOverride;
-@property (nonatomic, copy) SPTSkipToTrack *skipTo;
-@end
-@protocol SGLikedCommand <NSObject>
-- (id)addErrorCallback:(void (^)(NSError *))callback on:(dispatch_queue_t)queue;
-@end
-@protocol SGLikedPlayer <SPTPlayer>
-- (id)playContext:(SPTPlayerContext *)context options:(SPTPlayOptions *)options;
-@end
-
-static void observeArtistCommand(id<SGLikedCommand> task, NSString *command, id player, SGArtistQueue *queue) {
+static void observeArtistCommand(id<SGPlaybackCommand> task, NSString *command, id player, SGArtistQueue *queue) {
     if (task) [queue submittedTo:player];
     if (![task respondsToSelector:@selector(addErrorCallback:on:)]) {
         SGLog(@"liked songs: artist %@ returned no observable task", command);
@@ -426,7 +406,7 @@ static BOOL playArtist(UITableView *table, NSURL *selected) {
     if (scope) {
         NSArray<id<SGArtistTrack>> *items = scope.pageTracks;
         if (!items.count) return items != nil;
-        id<SGLikedPlayer> player = SGPlayer();
+        id<SGContextPlayer> player = SGPlayer();
         if (![player respondsToSelector:@selector(playContext:options:)]) return NO;
         SGArtistQueue *queue = [[SGArtistQueue alloc] initWithContext:page items:items];
         SGArtistCommand command = selected ? SGArtistPlay : [queue headerCommandFor:player state:SGPlayerState()];
@@ -452,14 +432,9 @@ static BOOL playArtist(UITableView *table, NSURL *selected) {
             return YES;
         }
         if (!selected) selected = tracks[shuffle ? arc4random_uniform((uint32_t)tracks.count) : 0].URI;
-        SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") contextWithTracks:tracks];
-        context.URI = page;
-        SPTPlayerOptionOverrides *overrides = [NSClassFromString(@"SPTPlayerOptionOverrides") new];
-        overrides.shufflingContext = @(shuffle);
-        SPTPlayOptions *options = [NSClassFromString(@"SPTPlayOptions") new];
-        options.playerOptionsOverride = overrides;
-        options.skipTo = [[NSClassFromString(@"SPTSkipToTrack") alloc] initWithTrackURI:selected];
-        if (!context || !options.skipTo) return NO;
+        SPTPlayerContext *context = SGTrackContext(tracks, page);
+        SPTPlayOptions *options = SGTrackPlayOptions(selected, shuffle);
+        if (!context || !options) return NO;
         SGLog(@"liked songs: artist play %lu tracks, shuffle %d", (unsigned long)tracks.count, shuffle);
         observeArtistCommand([player playContext:context options:options], @"play", player, queue);
         return YES;

@@ -1,4 +1,5 @@
 #import "AlbumSpotifyCounts.h"
+#import "Shared/SpotifyMetadata/SGSpotifyAlbumTracks.h"
 #import "Shared/SpotifyMetadata/SGSpotifyTrack.h"
 #import "Core/SGDataRoot.h"
 #import "Core/SGLog.h"
@@ -21,33 +22,21 @@ NSString *SGRAlbumTrackURIFromMenuIdentifier(NSString *identifier) {
     NSDictionary *_byURI, *_byTitle;
 }
 + (instancetype)fromMetadata:(NSData *)json {
-    if (!json.length || json.length > kMaxCacheBytes) return nil;
-    id album = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
-    if (![album isKindOfClass:NSDictionary.class] || ![album[@"disc"] isKindOfClass:NSArray.class]) return nil;
     NSMutableOrderedSet *tracks = [NSMutableOrderedSet orderedSet];
     NSMutableDictionary *uris = [NSMutableDictionary dictionary], *names = [NSMutableDictionary dictionary];
-    BOOL allTitlesKnown = YES;
-    NSUInteger highest = 0, count = 0;
-    for (id disc in album[@"disc"]) {
-        if (![disc isKindOfClass:NSDictionary.class] || ![disc[@"track"] isKindOfClass:NSArray.class]) return nil;
-        NSUInteger position = 0;
-        for (id track in disc[@"track"]) {
-            if (![track isKindOfClass:NSDictionary.class]) return nil;
-            NSString *uri = track[@"uri"], *gidURI = SGSpotifyTrackURIFromGID(track[@"gid"]);
-            if (!SGSpotifyValidURI(uri, @"track")) uri = gidURI;
-            if (!uri || (gidURI && ![uri isEqual:gidURI])) return nil;
-            [tracks addObject:uri];
-            NSNumber *number = @(++position);
-            uris[uri] = uris[uri] ? @0 : number;
-            NSString *name = track[@"name"];
-            if ([name isKindOfClass:NSString.class] && name.length) names[name] = names[name] ? @0 : number;
-            else allTitlesKnown = NO;
-            if (tracks.count > kMaxTracksPerAlbum) return nil;
-        }
+    __block BOOL allTitlesKnown = YES;
+    __block NSUInteger highest = 0, count = 0;
+    NSDictionary *album = SGSpotifyVisitAlbum(json, ^BOOL(NSString *uri, NSString *name, NSUInteger position) {
+        [tracks addObject:uri];
+        NSNumber *number = @(position);
+        uris[uri] = uris[uri] ? @0 : number;
+        if (name.length) names[name] = names[name] ? @0 : number;
+        else allTitlesKnown = NO;
         highest = MAX(highest, position);
-        count += position;
-    }
-    if (!tracks.count) return nil;
+        count++;
+        return tracks.count <= kMaxTracksPerAlbum;
+    });
+    if (!album || !tracks.count) return nil;
     SGRAlbumTrackIndex *index = [self new];
     index->_tracks = tracks.array;
     index->_trackCount = count;

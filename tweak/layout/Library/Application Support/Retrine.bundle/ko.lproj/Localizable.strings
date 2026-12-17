@@ -505,6 +505,9 @@
 "settings.album.queue.one_song" = "노래 1곡";
 "settings.album.queue.songs_format" = "노래 %lu곡";
 "settings.album.title" = "앨범";
+"album.search" = "곡 제목 또는 아티스트";
+"settings.album.search" = "아래로 당겨 곡 검색";
+"settings.album.search_hint" = "앨범이나 EP 맨 위에서 아래로 당기면 곡 제목이나 피처링을 포함한 참여 아티스트 이름으로 검색할 수 있어요.";
 "settings.album.tracks.header" = "트랙";
 
 "settings.appearance.accent.choice.custom" = "사용자 지정";

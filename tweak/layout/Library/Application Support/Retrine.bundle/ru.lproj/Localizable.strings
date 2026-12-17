@@ -469,6 +469,9 @@
 "settings.album.queue.songs_format" = "Песен: %lu";
 "settings.album.title" = "Альбомы";
 "settings.album.track_numbers" = "Номера треков";
+"album.search" = "Название трека или исполнитель";
+"settings.album.search" = "Потяните вниз для поиска треков";
+"settings.album.search_hint" = "Потяните вниз в начале альбома или мини-альбома, чтобы найти трек по названию или имени исполнителя, в том числе приглашённого.";
 "settings.album.tracks.header" = "Треки";
 
 "settings.appearance.accent.choice.custom" = "Свой";
