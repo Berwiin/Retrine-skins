@@ -82,7 +82,7 @@ jobs:
             python3 scripts/harness-plan.py plan --changed-from "$changed" --github-output "$GITHUB_OUTPUT"
           else
             echo "pull request diff failed; running everything" >&2
-            python3 scripts/harness-plan.py plan --all --github-output "$GITHUB_OUTPUT"
+            python3 scripts/harness-plan.py plan --all --tier weekly --github-output "$GITHUB_OUTPUT"
           fi
 
   runner-watchdog:

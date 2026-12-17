@@ -35,6 +35,7 @@ run "PASS all symbols" symbols
 run "PASS hold on Home only" symbols hold
 run "PASS hold on Home only" symbols hold rtl
 run "PASS single-tab minimization" audit
+# Each new card needs a cold glass-row cache even when the row width is unchanged.
 run "PASS all edges" none edges three
 run "PASS all edges" none edges one
 run "PASS all edges" none edges

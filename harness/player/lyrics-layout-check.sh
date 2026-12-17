@@ -5,6 +5,7 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 SRC=${SRC:-$(cd "$HERE/../../tweak/Sources" && pwd)}
 OUT=$(mktemp -d /tmp/lyrics-layout-check.XXXXXX)
 trap 'rm -rf "$OUT"' EXIT
+if [ "${HARNESS_DEVICE_PHASE:-}" != ipad ]; then
 python3 - "$SRC/Redesigned/Player/PlayerLyrics.x" "$OUT/lyrics-layout-production.inc" <<'PY'
 import pathlib
 import sys
@@ -28,4 +29,5 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK"
     "$HERE/lyrics-layout-check.m" -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
     -o "$OUT/lyrics-layout-check"
 "$OUT/lyrics-layout-check"
+fi
 python3 "$HERE/ipad-check.py" --screenshots "${PLAYER_SCREENSHOTS:-$OUT/frames}"

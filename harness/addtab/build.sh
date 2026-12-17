@@ -1,9 +1,12 @@
 #!/bin/sh
 set -e
 # The sources of the checkout this harness sits in, unless SRC names others.
-SRC=${SRC:-$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)}
 OUT=${OUT:-$(dirname "$0")/build}
-rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/AddTabHarness.app"
+rm -rf "$OUT"
+. "$(dirname "$0")/../app-cache.sh"
+restore_app "$OUT/AddTabHarness.app" "${SRC:-}"
+SRC=${SRC:-$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)}
+mkdir -p "$OUT/gen" "$OUT/AddTabHarness.app"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/Navigation/Links.x" > "$OUT/gen/Links.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Navbar/TabBarLegacy.x" > "$OUT/gen/TabBarLegacy.m"
 
@@ -51,4 +54,5 @@ cat > "$OUT/AddTabHarness.app/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 codesign -f -s - "$OUT/AddTabHarness.app" >/dev/null 2>&1
+cache_app "$OUT/AddTabHarness.app"
 echo "built $OUT/AddTabHarness.app"

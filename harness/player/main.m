@@ -9263,6 +9263,15 @@ static NSUInteger footerBandsIn(UIView *player) {
 
 // Before every %ctor, so the redesign's gate reads on, and every session gets the picture server.
 __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
+    if (getenv("HARNESS_FRESH_UI")) {
+        [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
+        for (NSNumber *directory in @[@(NSCachesDirectory), @(NSApplicationSupportDirectory), @(NSDocumentDirectory)]) {
+            NSURL *root = SGDataRoot(directory.unsignedIntegerValue);
+            NSError *error;
+            if (![NSFileManager.defaultManager removeItemAtURL:root error:&error] && error.code != NSFileNoSuchFileError)
+                HARNESS_FAIL(@"cannot reset fixture: %@", error);
+        }
+    }
     if ([scenario() hasPrefix:@"cold-"] || [scenario() isEqual:@"background-sheet"] || [scenario() hasPrefix:@"sheet-photo"]) {
         harnessMotion = allowMotion;
         NSUserDefaults *store = NSUserDefaults.standardUserDefaults;

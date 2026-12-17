@@ -1,9 +1,12 @@
 #!/bin/sh
 set -e
 # The sources of the checkout this harness sits in, unless SRC names others (an older tree, to compare).
-SRC=${SRC:-$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)}
 OUT=${OUT:-$(dirname "$0")/build}
-rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/TabBarHarness.app"
+rm -rf "$OUT"
+. "$(dirname "$0")/../app-cache.sh"
+restore_app "$OUT/TabBarHarness.app" "${SRC:-}" "TabBarHarness-${HARNESS_COMPOSED:-0}-${HARNESS_LEGACY:-0}.app"
+SRC=${SRC:-$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)}
+mkdir -p "$OUT/gen" "$OUT/TabBarHarness.app"
 
 navbar=
 composed=
@@ -63,4 +66,5 @@ cat > "$OUT/TabBarHarness.app/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 codesign -f -s - "$OUT/TabBarHarness.app" >/dev/null 2>&1
+cache_app "$OUT/TabBarHarness.app"
 echo "built $OUT/TabBarHarness.app"

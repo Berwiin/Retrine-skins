@@ -58,8 +58,9 @@ void SGRAlbumPlaysMarkMenu(NSString *album, NSString *title) {}
 #import "../motion/no-recording-lookup.h"
 void SGRAlbumPlaysMarkSpotifyMenu(NSString *trackURI, SGRAlbumCountPage *page) {}
 dispatch_block_t barsIndexReply;
+NSArray<NSString *> *barsFixtureArguments;
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
-    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    NSArray<NSString *> *args = barsFixtureArguments ?: NSProcessInfo.processInfo.arguments;
     BOOL loadedOrdinal = [args containsObject:@"verify-loaded-credit-hidden-ordinals"];
     if (([args containsObject:@"ordinal-layout"] || loadedOrdinal) && !body) {
         BOOL bars = [args containsObject:@"playing-bars"];

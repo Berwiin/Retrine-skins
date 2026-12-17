@@ -35,6 +35,7 @@ import tempfile
 import threading
 import time
 from contextlib import ExitStack, contextmanager, nullcontext
+from functools import lru_cache
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -53,7 +54,7 @@ HARNESSES = [
      "run": "sh harness/backup/build.sh"},
     {"name": "Flag catalog", "dir": "launch", "builders": ["harness/launch/build.sh"],
      "run": "python3 -B harness/launch/check.py"},
-    {"name": "Tab organizer editor", "dir": "addtab", "theos": True, "weight": 8, "simulator": True,
+    {"name": "Tab organizer editor", "dir": "addtab", "theos": True, "weight": 8, "simulator": True, "mixed": True,
      "builders": ["harness/addtab/build.sh"], "run": "sh harness/addtab/check.sh"},
     {"name": "Tab bar rendering", "dir": "tabbar", "theos": True, "weight": 16, "simulator": True,
      "builders": ["harness/tabbar/build.sh"],
@@ -92,7 +93,7 @@ HARNESSES = [
     {"name": "Header decoder suspension", "dir": "album", "theos": True, "weight": 19, "simulator": True,
      "builders": ["harness/album/build.sh", "harness/artist/build.sh"],
      "run": "bash harness/album/motion-visibility.sh"},
-    {"name": "Album faces and row more", "dir": "album", "theos": True, "weight": 32, "simulator": True,
+    {"name": "Album faces and row more", "dir": "album", "theos": True, "weight": 32, "simulator": True, "mixed": True,
      "run": "sh harness/album/build.sh && sh harness/album/faces-more-check.sh"},
     {"name": "Appearance accent", "dir": "appearance-accent", "theos": True,
      "run": "bash harness/appearance-accent/check.sh"},
@@ -216,7 +217,7 @@ HARNESSES = [
      "run": "sh harness/player/title-style-check.sh"},
     {"name": "Player repeat transitions", "dir": "player",
      "run": "sh harness/player/repeat-check.sh"},
-    {"name": "Player lyrics layout", "dir": "player", "theos": True, "weight": 24, "simulator": True,
+    {"name": "Player lyrics layout", "dir": "player", "theos": True, "weight": 24, "simulator": True, "mixed": True,
      "builders": ["harness/player/build.sh", "harness/now-playing-bar/check.sh"],
      "run": "sh harness/player/lyrics-layout-check.sh"},
     {"name": "Player lyrics open", "dir": "player", "theos": True, "weight": 9, "simulator": True,
@@ -279,7 +280,7 @@ HARNESSES = [
     {"name": "Player upcoming tracks", "dir": "player",
      "run": "sh harness/player/upcoming-tracks-check.sh"},
     {"name": "Player settings", "dir": "player", "theos": True, "weight": 15, "simulator": True,
-     "run": "sh harness/player/settings-check.sh"},
+     "run": "python3 harness/player/ui-check.py settings"},
     {"name": "Player background sheet", "dir": "player", "theos": True, "weight": 12, "simulator": True,
      "run": "python3 harness/player/ui-check.py cold-still cold-colors background-sheet sheet-photo sheet-photo-sound"},
     {"name": "Player CD cover", "dir": "player", "theos": True, "weight": 9, "simulator": True,
@@ -287,7 +288,7 @@ HARNESSES = [
     {"name": "Player visualizer shuffle and heat", "dir": "player", "theos": True, "weight": 9, "simulator": True,
      "run": "python3 harness/player/ui-check.py shuffle heat"},
     {"name": "Player AutoMix UI", "dir": "player", "theos": True, "weight": 11, "simulator": True,
-     "run": "sh harness/player/automix-check.sh"},
+     "run": "python3 harness/player/ui-check.py automix"},
     {"name": "Preferences and counters", "dir": "prefs",
      "run": "sh harness/prefs/check.sh"},
     {"name": "Radio modes", "dir": "radio-modes",
@@ -298,7 +299,7 @@ HARNESSES = [
      "run": "sh harness/song-audio/build.sh"},
     {"name": "Signing sheet", "dir": "signing",
      "run": "bash harness/signing/check.sh"},
-    {"name": "Sing model-free", "dir": "sing", "weight": 28,
+    {"name": "Sing model-free", "dir": "sing",
      "run": "sh harness/sing/build.sh && harness/sing/build/sing spatial"},
     {"name": "Sing render regressions", "dir": "sing",
      "run": "OUT=harness/sing/build/render sh harness/sing/render-regressions-build.sh"},
@@ -328,11 +329,12 @@ SKIP_PARTS = {"build", ".build"}
 # use their process name even when CFFIXED_USER_HOME points somewhere else.
 SHARED_PREFERENCE_DOMAINS = {
     "check": {
-        "appearance-page", "driver", "genius-lyrics", "gesture-hold", "home-tiles", "local-files", "lyrics-sources",
+        "adblock", "appearance-page", "driver", "genius-lyrics", "gesture-hold", "home-tiles", "local-files", "lyrics-sources",
         "lyrics-translation", "native-declutter", "player",
-        "prefs", "radio-modes", "spicy-lyrics", "ui-refinements", "update",
+        "prefs", "radio-modes", "spicy-lyrics", "update",
     },
-    "now-playing": {"local-files", "now-playing"},
+    "now-playing": {"local-files", "now-playing", "shader-port"},
+    "dj-check": {"adblock", "dj-queue"},
     "volume-check": {"haptics-page", "player"},
     "state-check": {"lyrics-sources", "motion"},
 }
@@ -350,7 +352,11 @@ QUOTED_STRING_RE = re.compile(r'''["']([^"'\n]+)["']''')
 FIXTURE_STRING_RE = re.compile(r'["\'](fixtures/[^"\'\n]+)["\']')
 SEARCH_PATH_FLAGS = ("-isystem", "-iframework", "-I", "-L", "-F")
 DEFAULT_MAX_SHARDS = 5
-PLAN_TIERS = ("full", "fast")
+PLAN_TIERS = ("full", "fast", "weekly")
+WEEKLY_ONLY = {
+    "Header decoder suspension", "Legacy sheet menus", "Legacy tab bar", "Player background sheet",
+    "Artist logo editor", "Page playing bars", "Local cover election", "Page zoom",
+}
 
 
 def repo_rel(path):
@@ -791,6 +797,10 @@ def is_broad_root(directory):
     return directory == TWEAK or TWEAK.startswith(directory + "/") or directory in (".", "harness")
 
 
+def entry_scripts(harness):
+    return set(re.findall(r"[\w./-]+\.(?:sh|py)\b", harness["run"]))
+
+
 def derive_deps(harness, *, shared_dir=False):
     """Files outside the harness dir that changing would affect this harness."""
     hdir = "harness/" + harness["dir"]
@@ -801,8 +811,8 @@ def derive_deps(harness, *, shared_dir=False):
     roots = set()
 
     # Follow executed runners, not every script beside them (manual/mutation runners stay out).
-    entry_scripts = set(re.findall(r"[\w./-]+\.(?:sh|py)\b", harness["run"]))
-    scripts = [*entry_scripts, *harness.get("builders", [])]  # builders invoked through lockf
+    entries = entry_scripts(harness)
+    scripts = [*entries, *harness.get("builders", [])]
     seen_scripts, read_only, compiled, own_used = set(), set(), set(), set()
     for rel in scripts:
         if rel.startswith(hdir + "/"):
@@ -828,7 +838,7 @@ def derive_deps(harness, *, shared_dir=False):
                 else:
                     deps.add(path)
             for directory in s_build:
-                if is_broad_root(directory) or rel not in entry_scripts:
+                if is_broad_root(directory) or rel not in entries:
                     roots.add(directory)
                 else:
                     files = directory_files(directory)
@@ -1035,6 +1045,12 @@ def script_calls(script_rel):
     return inputs, calls, set()
 
 
+def harness_weight(harness, deps):
+    return harness.get("weight") or (
+        8 if harness.get("simulator") is True else (3 if harness.get("theos") else 1 + min(3, len(deps) // 6))
+    )
+
+
 def build_index():
     dir_counts = Counter(h["dir"] for h in HARNESSES)
     index = []
@@ -1045,9 +1061,7 @@ def build_index():
         entry["files"] = own
         entry["deps"] = deps
         entry["shared_dir"] = shared_dir
-        entry["weight"] = harness.get("weight") or (
-            8 if harness.get("simulator") is True else (3 if harness.get("theos") else 1 + min(3, len(deps) // 6))
-        )
+        entry["weight"] = harness_weight(harness, deps)
         entry["always"] = not any(rel.startswith(TWEAK + "/") for rel in deps)
         index.append(entry)
     return index
@@ -1192,7 +1206,14 @@ def shard_matrix(selected, max_shards=DEFAULT_MAX_SHARDS):
     return matrix
 
 
-def plan(index, changed, all_harnesses, *, max_shards=DEFAULT_MAX_SHARDS, tier="full"):
+def in_tier(harness, tier):
+    if tier == "fast":
+        return not is_simulator_harness(harness)
+    return tier == "weekly" or harness["name"] not in WEEKLY_ONLY
+
+
+def plan(index, changed, all_harnesses, *, max_shards=DEFAULT_MAX_SHARDS, tier=None):
+    tier = tier or ("full" if all_harnesses else "weekly")
     reasons = []
     always = [h["name"] for h in index if h["always"]]
     if all_harnesses:
@@ -1227,11 +1248,9 @@ def plan(index, changed, all_harnesses, *, max_shards=DEFAULT_MAX_SHARDS, tier="
         for name in always:
             print("warning: no tweak dependency found for %r; always selected" % name,
                   file=sys.stderr)
-    if tier == "fast":
-        total = len(selected)
-        selected = [h for h in selected if not is_simulator_harness(h) and h["name"] != "Sing model-free"]
-        reasons.append("tier fast: selected %d, deferred %d (simulators and Sing model-free)"
-                       % (len(selected), total - len(selected)))
+    total = len(selected)
+    selected = [h for h in selected if in_tier(h, tier)]
+    reasons.append("tier %s: selected %d, deferred %d" % (tier, len(selected), total - len(selected)))
     matrix = shard_matrix(selected, max_shards=max_shards)
     return selected, matrix, reasons
 
@@ -1249,18 +1268,20 @@ def read_changed(path):
     return [line.strip() for line in data.splitlines() if line.strip()]
 
 
-def write_github_output(path, matrix, any_):
+def write_github_output(path, matrix, manifest):
     payload = json.dumps({"include": matrix}, separators=(",", ":"))
     with open(path, "a") as output:
         output.write("matrix<<HARNESS_MATRIX\n%s\nHARNESS_MATRIX\n" % payload)
-        output.write("any=%s\n" % ("true" if any_ else "false"))
+        output.write("any=%s\n" % ("true" if matrix else "false"))
+        output.write("manifest=%s\n" % manifest)
 
 
 def cmd_plan(args):
     try:
-        tier = getattr(args, "tier", None) or os.environ.get("HARNESS_PLAN_TIER", "").strip() or "full"
+        tier = getattr(args, "tier", None) or os.environ.get("HARNESS_PLAN_TIER", "").strip() or (
+            "full" if args.all else "weekly")
         if tier not in PLAN_TIERS:
-            raise ValueError("invalid HARNESS_PLAN_TIER=%r: expected full or fast" % tier)
+            raise ValueError("invalid HARNESS_PLAN_TIER=%r: expected %s" % (tier, ", ".join(PLAN_TIERS)))
         max_shards = args.max_shards if args.max_shards is not None else default_max_shards()
         if max_shards < 1:
             raise ValueError("--max-shards must be at least 1")
@@ -1280,10 +1301,14 @@ def cmd_plan(args):
         print("error: plan needs --changed-from <file|-> (or --all)", file=sys.stderr)
         return 2
     selected, matrix, reasons = plan(index, changed, unknown, max_shards=max_shards, tier=tier)
+    manifest = json.dumps({"tier": tier, "scope": "all" if args.all else "changed",
+                           "selected": len(selected), "eligible": sum(in_tier(h, tier) for h in index),
+                           "registered": len(index)}, separators=(",", ":"))
 
     for reason in reasons:
         print(reason)
     print("changed files: %d" % len(changed))
+    print("manifest: " + manifest)
     print("selected (%d of %d):" % (len(selected), len(index)))
     for harness in selected:
         print("  %s [%s]" % (harness["name"], harness["dir"] + ("; theos" if harness.get("theos") else "")))
@@ -1296,7 +1321,7 @@ def cmd_plan(args):
     print("matrix: " + payload)
     print("any: " + ("true" if matrix else "false"))
     if args.github_output:
-        write_github_output(args.github_output, matrix, bool(matrix))
+        write_github_output(args.github_output, matrix, manifest)
     return 0
 
 
@@ -1372,15 +1397,45 @@ def script_preference_domains(script_rel):
     return domains
 
 
+@lru_cache(maxsize=None)
+def runner_domains(script):
+    # Non-shell builders, embedded programs and per-run randomized bundle IDs.
+    special = {
+        "harness/local-files/suggest-build.py": {"check"},
+        "harness/album-covers/check.py": {"app.retrine.covers.check"},
+        "harness/adblock/dj-check.py": {"dj-check"},
+        "harness/liveprog-guard/run.py": {"guard", "route", "messages"},
+        "harness/sing/preference-check.py": {"sing-pref-check"},
+        "harness/now-playing/build-resend.sh": {"resend"},
+        "harness/home-podcasts/shelves.sh": {"com.retrine.homeshelves.check"},
+        "harness/local-files/pages-build.sh": {"pages", "com.retrine.localpagesharness"},
+        "harness/prefs/last-track-check.sh": set(),
+        "harness/prefs/mode-source.sh": set(),
+    }
+    if script in special:
+        return special[script]
+    domains = script_preference_domains(script) if script.endswith(".sh") else set()
+    for nested in script_calls(script)[1]:
+        # --clover runs just the primary executable, not the other Now playing checks.
+        if script == "harness/shader-port/check.sh" and nested == "harness/now-playing/build.sh":
+            domains.update(script_preference_domains(nested))
+        else:
+            domains.update(runner_domains(nested))
+    return domains
+
+
+def preference_domains(harness):
+    if harness.get("simulator") is True:
+        return set()
+    scripts = entry_scripts(harness).union(harness.get("builders", []))
+    return set().union(*(runner_domains(script) for script in scripts))
+
+
 def check_preference_lock_coverage():
     domains = {}
-    scripts = {}
     for harness in HARNESSES:
-        for script in re.findall(r"[\w./-]+\.sh", harness["run"]):
-            if script not in scripts:
-                scripts[script] = script_preference_domains(script)
-            for domain in scripts[script]:
-                domains.setdefault(domain, set()).add(harness["dir"])
+        for domain in preference_domains(harness):
+            domains.setdefault(domain, set()).add(harness["dir"])
     for domain, directories in sorted(domains.items()):
         if len(directories) > 1 and not directories <= SHARED_PREFERENCE_DOMAINS.get(domain, set()):
             raise ValueError("uncovered preference domain %r shared by %s; update SHARED_PREFERENCE_DOMAINS"
@@ -1427,16 +1482,15 @@ def order_simulators(harnesses):
                 except RuntimeError as error:
                     print(f"warning: cannot group {name}: {error}", file=sys.stderr)
             return "first-supported-iPhone", latest, 0
-        # Place iPad → phone before its phone group, and phone → iPad after it.
         if name in ("Player lyrics layout", "Album faces and row more"):
             device, runtime = next(((d["deviceTypeIdentifier"], version)
                                     for version, devices in inventory.get("devices", {}).items()
                                     for d in devices if d.get("isAvailable") and d["name"] == "iPhone 17 Pro"),
                                    (phone, "clone"))
-            return device, runtime, -1 if name == "Player lyrics layout" else 1
-        if name == "Tab organizer editor":
-            return phone, last, 2
-        if name == "Tab bar rendering" or name == "Page zoom" or (
+            return device, runtime, 0
+        if harness["run"].startswith("python3 harness/player/ui-check.py "):
+            return phone, last, 1
+        if name in ("Tab organizer editor", "Tab bar rendering", "Page zoom") or (
                 harness["dir"] == "player" and name != "Player DJ title slot"):
             return phone, last, 0
         return phone, latest, 0
@@ -1446,8 +1500,8 @@ def order_simulators(harnesses):
 
 def harness_lock_resources(harness):
     resources = ["dir-" + harness["dir"]]
-    resources.extend("prefs-" + domain for domain, directories in SHARED_PREFERENCE_DOMAINS.items()
-                     if harness["dir"] in directories)
+    resources.extend("prefs-" + domain for domain in preference_domains(harness)
+                     if domain in SHARED_PREFERENCE_DOMAINS)
     return sorted(resources)
 
 
@@ -1535,9 +1589,12 @@ class SimulatorPool:
         self.listener = listener
         self.app_cache = app_cache
         self.devices = {}
+        self.installed = None
 
-    def acquire(self, device_type, runtime):
+    def acquire(self, device_type, runtime, install=None):
         key = device_type, runtime
+        retained = bool(install and install == self.installed and key in self.devices)
+        self.installed = install
         if key not in self.devices:
             if self.devices:
                 self.clear()
@@ -1546,17 +1603,18 @@ class SimulatorPool:
                 text=True, start_new_session=True).strip()
             self.devices[key] = udid
             print(f"=== Created {device_type} {udid}", flush=True)
-            return udid, True
+            return udid, True, False
         udid = self.devices[key]
         print(f"=== Resetting {device_type} {udid}", flush=True)
-        apps = subprocess.check_output(["xcrun", "simctl", "listapps", udid])
-        xml = subprocess.check_output(["plutil", "-convert", "xml1", "-o", "-", "-"], input=apps)
-        for bundle, info in plistlib.loads(xml).items():
-            if info["ApplicationType"] == "User":
-                subprocess.run(["xcrun", "simctl", "uninstall", udid, bundle], check=True)
+        if not retained:
+            apps = subprocess.check_output(["xcrun", "simctl", "listapps", udid])
+            xml = subprocess.check_output(["plutil", "-convert", "xml1", "-o", "-", "-"], input=apps)
+            for bundle, info in plistlib.loads(xml).items():
+                if info["ApplicationType"] == "User":
+                    subprocess.run(["xcrun", "simctl", "uninstall", udid, bundle], check=True)
         for option, value in (("appearance", "light"), ("content_size", "large"), ("increase_contrast", "disabled")):
             subprocess.run(["xcrun", "simctl", "ui", udid, option, value], check=True)
-        return udid, False
+        return udid, False, retained
 
     def serve_request(self):
         if select.select([self.listener], [], [], 0)[0]:
@@ -1966,13 +2024,15 @@ def _run_sequential_harness(harness, reports, pool):
             if is_simulator_harness(harness):
                 pool.clear()
     seconds = time.monotonic() - start
-    print("=== %s: %s (%.1fs)" % (harness["name"], "PASS" if returncode == 0 else "FAIL", seconds),
-          flush=True)
     return (harness["name"], returncode == 0, seconds)
 
 
 def _run_parallel_host_harnesses(harnesses, reports, jobs, *, fail_fast=False):
-    pending = list(harnesses)
+    def weight(h):
+        deps = () if h.get("weight") or h.get("theos") else derive_deps(h, shared_dir=True)[1]
+        return harness_weight(h, deps)
+
+    pending = sorted(harnesses, key=weight, reverse=True)
     active_resources = set()
     results_by_name = {}
     completed = []
@@ -2147,11 +2207,27 @@ def cmd_run(args):
         else:
             ordered_sims = iter(sims)
             sequential = [next(ordered_sims) if is_simulator_harness(h) else h for h in chosen]
+        mixed = [h for h in sims if h.get("mixed")]
+        phone_results = {}
         with simulator_pool() if sims else nullcontext() as pool:
-            for harness in sequential:
-                res = _run_sequential_harness(harness, reports, pool)
-                results_by_name[harness["name"]] = res
-                if fail_fast and not res[1]:
+            phases = [(h, "iphone" if h.get("mixed") else None) for h in sequential]
+            phases.extend((h, "ipad") for h in mixed)
+            for harness, phase in phases:
+                name = harness["name"]
+                if phase:
+                    harness = dict(harness, run=f"export HARNESS_DEVICE_PHASE={phase}; " + harness["run"])
+                _, passed, seconds = _run_sequential_harness(harness, reports, pool)
+                if phase == "iphone" and (passed or not fail_fast):
+                    phone_results[name] = passed, seconds
+                    print(f"=== {name}: iphone {'passed' if passed else 'failed'} ({seconds:.1f}s)", flush=True)
+                    continue
+                if phase == "ipad":
+                    phone_passed, phone_seconds = phone_results[name]
+                    passed = passed and phone_passed
+                    seconds += phone_seconds
+                results_by_name[name] = name, passed, seconds
+                print(f"=== {name}: {'PASS' if passed else 'FAIL'} ({seconds:.1f}s)", flush=True)
+                if fail_fast and not passed:
                     break
     except HarnessInterrupted as error:
         print("error: interrupted by %s" % signal.Signals(error.signum).name, file=sys.stderr)
@@ -2198,9 +2274,10 @@ def main(argv=None):
 
     plan_parser = sub.add_parser("plan", help="select harnesses and shard them")
     plan_parser.add_argument("--changed-from", metavar="FILE", help="changed paths, one per line; - for stdin")
-    plan_parser.add_argument("--all", action="store_true", help="run every harness")
+    plan_parser.add_argument("--all", action="store_true", help="select every harness in the requested tier")
     plan_parser.add_argument("--tier", choices=PLAN_TIERS,
-                             help="fast defers simulators and Sing model-free (default: HARNESS_PLAN_TIER or full)")
+                             help="fast excludes simulators; full excludes weekly-only checks; weekly includes all "
+                                  "(default: HARNESS_PLAN_TIER, else full for --all and weekly for changed paths)")
     plan_parser.add_argument("--max-shards", type=int, metavar="N",
                              help="maximum matrix shards (default: HARNESS_MAX_SHARDS or %d)" % DEFAULT_MAX_SHARDS)
     plan_parser.add_argument("--github-output", metavar="PATH", help="append matrix and any outputs")

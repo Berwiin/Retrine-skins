@@ -2,7 +2,10 @@
 set -e
 SRC=${HARNESS_SRC:-$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)}
 OUT=${HARNESS_BUILD_DIR:-$(dirname "$0")/build}
-rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/PlaylistHarness.app"
+rm -rf "$OUT"
+. "$(dirname "$0")/../app-cache.sh"
+restore_app "$OUT/PlaylistHarness.app" "${HARNESS_SRC:-}"
+mkdir -p "$OUT/gen" "$OUT/PlaylistHarness.app"
 
 for f in Redesigned/Playlist/PlaylistField.x Redesigned/Playlist/PlaylistHeader.x Redesigned/Playlist/PlaylistRows.x Redesigned/Playlist/PlaylistMenu.x; do
     name=$(basename "$f" .x)
@@ -50,4 +53,5 @@ cat > "$OUT/PlaylistHarness.app/Info.plist" <<'PLIST'
 </dict>
 </dict></plist>
 PLIST
+cache_app "$OUT/PlaylistHarness.app"
 echo "built $OUT/PlaylistHarness.app"

@@ -6,10 +6,14 @@
 # temporary folder (or OUT) and is removed on exit unless OUT is given.
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-SRC=${SRC:-$(cd "$HERE/../../tweak/Sources" && pwd)}
 LOGOS=${THEOS:-$HOME/theos}/bin/logos.pl
 if [ -n "${OUT:-}" ]; then mkdir -p "$OUT"; else OUT=$(mktemp -d /tmp/now-playing-bar.XXXXXX); trap 'rm -rf "$OUT"' EXIT; fi
 APP=$OUT/NowPlayingBarCheck.app
+if [ "${SIMULATOR:-0}" = 1 ]; then
+    . "$HERE/../app-cache.sh"
+    restore_app "$APP" "${SRC:-}"
+fi
+SRC=${SRC:-$(cd "$HERE/../../tweak/Sources" && pwd)}
 mkdir -p "$APP/Contents/MacOS"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/NowPlayingBar/NowPlayingBar.x" > "$OUT/NowPlayingBar.gen.m"
 # The device button on the full card (SGRBarPlaceConnect), checked with the minimized row's tuck.
@@ -59,6 +63,7 @@ PLIST
 if [ "${SIMULATOR:-0}" = 1 ]; then
     cp "$APP/Contents/Info.plist" "$APP/Info.plist"
     mv "$APP/Contents/MacOS/now-playing-bar-check" "$APP/now-playing-bar-check"
+    cache_app "$APP"
     exit 0
 fi
 codesign -f -s - "$APP" >/dev/null 2>&1

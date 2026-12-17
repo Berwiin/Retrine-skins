@@ -10,7 +10,7 @@ mkdir -p "$APP/Contents/MacOS"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" \
-    -Wno-deprecated-declarations \
+    -Wno-deprecated-declarations -DSGR_QUEUE_TEST_CLOCK \
     "$SRC/Redesigned/Player/PlayerQueue.m" "$HERE/queue-check.m" \
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" \
     -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \

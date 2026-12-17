@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -19,6 +20,20 @@ class WorkflowTests(unittest.TestCase):
         cls.release = yaml.safe_load((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))
         cls.jobs = cls.release["jobs"]
         cls.watch = cls.jobs["runner-watchdog"]["steps"][0]
+
+    def test_pull_request_diff_and_fallback_cover_weekly_checks(self):
+        workflow = yaml.safe_load((WORKFLOWS / "harness.yml").read_text())
+        step = next(step for step in workflow["jobs"]["plan"]["steps"] if step.get("id") == "plan")
+        for success in (True, False):
+            with self.subTest(success=success), TemporaryDirectory() as tmp:
+                script = 'git() { ' + ("return 0" if success else "return 1") + '; }\npython3() { echo "$*"; }\n'
+                result = subprocess.run(["bash", "-ec", script + step["run"]], capture_output=True, text=True,
+                                        env={"GITHUB_OUTPUT": "output", "BASE_REF": "main", "SHA": "head", "TMPDIR": tmp})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if success:
+                    self.assertRegex(result.stdout, r"^scripts/harness-plan.py plan --changed-from \S+ --github-output output\n$")
+                else:
+                    self.assertEqual(result.stdout.strip(), "scripts/harness-plan.py plan --all --tier weekly --github-output output")
 
     def test_release_runner_selection(self):
         inputs = self.release[True]["workflow_dispatch"]["inputs"]  # PyYAML reads "on" as True.

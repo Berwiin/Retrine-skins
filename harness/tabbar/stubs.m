@@ -26,7 +26,8 @@ NSArray<UIView *> *SGRComposedTabItems(UIView *tabBar) { return nil; }
 // With `split` among the launch words, Search is a split tab, which TabBar.x stands on a bar of its own;
 // with `split2`, Create is one too; with `splitcreate`, Create alone.
 BOOL SGRTabIsApart(UIView *item) {
-    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    extern NSArray<NSString *> *SGHarnessTabArguments(void);
+    NSArray<NSString *> *args = SGHarnessTabArguments();
     BOOL two = [args containsObject:@"split2"], create = [args containsObject:@"splitcreate"];
     if (![args containsObject:@"split"] && !two && !create) return NO;
     for (UIView *sub in item.subviews) {

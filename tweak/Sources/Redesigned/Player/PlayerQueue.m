@@ -47,7 +47,17 @@ static const NSUInteger kHistoryRows = 10;
 static char kCellArtwork;
 // How long after a move a read of its revision may still be the queue before it: the post-drop read's second and
 // refreshQueue's four second deadline. Past it the move is taken as rejected.
-static const CFTimeInterval kSubmittedWait = 5;
+static const CFTimeInterval kPostMoveDelay = 1, kFetchTimeout = 4;
+static const CFTimeInterval kSubmittedWait = kPostMoveDelay + kFetchTimeout;
+#ifdef SGR_QUEUE_TEST_CLOCK
+extern CFTimeInterval queueNow(void);
+extern void queueAfter(CFTimeInterval seconds, dispatch_block_t callback);
+#else
+static inline CFTimeInterval queueNow(void) { return CACurrentMediaTime(); }
+static inline void queueAfter(CFTimeInterval seconds, dispatch_block_t callback) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), callback);
+}
+#endif
 static const CGFloat kBlendPadding = 8, kBlendGap = 6;
 // A row's cover, the Music app's list thumbnail (iOS 26, design/applemusic-gap item 22).
 static const CGFloat kCoverSide = 44;
@@ -525,7 +535,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     // A move still within its wait stays submitted, so a quick hide and show (a cancelled swipe, Notification Center)
     // cannot take the old queue for Spotify's or send the move twice; the read on the way back waits out the rest
     // (refreshQueue). One past its wait, whose deadline went with the fetch, is let go.
-    if (_submittedKey && CACurrentMediaTime() >= _submittedUntil) [self releaseSubmission];
+    if (_submittedKey && queueNow() >= _submittedUntil) [self releaseSubmission];
     _completedKey = nil;
     _returnGeneration++;
     _returning = NO;
@@ -912,7 +922,7 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
     _fetching = YES;
     NSArray *reported = _reportedKey;
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    queueAfter(kFetchTimeout, ^{
         typeof(self) self = weakSelf;
         if (!self || generation != self->_fetchGeneration) return;
         if (![self queueIsVisible]) { [self suspendQueue]; return; }
@@ -922,12 +932,12 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
         self->_fetching = NO;
         [self restorePlayerStateRetrying:retry];
     });
-    CFTimeInterval asked = CACurrentMediaTime();
+    CFTimeInterval asked = queueNow();
     [player fetchQueue:^(id<SGRQueueSnapshot> queue) {
         typeof(self) self = weakSelf;
         if (!self) return;
         void (^logRead)(NSString *) = ^(NSString *disposition) {
-            SGLog(@"redesign queue: read %tu after %.0f ms: %@", generation, (CACurrentMediaTime() - asked) * 1000, disposition);
+            SGLog(@"redesign queue: read %tu after %.0f ms: %@", generation, (queueNow() - asked) * 1000, disposition);
         };
         if (generation != self->_fetchGeneration || !self->_fetching) { logRead(@"stale generation"); return; }
         if ((id)player != SGPublishedPlayer()) { [self takeState:SGPlayerState()]; return; }
@@ -954,12 +964,12 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
         // rows and leave the deadline armed until a new revision, even if this read looks editable.
         self->_completedKey = reported;
         if ([self->_submittedKey isEqual:reported.firstObject]) {
-            CFTimeInterval left = self->_submittedUntil - CACurrentMediaTime();
+            CFTimeInterval left = self->_submittedUntil - queueNow();
             if (left > 0) {
                 logRead(@"same-revision wait");
                 // Still within the move's wait. Its own deadline may have gone with a suspension: the move is given up
                 // once the wait is out, whichever of this and refreshQueue's deadline comes first.
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(0.05, left) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                queueAfter(MAX(0.05, left), ^{
                     typeof(self) self = weakSelf;
                     if (!self || generation != self->_fetchGeneration || ![self->_submittedKey isEqual:reported.firstObject]) return;
                     if (![self queueIsVisible]) { [self suspendQueue]; return; }

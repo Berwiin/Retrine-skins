@@ -362,13 +362,41 @@ static void drainMainQueue(void) {
     until(@"queued callbacks drained", ^BOOL { return drained; });
 }
 
+static CFTimeInterval clockSeconds;
+static NSMutableDictionary<NSNumber *, NSMutableArray<dispatch_block_t> *> *deadlines;
+
+CFTimeInterval queueNow(void) { return clockSeconds; }
+
+void queueAfter(CFTimeInterval seconds, dispatch_block_t callback) {
+    HARNESS_CHECK(NSThread.isMainThread);
+    if (!deadlines) deadlines = [NSMutableDictionary dictionary];
+    NSNumber *due = @(clockSeconds + seconds);
+    if (!deadlines[due]) deadlines[due] = [NSMutableArray array];
+    [deadlines[due] addObject:[callback copy]];
+}
+
+static void advanceQueueClock(CFTimeInterval seconds) {
+    HARNESS_CHECK(NSThread.isMainThread);
+    CFTimeInterval target = clockSeconds + seconds;
+    while (deadlines.count) {
+        NSNumber *due = [deadlines.allKeys valueForKeyPath:@"@min.self"];
+        if (due.doubleValue > target) break;
+        clockSeconds = due.doubleValue;
+        NSArray *callbacks = deadlines[due];
+        [deadlines removeObjectForKey:due];
+        for (dispatch_block_t callback in callbacks) callback();
+    }
+    clockSeconds = target;
+}
+
 static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from, NSIndexPath *to) {
     SPTPlayerTrack *original = [list trackAt:from];
     NSUInteger moves = player.moves;
     NSInteger history = [list tableView:list.tableView numberOfRowsInSection:0];
     player.delayFetch = YES;
     dropRow(list, from, to);
-    until(@"rejected move's fetch", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(1);
+    HARNESS_CHECK(player.reply);
     player.reply(nil);
     player.reply = nil;
     check(player.moves == moves + 1 && [list trackAt:from] == original &&
@@ -381,7 +409,7 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     dropRow(list, from, to);
     check(player.moves == moves + 1 && [list trackAt:from] == original,
           @"a failed read restores the display without releasing the submitted revision for another move");
-    until(@"failed read's move given up at its deadline", ^BOOL { return [list valueForKey:@"snapshot"] != nil; });
+    advanceQueueClock(4);
     check(player.moves == moves + 1 && [list trackAt:from] == original && ![list valueForKey:@"submittedKey"] &&
           [list valueForKey:@"snapshot"] == player.currentQueue && [list tableView:list.tableView canMoveRowAtIndexPath:from],
           @"after a failed read the deadline reads the queue again and gives the grips back");
@@ -389,14 +417,16 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     [list playerStateDidReport:state];
     dropRow(list, from, to);
     player.delayFetch = YES;
-    until(@"post-drop fetch to withhold", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(1);
+    HARNESS_CHECK(player.reply);
     void (^expired)(id) = player.reply;
     player.reply = nil;
     QueueSnapshot *late = [player.currentQueue copy];
     late.nextTracks = @[];
     state.queueRevision = @"304";
     [list playerStateDidReport:state];
-    until(@"new fetch after missing response expires", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(4);
+    HARNESS_CHECK(player.reply);
     expired(late);
     check(player.moves == moves + 2 && [list trackAt:from] == original &&
           ![list tableView:list.tableView canMoveRowAtIndexPath:from],
@@ -408,9 +438,11 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     check(player.moves == moves + 3 && [list trackAt:to] == original,
           @"editing works again after the retry supplies a fresh snapshot");
     player.delayFetch = YES;
-    until(@"read on unchanged revision", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(1);
+    HARNESS_CHECK(player.reply);
     player.reply = nil; // The read expires with both the revision and the queue still unchanged.
-    until(@"retry on unchanged revision", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(4);
+    HARNESS_CHECK(player.reply);
     player.delayFetch = NO;
     player.reply(player.currentQueue);
     player.reply = nil;
@@ -422,12 +454,14 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     dropRow(list, from, to);
     check(player.moves == moves + 4 && [list valueForKey:@"submittedKey"] && [list trackAt:to] == original,
           @"the rejected move is shown optimistically until its deadline");
-    until(@"rejected move's deadline restores an editable snapshot", ^BOOL { return [list valueForKey:@"snapshot"] != nil; });
+    advanceQueueClock(4.5);
+    HARNESS_CHECK(![list valueForKey:@"snapshot"]);
+    advanceQueueClock(.5);
     check(player.moves == moves + 4 && [list trackAt:from] == original && ![list valueForKey:@"submittedKey"] &&
           [list valueForKey:@"snapshot"] == player.currentQueue && [list tableView:list.tableView canMoveRowAtIndexPath:from],
           @"a move rejected within its revision gets Spotify's order and its grips back after the deadline");
 
-    // Hidden and shown again at once while the move waits (its deadline gone with the suspension): the old queue read
+    // Hidden and shown again while the move waits (its deadline gone with the suspension): the old queue read
     // on the way back is not taken and allows no second move, and the move is given up once its wait is out.
     dropRow(list, from, to);
     UITableView *table = list.tableView;
@@ -436,12 +470,13 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     check(player.moves == moves + 5 && [[list valueForKey:@"submittedKey"] isEqual:waiting] &&
           [[list valueForKey:@"optimisticMove"] boolValue], @"a quick suspension keeps the move waiting");
     NSUInteger fetches = player.fetches;
+    advanceQueueClock(3);
     table.hidden = NO;
     dropRow(list, to, from);
     check(player.fetches == fetches + 1 && player.moves == moves + 5 && [list trackAt:to] == original &&
           [[list valueForKey:@"submittedKey"] isEqual:waiting] && [list valueForKey:@"snapshot"] == nil,
           @"shown again within the wait, the old queue is not taken and a second move is not sent");
-    until(@"suspended move given up after its wait", ^BOOL { return [list valueForKey:@"snapshot"] != nil; });
+    advanceQueueClock(2);
     check(player.moves == moves + 5 && [list trackAt:from] == original && ![list valueForKey:@"submittedKey"] &&
           [list valueForKey:@"snapshot"] == player.currentQueue && [list tableView:table canMoveRowAtIndexPath:from],
           @"once the wait is out the same revision's queue is taken and the grips come back");
@@ -449,8 +484,7 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     // Hidden past the wait: shown again, the same revision's queue is taken at once.
     dropRow(list, from, to);
     table.hidden = YES;
-    NSDate *past = [NSDate dateWithTimeIntervalSinceNow:5.2];
-    while (past.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
+    advanceQueueClock(5.2);
     check(player.moves == moves + 6 && [list valueForKey:@"submittedKey"] && [list valueForKey:@"snapshot"] == nil,
           @"while hidden the move's wait runs out with nothing read");
     fetches = player.fetches;
@@ -839,7 +873,8 @@ static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *pag
           @"the scrolled queue keeps its dropped order, viewport and History before Spotify acknowledges the move");
 
     player.delayFetch = YES;
-    until(@"post-drop fetch before acknowledgement", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(1);
+    HARNESS_CHECK(player.reply);
     player.reply(player.currentQueue);
     player.reply = nil;
     dropRow(list, from, to);

@@ -98,6 +98,10 @@ NSString *SGHarnessOwnTabSymbol(void) {
 }
 
 static BOOL sgJam, sgColorful, sgGlyphs, sgSwiftIcons, sgSearch;
+static NSArray<NSString *> *fixtureArguments;
+NSArray<NSString *> *SGHarnessTabArguments(void) {
+    return fixtureArguments ?: NSProcessInfo.processInfo.arguments;
+}
 static __weak UIView *sgJamStrip;
 
 // `glyphs`: the tabs' icons are Encore's glyph view, SPTEncoreIconView, made at launch (main) on SGHarnessGlyphView with
@@ -463,7 +467,7 @@ static UIView *item(Class cls, NSString *title, NSString *symbol, BOOL active) {
     compact.translatesAutoresizingMaskIntoConstraints = NO;
     [self.bar addSubview:compact];
     // `five` adds a fifth tab, `long` gives two tabs long names, as tabs of the user's own can have.
-    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    NSArray<NSString *> *args = SGHarnessTabArguments();
     BOOL longNames = [args containsObject:@"long"];
     BOOL regular = [args containsObject:@"regular"];
     NSMutableArray<UIView *> *tabs = [NSMutableArray arrayWithArray:@[
@@ -555,7 +559,7 @@ static UIView *item(Class cls, NSString *title, NSString *symbol, BOOL active) {
     UIView *view = self.view;
     view.backgroundColor = UIColor.blackColor;
     // `regular`: a regular width, as on an iPad; `rtl`: right to left.
-    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    NSArray<NSString *> *args = SGHarnessTabArguments();
     if ([args containsObject:@"regular"]) self.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassRegular;
     if ([args containsObject:@"rtl"]) self.traitOverrides.layoutDirection = UITraitEnvironmentLayoutDirectionRightToLeft;
 
@@ -865,7 +869,6 @@ static void runFadeChecks(SGHarnessChrome *chrome) {
     expectFade(chrome, YES, @"bar shown again");
     printf("PASS all fade\n");
     fflush(stdout);
-    exit(0);
 }
 
 // Every title the glass bars show, and whether UIKit cut it short: the width its text needs at the
@@ -946,7 +949,7 @@ static NSArray<NSValue *> *shownPlatters(SGHarnessChrome *chrome) {
 
 static void expectEdges(SGHarnessChrome *chrome, NSString *moment) {
     UIWindow *window = chrome.view.window;
-    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    NSArray<NSString *> *args = SGHarnessTabArguments();
     BOOL spotify = [args containsObject:@"regular"] || [args containsObject:@"rtl"];
     BOOL split = [args containsObject:@"split"] || [args containsObject:@"split2"];
     CGFloat width = window.bounds.size.width;
@@ -1126,6 +1129,7 @@ static NSString *const kWatched[4] = {@"platter", @"glyph", @"split platter", @"
 #pragma mark - what an earlier state leaves
 
 static void after(double seconds, dispatch_block_t block);
+static void settled(SGHarnessChrome *chrome, dispatch_block_t then);
 
 // `states`' verdict: PASS or FAIL and the line, then the end of the run; with `hold`, READY and four seconds first, for a
 // screenshot of what the screen shows either way.
@@ -1158,6 +1162,14 @@ static BOOL stockLit(SGHarnessChrome *chrome, NSString *title) {
     return NO;
 }
 
+static void whenSelected(SGHarnessChrome *chrome, NSString *title, dispatch_block_t then) {
+    HarnessWhen([NSString stringWithFormat:@"Spotify selected %@", title], ^BOOL {
+        return stockLit(chrome, title);
+    }, ^{
+        settled(chrome, then);
+    });
+}
+
 // `states` alone: the bar minimized in a compact width, then the window made regular (an iPad's narrow window widened)
 // with no tab changed: the whole row is back, not the two circles. With `split`: Search, the only split tab, picked on
 // its bar; Home chosen elsewhere (a link or the side drawer: Spotify repaints its labels and tells its container, with no
@@ -1185,31 +1197,30 @@ static void runStates(SGHarnessChrome *chrome) {
     if (!search || apart.items.count != 1) HARNESS_FAIL(@"Search is not alone on a bar of its own: %@", apart.items);
     apart.selectedItem = search;
     [apart.delegate tabBar:apart didSelectItem:search];
-    after(0.5, ^{
-        if (!stockLit(chrome, @"Search")) HARNESS_FAIL(@"picking Search on its bar did not tap Spotify's Search");
+    whenSelected(chrome, @"Search", ^{
         UIView *home = stockItem(chrome, @"Home");
         for (UIGestureRecognizer *r in home.gestureRecognizers) {
             if ([r isKindOfClass:UITapGestureRecognizer.class]) [_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl tapped:(UITapGestureRecognizer *)r];
         }
         [chrome.tabs setSelectedViewController:nil];
-    });
-    after(1.0, ^{
-        UITabBar *main = barHolding(chrome, @"Home");
-        if (![main.selectedItem.accessibilityLabel isEqualToString:@"Home"] || apart.selectedItem) {
-            HARNESS_FAIL(@"Home chosen elsewhere: the main bar selects %@, Search's bar %@", main.selectedItem.accessibilityLabel, apart.selectedItem.accessibilityLabel);
-        }
-        SGRSetTabBarMinimized(YES, NO);
-        [chrome.view layoutIfNeeded];
-        UIView *platter = platterIn(apart);
-        UIWindow *window = chrome.view.window;
-        CGRect circle = [platter convertRect:platter.bounds toView:window];
-        if (!SGRTabBarMinimized() || apart.hidden || !platter) HARNESS_FAIL(@"the bar did not minimize to Search's circle");
-        SGHarnessTap(window, CGPointMake(CGRectGetMidX(circle), CGRectGetMidY(circle)));
-    });
-    after(1.8, ^{
-        BOOL tapped = stockLit(chrome, @"Search");
-        statesVerdict(tapped, [NSString stringWithFormat:@"a finger on Search's circle after Home was chosen elsewhere: Spotify's Search %@, the bar %@",
-                               tapped ? @"tapped" : @"not tapped", SGRTabBarMinimized() ? @"minimized" : @"expanded"]);
+        whenSelected(chrome, @"Home", ^{
+            UITabBar *main = barHolding(chrome, @"Home");
+            if (![main.selectedItem.accessibilityLabel isEqualToString:@"Home"] || apart.selectedItem) {
+                HARNESS_FAIL(@"Home chosen elsewhere: the main bar selects %@, Search's bar %@", main.selectedItem.accessibilityLabel, apart.selectedItem.accessibilityLabel);
+            }
+            SGRSetTabBarMinimized(YES, NO);
+            [chrome.view layoutIfNeeded];
+            UIView *platter = platterIn(apart);
+            UIWindow *window = chrome.view.window;
+            CGRect circle = [platter convertRect:platter.bounds toView:window];
+            if (!SGRTabBarMinimized() || apart.hidden || !platter) HARNESS_FAIL(@"the bar did not minimize to Search's circle");
+            SGHarnessTap(window, CGPointMake(CGRectGetMidX(circle), CGRectGetMidY(circle)));
+            whenSelected(chrome, @"Search", ^{
+                BOOL tapped = stockLit(chrome, @"Search");
+                statesVerdict(tapped, [NSString stringWithFormat:@"a finger on Search's circle after Home was chosen elsewhere: Spotify's Search %@, the bar %@",
+                                       tapped ? @"tapped" : @"not tapped", SGRTabBarMinimized() ? @"minimized" : @"expanded"]);
+            });
+        });
     });
 }
 
@@ -1373,6 +1384,81 @@ static void after(double seconds, dispatch_block_t block) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
 }
 
+static void barReady(SGHarnessChrome *chrome, dispatch_block_t then) {
+    HarnessWhen(@"active tab bar", ^BOOL {
+        UIWindow *window = chrome.view.window;
+        return window.isKeyWindow && window.windowScene.activationState == UISceneActivationStateForegroundActive &&
+               chrome.tabs.bar.layer.presentationLayer && !CGRectIsEmpty(chrome.tabs.bar.bounds);
+    }, then);
+}
+
+static BOOL hasSpring(CALayer *layer) {
+    for (NSString *key in layer.animationKeys)
+        if ([[layer animationForKey:key] isKindOfClass:CASpringAnimation.class]) return YES;
+    for (CALayer *sub in layer.sublayers) if (hasSpring(sub)) return YES;
+    return NO;
+}
+
+static void settled(SGHarnessChrome *chrome, dispatch_block_t then) {
+    HarnessWhen(@"bar and card springs settled", ^BOOL {
+        return !hasSpring(chrome.tabs.bar.layer) && !hasSpring(chrome.npb.layer);
+    }, then);
+}
+
+static void runEdges(SGHarnessChrome *chrome) {
+    expectEdges(chrome, @"at rest");
+    SGRSetTabBarMinimized(YES, NO);
+    [chrome.view layoutIfNeeded];
+    expectEdges(chrome, @"minimized, cut");
+    SGRSetTabBarMinimized(NO, NO);
+    [chrome.view layoutIfNeeded];
+    expectEdges(chrome, @"expanded, cut");
+    SGRSetTabBarMinimized(YES, YES);
+    // Reverse mid-spring, not at the settled position.
+    after(.15, ^{
+        SGRSetTabBarMinimized(NO, YES);
+        settled(chrome, ^{
+            expectEdges(chrome, @"after a minimize turned back");
+            SGRSetTabBarMinimized(YES, YES);
+            dispatch_block_t minimized = ^{
+                settled(chrome, ^{
+                    expectEdges(chrome, @"minimized on the spring");
+                    SGRSetTabBarMinimized(NO, YES);
+                    settled(chrome, ^{
+                        expectEdges(chrome, @"expanded on the spring");
+                        puts("PASS all edges");
+                        exit(0);
+                    });
+                });
+            };
+            if (!sgJam) minimized();
+            else after(.5, ^{
+                [sgJamStrip removeFromSuperview];
+                chrome.npbHeight.constant = 64;
+                [chrome.view layoutIfNeeded];
+                minimized();
+            });
+        });
+    });
+}
+
+static void runFadeFixtures(UIWindow *window, NSArray<NSArray<NSString *> *> *cases, NSUInteger index) {
+    fixtureArguments = cases[index];
+    SGHarnessChrome *chrome = [SGHarnessChrome new];
+    window.rootViewController = chrome;
+    [window makeKeyAndVisible];
+    barReady(chrome, ^{
+        NSLog(@"[harness] fixture %@", [fixtureArguments componentsJoinedByString:@" "]);
+        runFadeChecks(chrome);
+        if (index + 1 == cases.count) {
+            if (cases.count > 1) puts("PASS fade batch");
+            exit(0);
+        }
+        window.rootViewController = nil;
+        dispatch_async(dispatch_get_main_queue(), ^{ runFadeFixtures(window, cases, index + 1); });
+    });
+}
+
 // Resize the bar before moving its stack, as in Spotify's panel layout. Scrub the real
 // animation in both directions, holding each fraction until its presentation tree is sampled.
 static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animation, int step) {
@@ -1425,6 +1511,7 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    self.window.traitOverrides.displayScale = 3;
 #ifdef HARNESS_COMPOSED
     if ([NSProcessInfo.processInfo.arguments containsObject:@"legacy"]) runLegacy(self.window);
     else if ([NSProcessInfo.processInfo.arguments containsObject:@"observation"]) runStockObservation(self.window);
@@ -1432,14 +1519,33 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
     else runLaunch(self.window);
     return;
 #endif
+    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    NSString *mode = args.count > 1 ? args[1] : @"none";
+    BOOL toggle = [mode isEqual:@"fade"] && [args containsObject:@"toggle"] && ![args containsObject:@"mini"];
+    if (toggle) {
+        NSArray *cases = @[args];
+        if ([args containsObject:@"batch"]) {
+            cases = @[@[args[0], @"fade", @"toggle"], @[args[0], @"fade", @"toggle", @"split"],
+                      @[args[0], @"fade", @"toggle", @"regular"]];
+        }
+        runFadeFixtures(self.window, cases, 0);
+        return;
+    }
     SGHarnessChrome *chrome = [SGHarnessChrome new];
     self.window.rootViewController = chrome;
     [self.window makeKeyAndVisible];
 
+    if ([args containsObject:@"edges"]) {
+        barReady(chrome, ^{
+            UITableView *list = (id)chrome.tabs.childViewControllers.firstObject.view;
+            [list scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:29 inSection:0] atScrollPosition:UITableViewScrollPositionBottom animated:NO];
+            settled(chrome, ^{ runEdges(chrome); });
+        });
+        return;
+    }
+
     // What happens, from the launch argument: `none` no message bar, `shown` one sliding in at 1.5 s,
     // `away` one there from the start sliding away at 1.5 s, `cycle` in at 1.5 s and out at 4.5 s.
-    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
-    NSString *mode = args.count > 1 ? args[1] : @"none";
     if ([mode isEqualToString:@"panel"]) {
         after(.5, ^{ samplePanel(chrome, nil, 0); });
         return;
@@ -1574,7 +1680,7 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
         after(1.5, ^{
             if ([args containsObject:@"toggle"]) {
                 runFadeChecks(chrome);
-                return;
+                exit(0);
             }
             expectFade(chrome, ![args containsObject:@"off"], [[args subarrayWithRange:NSMakeRange(1, args.count - 1)] componentsJoinedByString:@" "]);
             printf("READY\n");
@@ -1585,17 +1691,17 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
     }
     // `navsettings`: the Tab bar page over the bar (navsettings.m).
     if ([mode isEqualToString:@"navsettings"]) {
-        after(1.0, ^{ SGHarnessRunNavbarPage(chrome, ^(BOOL on) { expectFade(chrome, on, on ? @"the page's switch on" : @"the page's switch off"); }); });
+        barReady(chrome, ^{ SGHarnessRunNavbarPage(chrome, ^(BOOL on) { expectFade(chrome, on, on ? @"the page's switch on" : @"the page's switch off"); }); });
         return;
     }
     // `symbols`: Apple symbols from the Tab bar page over the bar, a tab of the mod's own on it (navsettings.m).
     if ([mode isEqualToString:@"symbols"]) {
-        after(1.0, ^{ SGHarnessRunSymbols(chrome); });
+        barReady(chrome, ^{ SGHarnessRunSymbols(chrome); });
         return;
     }
     // `search`: Search on the minimized bar's trailing circle (search.m).
     if ([mode isEqualToString:@"search"]) {
-        after(1.0, ^{ SGHarnessRunSearch(chrome.tabs.bar); });
+        barReady(chrome, ^{ SGHarnessRunSearch(chrome.tabs.bar); });
         return;
     }
     // `glass`: the listener's glass on the bars and the card (runGlass).
@@ -1605,7 +1711,7 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
     }
     // `states`: what an earlier state leaves on the bar (runStates).
     if ([mode isEqualToString:@"states"]) {
-        after(1.0, ^{ runStates(chrome); });
+        barReady(chrome, ^{ settled(chrome, ^{ runStates(chrome); }); });
         return;
     }
     // `jam`: in a Jam from the start, and out of it at 3.5 s.
@@ -1775,62 +1881,13 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
             }
         });
     }
-    // `edges` (after `none`, `split`, `split2` or `jam`, with `regular` or `rtl` for Spotify's own edges): the card's
-    // sides at rest, minimized and expanded with no animation, after a minimize turned back mid-spring, and minimized
-    // and expanded on the spring. In `jam` the strip leaves at 3.5 s, so the spring's minimize docks the card.
-    if ([args containsObject:@"edges"]) {
-        after(1.5, ^{
-            expectEdges(chrome, @"at rest");
-            SGRSetTabBarMinimized(YES, NO);
-            [chrome.view layoutIfNeeded];
-            expectEdges(chrome, @"minimized, cut");
-            SGRSetTabBarMinimized(NO, NO);
-            [chrome.view layoutIfNeeded];
-            expectEdges(chrome, @"expanded, cut");
-            SGRSetTabBarMinimized(YES, YES);
-        });
-        after(1.65, ^{ SGRSetTabBarMinimized(NO, YES); });
-        after(3.0, ^{
-            expectEdges(chrome, @"after a minimize turned back");
-            SGRSetTabBarMinimized(YES, YES);
-        });
-        after(4.4, ^{
-            expectEdges(chrome, @"minimized on the spring");
-            SGRSetTabBarMinimized(NO, YES);
-        });
-        after(5.8, ^{
-            expectEdges(chrome, @"expanded on the spring");
-            printf("PASS all edges\n");
-            fflush(stdout);
-            exit(0);
-        });
-    }
     // `glyphs`: Home selected at launch, its view holding its filled icon. Search picked, then Home again, the bar
     // minimized and expanded on the spring, and Home's view handed another icon: the selected tab shows the filled
     // glyph and every other one its outline throughout.
     if ([mode isEqualToString:@"glyphs"]) {
-        static NSData *circle;
-        after(1.0, ^{
-            expectGlyphs(chrome, @"at launch", 0);
-            pickTab(chrome, 1);
-        });
-        after(1.8, ^{
-            expectGlyphs(chrome, @"after Search", 1);
-            pickTab(chrome, 0);
-        });
-        after(2.6, ^{
-            expectGlyphs(chrome, @"after Home", 0);
-            SGRSetTabBarMinimized(YES, YES);
-        });
-        after(3.8, ^{
-            UITabBar *bar = systemBarIn(chrome.tabs.bar);
-            if (!SGRTabBarMinimized() || bar.items.count != 1) HARNESS_FAIL(@"the bar did not minimize to one circle");
-            expectGlyphs(chrome, @"minimized", 0);
-            SGRSetTabBarMinimized(NO, YES);
-        });
-        after(5.0, ^{
+        dispatch_block_t replaceIcon = ^{
             expectGlyphs(chrome, @"expanded", 0);
-            circle = UIImagePNGRepresentation(systemBarIn(chrome.tabs.bar).items.firstObject.image);
+            NSData *circle = UIImagePNGRepresentation(systemBarIn(chrome.tabs.bar).items.firstObject.image);
             // The same view, another icon: Home's selected, so its filled one.
             for (UIView *sub in stockItem(chrome, @"Home").subviews) {
                 if (![sub isKindOfClass:SGHarnessGlyphView.class]) continue;
@@ -1840,20 +1897,42 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
             }
             [chrome.tabs.bar setNeedsLayout];
             [chrome.tabs.bar layoutIfNeeded];
+            settled(chrome, ^{
+                expectGlyphs(chrome, @"Home's icon replaced", 0);
+                pickTab(chrome, 1);
+                whenSelected(chrome, @"Search", ^{
+                    expectGlyphs(chrome, @"after Search, Home's icon replaced", 1);
+                    if ([circle isEqual:UIImagePNGRepresentation(systemBarIn(chrome.tabs.bar).items.firstObject.image)]) {
+                        HARNESS_FAIL(@"Home still shows the icon it had before its view was handed another");
+                    }
+                    printf("PASS all glyphs\n");
+                    fflush(stdout);
+                    exit(0);
+                });
+            });
+        };
+        barReady(chrome, ^{
+            whenSelected(chrome, @"Home", ^{
+                expectGlyphs(chrome, @"at launch", 0);
+                pickTab(chrome, 1);
+                whenSelected(chrome, @"Search", ^{
+                    expectGlyphs(chrome, @"after Search", 1);
+                    pickTab(chrome, 0);
+                    whenSelected(chrome, @"Home", ^{
+                        expectGlyphs(chrome, @"after Home", 0);
+                        SGRSetTabBarMinimized(YES, YES);
+                        settled(chrome, ^{
+                            UITabBar *bar = systemBarIn(chrome.tabs.bar);
+                            if (!SGRTabBarMinimized() || bar.items.count != 1) HARNESS_FAIL(@"the bar did not minimize to one circle");
+                            expectGlyphs(chrome, @"minimized", 0);
+                            SGRSetTabBarMinimized(NO, YES);
+                            settled(chrome, replaceIcon);
+                        });
+                    });
+                });
+            });
         });
-        after(5.5, ^{
-            expectGlyphs(chrome, @"Home's icon replaced", 0);
-            pickTab(chrome, 1);
-        });
-        after(6.3, ^{
-            expectGlyphs(chrome, @"after Search, Home's icon replaced", 1);
-            if ([circle isEqual:UIImagePNGRepresentation(systemBarIn(chrome.tabs.bar).items.firstObject.image)]) {
-                HARNESS_FAIL(@"Home still shows the icon it had before its view was handed another");
-            }
-            printf("PASS all glyphs\n");
-            fflush(stdout);
-            exit(0);
-        });
+        return;
     }
     // `lit`: Library stands in for a tab of the mod's own whose page is up at 2 s, while Spotify still paints
     // Home white: the glass bar selects Library. Home picked at 3.5 s takes the light back.

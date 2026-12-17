@@ -213,24 +213,24 @@
     _groups = [self musicGroups];
     _movedRow = YES;
     _submittedKey = _reportedKey.firstObject;
-    _submittedUntil = CACurrentMediaTime() + kSubmittedWait;
+    _submittedUntil = queueNow() + kSubmittedWait;
     _optimisticMove = YES;
     _snapshot = nil;
     _signature = [self signature];
     NSArray *submitted = _reportedKey;
     NSUInteger generation = _fetchGeneration;
-    CFTimeInterval sendStart = CACurrentMediaTime();
+    CFTimeInterval sendStart = queueNow();
     NSUInteger drag = _dragGeneration;
     sendMove(_dragPlayer, snapshot, next);
     SGLog(@"redesign queue: drag %tu sent %lu songs to come, setQueue took %.0f ms", drag, (unsigned long)next.count,
-          (CACurrentMediaTime() - sendStart) * 1000);
+          (queueNow() - sendStart) * 1000);
     // A queue command can be rejected without changing the reported revision. Reconcile from a fresh
     // Spotify snapshot in that case too. Until it arrives the grips stay drawn but no lift has a write base.
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    queueAfter(kPostMoveDelay, ^{
         [weakSelf logDrag:drag event:@"post-move sample"];
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    queueAfter(kPostMoveDelay, ^{
         typeof(self) self = weakSelf;
         if (self && self->_fetchGeneration == generation && !self->_fetching &&
             self->_submittedKey == submitted.firstObject && self->_reportedKey == submitted) [self refreshQueue];
