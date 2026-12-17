@@ -511,6 +511,8 @@
 "settings.appearance.glass_tint.title" = "유리 색조";
 "settings.appearance.glass_touch.subtitle" = "손가락이 닿으면 유리가 반응합니다. 버튼은 어느 쪽이든 그대로 작동합니다";
 "settings.appearance.glass_touch.title" = "유리 터치 반응";
+"settings.appearance.header_buttons.flat" = "플랫";
+"settings.appearance.header_buttons.title" = "헤더 동작 버튼";
 "settings.appearance.saved_mark.dot" = "점";
 "settings.appearance.saved_mark.heart" = "하트";
 "settings.appearance.saved_mark.plain_checkmark" = "단순 체크표시";

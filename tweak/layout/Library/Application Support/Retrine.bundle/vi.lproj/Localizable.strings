@@ -395,6 +395,8 @@
 "settings.appearance.glass_tint.title" = "Sắc thái kính";
 "settings.appearance.glass_touch.subtitle" = "Kính phản hồi dưới ngón tay bạn. Nút vẫn hoạt động dù bật hay tắt";
 "settings.appearance.glass_touch.title" = "Phản hồi chạm của kính";
+"settings.appearance.header_buttons.flat" = "Phẳng";
+"settings.appearance.header_buttons.title" = "Nút thao tác ở đầu trang";
 "settings.appearance.hide_explicit.subtitle" = "Ẩn nhãn E mà không thay đổi giới hạn nội dung hay VoiceOver";
 "settings.appearance.hide_explicit.title" = "Ẩn nhãn nội dung nhạy cảm";
 "settings.appearance.intro" = "Nhãn nội dung nhạy cảm áp dụng ngay. Khởi động lại Spotify để áp dụng Dấu đã lưu và một số thay đổi về màu sắc, bố cục.";

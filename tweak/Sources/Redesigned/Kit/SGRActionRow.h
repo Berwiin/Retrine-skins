@@ -89,10 +89,11 @@ static inline UIImage *SGRCutOutMask(UIView *view, CGRect shape, UIImageView *gl
 // firing it, for a control the row cannot reach: the album page's shuffle floats over the page rather
 // than scrolling with its header, so it is left where it is, concealed, and this stands in for it.
 @interface SGRMirrorButton : UIControl
+- (void)setFlat:(BOOL)flat;
 @property (nonatomic, copy) NSString *menuLayoutKey;
 @property (nonatomic, copy) NSString *menuURI;
 @property (nonatomic, weak, readonly) UIView *source;
-// Drawn, in white, when Spotify's button has no image view to copy (a glyph it draws itself).
+// Used for shuffle when its indicator reports state, or when there is no image to copy.
 @property (nonatomic, strong) UIImage *fallbackGlyph;
 // The color to draw the mirrored glyph in, whatever color Spotify drew it. nil, the default, keeps
 // Spotify's -- which is what a glyph that says something by its color needs (shuffle turns the accent
@@ -117,8 +118,7 @@ static inline UIImage *SGRCutOutMask(UIView *view, CGRect shape, UIImageView *gl
 // Spotify's download button (SGRDownload.h) is drawn by Lottie, with nothing to copy: for it the button
 // draws the state Spotify reports instead -- the arrow, a ring filling up, the downloaded glyph -- and reads
 // it again while it is on screen, twice a second while a download runs, since nothing Spotify does then
-// lays out anything the page hears. So is the add-to button, drawn as a plus or, saved, a fixed 22pt disc in the
-// accent color with a dark check, as downloaded is.
+// lays out anything the page hears. So is the add-to button, drawn as a plus or, saved, an accent checkmark.
 - (void)feedFrom:(UIView *)source;
 @end
 

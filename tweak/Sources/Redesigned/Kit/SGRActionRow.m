@@ -454,6 +454,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
 }
 
 @implementation SGRMirrorButton {
+    UIView *_flatCircle;
     UIImageView *_glyph;
     __weak UIImageView *_watchedGlyph;
     // Spotify's own image, as it was taken: what the copy is compared against, since a copy re-rendered as
@@ -494,6 +495,26 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     return self;
 }
 
+- (void)setFlat:(BOOL)flat {
+    if (flat == (_flatCircle != nil)) return;
+    if (flat) {
+        UIView *glass = objc_getAssociatedObject(self, &kMirrorGlassKey);
+        SGGlassDetachTouch(glass);
+        [glass removeFromSuperview];
+        objc_setAssociatedObject(self, &kMirrorGlassKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        CGFloat side = SGRGlassCircleSize;
+        _flatCircle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, side, side)];
+        _flatCircle.backgroundColor = [UIColor colorWithWhite:0.18 alpha:1];
+        _flatCircle.layer.cornerRadius = side / 2;
+        _flatCircle.userInteractionEnabled = NO;
+        [self insertSubview:_flatCircle atIndex:0];
+    } else {
+        [_flatCircle removeFromSuperview];
+        _flatCircle = nil;
+    }
+    [self setNeedsLayout];
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
@@ -501,7 +522,11 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     if (_downloadPaused) [self sgr_updateDownloadTimer];
     CGFloat reach = self.sgr_glassReach;
     BOOL pending = self.readState && _stateShown < 0;
-    if (pending || reach < 0) {
+    if (_flatCircle) {
+        _flatCircle.hidden = pending;
+        if (pending) return;
+        _flatCircle.center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
+    } else if (pending || reach < 0) {
         UIView *glass = objc_getAssociatedObject(self, &kMirrorGlassKey);
         SGGlassDetachTouch(glass);
         glass.hidden = YES;
@@ -617,32 +642,6 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     return YES;
 }
 
-// The add-to button's saved state, as downloaded is drawn (SGRDownload.m): a fixed 22pt disc in the accent color with a
-// dark check, in the middle of the glyph's canvas. Drawn into a bitmap, which the glyph's tint leaves alone; drawn again
-// only when the accent resolves to another color (the accent is a live token, one color object for every color it takes).
-static const CGFloat kSavedDisc = 22, kSavedCheck = 11;
-static UIImage *savedDisc(void) {
-    static UIImage *disc;
-    static CGFloat drawnIn[4];
-    UIColor *accent = [SGRAccent() resolvedColorWithTraitCollection:UITraitCollection.currentTraitCollection];
-    CGFloat rgba[4];
-    [accent getRed:&rgba[0] green:&rgba[1] blue:&rgba[2] alpha:&rgba[3]];
-    if (disc && !memcmp(rgba, drawnIn, sizeof rgba)) return disc;
-    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:kSavedCheck weight:UIImageSymbolWeightBold];
-    UIImage *check = [[UIImage systemImageNamed:@"checkmark" withConfiguration:config] imageWithTintColor:UIColor.blackColor
-                                                                                             renderingMode:UIImageRenderingModeAlwaysOriginal];
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kMirrorGlyph, kMirrorGlyph)];
-    disc = [[renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        CGFloat inset = (kMirrorGlyph - kSavedDisc) / 2;
-        [accent setFill];
-        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(inset, inset, kSavedDisc, kSavedDisc)] fill];
-        CGSize size = check.size;
-        [check drawAtPoint:CGPointMake((kMirrorGlyph - size.width) / 2, (kMirrorGlyph - size.height) / 2)];
-    }] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
-    memcpy(drawnIn, rgba, sizeof rgba);
-    return disc;
-}
-
 // The source may replace its artwork without changing state.
 - (void)sgr_showOn:(BOOL)on image:(UIImage *)image tint:(UIColor *)tint source:(UIView *)source {
     if (_stateShown == on && ![_glyph.image isEqual:image]) _glyph.image = image;
@@ -652,14 +651,18 @@ static UIImage *savedDisc(void) {
         _stateShown = on;
         _takenGlyph = nil;
         _glyph.hidden = NO;
-        if (animated && image.isSymbolImage && _glyph.image.isSymbolImage) {
-            if (@available(iOS 17.0, *)) [_glyph setSymbolImage:image withContentTransition:[NSSymbolReplaceContentTransition replaceDownUpTransition]];
-            else _glyph.image = image;
-        } else if (animated) {
-            [UIView transitionWithView:_glyph duration:SGRCrossfade options:UIViewAnimationOptionTransitionCrossDissolve
-                            animations:^{ self->_glyph.image = image; } completion:nil];
-        } else {
+        if (!animated) {
             _glyph.image = image;
+        } else {
+            BOOL replaced = NO;
+            if (@available(iOS 17.0, *)) {
+                if (image.isSymbolImage && _glyph.image.isSymbolImage) {
+                    [_glyph setSymbolImage:image withContentTransition:[NSSymbolReplaceContentTransition replaceDownUpTransition]];
+                    replaced = YES;
+                }
+            }
+            if (!replaced) [UIView transitionWithView:_glyph duration:SGRCrossfade options:UIViewAnimationOptionTransitionCrossDissolve
+                                            animations:^{ self->_glyph.image = image; } completion:nil];
         }
         if (first) [self setNeedsLayout];
     }
@@ -687,7 +690,9 @@ static UIImage *savedDisc(void) {
         _stateShown = -1;
         return NO;
     }
-    [self sgr_showOn:added image:added ? savedDisc() : [UIImage systemImageNamed:@"plus"] tint:nil source:source];
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightSemibold];
+    [self sgr_showOn:added image:[UIImage systemImageNamed:added ? @"checkmark" : @"plus" withConfiguration:config]
+                tint:nil source:source];
     return YES;
 }
 
@@ -788,8 +793,6 @@ static UIImage *savedDisc(void) {
     _downloadTimer.tolerance = interval * 0.2;
 }
 
-// The glyph is taken as Spotify drew it, color and all: the shuffle button turns its own glyph the accent
-// color while shuffle is on, and a copy rendered as a template would lose that.
 - (void)feedFrom:(UIView *)source {
     if (_source != source || !source) {
         _stateShown = -1;
@@ -847,13 +850,12 @@ static UIImage *savedDisc(void) {
     BOOL on = self.onGlyphColor && indicatorOn(source, &hasDot);
     UIColor *ownColor = !self.onGlyphColor ? self.glyphColor
                       : hasDot ? (on ? self.onGlyphColor : self.glyphColor ?: SGRPrimary()) : nil;
-    if (glyph.image && (_takenGlyph != glyph.image || (ownColor != nil) != (_glyph.image.renderingMode == UIImageRenderingModeAlwaysTemplate))) {
+    if ((hasDot || !glyph) && self.fallbackGlyph) {
+        _takenGlyph = nil;
+        if (_glyph.image != self.fallbackGlyph) _glyph.image = self.fallbackGlyph;
+    } else if (glyph.image && (_takenGlyph != glyph.image || (ownColor != nil) != (_glyph.image.renderingMode == UIImageRenderingModeAlwaysTemplate))) {
         _takenGlyph = glyph.image;
         _glyph.image = ownColor ? [glyph.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] : glyph.image;
-    }
-    if (!glyph && self.fallbackGlyph && _glyph.image != self.fallbackGlyph) {
-        _takenGlyph = nil;
-        _glyph.image = self.fallbackGlyph;
     }
     UIColor *tint = ownColor ?: (glyph ? glyph.tintColor : SGRPrimary());
     if (tint && ![_glyph.tintColor isEqual:tint]) {

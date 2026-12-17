@@ -5,6 +5,7 @@
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRGlass.h"
+#import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "../harness-fail.h"
 
@@ -251,6 +252,16 @@ int main(void) {
         }
         [NSNotificationCenter.defaultCenter removeObserver:token];
         expect([observed isEqual:@[@NO,@YES]], @"playing track notifications immediately expose the saved off and on states");
+        SGModRow *buttons = named([redesignSections.lastObject rows], @"Header action buttons");
+        expect(!named(native, buttons.title) && [buttons.menu isEqual:@[@"Glass", @"Flat"]] && [buttons.value() isEqual:@"Glass"],
+               @"redesigned header buttons default to Glass");
+        [observed removeAllObjects];
+        token = [NSNotificationCenter.defaultCenter addObserverForName:SGRHeaderButtonsDidChangeNotification object:nil queue:nil
+            usingBlock:^(NSNotification *note) { [observed addObject:buttons.value()]; }];
+        buttons.chosen(1);
+        buttons.chosen(0);
+        [NSNotificationCenter.defaultCenter removeObserver:token];
+        expect([observed isEqual:@[@"Flat", @"Glass"]], @"visible headers can read the new style immediately");
         expect([mode.menu isEqual:@[@"Picked", @"Automatic"]], @"exact automatic choices");
         expect([mode.value() isEqualToString:@"Picked"], @"Picked is the default");
         mode.chosen(1);

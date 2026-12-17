@@ -473,6 +473,8 @@
 "settings.appearance.glass_tint.title" = "Оттенок стекла";
 "settings.appearance.glass_touch.subtitle" = "Стекло слегка прогибается под пальцем. Кнопка срабатывает в любом случае";
 "settings.appearance.glass_touch.title" = "Отклик стекла на касание";
+"settings.appearance.header_buttons.flat" = "Плоские";
+"settings.appearance.header_buttons.title" = "Кнопки действий в шапке";
 "settings.appearance.hide_explicit.subtitle" = "Скрывать значок E без изменения ограничений контента и VoiceOver";
 "settings.appearance.hide_explicit.title" = "Скрыть метку Explicit";
 "settings.appearance.intro" = "Метка Explicit применяется сразу. Для применения метки сохранённых треков и некоторых изменений цвета и макета перезапустите Spotify.";

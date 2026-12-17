@@ -296,11 +296,20 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     _play = [[SGRPlayCapsule alloc] initWithFrame:CGRectZero];
     [self sgr_fillPlay];
     _trailing = [[SGRMirrorButton alloc] initWithFrame:CGRectZero];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_refreshButtons:)
+                                              name:SGRHeaderButtonsDidChangeNotification object:nil];
+    [self sgr_refreshButtons:nil];
     for (UIView *button in @[_shuffle, _play, _trailing]) {
         button.hidden = YES;
         [self addSubview:button];
     }
     return self;
+}
+
+- (void)sgr_refreshButtons:(NSNotification *)note {
+    BOOL flat = SGFlag(SGRKeyFlatHeaderButtons, NO);
+    [_shuffle setFlat:flat];
+    [_trailing setFlat:flat];
 }
 
 - (BOOL)sgr_coverBeside { return _beside; }

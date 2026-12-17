@@ -473,6 +473,8 @@
 "settings.appearance.glass_tint.title" = "玻璃色调";
 "settings.appearance.glass_touch.subtitle" = "玻璃会随指尖按压而形变，按钮照常可用。";
 "settings.appearance.glass_touch.title" = "玻璃触控响应";
+"settings.appearance.header_buttons.flat" = "扁平";
+"settings.appearance.header_buttons.title" = "页首操作按钮";
 "settings.appearance.hide_explicit.subtitle" = "隐藏 E 标记，不更改内容限制或旁白";
 "settings.appearance.hide_explicit.title" = "隐藏露骨内容徽章";
 "settings.appearance.intro" = "露骨内容徽章立即生效。重启 Spotify 以应用“已保存”标记以及部分颜色和布局更改。";

@@ -473,6 +473,8 @@
 "settings.appearance.glass_tint.title" = "Tinte de cristal";
 "settings.appearance.glass_touch.subtitle" = "El cristal cede bajo tu dedo. El botón funciona de ambas formas";
 "settings.appearance.glass_touch.title" = "Respuesta táctil del cristal";
+"settings.appearance.header_buttons.flat" = "Plano";
+"settings.appearance.header_buttons.title" = "Botones de acción del encabezado";
 "settings.appearance.hide_explicit.subtitle" = "Oculta la marca E, sin cambiar restricciones de contenido ni VoiceOver";
 "settings.appearance.hide_explicit.title" = "Ocultar etiqueta explícita";
 "settings.appearance.intro" = "La etiqueta explícita se aplica al instante. Reinicia Spotify para aplicar la marca de guardado y algunos cambios de color y diseño.";

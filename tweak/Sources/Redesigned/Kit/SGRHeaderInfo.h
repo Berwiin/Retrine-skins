@@ -32,6 +32,8 @@ BOOL SGRPageFullCover(NSString *key);
 // Read at launch. Play's glyph and word in the color the page hands over (on unless switched off), else the accent;
 // the capsule stays white either way.
 #define SGRKeyPlayInPageColour @"spotifyglass.redesign.playInPageColour"
+#define SGRKeyFlatHeaderButtons @"spotifyglass.redesign.pages.flatHeaderButtons"
+#define SGRHeaderButtonsDidChangeNotification @"SGRHeaderButtonsDidChange"
 // SGRScrolledTitle.x: Spotify's small navigation title on content pages. On by default, live.
 #define SGRKeyPageTitleWhenScrolled @"spotifyglass.redesign.pageTitleWhenScrolled"
 // The artist page's Play round, its glyph alone (off unless switched on): Artist/ArtistHeader.x sets roundPlay.
