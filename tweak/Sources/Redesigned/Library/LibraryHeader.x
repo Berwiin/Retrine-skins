@@ -3,7 +3,7 @@
 // that opens the side drawer at the trailing edge. Neither the soft scroll edge nor the translucent scrim
 // hides the sort row through gaps between the chips, so the root backs them with the page surface.
 //
-// The filter chips under the row stay Spotify's, untouched. They were taken out when the redesign was first
+// The filter chips under the row stay Spotify's. They were taken out when the redesign was first
 // built and the header closed up by the 49pt they left, and sorting a library turned out to be something the
 // page cannot do without (issue #20). Spotify already draws them on the system's own glass
 // (Reprise_LiquidGlassKit.LiquidGlass.ChipGlassView, trees/clean/library/03.txt:1210), so they belong here as
@@ -528,16 +528,23 @@ static void backRootChips(UIView *header, UIView *filters) {
         backing = [CALayer layer];
         backing.backgroundColor = UIColor.blackColor.CGColor;
         backing.zPosition = -1;
+        CALayer *divider = [CALayer layer];
+        divider.backgroundColor = SGRHairline().CGColor;
+        [backing addSublayer:divider];
         [header.layer insertSublayer:backing atIndex:0];
         objc_setAssociatedObject(header, &kBackingKey, backing, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGRect frame = header.bounds;
     frame.size.height = CGRectGetMaxY(SGFrameIn(filters, header)) - CGRectGetMinY(frame);
-    if (backing.hidden || !CGRectEqualToRect(backing.frame, frame)) {
+    CALayer *divider = backing.sublayers.firstObject;
+    CGFloat pixel = 1 / MAX(1, header.traitCollection.displayScale);
+    CGRect edge = CGRectMake(SGRSideMargin, frame.size.height - pixel, MAX(0, frame.size.width - 2 * SGRSideMargin), pixel);
+    if (backing.hidden || !CGRectEqualToRect(backing.frame, frame) || !CGRectEqualToRect(divider.frame, edge)) {
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         backing.hidden = NO;
         backing.frame = frame;
+        divider.frame = edge;
         [CATransaction commit];
     }
     SGRLibraryWatchFilterChanges(filters);

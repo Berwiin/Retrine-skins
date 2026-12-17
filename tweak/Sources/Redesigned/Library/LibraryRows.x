@@ -6,7 +6,7 @@
 // id=Artwork.Row.Library 64x64 r=4 and, 12pt after it, the title over its kind and its owner -- or a
 // 112.67x161.33 card, id=Components.UI.CardLibrary, over id=Components.UI.CardLibrary.Artwork r=4.
 //
-// Two things are changed, both of them the Music app's library. The artwork takes the Kit's radius for its
+// The artwork takes the Kit's radius for its
 // size with continuous corners, Spotify's 4pt being the square corner of its own look; an artist's picture
 // already carries a radius half its side and is left the circle it is (r=32 in the trees, 2 of the 90 rows
 // recorded). And a hairline runs between the rows from the text's leading edge, which is where a library list
@@ -26,18 +26,21 @@ static char kThumbKey, kCoverKey, kLineKey;
 static char kActionThumbKey, kActionGlassKey, kActionFillsKey;
 static const CGFloat kActionSide = 64;
 
-static BOOL actionThumb(UIView *cell, UIView *thumb) {
-    if (!CGSizeEqualToSize(thumb.bounds.size, CGSizeMake(kActionSide, kActionSide))) return NO;
-    for (UIView *v = thumb.superview; v && v != cell.superview; v = v.superview) {
-        NSString *row = v.accessibilityIdentifier;
-        if ([row isEqual:@"AddArtist.Row.Library"] || [row isEqual:@"AddPodcast.Row.Library"] ||
-            [row isEqual:@"AddEvent.Row.Library"] || [row isEqual:@"ImportMusic.Row.Library"]) return YES;
+static UIView *itemAround(UIView *cell, UIView *art) {
+    for (UIView *v = art.superview; v && v != cell.superview; v = v.superview) {
+        NSString *name = v.accessibilityIdentifier;
+        if ([name hasSuffix:@".Row.Library"] || [name isEqual:@"Components.UI.CardLibrary"]) return v;
     }
-    return NO;
+    return nil;
+}
+
+static BOOL actionRow(NSString *row) {
+    return [row isEqual:@"AddArtist.Row.Library"] || [row isEqual:@"AddPodcast.Row.Library"] ||
+           [row isEqual:@"AddEvent.Row.Library"] || [row isEqual:@"ImportMusic.Row.Library"];
 }
 
 // Clear only the fill, not its view: an Encore image view draws the action glyph in that same layer.
-static void actionFill(NSMapTable *saved, UIView *view, BOOL clear) {
+static void nativeFill(NSMapTable *saved, UIView *view, BOOL clear) {
     static UIColor *marker;
     if (!marker) {
         CGColorRef transparent = CGColorCreateGenericRGB(0, 0, 0, 0);
@@ -71,7 +74,7 @@ static void actionGlass(UIView *cell, UIView *thumb) {
         if (previous) {
             objc_setAssociatedObject(previous, &kActionGlassKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             NSMapTable *saved = objc_getAssociatedObject(previous, &kActionFillsKey);
-            for (UIView *v in saved.keyEnumerator.allObjects) actionFill(saved, v, NO);
+            for (UIView *v in saved.keyEnumerator.allObjects) nativeFill(saved, v, NO);
             objc_setAssociatedObject(previous, &kActionFillsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         objc_setAssociatedObject(cell, &kActionThumbKey, thumb, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -83,13 +86,13 @@ static void actionGlass(UIView *cell, UIView *thumb) {
         objc_setAssociatedObject(thumb, &kActionFillsKey, saved, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     for (UIView *v in saved.keyEnumerator.allObjects)
-        if (v != thumb && (v.superview != thumb || !CGSizeEqualToSize(v.bounds.size, thumb.bounds.size))) actionFill(saved, v, NO);
-    actionFill(saved, thumb, YES);
+        if (v != thumb && (v.superview != thumb || !CGSizeEqualToSize(v.bounds.size, thumb.bounds.size))) nativeFill(saved, v, NO);
+    nativeFill(saved, thumb, YES);
     UIView *pane = SGRGlassInside(thumb, &kActionGlassKey, kActionSide);
     if (pane.layer.cornerRadius != thumb.layer.cornerRadius) SGShapeGlass(pane, thumb.layer.cornerRadius, NO);
     for (UIView *v in thumb.subviews) {
         if (v != pane && CGSizeEqualToSize(v.bounds.size, thumb.bounds.size) &&
-            ([v isMemberOfClass:UIView.class] || SGClassEndsWith(v.class, @"EncoreImageView"))) actionFill(saved, v, YES);
+            ([v isMemberOfClass:UIView.class] || SGClassEndsWith(v.class, @"EncoreImageView"))) nativeFill(saved, v, YES);
     }
 }
 
@@ -102,6 +105,129 @@ static void roundCorners(UIView *artwork, CGFloat radius) {
     if (layer.cornerRadius != radius) layer.cornerRadius = radius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
+}
+
+static char kDetailsKey, kGroupKey, kRowWatchKey, kPinWatchKey;
+static const CGFloat kStatusSide = 12;
+
+@interface SGRLibraryDetail : NSObject
+@property(nonatomic, strong) UIColor *color, *appliedColor;
+@property(nonatomic, strong) UIFont *font, *appliedFont;
+@property(nonatomic) CGAffineTransform scale;
+@property(nonatomic, strong) UIImage *image, *appliedImage;
+@end
+@implementation SGRLibraryDetail
+@end
+
+static void restoreDetail(UIView *view, SGRLibraryDetail *detail) {
+    if (detail.appliedFont) {
+        UILabel *label = (UILabel *)view;
+        if ([label.font isEqual:detail.appliedFont]) label.font = detail.font;
+        if ([label.textColor isEqual:detail.appliedColor]) label.textColor = detail.color;
+    } else {
+        if ([view.tintColor isEqual:detail.appliedColor]) view.tintColor = detail.color;
+        if (detail.appliedImage && ((UIImageView *)view).image == detail.appliedImage) ((UIImageView *)view).image = detail.image;
+        if (CGAffineTransformEqualToTransform(view.transform, detail.scale)) view.transform = CGAffineTransformIdentity;
+    }
+}
+
+// The status stack carries the second Encore line, even when all its icons are hidden.
+static UIView *styleDetails(UIView *cell, UIView *item) {
+    NSMapTable<UIView *, SGRLibraryDetail *> *saved = objc_getAssociatedObject(cell, &kDetailsKey);
+    NSMutableArray<UIView *> *details = [NSMutableArray array];
+    __block UIView *pinIcon = nil;
+    __block UILabel *title = nil, *metadata = nil;
+    if (item) SGForEachView(item, ^(UIView *v) {
+        NSString *name = v.accessibilityIdentifier;
+        if ([name isEqual:@"Encore.Label-internal"] && [v isKindOfClass:UILabel.class] && SGShownUnder(v, item)) {
+            if (!title) title = (UILabel *)v;
+            else if (!metadata) metadata = (UILabel *)v;
+            return;
+        }
+        BOOL pin = [name isEqual:@"Components.UI.PinIcon"];
+        if (pin) pinIcon = v;
+        BOOL download = [name isEqual:@"Components.UI.DownloadIcon"];
+        if (!pin && !download && !SGClassEndsWith(v.class, @"PlayingIndicatorView")) return;
+        if (!SGShownUnder(v, item) || v.alpha == 0) return;
+        if (download && [v.subviews.firstObject isKindOfClass:UIImageView.class] && !v.subviews.firstObject.hidden)
+            v = v.subviews.firstObject;
+        if (!CGRectIsEmpty(v.bounds)) [details addObject:v];
+    });
+    if (metadata) [details addObject:metadata];
+    for (UIView *view in saved.keyEnumerator.allObjects) {
+        if ([details containsObject:view]) continue;
+        restoreDetail(view, [saved objectForKey:view]);
+        [saved removeObjectForKey:view];
+    }
+    if (!details.count) {
+        if (saved) objc_setAssociatedObject(cell, &kDetailsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return pinIcon;
+    }
+    if (!saved) {
+        saved = NSMapTable.weakToStrongObjectsMapTable;
+        objc_setAssociatedObject(cell, &kDetailsKey, saved, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    for (UIView *view in details) {
+        SGRLibraryDetail *detail = [saved objectForKey:view];
+        if (!detail) {
+            detail = [SGRLibraryDetail new];
+            [saved setObject:detail forKey:view];
+        }
+        if (view == metadata) {
+            if (![metadata.font isEqual:detail.appliedFont]) detail.font = metadata.font;
+            if (![metadata.textColor isEqual:detail.appliedColor]) detail.color = metadata.textColor;
+            detail.appliedFont = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraExtraExtraLarge);
+            detail.appliedColor = SGRSecondary();
+            if (![metadata.font isEqual:detail.appliedFont]) metadata.font = detail.appliedFont;
+            if (![metadata.textColor isEqual:detail.appliedColor]) metadata.textColor = detail.appliedColor;
+        } else {
+            if (![view.tintColor isEqual:detail.appliedColor]) detail.color = view.tintColor;
+            detail.appliedColor = SGRAccent();
+            if (![view.tintColor isEqual:detail.appliedColor]) view.tintColor = detail.appliedColor;
+            BOOL playing = SGClassEndsWith(view.class, @"PlayingIndicatorView");
+            if (playing && view.layer.animationKeys.count) continue;
+            if ([view isKindOfClass:UIImageView.class]) {
+                UIImageView *icon = (id)view;
+                if (icon.image != detail.appliedImage && icon.image.renderingMode != UIImageRenderingModeAlwaysTemplate) {
+                    detail.image = icon.image;
+                    detail.appliedImage = [icon.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+                    icon.image = detail.appliedImage;
+                }
+            }
+            if (CGAffineTransformIsIdentity(view.transform) || CGAffineTransformEqualToTransform(view.transform, detail.scale)) {
+                CGFloat factor = kStatusSide / MAX(view.bounds.size.width, view.bounds.size.height);
+                detail.scale = CGAffineTransformMakeScale(factor, factor);
+                if (!CGAffineTransformEqualToTransform(view.transform, detail.scale)) view.transform = detail.scale;
+            }
+        }
+    }
+    return pinIcon;
+}
+
+static void pinnedGroup(UIView *cell, UIView *item, BOOL grid) {
+    CALayer *group = objc_getAssociatedObject(cell, &kGroupKey);
+    CGRect frame = grid ? item.bounds : CGRectInset(item.bounds, SGRGrid, SGRGrid / 2);
+    if (!item || CGRectIsEmpty(frame)) {
+        if (!group.superlayer) return;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        [group removeFromSuperlayer];
+        [CATransaction commit];
+        return;
+    }
+    if (!group) {
+        group = [CALayer layer];
+        group.cornerCurve = kCACornerCurveContinuous;
+        group.backgroundColor = SGRElevated(UIColor.blackColor).CGColor;
+        objc_setAssociatedObject(cell, &kGroupKey, group, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    // Ride with the swipeable item, above its opaque paint but below its content stack.
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (item.layer.sublayers.firstObject != group) [item.layer insertSublayer:group atIndex:0];
+    group.cornerRadius = grid ? SGRRadiusCover : SGRRadiusArtwork;
+    if (!CGRectEqualToRect(group.frame, frame)) group.frame = frame;
+    [CATransaction commit];
 }
 
 // The line under a row, from its text's leading edge to the trailing edge of the page (mirrored right to left,
@@ -140,6 +266,89 @@ static void hairline(UIView *cell, UIView *thumb) {
     }
 }
 
+static void likedArtwork(UIView *cell, UIView *art, BOOL grid);
+
+static UIView *artworkIn(UIView *root) {
+    return SGRFindByIdentifier(root, @"Artwork.Row.Library", &kThumbKey)
+        ?: SGRFindByIdentifier(root, @"Components.UI.CardLibrary.Artwork", &kCoverKey);
+}
+
+static BOOL gridArtwork(UIView *art) {
+    return [art.accessibilityIdentifier isEqual:@"Components.UI.CardLibrary.Artwork"];
+}
+
+@interface SGRLibraryRowWatch : NSObject
+@property(nonatomic, weak) UIView *cell, *item, *pin;
+@property(nonatomic) BOOL observingLayout, refreshing;
+- (void)detach;
+- (void)refreshWithArtwork:(UIView *)art;
+@end
+
+@implementation SGRLibraryRowWatch
+- (void)detach {
+    if (_pin) SGRObserveVisibilityForKey(_pin, &kPinWatchKey, nil);
+    if (_observingLayout && _item) SGRObserveLayout(_item, nil);
+    _pin = nil;
+    _item = nil;
+}
+- (void)dealloc { [self detach]; }
+- (void)refreshWithArtwork:(UIView *)art {
+    UIView *cell = _cell, *item = _item;
+    if (_refreshing || !cell || objc_getAssociatedObject(cell, &kRowWatchKey) != self) return;
+    _refreshing = YES;
+    NSString *row = item.accessibilityIdentifier;
+    BOOL navigation = actionRow(row) || [row isEqual:@"Folder.Row.Library"] || [row isEqual:@"Category.Row.Library"];
+    BOOL attached = [item isDescendantOfView:cell];
+    if (attached && !art) art = artworkIn(item);
+    BOOL grid = gridArtwork(art);
+    likedArtwork(cell, attached && !navigation ? art : nil, grid);
+    UIView *pin = styleDetails(cell, attached && !navigation ? item : nil);
+    if (pin != _pin) {
+        if (_pin) SGRObserveVisibilityForKey(_pin, &kPinWatchKey, nil);
+        _pin = pin;
+        if (pin) {
+            __weak SGRLibraryRowWatch *weakSelf = self;
+            SGRObserveVisibilityForKey(pin, &kPinWatchKey, ^{ [weakSelf refreshWithArtwork:nil]; });
+        }
+    }
+    BOOL pinned = pin && pin.alpha > 0 && SGShownUnder(pin, item);
+    pinnedGroup(cell, pinned ? item : nil, grid);
+    hairline(cell, attached && !pinned && !grid ? art : nil);
+    _refreshing = NO;
+}
+@end
+
+static void watchRow(UIView *cell, UIView *item, UIView *art) {
+    SGRLibraryRowWatch *watch = objc_getAssociatedObject(cell, &kRowWatchKey);
+    if (watch && (!item || watch.item != item)) {
+        [watch detach];
+        objc_setAssociatedObject(cell, &kRowWatchKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        watch = nil;
+    }
+    if (!item) {
+        BOOL grid = gridArtwork(art);
+        likedArtwork(cell, art, grid);
+        styleDetails(cell, nil);
+        pinnedGroup(cell, nil, NO);
+        hairline(cell, grid ? nil : art);
+        return;
+    }
+    if (!watch) {
+        watch = [SGRLibraryRowWatch new];
+        watch.cell = cell;
+        watch.item = item;
+        objc_setAssociatedObject(cell, &kRowWatchKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (item != cell && item.class == UIView.class && ![NSStringFromClass(object_getClass(item)) hasPrefix:@"NSKVONotifying_"]) {
+            __weak SGRLibraryRowWatch *weakWatch = watch;
+            watch.observingLayout = SGRObserveLayout(item, ^(UIView *source) {
+                SGRLibraryRowWatch *owner = weakWatch;
+                if (owner.item == source) [owner refreshWithArtwork:nil];
+            });
+        }
+    }
+    [watch refreshWithArtwork:art];
+}
+
 @interface SGRLibraryItem : NSObject
 + (NSURL *)stockPlaylistIn:(UIView *)cell artwork:(UIView *)art grid:(BOOL)grid;
 @end
@@ -173,12 +382,13 @@ static void likedArtwork(UIView *cell, UIView *art, BOOL grid) {
 }
 
 static void style(UIView *cell) {
-    UIView *thumb = SGRFindByIdentifier(cell, @"Artwork.Row.Library", &kThumbKey);
-    UIView *art = thumb ?: SGRFindByIdentifier(cell, @"Components.UI.CardLibrary.Artwork", &kCoverKey);
+    UIView *art = artworkIn(cell);
+    UIView *thumb = gridArtwork(art) ? nil : art;
     roundCorners(art, thumb ? SGRRadiusThumb : SGRRadiusCover);
-    likedArtwork(cell, art, !thumb);
-    hairline(cell, thumb);
-    actionGlass(cell, actionThumb(cell, thumb) ? thumb : nil);
+    UIView *item = itemAround(cell, art);
+    BOOL action = actionRow(item.accessibilityIdentifier);
+    watchRow(cell, item, art);
+    actionGlass(cell, action && CGSizeEqualToSize(thumb.bounds.size, CGSizeMake(kActionSide, kActionSide)) ? thumb : nil);
     [SGRExtraCovers() libraryRow:cell artwork:thumb];
 
     // The first cell that held an artwork, so the line says what was found rather than what had not loaded yet.
@@ -192,16 +402,17 @@ static void style(UIView *cell) {
 
 %hook _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer
 - (void)prepareForReuse {
-    likedArtwork((UIView *)self, nil, NO);
+    watchRow((UIView *)self, nil, nil);
     actionGlass((UIView *)self, nil);
     [SGRExtraCovers() forget:(UIView *)self];
     %orig;
+    [(UIView *)self setNeedsLayout];
 }
 - (void)didMoveToWindow {
     %orig;
     UIView *cell = (UIView *)self;
     if (!cell.window) [SGRExtraCovers() forget:cell];
-    else if (SGFlag(SGRKeyAnimatedCoversEverywhere, NO)) [cell setNeedsLayout];
+    else [cell setNeedsLayout];
 }
 - (void)layoutSubviews {
     %orig;

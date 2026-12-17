@@ -87,6 +87,7 @@ static NSString *const albumA = @"spotify:album:0000000000000000000001";
 static NSString *const albumB = @"spotify:album:0000000000000000000002";
 const CGFloat SGRRadiusArtwork = 12, SGRRadiusCover = 8;
 UIColor *SGRHairline(void) { return UIColor.separatorColor; }
+UIColor *SGRElevated(UIColor *field) { return [UIColor colorWithWhite:0.12 alpha:1]; }
 UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side) {
     HARNESS_FAIL(@"ordinary Library artwork unexpectedly requested an action pane");
 }

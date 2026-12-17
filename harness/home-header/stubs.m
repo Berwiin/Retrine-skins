@@ -29,6 +29,13 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
     return harnessEpochUnavailable ? nil : harnessEpoch ?: list;
 }
 UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) {
+    // Catalyst fixes Dynamic Type at Large. Supply iOS Title 3 metrics at the Kit boundary.
+    if ([style isEqual:UIFontTextStyleTitle3]) {
+        NSDictionary *sizes = @{UIContentSizeCategoryAccessibilityMedium: @31, UIContentSizeCategoryAccessibilityLarge: @37,
+            UIContentSizeCategoryAccessibilityExtraLarge: @45, UIContentSizeCategoryAccessibilityExtraExtraLarge: @53,
+            UIContentSizeCategoryAccessibilityExtraExtraExtraLarge: @60};
+        if (sizes[largest]) return [UIFont systemFontOfSize:[sizes[largest] doubleValue] weight:weight];
+    }
     UITraitCollection *traits = [UITraitCollection traitCollectionWithPreferredContentSizeCategory:largest];
     return [UIFont systemFontOfSize:[UIFont preferredFontForTextStyle:style compatibleWithTraitCollection:traits].pointSize weight:weight];
 }

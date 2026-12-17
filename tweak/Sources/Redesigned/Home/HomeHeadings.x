@@ -1,10 +1,10 @@
 // Home redesign: a shelf's heading at the Music app's size, the title 3 style in bold (20pt at the default
-// text size) over Spotify's 17pt. The title is a label of the Kit's own on the same baseline, drawn over
+// text size) over Spotify's 17pt. The title is a label of the Kit's own on the same center line, drawn over
 // Spotify's, which goes transparent: Spotify's label measures the heading, so the shelf keeps its layout,
 // and the heading button keeps its accessibility label. Where Spotify offers "Show all", it goes and a chevron
 // after the title stands for it, as the Music app's "Recently Played ›": a tap anywhere on the heading fires
 // Spotify's concealed "Show all", so it opens the same page. A small line over the title ("For fans of") and the
-// artist's picture beside it stay Spotify's.
+// artist's picture beside it keep Spotify's placement.
 //
 // The label is held on Spotify's by constraints, not by a frame worked out here: a heading with a picture lays
 // its labels out in a stack of its own, which is positioned after this hook has run, so a frame taken here put
@@ -23,7 +23,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 
-static char kTitleKey, kShowAllKey, kHeldKey, kTriesKey, kAskedKey, kChevronKey, kTapKey, kInfoKey, kInSongDNAKey;
+static char kTitleKey, kShowAllKey, kHeldKey, kTriesKey, kAskedKey, kChevronKey, kTapKey, kInfoKey, kSubtitleKey;
 
 // How often a heading with no title yet is looked at again.
 static const NSUInteger kTries = 3;
@@ -40,6 +40,7 @@ static UIImageView *chevronIn(UIView *heading, UIFont *font) {
         chevron.isAccessibilityElement = NO;
         chevron.tintColor = SGRSecondary();
         chevron.contentMode = UIViewContentModeCenter;
+        [chevron setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         objc_setAssociatedObject(heading, &kChevronKey, chevron, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (chevron.superview != heading) [heading addSubview:chevron];
@@ -53,10 +54,14 @@ static UIImageView *chevronIn(UIView *heading, UIFont *font) {
 
 // The heading's tap fires Spotify's own "Show all", concealed in the heading, so it opens what that opens; the
 // title button's own touch is cancelled as the tap is recognized.
-@interface SGRHeadingTapTarget : NSObject
+@interface SGRHeadingTapTarget : NSObject <UIGestureRecognizerDelegate>
 @end
 
 @implementation SGRHeadingTapTarget
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
+    UIView *info = SGRFindByIdentifier(gesture.view, @"Encore.Button.Tertiary", &kInfoKey);
+    return !info || ![touch.view isDescendantOfView:info];
+}
 + (void)showAllTapped:(UITapGestureRecognizer *)tap {
     UIView *heading = tap.view;
     UIView *showAll = SGRFindByIdentifier(heading, @"Components.UI.NavigationButtonHome", &kShowAllKey);
@@ -68,6 +73,9 @@ static UITapGestureRecognizer *headingTap(UIView *heading) {
     UITapGestureRecognizer *tap = objc_getAssociatedObject(heading, &kTapKey);
     if (tap) return tap;
     tap = [[UITapGestureRecognizer alloc] initWithTarget:SGRHeadingTapTarget.class action:@selector(showAllTapped:)];
+    static SGRHeadingTapTarget *delegate;
+    if (!delegate) delegate = [SGRHeadingTapTarget new];
+    tap.delegate = delegate;
     [heading addGestureRecognizer:tap];
     objc_setAssociatedObject(heading, &kTapKey, tap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return tap;
@@ -76,6 +84,10 @@ static UITapGestureRecognizer *headingTap(UIView *heading) {
 // What the title is held on, so the constraints are made again only when it changes.
 @interface SGRHeadingHold : NSObject
 @property (nonatomic, weak) UILabel *label;
+@property (nonatomic, weak) UILabel *subtitle;
+@property (nonatomic, weak) UIView *info;
+@property (nonatomic) CGFloat shift;
+@property (nonatomic) BOOL beside, before, rtl;
 @property (nonatomic, weak) UIView *limit;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *constraints;
 @end
@@ -93,49 +105,138 @@ static UIView *headingAround(UIView *button) {
 
 // The label that is the title: the largest text showing under the button, its own label aside. A label the stack
 // has not sized yet counts, since the constraints take its place from the layout rather than from its bounds.
-static UILabel *titleLabelIn(UIView *button, UILabel *mine) {
-    __block UILabel *title = nil;
+static UILabel *titleLabelIn(UIView *button, UILabel *mine, UILabel *secondary, UILabel **subtitle) {
+    __block UILabel *title = nil, *small = nil;
     SGForEachView(button, ^(UIView *v) {
-        if (v == mine || ![v isKindOfClass:UILabel.class]) return;
+        if (v == mine || v == secondary || ![v isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)v;
         if (!label.text.length || !SGShownUnder(label, button)) return;
-        if (!title || label.font.pointSize > title.font.pointSize) title = label;
+        if (!title || label.font.pointSize > title.font.pointSize) {
+            small = title;
+            title = label;
+        } else small = label;
     });
+    *subtitle = small;
     return title;
 }
 
-// SongDNA's section headings (Covers, Samples...) carry an info button (id=Encore.Button.Tertiary, "About SongDNA")
-// that Spotify lays out right after its own label. The title here is larger and wider than that label, so the
-// button sat on the end of it. It is moved by the difference, as a transform, which Spotify's layout never writes, so
-// it stays the title's right neighbour whatever the title says.
-static BOOL inSongDNA(UIView *heading) {
-    NSNumber *known = objc_getAssociatedObject(heading, &kInSongDNAKey);
-    if (known) return known.boolValue;
-    if (!heading.window) return NO;
-    BOOL found = NO;
-    for (UIResponder *r = heading; r && !found; r = r.nextResponder) {
-        found = SGClassNamed(r.class, @"SongDNA");
+static UILabel *headingLine(UIView *button, const void *key, UILabel *source, UIFont *font, UIColor *color) {
+    UILabel *line = objc_getAssociatedObject(button, key);
+    if (!line) {
+        line = [UILabel new];
+        line.userInteractionEnabled = NO;
+        line.accessibilityElementsHidden = YES;
+        line.lineBreakMode = NSLineBreakByTruncatingTail;
+        line.translatesAutoresizingMaskIntoConstraints = NO;
+        [line setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+        objc_setAssociatedObject(button, key, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    objc_setAssociatedObject(heading, &kInSongDNAKey, @(found), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    return found;
+    if (line.superview != button) [button addSubview:line];
+    line.hidden = NO;
+    if (![line.font isEqual:font]) line.font = font;
+    if (![line.text isEqualToString:source.text]) line.text = source.text;
+    if (![line.textColor isEqual:color]) line.textColor = color;
+    if (source.alpha != 0) source.alpha = 0;
+    return line;
 }
 
-// The button goes past the end of `mine`, and of `chevron` while it shows; nil `theirs` puts it back where Spotify
-// lays it.
-static void keepInfoBesideTitle(UIView *heading, UILabel *theirs, UILabel *mine, UIView *chevron) {
-    if (!inSongDNA(heading)) return;
-    UIView *info = SGRFindByIdentifier(heading, @"Encore.Button.Tertiary", &kInfoKey);
-    if (!info) return;
-    CGFloat trailing = ceil([mine sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width);
-    if (chevron) trailing += kChevronGap + chevron.intrinsicContentSize.width;
-    CGFloat shift = theirs ? MAX(0, trailing - theirs.bounds.size.width) : 0;
-    CGAffineTransform move = CGAffineTransformMakeTranslation(shift, 0);
-    if (!CGAffineTransformEqualToTransform(info.transform, move)) info.transform = move;
+// The shelf owns its height. Scale Title 3 into the line space left by the overline.
+static UIFont *headingFont(UIView *heading, UILabel *subtitle, BOOL beside) {
+    UIFont *font = SGCategoryCappedFont(UIFontTextStyleTitle3, UIFontWeightBold, heading.traitCollection.preferredContentSizeCategory);
+    CGFloat space = heading.bounds.size.height;
+    if (subtitle && !beside) space -= ceil(subtitle.font.lineHeight);
+    if (space > 0 && font.lineHeight > space) {
+        CGFloat normal = SGCategoryCappedFont(UIFontTextStyleTitle3, UIFontWeightBold, UIContentSizeCategoryLarge).pointSize;
+        font = [font fontWithSize:MAX(normal, floor(font.pointSize * space / font.lineHeight))];
+    }
+    return font;
+}
+
+// Move an inline control only as far as the new title needs. A trailing one has no room to move.
+static CGFloat alignInfo(UIView *heading, UIView *info, UILabel *first, CGFloat width, BOOL rtl) {
+    if (!info) return 0;
+    CGRect start = SGFrameIn(first, heading);
+    CGPoint center = [info.superview convertPoint:info.center toView:heading];
+    CGFloat side = info.bounds.size.width;
+    CGFloat leading = rtl ? CGRectGetMaxX(heading.bounds) - CGRectGetMaxX(start) : CGRectGetMinX(start);
+    CGFloat natural = (rtl ? CGRectGetMaxX(heading.bounds) - center.x : center.x) - side / 2;
+    CGFloat shift = MAX(0, MIN(leading + width + kChevronGap, heading.bounds.size.width - side) - natural);
+    CGAffineTransform move = info.transform;
+    move.tx = rtl ? -shift : shift;
+    if (!CGAffineTransformEqualToTransform(move, info.transform)) info.transform = move;
+    return shift;
+}
+
+// The button and its nested label stack can have different semantic directions.
+static NSLayoutConstraint *startLine(UIView *line, UIView *source, BOOL rtl, CGFloat inset) {
+    return rtl ? [line.rightAnchor constraintEqualToAnchor:source.rightAnchor constant:-inset]
+               : [line.leftAnchor constraintEqualToAnchor:source.leftAnchor constant:inset];
+}
+
+static NSLayoutConstraint *afterLine(UIView *next, UIView *previous, BOOL rtl) {
+    return rtl ? [next.rightAnchor constraintEqualToAnchor:previous.leftAnchor constant:-kChevronGap]
+               : [next.leftAnchor constraintEqualToAnchor:previous.rightAnchor constant:kChevronGap];
+}
+
+static NSLayoutConstraint *endLine(UIView *line, UIView *heading, UIView *info, CGFloat shift, BOOL rtl) {
+    CGFloat inset = info ? shift - kChevronGap : 0;
+    return rtl ? [line.leftAnchor constraintGreaterThanOrEqualToAnchor:info ? info.rightAnchor : heading.leftAnchor constant:-inset]
+               : [line.rightAnchor constraintLessThanOrEqualToAnchor:info ? info.leftAnchor : heading.rightAnchor constant:inset];
+}
+
+static char kPendingGeometryKey;
+static void restyle(UIView *button);
+
+// Encore already observes its label wrappers. Watch geometry on their layers, not the wrappers' layout methods.
+@interface SGRPendingHeading : NSObject
+@property (nonatomic, weak) UIView *button;
+@property (nonatomic, copy) NSSet<CALayer *> *layers;
+@property (nonatomic) BOOL queued;
+@end
+
+@implementation SGRPendingHeading
+- (void)dealloc {
+    for (CALayer *layer in _layers) {
+        [layer removeObserver:self forKeyPath:@"bounds"];
+        [layer removeObserver:self forKeyPath:@"position"];
+    }
+}
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if (_queued) return;
+    _queued = YES;
+    __weak SGRPendingHeading *weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SGRPendingHeading *pending = weakSelf;
+        UIView *button = pending.button;
+        if (!button || objc_getAssociatedObject(button, &kPendingGeometryKey) != pending) return;
+        pending.queued = NO;
+        restyle(button);
+    });
+}
+@end
+
+static void awaitGeometry(UIView *button, UILabel *title, UILabel *subtitle) {
+    NSMutableSet<CALayer *> *layers = [NSMutableSet set];
+    for (UIView *line in @[title, subtitle])
+        for (UIView *v = line; v && v != button; v = v.superview) [layers addObject:v.layer];
+    SGRPendingHeading *pending = objc_getAssociatedObject(button, &kPendingGeometryKey);
+    if ([pending.layers isEqualToSet:layers]) return;
+    pending = [SGRPendingHeading new];
+    pending.button = button;
+    pending.layers = layers;
+    for (CALayer *layer in layers) {
+        [layer addObserver:pending forKeyPath:@"bounds" options:0 context:NULL];
+        [layer addObserver:pending forKeyPath:@"position" options:0 context:NULL];
+    }
+    objc_setAssociatedObject(button, &kPendingGeometryKey, pending, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void restyle(UIView *button) {
     UIView *heading = headingAround(button);
-    if (!heading) return;
+    if (!heading) {
+        objc_setAssociatedObject(button, &kPendingGeometryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
     // What the heading names may have changed over the shelf's cards, the cell kept where it is (HomeHeader.x).
     SGRHomeContentChanged(heading);
     // The heading names the shelf (HomeShelves.m). The page's list may have sized the shelf before the heading
@@ -151,8 +252,27 @@ static void restyle(UIView *button) {
         if (SGRHomeShelfHidden(identity) || wanted) SGRHomeMeasureAgain(heading);
     }
     UILabel *mine = objc_getAssociatedObject(button, &kTitleKey);
-    UILabel *theirs = titleLabelIn(button, mine);
+    UILabel *secondary = objc_getAssociatedObject(button, &kSubtitleKey);
+    UILabel *subtitle = nil;
+    UILabel *theirs = titleLabelIn(button, mine, secondary, &subtitle);
     SGRHeadingHold *held = objc_getAssociatedObject(button, &kHeldKey);
+    CGRect main = theirs ? SGFrameIn(theirs, button) : CGRectZero, sub = subtitle ? SGFrameIn(subtitle, button) : CGRectZero;
+    if (subtitle && (CGRectIsEmpty(main) || CGRectIsEmpty(sub) || CGPointEqualToPoint(main.origin, sub.origin))) {
+        awaitGeometry(button, theirs, subtitle);
+        theirs = subtitle = nil;
+    } else if (objc_getAssociatedObject(button, &kPendingGeometryKey)) {
+        objc_setAssociatedObject(button, &kPendingGeometryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    UIView *info = SGRFindByIdentifier(heading, @"Encore.Button.Tertiary", &kInfoKey);
+    if (!theirs || !SGShownUnder(info, heading)) info = nil;
+    if (held.info && held.info != info && held.shift) {
+        CGAffineTransform original = held.info.transform;
+        original.tx = 0;
+        held.info.transform = original;
+    }
+    if (held.label != theirs && held.label.alpha == 0) held.label.alpha = 1;
+    if (held.subtitle != subtitle && held.subtitle.alpha == 0) held.subtitle.alpha = 1;
+    if (!subtitle) secondary.hidden = YES;
     if (!theirs) {
         // A heading between two shelves: nothing to hold the title on until its label has text again.
         mine.hidden = YES;
@@ -160,26 +280,16 @@ static void restyle(UIView *button) {
         ((UIGestureRecognizer *)objc_getAssociatedObject(heading, &kTapKey)).enabled = NO;
         if (held.constraints) [NSLayoutConstraint deactivateConstraints:held.constraints];
         objc_setAssociatedObject(button, &kHeldKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        keepInfoBesideTitle(heading, nil, nil, nil);
+        button.accessibilityCustomActions = nil;
         return;
     }
-    if (!mine) {
-        mine = [UILabel new];
-        mine.userInteractionEnabled = NO;
-        mine.accessibilityElementsHidden = YES;
-        mine.lineBreakMode = NSLineBreakByTruncatingTail;
-        mine.translatesAutoresizingMaskIntoConstraints = NO;
-        objc_setAssociatedObject(button, &kTitleKey, mine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    BOOL added = mine.superview != button;
-    if (added) [button addSubview:mine];
-    mine.hidden = NO;
-
-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleTitle3, UIFontWeightBold, UIContentSizeCategoryLarge);
-    if (![mine.font isEqual:font]) mine.font = font;
-    if (![mine.text isEqualToString:theirs.text]) mine.text = theirs.text;
-    if (![mine.textColor isEqual:theirs.textColor]) mine.textColor = theirs.textColor;
-    if (theirs.alpha != 0) theirs.alpha = 0;
+    BOOL added = mine.superview != button || (subtitle && secondary.superview != button);
+    BOOL rtl = heading.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    BOOL beside = subtitle && CGRectGetMinY(sub) < CGRectGetMaxY(main) && CGRectGetMaxY(sub) > CGRectGetMinY(main);
+    BOOL before = beside ? (CGRectGetMidX(sub) < CGRectGetMidX(main)) != rtl : CGRectGetMidY(sub) < CGRectGetMidY(main);
+    UIFont *font = headingFont(heading, subtitle, beside);
+    mine = headingLine(button, &kTitleKey, theirs, font, theirs.textColor);
+    if (subtitle) secondary = headingLine(button, &kSubtitleKey, subtitle, subtitle.font, SGRSecondary());
 
     // Whether "Show all" is offered is read off the hidden flags, not off its width: it has none to go by until
     // the layout resolves. Offered, it goes and a chevron after the title stands for it, the whole heading opening
@@ -197,36 +307,72 @@ static void restyle(UIView *button) {
         button.accessibilityCustomActions = showAllName.length ? @[[[UIAccessibilityCustomAction alloc] initWithName:showAllName
             actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
                 UIView *source = SGRFindByIdentifier(weakHeading, @"Components.UI.NavigationButtonHome", &kShowAllKey);
-                return source && SGRActivate(source);
+                return source && SGShownUnder(source, weakHeading) && SGRActivate(source);
             }]] : nil;
     }
 
-    // The leading edge and the baseline are Spotify's label's; the title ends before the chevron, or before the
-    // heading's trailing edge while there is none, and truncates rather than push anything.
-    UIView *limit = offered ? chevron : heading;
-    if (added || held.label != theirs || held.limit != limit) {
+    UIView *limit = offered ? chevron : mine;
+    // With several intrinsic widths sharing the row, UIKit rounds origin and width separately.
+    CGFloat inset = offered || subtitle ? 1 / MAX(1, heading.traitCollection.displayScale) : 0;
+    CGFloat width = mine.intrinsicContentSize.width + inset;
+    if (offered) width += kChevronGap + chevron.intrinsicContentSize.width;
+    if (beside) width += kChevronGap + secondary.intrinsicContentSize.width;
+    CGFloat shift = alignInfo(heading, info, beside && before ? subtitle : theirs, width, rtl);
+    if (added || held.label != theirs || held.limit != limit || held.info != info || held.shift != shift ||
+        held.subtitle != subtitle || held.beside != beside || held.before != before || held.rtl != rtl) {
         if (held.constraints) [NSLayoutConstraint deactivateConstraints:held.constraints];
+        NSLayoutConstraint *center = [mine.centerYAnchor constraintEqualToAnchor:theirs.centerYAnchor];
         NSMutableArray<NSLayoutConstraint *> *constraints = [NSMutableArray arrayWithArray:@[
-            [mine.leadingAnchor constraintEqualToAnchor:theirs.leadingAnchor],
-            [mine.firstBaselineAnchor constraintEqualToAnchor:theirs.firstBaselineAnchor],
-            [mine.trailingAnchor constraintLessThanOrEqualToAnchor:heading.trailingAnchor],
+            center,
+            endLine(limit, heading, info, shift, rtl),
         ]];
+        if (!beside || !before) [constraints addObject:startLine(mine, theirs, rtl, inset)];
         if (offered) [constraints addObjectsFromArray:@[
-            [chevron.leadingAnchor constraintEqualToAnchor:mine.trailingAnchor constant:kChevronGap],
+            afterLine(chevron, mine, rtl),
             [chevron.centerYAnchor constraintEqualToAnchor:mine.centerYAnchor],
-            [chevron.trailingAnchor constraintLessThanOrEqualToAnchor:heading.trailingAnchor],
         ]];
+        if (subtitle) {
+            // A plain native line is shorter than Title 3. Only a pair needs to share a bounded height.
+            center.priority = UILayoutPriorityDefaultHigh - 1;
+            [constraints addObjectsFromArray:@[
+                [mine.topAnchor constraintGreaterThanOrEqualToAnchor:heading.topAnchor],
+                [mine.bottomAnchor constraintLessThanOrEqualToAnchor:heading.bottomAnchor],
+            ]];
+            if (!beside || before) [constraints addObject:startLine(secondary, subtitle, rtl, inset)];
+            [constraints addObject:endLine(secondary, heading, info, shift, rtl)];
+            if (beside) {
+                [constraints addObject:[secondary.centerYAnchor constraintEqualToAnchor:mine.centerYAnchor]];
+                [constraints addObject:before ? afterLine(mine, secondary, rtl) : afterLine(secondary, limit, rtl)];
+                NSLayoutConstraint *share = [secondary.widthAnchor constraintEqualToAnchor:mine.widthAnchor];
+                share.priority = UILayoutPriorityDefaultLow - 1;
+                [constraints addObject:share];
+            } else {
+                NSLayoutConstraint *captionCenter = [secondary.centerYAnchor constraintEqualToAnchor:subtitle.centerYAnchor];
+                captionCenter.priority = UILayoutPriorityDefaultHigh - 2;
+                [constraints addObjectsFromArray:@[
+                    captionCenter,
+                    [secondary.topAnchor constraintGreaterThanOrEqualToAnchor:heading.topAnchor],
+                    [secondary.bottomAnchor constraintLessThanOrEqualToAnchor:heading.bottomAnchor],
+                    [(before ? secondary : mine).bottomAnchor constraintLessThanOrEqualToAnchor:(before ? mine : secondary).topAnchor],
+                ]];
+            }
+        }
         [NSLayoutConstraint activateConstraints:constraints];
         held = [SGRHeadingHold new];
         held.label = theirs;
         held.limit = limit;
+        held.info = info;
+        held.shift = shift;
+        held.subtitle = subtitle;
+        held.beside = beside;
+        held.before = before;
+        held.rtl = rtl;
         held.constraints = constraints;
         objc_setAssociatedObject(button, &kHeldKey, held, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(button, &kTriesKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         static dispatch_once_t once;
         dispatch_once(&once, ^{ SGLog(@"redesign home: heading \"%@\" %.0fpt drawn at %.0fpt, held on Spotify's label", theirs.text, theirs.font.pointSize, font.pointSize); });
     }
-    keepInfoBesideTitle(heading, theirs, mine, offered ? chevron : nil);
 }
 
 // Looks again once the layout has settled, while the heading has no label with text to hold the title on.

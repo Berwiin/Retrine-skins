@@ -4,6 +4,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 src=$(cd "$here/../../tweak/Sources" && pwd)
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+APP="$out/LibraryAction.app"
+mkdir -p "$APP/Contents/MacOS"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$src/Redesigned/Library/LibraryRows.x" > "$out/LibraryRows.gen.m"
 sdk=$(xcrun --sdk macosx --show-sdk-path)
 xcrun swiftc -target arm64-apple-ios17.0-macabi -sdk "$sdk" -parse-as-library -emit-object -wmo -module-name LibraryFields \
@@ -13,6 +15,16 @@ xcrun clang -target arm64-apple-ios17.0-macabi -isysroot "$sdk" -iframework "$sd
     "$out/fields.o" -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/maccatalyst" -L"$sdk/usr/lib/swift" \
     -fobjc-arc -Wno-deprecated-declarations -I"$src" -I"$src/Redesigned/Library" -I"$out" "$here/action-check.m" \
     "$src/Core/SGGlass.m" "$src/Core/SGLog.m" "$src/Core/SGViewTree.m" "$src/Redesigned/Kit/SGRGlass.m" "$src/Redesigned/Kit/SGRTokens.m" \
-    "$src/Core/SGLegacyGlass.m" "$src/Core/SGGlassTouch.m" \
-    -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -o "$out/library"
-"$out/library"
+    "$src/Core/SGLegacyGlass.m" "$src/Core/SGGlassTouch.m" "$src/Redesigned/Kit/SGRRestyle.m" \
+    -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -o "$APP/Contents/MacOS/library"
+cat > "$APP/Contents/Info.plist" <<'PLIST'
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>library</string>
+<key>CFBundleIdentifier</key><string>com.retrine.library.action</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+</dict></plist>
+PLIST
+sh "$here/../catalyst-scene.sh" "$APP" LibraryActionDelegate
+codesign -f -s - "$APP"
+"$APP/Contents/MacOS/library"

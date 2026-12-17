@@ -599,6 +599,196 @@ static void addHeading(UIView *content, NSString *heading) {
     [content addSubview:headingView];
 }
 
+@interface HeadingTouch : NSObject
+@property (nonatomic, weak) UIView *view;
+@end
+@implementation HeadingTouch
+@end
+
+static void checkPlainHeading(CGFloat height, UIContentSizeCategory category) {
+    UIView *heading = [[UIView alloc] initWithFrame:CGRectMake(0, 32, 320, height)];
+    heading.accessibilityIdentifier = @"Components.UI.SectionHeadingHome";
+    heading.traitOverrides.displayScale = 2;
+    heading.traitOverrides.preferredContentSizeCategory = category;
+    [host().view addSubview:heading];
+    UIButton *button = [[_TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton alloc]
+        initWithFrame:heading.bounds];
+    [heading addSubview:button];
+    UILabel *source = [[UILabel alloc] initWithFrame:button.bounds];
+    source.text = @"Recently played";
+    source.font = [UIFont systemFontOfSize:17];
+    [button addSubview:source];
+    [button layoutSubviews];
+    [heading layoutIfNeeded];
+    UILabel *line = (id)SGFirstView(button, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UILabel.class] && view.accessibilityElementsHidden;
+    });
+    HARNESS_CHECK(line.font.pointSize >= 20 && !line.hidden && line.alpha == 1);
+    HARNESS_CHECK(line.bounds.size.height >= line.intrinsicContentSize.height && line.bounds.size.height >= line.font.lineHeight);
+    HARNESS_CHECK(!button.clipsToBounds && !heading.clipsToBounds);
+    HARNESS_CHECK(fabs(CGRectGetMidY(line.frame) - CGRectGetMidY(source.frame)) <= 0.5);
+    [heading removeFromSuperview];
+}
+
+static void drainMainQueue(void);
+
+@interface LateHeadingButton : _TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton
+@property (nonatomic) BOOL finished;
+@end
+@implementation LateHeadingButton
+- (void)layoutSubviews {
+    if (!self.finished) [super layoutSubviews];
+}
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {}
+@end
+
+static void checkLateHeading(BOOL overline) {
+    UIView *heading = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 48)];
+    heading.accessibilityIdentifier = @"Components.UI.SectionHeadingHome";
+    heading.traitOverrides.displayScale = 2;
+    heading.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryLarge;
+    [host().view addSubview:heading];
+    LateHeadingButton *button = [[LateHeadingButton alloc] initWithFrame:heading.bounds];
+    [heading addSubview:button];
+    UIControl *show = [[UIControl alloc] initWithFrame:CGRectMake(276, 0, 44, 48)];
+    show.accessibilityIdentifier = @"Components.UI.NavigationButtonHome";
+    show.accessibilityLabel = @"Show all";
+    __block BOOL opened = NO;
+    [show addAction:[UIAction actionWithHandler:^(__unused UIAction *a) { opened = YES; }] forControlEvents:UIControlEventPrimaryActionTriggered];
+    [heading addSubview:show];
+    UIView *stack = [[UIView alloc] initWithFrame:CGRectMake(56, 0, 264, 48)];
+    [button addSubview:stack];
+    UILabel *title = [UILabel new], *caption = [UILabel new];
+    title.text = @"Artist";
+    title.font = [UIFont systemFontOfSize:17];
+    caption.text = @"For fans of";
+    caption.font = [UIFont systemFontOfSize:11];
+    for (UILabel *line in @[title, caption]) {
+        UIView *wrapper = [UIView new];
+        [wrapper addObserver:button forKeyPath:@"alpha" options:0 context:NULL];
+        HARNESS_CHECK([NSStringFromClass(object_getClass(wrapper)) hasPrefix:@"NSKVONotifying_"]);
+        [stack addSubview:wrapper];
+        [wrapper addSubview:line];
+    }
+    [button layoutSubviews];
+    button.finished = YES;
+    drainMainQueue();
+    HARNESS_CHECK(title.alpha == 1 && caption.alpha == 1);
+    HARNESS_CHECK(!button.accessibilityCustomActions.count);
+    title.frame = CGRectMake(0, 0, 160, 21);
+    caption.frame = CGRectMake(0, 0, 160, 14);
+    drainMainQueue();
+    HARNESS_CHECK(title.alpha == 1 && caption.alpha == 1);
+    title.superview.frame = CGRectMake(0, overline ? 22 : 4, 160, 21);
+    caption.superview.frame = CGRectMake(0, overline ? 3 : 30, 160, 14);
+    drainMainQueue();
+    HARNESS_CHECK(title.alpha == 0 && caption.alpha == 0);
+    UIAccessibilityCustomAction *action = button.accessibilityCustomActions.firstObject;
+    HARNESS_CHECK([action.name isEqual:@"Show all"] && action.actionHandler(action) && opened);
+    HARNESS_CHECK(heading.gestureRecognizers.firstObject.enabled);
+    [heading layoutIfNeeded];
+    UILabel *drawn = nil, *secondary = nil;
+    for (UILabel *line in button.subviews) {
+        if (![line isKindOfClass:UILabel.class] || !line.accessibilityElementsHidden) continue;
+        if ([line.text isEqual:title.text]) drawn = line;
+        if ([line.text isEqual:caption.text]) secondary = line;
+    }
+    HARNESS_CHECK(drawn.font.pointSize == 20 && secondary.bounds.size.height > 0);
+    HARNESS_CHECK(CGRectGetMinX(drawn.frame) >= 56 && CGRectGetMinX(secondary.frame) >= 56);
+    HARNESS_CHECK(overline ? CGRectGetMaxY(secondary.frame) <= CGRectGetMinY(drawn.frame)
+                           : CGRectGetMaxY(drawn.frame) <= CGRectGetMinY(secondary.frame));
+    for (UIView *wrapper in stack.subviews) [wrapper removeObserver:button forKeyPath:@"alpha"];
+    [heading removeFromSuperview];
+}
+
+static void checkShelfHeading(BOOL rtl, UIContentSizeCategory category, BOOL beside, BOOL inlineInfo, CGFloat scale) {
+    BOOL ax = UIContentSizeCategoryIsAccessibilityCategory(category);
+    CGFloat height = ax ? 72 : 48;
+    UIView *heading = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, height)];
+    heading.accessibilityIdentifier = @"Components.UI.SectionHeadingHome";
+    heading.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+    heading.traitOverrides.displayScale = scale;
+    heading.traitOverrides.preferredContentSizeCategory = category;
+    [host().view addSubview:heading];
+    UIButton *button = [[_TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton alloc]
+        initWithFrame:heading.bounds];
+    [heading addSubview:button];
+    CGFloat line = beside ? height / 2 : ax ? 49 : 33;
+    UILabel *over = [[UILabel alloc] initWithFrame:CGRectMake(0, 2, 320, ax ? 24 : 14)];
+    over.text = ax ? @"For fans of an artist with a very long name" : @"For fans of";
+    over.font = [UIFont systemFontOfSize:ax ? 18 : 11];
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 320, ax ? 40 : 21)];
+    title.text = ax ? @"A long shelf title that cannot fit on this screen" : @"SongDNA";
+    title.font = [UIFont systemFontOfSize:ax ? 30 : 17];
+    CGFloat width = inlineInfo ? ceil(title.intrinsicContentSize.width) : 320;
+    title.bounds = CGRectMake(0, 0, width, title.bounds.size.height);
+    title.center = CGPointMake(rtl ? 320 - width / 2 : width / 2, line);
+    if (beside) over.center = CGPointMake(rtl ? 60 : 260, line);
+    button.accessibilityLabel = title.text;
+    title.accessibilityIdentifier = over.accessibilityIdentifier = @"Encore.Label-internal";
+    [button addSubview:over];
+    [button addSubview:title];
+    CGFloat x = inlineInfo ? width : 276;
+    UIButton *info = [[UIButton alloc] initWithFrame:CGRectMake(rtl ? 276 - x : x, height - 44, 44, 44)];
+    info.accessibilityIdentifier = @"Encore.Button.Tertiary";
+    [heading addSubview:info];
+    UIControl *show = [[UIControl alloc] initWithFrame:info.frame];
+    show.accessibilityIdentifier = @"Components.UI.NavigationButtonHome";
+    show.accessibilityLabel = @"Show all";
+    __block BOOL opened = NO;
+    [show addAction:[UIAction actionWithHandler:^(__unused UIAction *a) { opened = YES; }] forControlEvents:UIControlEventPrimaryActionTriggered];
+    [heading addSubview:show];
+    [button layoutSubviews];
+    [heading layoutIfNeeded];
+    UILabel *drawn = nil, *caption = nil;
+    for (UILabel *line in button.subviews) {
+        if (![line isKindOfClass:UILabel.class] || !line.accessibilityElementsHidden) continue;
+        if ([line.text isEqual:title.text]) drawn = line;
+        if ([line.text isEqual:over.text]) caption = line;
+    }
+    UIView *arrow = SGFirstView(heading, ^BOOL(UIView *v) { return v.superview == heading && [v isKindOfClass:UIImageView.class]; });
+    if (ax) HARNESS_CHECK(drawn.font.pointSize > 20);
+    else HARNESS_CHECK(drawn.font.pointSize == 20 && (drawn.font.fontDescriptor.symbolicTraits & UIFontDescriptorTraitBold));
+    HARNESS_CHECK(drawn.bounds.size.width > 0 && caption.bounds.size.width > 0 && [caption.textColor isEqual:SGRSecondary()]);
+    HARNESS_CHECK(!CGRectIntersectsRect(caption.frame, drawn.frame) && !CGRectIntersectsRect(caption.frame, arrow.frame));
+    if (beside) HARNESS_CHECK(fabs(CGRectGetMidY(caption.frame) - CGRectGetMidY(drawn.frame)) <= 0.5);
+    else HARNESS_CHECK(CGRectGetMaxY(caption.frame) <= CGRectGetMinY(drawn.frame));
+    if (!ax) HARNESS_CHECK(drawn.bounds.size.width >= drawn.intrinsicContentSize.width);
+    HARNESS_CHECK(CGRectContainsRect(heading.bounds, info.frame));
+    if (!inlineInfo) HARNESS_CHECK(info.transform.tx == 0);
+    HARNESS_CHECK(arrow.bounds.size.width > 0 && !arrow.hidden && !CGRectIntersectsRect(arrow.frame, drawn.frame));
+    for (UIView *part in @[arrow, drawn, caption]) {
+        if (!CGRectContainsRect(heading.bounds, part.frame) || CGRectIntersectsRect(info.frame, part.frame))
+            HARNESS_FAIL(@"%@ rtl %d beside %d: %@ outside %@ or behind %@", category, rtl, beside, part,
+                         NSStringFromCGRect(heading.bounds), NSStringFromCGRect(info.frame));
+        if ([part alignmentRectForFrame:part.frame].size.height < floor(part.intrinsicContentSize.height))
+            HARNESS_FAIL(@"%@ %@ frame %@ intrinsic %@", category, part, NSStringFromCGRect(part.frame), NSStringFromCGSize(part.intrinsicContentSize));
+    }
+    HARNESS_CHECK(rtl ? CGRectGetMaxX(arrow.frame) <= CGRectGetMinX(drawn.frame) : CGRectGetMinX(arrow.frame) >= CGRectGetMaxX(drawn.frame));
+    HARNESS_CHECK([button.accessibilityLabel isEqual:title.text] && [button.accessibilityCustomActions.firstObject.name isEqual:@"Show all"]);
+    CGPoint infoTap = CGPointMake(CGRectGetMidX(info.frame), CGRectGetMidY(info.frame));
+    HARNESS_CHECK([heading hitTest:infoTap withEvent:nil] == info);
+    UITapGestureRecognizer *tap = (id)heading.gestureRecognizers.firstObject;
+    HeadingTouch *touch = [HeadingTouch new];
+    touch.view = info;
+    HARNESS_CHECK(![tap.delegate gestureRecognizer:tap shouldReceiveTouch:(id)touch]);
+    touch.view = button;
+    HARNESS_CHECK([tap.delegate gestureRecognizer:tap shouldReceiveTouch:(id)touch]);
+    UIAccessibilityCustomAction *action = button.accessibilityCustomActions.firstObject;
+    HARNESS_CHECK(action.actionHandler(action));
+    HARNESS_CHECK(opened);
+    over.hidden = info.hidden = show.hidden = YES;
+    [button layoutSubviews];
+    [heading layoutIfNeeded];
+    HARNESS_CHECK(arrow.hidden && caption.hidden && over.alpha == 1 && info.transform.tx == 0 && !tap.enabled);
+    if (ax) HARNESS_CHECK(drawn.bounds.size.width == 320);
+    HARNESS_CHECK(!button.accessibilityCustomActions.count);
+    title.text = nil;
+    [button layoutSubviews];
+    HARNESS_CHECK(drawn.hidden && title.alpha == 1);
+    [heading removeFromSuperview];
+}
+
 static UIButton *addCard(UIView *content, NSString *identifier, NSString *label, CGRect frame, UIImageView *cover) {
     UIButton *card = [[_TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton alloc] initWithFrame:frame];
     card.accessibilityIdentifier = identifier;
@@ -1559,6 +1749,24 @@ static void run(void) {
         puts("[harness] PASS Korean Home filter");
         exit(0);
     }
+    for (NSNumber *height in @[@20.7, @23]) {
+        checkPlainHeading(height.doubleValue, UIContentSizeCategoryLarge);
+        checkPlainHeading(height.doubleValue, UIContentSizeCategoryAccessibilityExtraExtraExtraLarge);
+    }
+    checkLateHeading(YES);
+    checkLateHeading(NO);
+    puts("PASS plain 20.7/23pt headings at Large and AX5, late overline and subtitle");
+    for (NSNumber *rtl in @[@NO, @YES]) for (CGFloat scale = 1; scale <= 2; scale++) {
+        checkShelfHeading(rtl.boolValue, UIContentSizeCategoryLarge, NO, YES, scale);
+        checkShelfHeading(rtl.boolValue, UIContentSizeCategoryLarge, YES, NO, scale);
+        for (UIContentSizeCategory category in @[UIContentSizeCategoryAccessibilityMedium, UIContentSizeCategoryAccessibilityLarge,
+            UIContentSizeCategoryAccessibilityExtraLarge, UIContentSizeCategoryAccessibilityExtraExtraLarge,
+            UIContentSizeCategoryAccessibilityExtraExtraExtraLarge]) {
+            checkShelfHeading(rtl.boolValue, category, NO, NO, scale);
+            checkShelfHeading(rtl.boolValue, category, YES, NO, scale);
+        }
+    }
+    puts("PASS shelf headings Title3, AX1–AX5, stacked/inline, info, Show all, RTL and reuse");
     checkCardReuse();
     withPage(^{ checkFieldSwitch(); });
     withPage(^{ checkHorizontalInsets(); });
