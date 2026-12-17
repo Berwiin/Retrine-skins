@@ -16,6 +16,21 @@ the first card back at the top. `search-top.png` and `search-end.png` are writte
 What it does not cover: Spotify's own list class and layout, which come from static reading and a recorded tree rather
 than the running app.
 
+## Browse cards
+
+    THEOS=$HOME/theos bash cards-check.sh
+
+`SearchCards.x` runs under Mac Catalyst against the recorded two-column layout. The same Box moves between
+opening and later rows, an unresolved index, a resized grid and non-category controls. A second category
+section follows a collapsed section, a full-width section and the opening grid, including when the opening
+grid scrolls away. Cell attachment delivers the Kit visibility callback without a manual layout. Checks cover the
+surface, cover, interrupted press and release, title and observer teardown, RTL, capped type and accessibility.
+The phone fixture exercises five compact opening cards followed by four tall cards and a longer grid, then a single
+tall grid. It checks the hidden placeholder and active Korean caption, delayed text and holder changes, two-line fit
+beside rotated artwork and the shade's contrast over white, yellow, dark and saturated colors.
+Kit preferences, font category, glass availability, layout/text notifications and the
+collection's index path are supplied by the harness. Live scrolling, navigation and VoiceOver need a phone.
+
 ## Results
 
     THEOS=$HOME/theos bash result-color.sh
