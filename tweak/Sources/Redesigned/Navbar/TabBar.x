@@ -14,7 +14,6 @@
 #import "Core/SGCore.h"
 #import "Navbar.h"
 #import "BarBackdrop.h"
-#import "Shared/Haptics/Haptics.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "BarTint.h"
@@ -552,7 +551,7 @@ static BOOL destinationActive(UIView *source) {
 static void confirmSelection(SGRSystemTabBar *main, UIView *active, UIControl *activatedField) {
     if (!active || main.pendingSelection != active || (!activatedField && !destinationActive(active))) return;
     main.pendingSelection = nil;
-    if (SGEnabled(SGRKeyNavbarHaptics)) SGPlayFeedback(SGFeedbackToggle);
+    SGRPlayTabSelection();
     if (activatedField) {
         openSearch(activatedField);
         return;

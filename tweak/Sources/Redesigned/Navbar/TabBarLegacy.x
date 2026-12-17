@@ -221,7 +221,7 @@
 - (void)rollFrom:(CGRect)previous sources:(NSArray<UIView *> *)sources inHost:(UIView *)host {
     if (!_roll) return;
     CGRect target = [host convertRect:self.bounds fromView:self];
-    if (CGRectIsEmpty(previous) || CGRectEqualToRect(target,previous) || CGRectIsEmpty(target)) { [self finishRoll]; return; }
+    if (CGRectIsEmpty(previous) || CGRectEqualToRect(target,previous) || CGRectIsEmpty(target) || SGRReduceMotion()) { [self finishRoll]; return; }
     BOOL shrinking = previous.size.width > target.size.width;
     CGRect full = shrinking ? previous : target, circle = shrinking ? target : previous;
     CGFloat shift = SGRTabRollShift(full.origin.x, full.size.height, CGRectGetMidX(circle));
@@ -234,7 +234,7 @@
     width.fromValue = @(previous.size.width);
     width.toValue = @(target.size.width);
     CAAnimationGroup *roll = [CAAnimationGroup animation];
-    roll.duration = .34;
+    roll.duration = SGRTimingFor(SGRCurrentMotion(), .34, 0).duration;
     slide.duration = width.duration = roll.duration;
     roll.animations = @[slide,width];
     roll.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];

@@ -3142,6 +3142,15 @@
 "settings.appearance.accent.header" = "강조 색상";
 "settings.appearance.font_icon.header" = "서체 및 앱 아이콘";
 "settings.appearance.glass.header" = "글래스";
+"settings.appearance.motion.header" = "동작 및 햅틱";
+"settings.appearance.motion.title" = "동작";
+"settings.appearance.motion.standard" = "기본";
+"settings.appearance.motion.snappy" = "빠르게";
+"settings.appearance.motion.reduced" = "줄이기";
+"settings.appearance.motion.subtitle" = "동작 줄이기 또는 저전력 모드가 켜져 있으면 항상 애니메이션을 줄입니다.";
+"settings.appearance.haptics.title" = "햅틱 피드백";
+"settings.appearance.haptics.light" = "약하게";
+"settings.appearance.haptics.subtitle" = "약하게를 선택하면 항목을 선택할 때와 같은 짧은 진동을 사용합니다. 재생 제어와 탭 막대의 햅틱 설정은 그대로 적용되며 음악 햅틱에는 영향을 주지 않습니다.";
 "settings.appearance.intro" = "유해 콘텐츠 배지는 즉시 적용됩니다. 저장 표시와 일부 색상 및 레이아웃 변경은 Spotify를 다시 시작해야 적용됩니다.";
 "settings.appearance.native.intro" = "유해 콘텐츠 배지 숨기기는 즉시 적용됩니다. 일부 색상 및 레이아웃 변경은 Spotify를 다시 시작해야 적용됩니다.";
 "settings.appearance.pages.header" = "페이지 및 배지";

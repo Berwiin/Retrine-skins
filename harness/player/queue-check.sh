@@ -13,6 +13,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     -Wno-deprecated-declarations -DSGR_QUEUE_TEST_CLOCK \
     "$SRC/Redesigned/Player/PlayerQueue.m" "$HERE/queue-check.m" "$HERE/../scene.m" \
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" \
+    "$SRC/Redesigned/Kit/SGRMotionPolicy.m" \
     -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
     -o "$APP/Contents/MacOS/Check"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

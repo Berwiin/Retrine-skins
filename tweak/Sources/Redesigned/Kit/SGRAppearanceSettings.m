@@ -5,6 +5,7 @@
 #import "SGRAccent.h"
 #import "SGRField.h"
 #import "SGRGlass.h"
+#import "SGRMotionPolicy.h"
 #import "SGRRefinements.h"
 #import "SGRHeaderInfo.h"
 #import "SGRHeroVeil.h"
@@ -133,6 +134,22 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
     NSString *glassTitle = SGL(@"settings.appearance.glass.header", @"Glass");
     [sections addObject:SGSection(glassTitle, glass)];
     [sections addObject:SGMenuSection(YES)];
+    NSString *standard = SGL(@"settings.appearance.motion.standard", @"Standard");
+    NSArray *motionModes = @[standard, SGL(@"settings.appearance.motion.snappy", @"Snappy"),
+                             SGL(@"settings.appearance.motion.reduced", @"Reduced")];
+    SGModRow *motion = SGMenuRow(SGL(@"settings.appearance.motion.title", @"Motion"), motionModes,
+        ^NSString *{ return motionModes[SGRMotionPreference()]; },
+        ^(NSInteger index) { SGSetInt(SGRKeyMotionMode, index); });
+    motion.subtitle = SGL(@"settings.appearance.motion.subtitle", @"Reduce Motion and Low Power Mode always limit animations.");
+    NSArray *levels = @[standard, SGL(@"settings.appearance.haptics.light", @"Light"), SGL(@"common.off", @"Off")];
+    SGModRow *haptics = SGMenuRow(SGL(@"settings.appearance.haptics.title", @"Haptic feedback"), levels,
+        ^NSString *{ return levels[SGRHapticPreference()]; },
+        ^(NSInteger index) { SGSetInt(SGRKeyHapticPolicy, index); });
+    haptics.subtitle = SGL(@"settings.appearance.haptics.subtitle", @"Light uses selection ticks. Playback and tab bar switches still apply. Music Haptics is unchanged.");
+    [sections addObject:SGSection(SGL(@"settings.appearance.motion.header", @"Motion & haptics"), @[
+        SGWithSymbol(SGSearchIdentified(motion, SGRKeyMotionMode), @"figure.walk.motion"),
+        SGWithSymbol(SGSearchIdentified(haptics, SGRKeyHapticPolicy), @"hand.tap"),
+    ])];
     NSArray *styles = @[glassTitle, SGL(@"settings.appearance.header_buttons.flat", @"Flat")];
     SGModRow *buttons = SGMenuRow(SGL(@"settings.appearance.header_buttons.title", @"Header action buttons"), styles,
         ^NSString *{ return styles[SGFlag(SGRKeyFlatHeaderButtons, NO) ? 1 : 0]; },

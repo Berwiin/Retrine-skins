@@ -484,6 +484,15 @@
 "settings.appearance.explicit_badge.title" = "Метка Explicit";
 "settings.appearance.font_icon.header" = "Шрифт и иконка";
 "settings.appearance.glass.header" = "Стекло";
+"settings.appearance.motion.header" = "Движение и тактильный отклик";
+"settings.appearance.motion.title" = "Движение";
+"settings.appearance.motion.standard" = "Стандартный";
+"settings.appearance.motion.snappy" = "Быстрый";
+"settings.appearance.motion.reduced" = "Минимальный";
+"settings.appearance.motion.subtitle" = "Функция «Уменьшение движения» и режим энергосбережения всегда ограничивают анимацию.";
+"settings.appearance.haptics.title" = "Тактильный отклик";
+"settings.appearance.haptics.light" = "Лёгкий";
+"settings.appearance.haptics.subtitle" = "Лёгкий отклик ощущается как выбор элемента. Настройки управления воспроизведением и панели вкладок сохраняются. Тактильное сопровождение музыки не меняется.";
 "settings.appearance.glass_material.clear" = "Прозрачное";
 "settings.appearance.glass_material.regular" = "Обычное";
 "settings.appearance.glass_material.subtitle" = "Прозрачный материал пропускает больше фона через кнопки. Применяется к системному и Legacy Liquid Glass.";

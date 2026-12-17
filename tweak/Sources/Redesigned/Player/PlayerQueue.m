@@ -323,7 +323,6 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     BOOL _placed;
     // The Music app's snapping between rest and History: where a drag started, and its tick.
     CGFloat _dragStart;
-    UIImpactFeedbackGenerator *_feedback;
     BOOL _hapticArmed;
     // The heading held under the toggles at the top and the section it was last set for (NSNotFound once the list
     // changed, so it is set again), the section held now (NSNotFound for none), and the line in the list's visible frame

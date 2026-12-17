@@ -16,6 +16,7 @@
 #import "About.h"
 #import "SGDiagnosticRedaction.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
+#import "Redesigned/Kit/SGRMotionPolicy.h"
 #import "Redesigned/Navbar/BarTint.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Podcast/Podcast.h"
@@ -239,6 +240,7 @@ static BOOL barTintSetting(NSString *key) {
 }
 
 static Class settingClass(NSString *key, NSDictionary *registered) {
+    if ([key isEqual:SGRKeyMotionMode] || [key isEqual:SGRKeyHapticPolicy]) return NSNumber.class;
     if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] ||
         [key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle]) return NSNumber.class;
     if (barTintSetting(key)) return NSNumber.class;
@@ -390,7 +392,8 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGRKeyPageAmbient] ||
         [key isEqual:SGRKeyPageAmbientBeat] || [key isEqual:SGRKeyPodcast])
         return [value isEqual:@0] || [value isEqual:@1];
-    if ([key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle]) {
+    if ([key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle] ||
+        [key isEqual:SGRKeyMotionMode] || [key isEqual:SGRKeyHapticPolicy]) {
         if (CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
         return [@[@0, @1, @2] containsObject:value] || ([key isEqual:SGRKeyLikedStyle] && [value isEqual:@3]);
     }

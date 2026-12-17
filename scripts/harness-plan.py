@@ -101,6 +101,8 @@ HARNESSES = [
      "run": "bash harness/appearance-accent/check.sh"},
     {"name": "Appearance rows", "dir": "appearance-page",
      "run": "bash harness/appearance-page/rows-check.sh"},
+    {"name": "Motion and haptics", "dir": "motion-policy",
+     "run": "sh harness/motion-policy/check.sh"},
     {"name": "Floating settings bar", "dir": "appearance-page", "theos": True, "weight": 8, "simulator": True,
      "run": "sh harness/appearance-page/bar-check.sh"},
     {"name": "Explicit badges", "dir": "ui-refinements", "theos": True,

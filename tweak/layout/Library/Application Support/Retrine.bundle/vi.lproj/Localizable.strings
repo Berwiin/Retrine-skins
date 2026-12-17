@@ -406,6 +406,15 @@
 "settings.appearance.explicit_badge.title" = "Nhãn nội dung nhạy cảm";
 "settings.appearance.font_icon.header" = "Phông chữ & biểu tượng ứng dụng";
 "settings.appearance.glass.header" = "Kính";
+"settings.appearance.motion.header" = "Chuyển động và cảm ứng";
+"settings.appearance.motion.title" = "Chuyển động";
+"settings.appearance.motion.standard" = "Tiêu chuẩn";
+"settings.appearance.motion.snappy" = "Nhanh";
+"settings.appearance.motion.reduced" = "Giảm";
+"settings.appearance.motion.subtitle" = "Giảm chuyển động và Chế độ nguồn điện thấp luôn hạn chế hiệu ứng động.";
+"settings.appearance.haptics.title" = "Phản hồi cảm ứng";
+"settings.appearance.haptics.light" = "Nhẹ";
+"settings.appearance.haptics.subtitle" = "Mức Nhẹ dùng rung ngắn như khi chọn mục. Các công tắc điều khiển phát và thanh tab vẫn có hiệu lực. Cảm ứng nhạc không thay đổi.";
 "settings.appearance.glass_material.clear" = "Trong suốt";
 "settings.appearance.glass_material.regular" = "Tiêu chuẩn";
 "settings.appearance.glass_material.subtitle" = "Trong suốt hiển thị nhiều nền hơn qua các nút. Áp dụng cho hệ thống và Legacy Liquid Glass.";

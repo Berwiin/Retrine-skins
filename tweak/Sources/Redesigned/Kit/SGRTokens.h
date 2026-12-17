@@ -12,6 +12,7 @@
 // accessibility reads are main thread only.
 #import <UIKit/UIKit.h>
 #import "Settings/SGPageStyle.h"
+#import "SGRMotionPolicy.h"
 
 extern const CGFloat SGRSideMargin;      // 16, the page's side margin
 extern const CGFloat SGRGrid;            // 8, every gap is a multiple of it
@@ -51,10 +52,11 @@ typedef NS_ENUM(NSInteger, SGRMotion) {
     // An ease out over 0.15 s, for what goes once the finger has let it go (the hold's 2x badge): nothing is
     // watched on its way out. Kept under Reduce Motion like a fade.
     SGRMotionExit,
-    // A spring with no overshoot over 0.34 s, for the tab bar minimizing and expanding with the now playing card:
+    // A spring with no overshoot over 0.26 s, for the tab bar minimizing and expanding with the now playing card:
     // it happens many times a session, so it is quicker than a layout spring. At once under Reduce Motion.
     SGRMotionBar,
 };
+SGRMotionTiming SGRMotionToken(SGRMotion motion, SGRMotionMode mode);
 // Runs `animations` with the motion's timing, or at once under Reduce Motion (except a fade, a response or an exit), and
 // always calls `completion`. Only transform, alpha and color belong in it while a page scrolls.
 void SGRAnimate(SGRMotion motion, void (^animations)(void), void (^completion)(BOOL finished));

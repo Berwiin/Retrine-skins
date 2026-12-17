@@ -5,6 +5,7 @@
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRGlass.h"
+#import "Redesigned/Kit/SGRMotionPolicy.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "../harness-fail.h"
@@ -190,7 +191,15 @@ int main(void) {
         expect([SGAccentRecentAdding(@[], 0x37F200, 0x1ED760) isEqual:@[@0x37F200]], @"native history owns its colors");
         values = [@{SGRKeyAccent: @0x123456} mutableCopy];
         NSArray *nativeSections = SGNativeAppearanceSections(), *redesignSections = SGRAppearanceSections();
-        expect([[redesignSections valueForKey:@"title"] isEqual:@[@"Accent", @"Glass", @"Menus", @"Pages & badges"]], @"redesigned look groups");
+        expect([[redesignSections valueForKey:@"title"] isEqual:@[@"Accent", @"Glass", @"Menus", @"Motion & haptics", @"Pages & badges"]], @"redesigned look groups");
+        SGModRow *timing = named([redesignSections[3] rows], @"Motion");
+        SGModRow *feedback = named([redesignSections[3] rows], @"Haptic feedback");
+        expect([timing.searchIdentifier isEqual:SGRKeyMotionMode] && [feedback.searchIdentifier isEqual:SGRKeyHapticPolicy],
+               @"motion and feedback have distinct search destinations");
+        expect([timing.value() isEqual:@"Standard"] && [feedback.value() isEqual:@"Standard"], @"stock choices");
+        timing.chosen(1);
+        feedback.chosen(2);
+        expect([timing.value() isEqual:@"Snappy"] && [feedback.value() isEqual:@"Off"], @"choices take effect independently");
         NSArray *menus = [redesignSections[2] rows];
         expect([[menus valueForKey:@"title"] isEqual:@[@"Player menu", @"Track menu", @"Album menu", @"Playlist menu", @"Show menu icons"]],
                @"Redesign menu editors share the icon switch");

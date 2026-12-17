@@ -466,6 +466,7 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     HARNESS_CHECK(([[store persistentDomainForName:suite] isEqual:@{SGRKeyMiniTintMode:@2}]));
     [store removePersistentDomainForName:suite];
     NSDictionary *saved = @{@"spotifyglass.redesign.lyricsTextLook.translation.scale":@110,
+        SGRKeyMotionMode:@2, SGRKeyHapticPolicy:@1,
         @"spotifyglass.redesign.pageAmbient":@YES, @"spotifyglass.redesign.pageAmbient.beat":@NO,
         @"spotifyglass.redesign.podcast":@NO,
         @"spotifyglass.redesign.pageAmbient.speed":@2, @"spotifyglass.redesign.library.likedStyle":@3,
@@ -477,6 +478,7 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     importSettings(exportSettings(saved), store, @{});
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:saved]);
     NSDictionary *invalid = @{@"spotifyglass.redesign.lyricsTextLook.translation.scale":@111,
+        SGRKeyMotionMode:@3, SGRKeyHapticPolicy:@YES,
         @"spotifyglass.redesign.pageAmbient":@2, @"spotifyglass.redesign.pageAmbient.beat":@"true",
         @"spotifyglass.redesign.podcast":@2,
         @"spotifyglass.redesign.pageAmbient.speed":@3, @"spotifyglass.redesign.library.likedStyle":@1.5,

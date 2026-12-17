@@ -484,6 +484,15 @@
 "settings.appearance.explicit_badge.title" = "露骨内容徽章";
 "settings.appearance.font_icon.header" = "字体与应用图标";
 "settings.appearance.glass.header" = "玻璃";
+"settings.appearance.motion.header" = "动效与触感";
+"settings.appearance.motion.title" = "动效";
+"settings.appearance.motion.standard" = "标准";
+"settings.appearance.motion.snappy" = "快速";
+"settings.appearance.motion.reduced" = "减少";
+"settings.appearance.motion.subtitle" = "开启“减弱动态效果”或“低电量模式”时，动画始终会受到限制。";
+"settings.appearance.haptics.title" = "触感反馈";
+"settings.appearance.haptics.light" = "轻柔";
+"settings.appearance.haptics.subtitle" = "轻柔模式使用选择项目时的轻触反馈。播放控制和标签栏的触感开关仍然有效，不影响音乐触感。";
 "settings.appearance.glass_material.clear" = "透明";
 "settings.appearance.glass_material.regular" = "常规";
 "settings.appearance.glass_material.subtitle" = "透明可让更多内容透过按钮显示。适用于系统液态玻璃和旧版液态玻璃。";

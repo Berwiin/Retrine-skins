@@ -28,7 +28,7 @@ static BOOL singleNativeCover(UIView *view, UIImageView **host) {
     CGFloat _startX, _pageWidth;
     NSInteger _armed;
     BOOL _released, _blocked;
-    CFTimeInterval _settlingSince, _handoffDeadline;
+    CFTimeInterval _settlingSince, _settleDuration, _handoffDeadline;
     CGFloat _progress, _target;
     NSString *_startURI, *_playingURI, *_destinationURI, *_carriedURI;
     SPTPlayerTrack *_current, *_next, *_previous;
@@ -259,6 +259,7 @@ static void drawPair(UIView *clip, UIView *outgoing, UIView *incoming, CGFloat p
         [self finishSettle];
         return;
     }
+    _settleDuration = SGRMotionToken(SGRMotionFade, SGRCurrentMotion()).duration * fabs(_target - _progress);
     _settlingSince = SG_MEDIA_CLOCK();
 }
 
@@ -280,7 +281,7 @@ static void drawPair(UIView *clip, UIView *outgoing, UIView *incoming, CGFloat p
         return;
     }
     if (_settlingSince) {
-        CGFloat remaining = 1 - (SG_MEDIA_CLOCK() - _settlingSince) / (SGRCrossfade * fabs(_target - _progress));
+        CGFloat remaining = 1 - (SG_MEDIA_CLOCK() - _settlingSince) / _settleDuration;
         if (remaining <= 0) [self finishSettle];
         else [self drawProgress:_target + (_progress - _target) * remaining * remaining * remaining];
         return;

@@ -3,6 +3,8 @@
 // entries, each a dictionary. An entry with a URI is a tab of the mod's own; one without names
 // one of Spotify's, by the label under its icon. No list at all is Spotify's order, all shown.
 #import <UIKit/UIKit.h>
+#import "Core/SGPrefs.h"
+#import "Shared/Haptics/Haptics.h"
 
 #define SGRKeyNavbar @"spotifyglass.redesign.navbar"
 // Icons only on the glass bar. On unless set; applies as soon as the bar lays out again.
@@ -11,6 +13,9 @@
 // off; applies as soon as the bar lays out again. Spotify's own fade under its bar stays off either way.
 #define SGRKeyNavbarFade @"spotifyglass.redesign.navbar.fade"
 #define SGRKeyNavbarHaptics @"spotifyglass.redesign.navbar.haptics"
+static inline void SGRPlayTabSelection(void) {
+    if (SGEnabled(SGRKeyNavbarHaptics)) SGPlayFeedback(SGFeedbackToggle);
+}
 #define SGRKeyNavbarKeyboard @"spotifyglass.redesign.navbar.searchKeyboard"
 #define SGRKeyNavbarBlur @"spotifyglass.redesign.navbar.blurPercent"
 #define SGRKeyNavbarStrength @"spotifyglass.redesign.navbar.fadePercent"

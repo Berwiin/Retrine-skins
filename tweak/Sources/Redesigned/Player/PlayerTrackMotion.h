@@ -17,7 +17,7 @@ static inline void SGRTrackMotion(UIView *cover, UIView *metadata) {
     fade.toValue = @1;
     CAAnimationGroup *motion = [CAAnimationGroup animation];
     motion.animations = @[enter, fade];
-    motion.duration = SGRCrossfade;
+    motion.duration = SGRMotionToken(SGRMotionFade, SGRCurrentMotion()).duration;
     motion.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
     lastCover = cover.layer;
     lastMetadata = metadata.layer;

@@ -870,8 +870,8 @@ static NSArray<NSString *> *buttonNames(void) {
 - (void)chipTapped:(UIButton *)chip {
     BOOL shown = !chip.selected;
     SGSetEnabled(buttonKeys()[(NSUInteger)chip.tag], !shown);
-    [[UISelectionFeedbackGenerator new] selectionChanged];
-    [UIView transitionWithView:self.contentView duration:kChipTransition options:UIViewAnimationOptionTransitionCrossDissolve animations:^{
+    SGRPlayHaptic(SGRHapticSelection);
+    [UIView transitionWithView:self.contentView duration:SGRTimingFor(SGRCurrentMotion(), kChipTransition, 0).duration options:UIViewAnimationOptionTransitionCrossDissolve animations:^{
         [self paint:chip selected:shown];
         [self setNeedsLayout];
         [self layoutIfNeeded];

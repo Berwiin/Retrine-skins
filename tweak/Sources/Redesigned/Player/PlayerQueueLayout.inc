@@ -453,8 +453,7 @@ static const CGFloat kSnapDistance = 200;
     if (!_musicStyle) return;
     [self endReturning];
     _dragStart = scrollView.contentOffset.y;
-    if (!_feedback) _feedback = [UIImpactFeedbackGenerator new];
-    [_feedback prepare];
+    SGRPrepareHaptic(SGRHapticImpact);
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
@@ -464,7 +463,7 @@ static const CGFloat kSnapDistance = 200;
     CGFloat pull = _dragStart >= rest ? rest - y : y - [self historyOpenOffset];
     if (pull < kSnapDistance) _hapticArmed = YES;
     else if (_hapticArmed) {
-        [_feedback impactOccurred];
+        SGRPlayHaptic(SGRHapticImpact);
         _hapticArmed = NO;
     }
 }

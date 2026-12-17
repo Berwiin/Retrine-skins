@@ -1083,7 +1083,7 @@ static BOOL tabSection(NSInteger section) {
 - (void)labelsPicked:(SGRLabelCard *)card {
     if (card.selected) return;
     SGSetEnabled(SGRKeyNavbarHideLabels, !card.names);
-    [[UISelectionFeedbackGenerator new] selectionChanged];
+    SGRPlayHaptic(SGRHapticSelection);
     SGRRefreshTabBar();
     [self showChoices];
 }

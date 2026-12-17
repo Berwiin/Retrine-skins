@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "SGRTokens.h"
 #import "SGRAccent.h"
+#import "SGRMotionBudget.h"
 
 const CGFloat SGRSideMargin = 16;
 const CGFloat SGRGrid = 8;
@@ -64,8 +65,12 @@ UIColor *SGRElevated(UIColor *field) {
     return [UIColor colorWithRed:r + (1 - r) * lift green:g + (1 - g) * lift blue:b + (1 - b) * lift alpha:1];
 }
 
+SGRMotionMode SGRCurrentMotion(void) {
+    return SGRResolveMotion(SGRMotionPreference(), UIAccessibilityIsReduceMotionEnabled(), SGRMotionHeldForPowerOrHeat());
+}
+
 BOOL SGRReduceMotion(void) {
-    return UIAccessibilityIsReduceMotionEnabled();
+    return SGRCurrentMotion() == SGRMotionReduced;
 }
 
 BOOL SGRReduceTransparency(void) {
@@ -76,52 +81,58 @@ BOOL SGRIncreaseContrast(void) {
     return UIAccessibilityDarkerSystemColorsEnabled();
 }
 
+SGRMotionTiming SGRMotionToken(SGRMotion motion, SGRMotionMode mode) {
+    switch (motion) {
+        case SGRMotionLayout: return SGRTimingFor(mode, kLayoutDuration, 1);
+        case SGRMotionPress: return SGRTimingFor(mode, kPressDuration, kPressDamping);
+        case SGRMotionBar: return SGRTimingFor(mode, kBarDuration, 1);
+        case SGRMotionFade: return SGRTimingFor(mode, SGRCrossfade, 0);
+        case SGRMotionRespond: return SGRTimingFor(mode, kRespondDuration, 0);
+        case SGRMotionExit: return SGRTimingFor(mode, kExitDuration, 0);
+    }
+}
+
 void SGRAnimate(SGRMotion motion, void (^animations)(void), void (^completion)(BOOL finished)) {
-    if (!animations) return;
-    if ((motion == SGRMotionLayout || motion == SGRMotionPress || motion == SGRMotionBar) && SGRReduceMotion()) {
-        [UIView performWithoutAnimation:animations];
+    SGRMotionTiming timing = SGRMotionToken(motion, SGRCurrentMotion());
+    if (!animations || !timing.duration) {
+        if (animations) [UIView performWithoutAnimation:animations];
         if (completion) completion(YES);
         return;
     }
     UIViewAnimationOptions options = UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState;
     switch (motion) {
         case SGRMotionLayout:
-            [UIView animateWithDuration:kLayoutDuration delay:0 usingSpringWithDamping:1 initialSpringVelocity:0 options:options animations:animations completion:completion];
-            break;
         case SGRMotionBar:
-            [UIView animateWithDuration:kBarDuration delay:0 usingSpringWithDamping:1 initialSpringVelocity:0 options:options animations:animations completion:completion];
-            break;
         case SGRMotionPress:
-            [UIView animateWithDuration:kPressDuration delay:0 usingSpringWithDamping:kPressDamping initialSpringVelocity:0 options:options animations:animations completion:completion];
+            [UIView animateWithDuration:timing.duration delay:0 usingSpringWithDamping:timing.damping initialSpringVelocity:0 options:options animations:animations completion:completion];
             break;
         case SGRMotionFade:
-            [UIView animateWithDuration:SGRCrossfade delay:0 options:options | UIViewAnimationOptionCurveEaseInOut animations:animations completion:completion];
+            [UIView animateWithDuration:timing.duration delay:0 options:options | UIViewAnimationOptionCurveEaseInOut animations:animations completion:completion];
             break;
         case SGRMotionRespond: {
             // UIView's own curves are too soft for this; a property animator takes any curve, and like the
             // others it starts from what is on screen, so it can take over a fade halfway out.
             UICubicTimingParameters *curve = [[UICubicTimingParameters alloc] initWithControlPoint1:CGPointMake(0.23, 1)
                                                                                      controlPoint2:CGPointMake(0.32, 1)];
-            UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:kRespondDuration timingParameters:curve];
+            UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:timing.duration timingParameters:curve];
             [animator addAnimations:animations];
             if (completion) [animator addCompletion:^(UIViewAnimatingPosition position) { completion(position == UIViewAnimatingPositionEnd); }];
             [animator startAnimation];
             break;
         }
         case SGRMotionExit:
-            [UIView animateWithDuration:kExitDuration delay:0 options:options | UIViewAnimationOptionCurveEaseOut animations:animations completion:completion];
+            [UIView animateWithDuration:timing.duration delay:0 options:options | UIViewAnimationOptionCurveEaseOut animations:animations completion:completion];
             break;
     }
 }
 
 void SGRAnimateLayout(UIView *host, void (^animations)(void), void (^completion)(BOOL finished)) {
-    if (!animations) return;
-    if (!SGRReduceMotion() || !host.window) {
+    if (!animations || !SGRReduceMotion() || !host.window) {
         SGRAnimate(SGRMotionLayout, animations, completion);
         return;
     }
     // Snapshot the host, so the layout changes in place while the old picture dissolves.
-    [UIView transitionWithView:host duration:0.2
+    [UIView transitionWithView:host duration:kRespondDuration
         options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
         animations:animations completion:completion];
 }

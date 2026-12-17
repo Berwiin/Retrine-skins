@@ -484,6 +484,15 @@
 "settings.appearance.explicit_badge.title" = "Etiqueta explícita";
 "settings.appearance.font_icon.header" = "Fuente e icono de la app";
 "settings.appearance.glass.header" = "Cristal";
+"settings.appearance.motion.header" = "Movimiento y vibración";
+"settings.appearance.motion.title" = "Movimiento";
+"settings.appearance.motion.standard" = "Estándar";
+"settings.appearance.motion.snappy" = "Ágil";
+"settings.appearance.motion.reduced" = "Reducido";
+"settings.appearance.motion.subtitle" = "Reducir movimiento y el modo de bajo consumo siempre limitan las animaciones.";
+"settings.appearance.haptics.title" = "Respuesta háptica";
+"settings.appearance.haptics.light" = "Suave";
+"settings.appearance.haptics.subtitle" = "Suave usa pulsos de selección. Se respetan los ajustes de reproducción y de la barra de pestañas. No afecta a la vibración con la música.";
 "settings.appearance.glass_material.clear" = "Transparente";
 "settings.appearance.glass_material.regular" = "Normal";
 "settings.appearance.glass_material.subtitle" = "Transparente deja ver más a través de los botones. Se aplica al sistema y a Legacy Liquid Glass.";
