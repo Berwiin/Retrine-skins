@@ -450,6 +450,7 @@ int main(void) { @autoreleasepool {
     layOut(list, @[album, artist]);
     expectPlain(album);
     expectCard(artist);
+    HARNESS_CHECK([cardOf(artist).backgroundColor isEqual:yellowCard]);
     HARNESS_CHECK(artist.cover.layer.cornerRadius == 24);
     UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(16, 8, 48, 48)];
     holder.layer.cornerRadius = 24;
@@ -469,17 +470,44 @@ int main(void) { @autoreleasepool {
     [list layoutSubviews];
     expectPlain(artist);
 
-    // Reconfigured in place: the card goes before Spotify draws the new item, and comes back on the next pass.
+    // Reuse and reconfiguration keep the surface until the next cover resolves.
     list.first = album.cell;
-    expected = art;
     layOut(list, @[album]);
+    expectCard(album);
+    list.visiblePaths = @[];
+    [list reloadData];
+    HARNESS_CHECK([cardOf(album).backgroundColor isEqual:yellowCard]);
+    layOut(list, @[album]);
+    [list reconfigureItemsAtIndexPaths:@[[NSIndexPath indexPathForItem:1 inSection:0]]];
+    HARNESS_CHECK([cardOf(album).backgroundColor isEqual:yellowCard]);
+    album.cover.image = nil;
+    layOut(list, @[album]);
+    album.cover.image = nil;
+    HARNESS_CHECK([cardOf(album).backgroundColor isEqual:yellowCard]);
+    album.cover.image = art;
+    HARNESS_CHECK([cardOf(album).backgroundColor isEqual:yellowCard]);
+    expected = picture();
+    album.cover.image = expected;
+    HARNESS_CHECK([cardOf(album).backgroundColor isEqual:yellowCard]);
     take()(fieldFrom(UIColor.blueColor));
     expectCard(album);
-    [list reconfigureItemsAtIndexPaths:@[[NSIndexPath indexPathForItem:1 inSection:0]]];
+    UIView *card = cardOf(album);
+    CABasicAnimation *fade = (id)[card.layer animationForKey:@"backgroundColor"];
+    HARNESS_CHECK(fade.duration == SGRCrossfade && fade.timingFunction);
+    HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)fade.fromValue, yellowCard.CGColor));
+    HARNESS_CHECK(![card.backgroundColor isEqual:yellowCard]);
+    [list reloadItemsAtIndexPaths:@[[NSIndexPath indexPathForItem:1 inSection:0]]];
+    [album.cell prepareForReuse];
     expectPlain(album);
-    expected = art;
     layOut(list, @[album]);
-    take()(fieldFrom(UIColor.blueColor));
+    HARNESS_CHECK([cardOf(album).layer animationForKey:@"backgroundColor"]);
+    mockReduceMotion = YES;
+    expected = art;
+    album.cover.image = art;
+    take()(fieldFrom(UIColor.yellowColor));
+    HARNESS_CHECK([cardOf(album).backgroundColor isEqual:yellowCard] && ![cardOf(album).layer animationForKey:@"backgroundColor"]);
+    mockReduceMotion = NO;
+    list.visiblePaths = nil;
     expectCard(album);
 
     // The suggestion's cell reused for a result: no hairline, no ink of the suggestion's, and an un-elevated row.
@@ -503,7 +531,7 @@ int main(void) { @autoreleasepool {
     [list addSubview:banner];
     list.banner = banner;
     [list reloadData];
-    expected = art;
+    expected = album.cover.image = picture();
     layOut(list, @[album]);
     take()(fieldFrom(UIColor.redColor));
     [banner layoutSubviews];
@@ -519,7 +547,7 @@ int main(void) { @autoreleasepool {
     UILabel *unused = nil;
     list.suggestion = suggestionCell(list, @"Bladee", &unused);
     [list reloadData];
-    expected = art;
+    expected = album.cover.image = art;
     layOut(list, @[album]);
     take()(fieldFrom(UIColor.yellowColor));
     expectCard(album);
@@ -527,12 +555,14 @@ int main(void) { @autoreleasepool {
     ResultRow *replacing = resultRow(list, 0);
     UIImage *otherArt = picture();
     replacing.cover.image = otherArt;
+    [list reloadData];
     list.first = replacing.cell;
     expected = otherArt;
     layOut(list, @[album, replacing]);
     void (^held)(UIColor *) = take();
     expectPlain(album);
     expectCard(replacing);
+    HARNESS_CHECK([cardOf(replacing).backgroundColor isEqual:yellowCard]);
     replacing.cover.image = nil;
     HARNESS_CHECK([cardOf(replacing).backgroundColor isEqual:neutralCard]);
     held(fieldFrom(UIColor.blueColor));

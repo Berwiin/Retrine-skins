@@ -40,7 +40,7 @@ collection's index path are supplied by the harness. Live scrolling, navigation 
 `result-mocks.h`: the Kit's tokens, a palette that answers when the test says, and the search page as a container
 holding the header controller's view (Spotify's scrim and field in it) and the results page 160pt down.
 `result-color.m` checks the wash: one cosine-eased gradient across the stretch above the list and the list's own,
-the scrim hidden while it shows, late and cancelled palette reads dropped, and everything gone on a new query, another
+the scrim hidden while it shows, colors held across typing updates, late and cancelled reads dropped, and teardown on another
 filter chip, the list leaving the window, recent searches, suggestions alone and no results, an update reaching the
 top result's item or section after its row was recycled off screen (judged without asking the list for its counts),
 and a replacing result's cover taken away before its color was read; and that the wash never
@@ -49,5 +49,5 @@ card (frame, radius, solid fill, bold title, SGRSecondary lines held to AA, AAA 
 that stops being the top through typing, reuse or reconfiguring keeps nothing of it, that a banner ahead of the results
 is passed over, the covers' radius with an artist's circle kept, and the suggestions' ink and hairline.
 
-Not covered: Spotify's real search views (identifiers from static reading and earlier phone sessions), animation (the
-checks run with no window, so nothing fades), and Reduce Motion.
+The list reports window attachment to check the wash and card animations and Reduce Motion. Spotify's real search
+views and the composited frames during an interrupted fade need a device check.

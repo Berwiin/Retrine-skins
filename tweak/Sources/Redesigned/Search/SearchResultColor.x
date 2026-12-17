@@ -14,9 +14,8 @@
 // takes its own family's bold face. Every result row's square cover takes the thumbnail radius, continuous; an artist's
 // circle stays a circle. A suggestion row gets a hairline from its text's leading edge.
 //
-// Every part goes with the state it was drawn for: a new query (reloadData), a change to the top item, a reused row,
-// the list leaving the screen (another tab, the page popped), and a top that is only suggestions or recent searches.
-// A palette read for anything else that comes back late is dropped by its generation.
+// The list owns the displayed color across typing updates. A refresh invalidates the pending read, not the surface
+// behind the next result. Leaving the page or a layout with no results releases both stretches and the card.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRRestyle.h"
@@ -41,11 +40,11 @@ static NSString *const kSuggestionRow = @"Components.UI.AutocompleteRowSearch";
 static NSString *const kRecentRow = @"Components.UI.RecentItemRowSearch";
 static NSString *const kScrimClass = @"_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView";
 
-static char kState, kRow, kQuery, kCard, kLine, kHeaderWash;
+static char kState, kRow, kQuery, kLine, kHeaderWash;
 static Class sg_listClass, sg_headerClass, sg_scrimClass;
 static BOOL sg_color;
 
-@class SGRSearchWash;
+@class SGRSearchWash, SGRSearchCard;
 
 // A stretch of the wash, painted for where it is on screen.
 @interface SGRSearchWashStretch : UIView
@@ -75,6 +74,9 @@ static BOOL sg_color;
 @property(nonatomic, strong) UIImage *image;
 @property(nonatomic, strong) UIImage *displayedImage;
 @property(nonatomic, strong) UIColor *color;
+@property(nonatomic, strong) SGRSearchCard *card;
+@property(nonatomic) BOOL refreshing;
+@property(nonatomic) BOOL replacing;
 @property(nonatomic) NSUInteger generation;
 @property(nonatomic, strong) SGRSearchWashStretch *lower;
 @property(nonatomic, weak) UIView *header;
@@ -102,9 +104,12 @@ static BOOL autocomplete(UICollectionView *list) {
     return [list.superview.accessibilityIdentifier isEqual:@"AutocompleteSERPViewController"];
 }
 
+static BOOL filterList(UICollectionView *list) {
+    return [list.superview.accessibilityIdentifier isEqual:@"FilterSERPViewController"];
+}
+
 static BOOL resultList(UICollectionView *list) {
-    return autocomplete(list) || [list.accessibilityIdentifier isEqual:@"search.results"] ||
-        [list.superview.accessibilityIdentifier isEqual:@"FilterSERPViewController"];
+    return autocomplete(list) || [list.accessibilityIdentifier isEqual:@"search.results"] || filterList(list);
 }
 
 static BOOL hasResults(UICollectionView *list) {
@@ -124,23 +129,34 @@ static BOOL resultRow(UICollectionViewCell *cell) {
     return cell.bounds.size.height <= kRowHeight && !queryRow(cell);
 }
 
-// The first result row in the list's order. A missing cell may be offscreen. Only a complete scan proves there are
-// no results.
+// A refresh can leave a long list of queries with only its first screen materialized. During scrolling, instead,
+// a missing cell may be the result that still owns the wash.
 static NSIndexPath *topPath(UICollectionView *list, BOOL *none) {
     SGRSearchWash *wash = objc_getAssociatedObject(list, &kState);
     NSIndexPath *cached = wash.resultPath;
-    if (!wash.row || (cached && [list cellForItemAtIndexPath:cached] != wash.row)) cached = nil;
+    if (wash.refreshing || !wash.row || (cached && [list cellForItemAtIndexPath:cached] != wash.row)) cached = nil;
+    BOOL sawQuery = NO;
     for (NSInteger section = 0, sections = list.numberOfSections; section < sections; section++) {
         for (NSInteger item = 0, items = [list numberOfItemsInSection:section]; item < items; item++) {
             NSIndexPath *path = [NSIndexPath indexPathForItem:item inSection:section];
-            if ([cached isEqual:path]) return path;
             UICollectionViewCell *cell = [list cellForItemAtIndexPath:path];
             if (!cell) {
                 if (cached) continue;
+                if (wash.refreshing) {
+                    for (NSIndexPath *visible in list.indexPathsForVisibleItems) {
+                        UICollectionViewCell *shown = [list cellForItemAtIndexPath:visible];
+                        if (!shown) continue;
+                        if (resultRow(shown)) return nil;
+                        if (queryRow(shown)) sawQuery = YES;
+                    }
+                    if (none) *none = sawQuery;
+                    return nil;
+                }
                 // Scrolled past the suggestions: the result found while they showed keeps its place.
                 return wash.row ? [list indexPathForCell:wash.row] : nil;
             }
             if (resultRow(cell)) return path;
+            if (wash.refreshing && queryRow(cell)) sawQuery = YES;
         }
     }
     if (none) *none = YES;
@@ -190,6 +206,14 @@ static CGFloat washAlpha(CGFloat y, CGFloat end) {
     return (1 + cos(M_PI * y / end)) / 2;
 }
 
+static void crossfade(CALayer *layer, NSString *key, id from) {
+    CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:key];
+    fade.fromValue = from;
+    fade.duration = SGRCrossfade;
+    fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [layer addAnimation:fade forKey:key];
+}
+
 // The stretch of the wash where `stretch` is: a color already up crossfades into a new one, a first one fades in.
 static void paint(SGRSearchWashStretch *stretch, UIColor *color, CGFloat end, BOOL fade) {
     CGRect span = onScreen(stretch);
@@ -205,13 +229,16 @@ static void paint(SGRSearchWashStretch *stretch, UIColor *color, CGFloat end, BO
         [locations addObject:@(location)];
     }
     CAGradientLayer *layer = (CAGradientLayer *)stretch.layer;
-    if (fade && recolored && stretch.window && !SGRReduceMotion()) {
-        CABasicAnimation *crossfade = [CABasicAnimation animationWithKeyPath:@"colors"];
-        NSMutableArray *clear = [NSMutableArray arrayWithCapacity:colors.count];
-        for (NSUInteger stop = 0; stop < colors.count; stop++) [clear addObject:(id)[color colorWithAlphaComponent:0].CGColor];
-        crossfade.fromValue = stretch.paintedColor ? (((CAGradientLayer *)layer.presentationLayer).colors ?: layer.colors) : clear;
-        crossfade.duration = SGRCrossfade;
-        [layer addAnimation:crossfade forKey:@"colors"];
+    if (fade && recolored) {
+        NSArray *from = ((CAGradientLayer *)layer.presentationLayer).colors ?: layer.colors;
+        if (!stretch.paintedColor) {
+            NSMutableArray *clear = [NSMutableArray arrayWithCapacity:colors.count];
+            for (NSUInteger stop = 0; stop < colors.count; stop++) [clear addObject:(id)[color colorWithAlphaComponent:0].CGColor];
+            from = clear;
+        }
+        crossfade(layer, @"colors", from);
+    } else if (recolored) {
+        [layer removeAnimationForKey:@"colors"];
     }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -244,6 +271,7 @@ static void collectScrims(UIView *view, NSHashTable<UIView *> *scrims) {
 }
 
 static void releaseHeader(SGRSearchHeaderWash *upper) {
+    [upper.layer removeAnimationForKey:@"colors"];
     [upper removeFromSuperview];
     upper.owner = nil;
     upper.paintedColor = nil;
@@ -254,6 +282,7 @@ static void releaseHeader(SGRSearchHeaderWash *upper) {
 
 static void hide(SGRSearchWash *wash) {
     UICollectionView *list = wash.list;
+    [wash.lower.layer removeAnimationForKey:@"colors"];
     if (wash.lower && list.backgroundView == wash.lower) list.backgroundView = nil;
     wash.lower.paintedColor = nil;
     SGRSearchHeaderWash *upper = objc_getAssociatedObject(wash.host, &kHeaderWash);
@@ -302,6 +331,10 @@ static void showHeader(SGRSearchWash *wash, UIColor *color, CGFloat end, BOOL fa
     }
 }
 
+static BOOL canFade(SGRSearchWash *wash) {
+    return wash.list.window && !SGRReduceMotion();
+}
+
 static void show(SGRSearchWash *wash, BOOL fade) {
     UICollectionView *list = wash.list;
     UIColor *color = wash.color;
@@ -317,6 +350,7 @@ static void show(SGRSearchWash *wash, BOOL fade) {
     if (list.backgroundView != wash.lower) list.backgroundView = wash.lower;
     if (!CGRectEqualToRect(wash.lower.frame, list.bounds)) wash.lower.frame = list.bounds;
     CGFloat end = CGRectGetMinY(onScreen(list)) + kWashHeight;
+    fade = fade && canFade(wash);
     paint(wash.lower, color, end, fade);
     showHeader(wash, color, end, fade);
 }
@@ -510,13 +544,12 @@ static void emboldenTitle(SGRSearchCard *card, UILabel *title) {
     if (![title.font isEqual:card.boldFont]) title.font = card.boldFont;
 }
 
-static void unstyleCard(UICollectionViewCell *cell) {
-    SGRSearchCard *card = objc_getAssociatedObject(cell, &kCard);
+static void unstyleCard(SGRSearchWash *wash) {
+    SGRSearchCard *card = wash.card;
     if (!card) return;
     restoreTitle(card);
     restoreInks(card);
     [card removeFromSuperview];
-    objc_setAssociatedObject(cell, &kCard, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void styleCard(SGRSearchWash *wash) {
@@ -524,18 +557,18 @@ static void styleCard(SGRSearchWash *wash) {
     if (!row) return;
     UIView *cover = SGFirstView(row.contentView, ^BOOL(UIView *view) { return isCover(view); });
     CGSize size = row.bounds.size;
-    if (!cover || size.height > kRowHeight) {
-        unstyleCard(row);
+    if (!cover || !resultRow(row)) {
+        unstyleCard(wash);
         return;
     }
-    SGRSearchCard *card = objc_getAssociatedObject(row, &kCard);
+    SGRSearchCard *card = wash.card;
     if (!card) {
         card = [SGRSearchCard new];
         card.userInteractionEnabled = NO;
         card.accessibilityElementsHidden = YES;
         card.layer.cornerCurve = kCACornerCurveContinuous;
         card.spotifyInks = [NSMapTable weakToStrongObjectsMapTable];
-        objc_setAssociatedObject(row, &kCard, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        wash.card = card;
     }
     if (row.subviews.firstObject != card) [row insertSubview:card atIndex:0];
     // As far in from the row's ends as the cover is from its nearer one, less the padding: past the row's own bounds
@@ -548,11 +581,10 @@ static void styleCard(SGRSearchWash *wash) {
     if (card.layer.cornerRadius != radius) card.layer.cornerRadius = radius;
     UIColor *fill = cardColor(wash.color);
     if (![card.backgroundColor isEqual:fill]) {
-        if (card.backgroundColor && card.window && !SGRReduceMotion()) {
-            [UIView animateWithDuration:SGRCrossfade animations:^{ card.backgroundColor = fill; }];
-        } else {
-            card.backgroundColor = fill;
-        }
+        if (card.backgroundColor && canFade(wash))
+            crossfade(card.layer, @"backgroundColor", (__bridge id)(card.layer.presentationLayer.backgroundColor ?: card.backgroundColor.CGColor));
+        else [card.layer removeAnimationForKey:@"backgroundColor"];
+        [UIView performWithoutAnimation:^{ card.backgroundColor = fill; }];
     }
     roundCovers(row);
     NSArray<UILabel *> *lines = linesIn(row);
@@ -638,41 +670,71 @@ static void styleRow(UICollectionViewCell *cell) {
 
 #pragma mark - state
 
+static void detachRow(SGRSearchWash *wash) {
+    unstyleCard(wash);
+    objc_setAssociatedObject(wash.row, &kRow, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    wash.row = nil;
+}
+
 static void clear(UICollectionView *list) {
     SGRSearchWash *wash = objc_getAssociatedObject(list, &kState);
     if (!wash) return;
     hide(wash);
-    unstyleCard(wash.row);
-    objc_setAssociatedObject(wash.row, &kRow, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    wash.row = nil;
+    detachRow(wash);
     objc_setAssociatedObject(list, &kState, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static void forget(SGRSearchWash *wash);
+static void cancelRead(SGRSearchWash *wash) {
+    ++wash.generation;
+    wash.image = wash.displayedImage;
+    wash.replacing = NO;
+}
+
+static void abandonReplacement(SGRSearchWash *wash) {
+    if (wash.replacing) {
+        wash.color = nil;
+        wash.displayedImage = nil;
+        hide(wash);
+        styleCard(wash);
+    }
+    cancelRead(wash);
+}
+
+static void refresh(UICollectionView *list) {
+    SGRSearchWash *wash = objc_getAssociatedObject(list, &kState);
+    if (!wash) return;
+    if (filterList(list)) {
+        clear(list);
+        return;
+    }
+    cancelRead(wash);
+    wash.refreshing = YES;
+    [list setNeedsLayout];
+}
 
 static void sample(SGRSearchWash *wash, UIImage *image) {
-    // An unloaded row in the same result set can cancel a pending read, not the color already on screen.
-    if (!image) image = wash.displayedImage;
+    if (!image) {
+        abandonReplacement(wash);
+        return;
+    }
+    if (image == wash.displayedImage) wash.replacing = NO;
     if (wash.image == image) return;
     wash.image = image;
     NSUInteger generation = ++wash.generation;
-    if (image == wash.displayedImage) {
-        // Nothing left to read: a color from a replaced result (no displayedImage) goes with the read it waited on.
-        if (!image && wash.color) forget(wash);
-        return;
-    }
+    if (image == wash.displayedImage) return;
     __weak SGRSearchWash *weak = wash;
     [SGRPalette paletteForImage:image request:(SGRPaletteRequest){.mainColor = YES} completion:^(SGRPalette *palette) {
         SGRSearchWash *current = weak;
         UICollectionView *owner = current.list;
-        if (!current || generation != current.generation || objc_getAssociatedObject(owner, &kState) != current ||
-            !hasResults(owner)) return;
+        if (!current || generation != current.generation || objc_getAssociatedObject(owner, &kState) != current) return;
+        if (!hasResults(owner)) { clear(owner); return; }
         BOOL none = NO;
         UICollectionViewCell *visible = top(owner, &none);
         if (none) { clear(owner); return; }
         if (visible && visible != current.row) return;
         if (owner.backgroundView && owner.backgroundView != current.lower) return;
         UIColor *color = palette.fieldColor;
+        current.replacing = NO;
         current.displayedImage = color ? current.image : nil;
         current.color = color;
         show(current, YES);
@@ -680,16 +742,10 @@ static void sample(SGRSearchWash *wash, UIImage *image) {
     }];
 }
 
-static void forget(SGRSearchWash *wash) {
-    hide(wash);
-    wash.color = nil;
-    wash.image = wash.displayedImage = nil;
-    ++wash.generation;
-    styleCard(wash);
-}
-
-static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView *preferred) {
+static void inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView *preferred) {
+    if (wash.refreshing && preferred) return;
     __block UIImageView *cover = nil;
+    __block BOOL waitingForImage = NO;
     __weak SGRSearchWash *weak = wash;
     SGForEachView(row.contentView, ^(UIView *view) {
         if (![view isKindOfClass:UIImageView.class]) return;
@@ -701,12 +757,15 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
                 inspect(current, first, changed);
         });
         UIImage *image = art.image;
+        if (!image) waitingForImage = YES;
         if (image.size.width < kMinimumArtwork || image.size.height < kMinimumArtwork || image.isSymbolImage) return;
         // The incoming cover can load before Spotify removes the previous artwork view.
-        if (!cover || art == preferred || (cover != preferred && image == wash.image)) cover = art;
+        BOOL incoming = wash.refreshing ? image != wash.displayedImage : image == wash.image;
+        if (!cover || art == preferred || (cover != preferred && incoming)) cover = art;
     });
+    // Empty placeholders can notify repeatedly before any replacement read starts.
+    if (!cover && waitingForImage && wash.image == wash.displayedImage) return;
     sample(wash, cover.image);
-    return cover != nil;
 }
 
 %group ResultLists
@@ -720,38 +779,35 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
     BOOL none = NO;
     NSIndexPath *path = topPath(list, &none);
     UICollectionViewCell *row = path ? [list cellForItemAtIndexPath:path] : nil;
+    SGRSearchWash *wash = objc_getAssociatedObject(list, &kState);
     if (!row) {
         if (none) clear(list);
+        else if (wash.refreshing) detachRow(wash);
         return;
     }
-    SGRSearchWash *wash = objc_getAssociatedObject(list, &kState);
-    if (wash.row == row) {
+    if (wash.row == row && !wash.refreshing) {
         wash.resultPath = path;
         show(wash, NO);
         return;
     }
     if (list.backgroundView && list.backgroundView != wash.lower) return;
-    // While typing, another result can take the top without a reload; a reused row has already left wash.row.
-    BOOL replaced = wash.row && autocomplete(list);
     if (!wash) {
         wash = [SGRSearchWash new];
         wash.list = list;
         objc_setAssociatedObject(list, &kState, wash, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    unstyleCard(wash.row);
-    objc_setAssociatedObject(wash.row, &kRow, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    wash.row = row;
+    if (wash.row != row) {
+        cancelRead(wash);
+        detachRow(wash);
+        wash.row = row;
+        objc_setAssociatedObject(row, &kRow, wash, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    wash.replacing = wash.color != nil;
     wash.resultPath = path;
-    objc_setAssociatedObject(row, &kRow, wash, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     styleCard(wash);
-    // A replaced result's color stays up only while the new one's is read: an unloaded row of the new result must
-    // not fall back to it. The same artwork needs no read and keeps it.
-    UIImage *previous = wash.displayedImage;
-    if (replaced) wash.displayedImage = nil;
-    BOOL loaded = inspect(wash, row, nil);
-    if (replaced && wash.image == previous) wash.displayedImage = previous;
-    if (!loaded && replaced) forget(wash);
-    else show(wash, NO);
+    inspect(wash, row, nil);
+    wash.refreshing = NO;
+    show(wash, NO);
 }
 // Another tab, the page popped or covered: nothing of the wash waits off screen for the list to come back.
 - (void)didMoveToWindow {
@@ -762,11 +818,11 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
 }
 - (void)reloadData {
     removeCompletion((UICollectionView *)self);
-    clear((UICollectionView *)self);
+    refresh((UICollectionView *)self);
     %orig;
 }
 - (void)reloadItemsAtIndexPaths:(NSArray *)paths {
-    if (affectsTop((UICollectionView *)self, paths, NO)) clear((UICollectionView *)self);
+    if (affectsTop((UICollectionView *)self, paths, NO)) refresh((UICollectionView *)self);
     %orig;
 }
 - (void)reconfigureItemsAtIndexPaths:(NSArray *)paths {
@@ -774,37 +830,37 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
     if (resultList(list)) {
         for (NSIndexPath *path in paths) resetActions([list cellForItemAtIndexPath:path]);
     }
-    if (affectsTop((UICollectionView *)self, paths, NO)) clear((UICollectionView *)self);
+    if (affectsTop(list, paths, NO)) refresh(list);
     %orig;
 }
 - (void)insertItemsAtIndexPaths:(NSArray *)paths {
-    if (affectsTop((UICollectionView *)self, paths, YES)) clear((UICollectionView *)self);
+    if (affectsTop((UICollectionView *)self, paths, YES)) refresh((UICollectionView *)self);
     %orig;
 }
 - (void)deleteItemsAtIndexPaths:(NSArray *)paths {
-    if (affectsTop((UICollectionView *)self, paths, YES)) clear((UICollectionView *)self);
+    if (affectsTop((UICollectionView *)self, paths, YES)) refresh((UICollectionView *)self);
     %orig;
 }
 - (void)moveItemAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
-    if (affectsTop((UICollectionView *)self, @[from, to], YES)) clear((UICollectionView *)self);
+    if (affectsTop((UICollectionView *)self, @[from, to], YES)) refresh((UICollectionView *)self);
     %orig;
 }
 - (void)reloadSections:(NSIndexSet *)sections {
-    if (affectsTopSection((UICollectionView *)self, sections, NO)) clear((UICollectionView *)self);
+    if (affectsTopSection((UICollectionView *)self, sections, NO)) refresh((UICollectionView *)self);
     %orig;
 }
 - (void)insertSections:(NSIndexSet *)sections {
-    if (affectsTopSection((UICollectionView *)self, sections, YES)) clear((UICollectionView *)self);
+    if (affectsTopSection((UICollectionView *)self, sections, YES)) refresh((UICollectionView *)self);
     %orig;
 }
 - (void)deleteSections:(NSIndexSet *)sections {
-    if (affectsTopSection((UICollectionView *)self, sections, YES)) clear((UICollectionView *)self);
+    if (affectsTopSection((UICollectionView *)self, sections, YES)) refresh((UICollectionView *)self);
     %orig;
 }
 - (void)moveSection:(NSInteger)from toSection:(NSInteger)to {
     NSMutableIndexSet *moved = [NSMutableIndexSet indexSetWithIndex:from];
     [moved addIndex:to];
-    if (affectsTopSection((UICollectionView *)self, moved, YES)) clear((UICollectionView *)self);
+    if (affectsTopSection((UICollectionView *)self, moved, YES)) refresh((UICollectionView *)self);
     %orig;
 }
 %end
@@ -819,16 +875,12 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
 }
 - (void)prepareForReuse {
     resetActions((UICollectionViewCell *)self);
-    unstyleCard((UICollectionViewCell *)self);
     SGRSearchWash *wash = objc_getAssociatedObject(self, &kRow);
     if (wash) {
         // The result keeps its place (resultPath) for the updates that may reach it off screen.
-        wash.row = nil;
-        ++wash.generation;
-        wash.image = wash.displayedImage;
-        objc_setAssociatedObject(self, &kRow, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        // A color left from a replaced result whose own read this cancels.
-        if (!wash.displayedImage && wash.color) forget(wash);
+        if (wash.image != wash.displayedImage) abandonReplacement(wash);
+        else cancelRead(wash);
+        detachRow(wash);
     }
     %orig;
 }

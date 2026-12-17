@@ -59,6 +59,85 @@ static UICollectionViewCell *rowWith(NSString *identifier) {
     return cell;
 }
 
+static void typing(NSArray<void (^)(void)> *updates) {
+    _TtC18Search_FeatureImpl29TouchCancellingCollectionView *list = page.list;
+    page.page.accessibilityIdentifier = @"AutocompleteSERPViewController";
+    UICollectionViewCell *row = [_TtC12Element_List18CollectionViewCell new];
+    Cover *cover = [Cover new];
+    [row.contentView addSubview:cover];
+    list.first = row;
+    expected = cover.image = picture();
+    [list layoutSubviews];
+    take()(UIColor.redColor);
+    NSArray<UIView *> *stretches = @[upperWash(), list.backgroundView];
+    // UIKit needs a real scene to attach subviews; report a window only once the background is in place.
+    list.visiblePaths = @[];
+    for (void (^update)(void) in updates) {
+        NSUInteger asked = list.countQueries;
+        update();
+        HARNESS_CHECK(list.countQueries == asked);
+        expectColor(UIColor.redColor);
+        [list layoutSubviews];
+        expectColor(UIColor.redColor);
+    }
+    [list reloadData];
+    [row prepareForReuse];
+    list.first = nil;
+    [list layoutSubviews];
+    expectColor(UIColor.redColor);
+    list.first = row;
+    UIImage *original = cover.image;
+    cover.image = nil;
+    [list layoutSubviews];
+    expectColor(UIColor.redColor);
+    cover.image = nil;
+    expectColor(UIColor.redColor);
+    Cover *placeholder = [Cover new];
+    [row.contentView addSubview:placeholder];
+    [placeholder reportAttachment];
+    expectColor(UIColor.redColor);
+    cover.image = original;
+    expectColor(UIColor.redColor);
+    expected = picture();
+    cover.image = expected;
+    take()(UIColor.redColor);
+    HARNESS_CHECK(upperWash() == stretches.firstObject && list.backgroundView == stretches.lastObject);
+    for (UIView *stretch in stretches) HARNESS_CHECK(![stretch.layer animationForKey:@"colors"]);
+
+    NSArray *old = @[((CAGradientLayer *)upperWash().layer).colors, ((CAGradientLayer *)list.backgroundView.layer).colors];
+    [list reloadSections:[NSIndexSet indexSetWithIndex:0]];
+    expected = cover.image = picture();
+    [list layoutSubviews];
+    expectColor(UIColor.redColor);
+    take()(UIColor.blueColor);
+    expectColor(UIColor.blueColor);
+    for (NSUInteger i = 0; i < stretches.count; i++) {
+        CABasicAnimation *fade = (id)[stretches[i].layer animationForKey:@"colors"];
+        HARNESS_CHECK([fade.fromValue isEqual:old[i]] && fade.duration == SGRCrossfade && fade.timingFunction);
+    }
+    expected = picture();
+    cover.image = expected;
+    take()(UIColor.greenColor);
+    expectColor(UIColor.greenColor);
+    for (UIView *stretch in stretches) {
+        CABasicAnimation *fade = (id)[stretch.layer animationForKey:@"colors"];
+        HARNESS_CHECK(fade && CGColorGetAlpha((__bridge CGColorRef)[fade.fromValue firstObject]) > 0);
+    }
+    mockReduceMotion = YES;
+    expected = picture();
+    cover.image = expected;
+    take()(UIColor.redColor);
+    expectColor(UIColor.redColor);
+    for (UIView *stretch in stretches) HARNESS_CHECK(![stretch.layer animationForKey:@"colors"]);
+    mockReduceMotion = NO;
+    list.visiblePaths = nil;
+    [list reloadData];
+    list.empty = YES;
+    [list layoutSubviews];
+    expectNone();
+    list.empty = NO;
+}
+
 int main(void) { @autoreleasepool {
     pending = [NSMutableArray new];
     page = searchPage();
@@ -102,11 +181,9 @@ int main(void) { @autoreleasepool {
     [list layoutSubviews];
     stale = take();
     [list reloadData];
-    expectNone();
+    expectColor(UIColor.redColor);
     cover.image = a;
-    expected = a;
     [list layoutSubviews];
-    take()(UIColor.redColor);
     stale(UIColor.blueColor);
     expectColor(UIColor.redColor);
     Cover *replacement = [Cover new];
@@ -128,7 +205,7 @@ int main(void) { @autoreleasepool {
     expectColor(UIColor.redColor);
     cover = late;
     [list reconfigureItemsAtIndexPaths:@[[NSIndexPath indexPathForItem:0 inSection:0]]];
-    expectNone();
+    expectColor(UIColor.redColor);
     list.accessibilityIdentifier = nil;
     results.accessibilityIdentifier = @"FilterSERPViewController";
     cover.image = b;
@@ -184,18 +261,14 @@ int main(void) { @autoreleasepool {
     [next.contentView addSubview:nextCover];
     list.first = next;
     [list layoutSubviews];
-    expectNone();
-    expected = a;
+    expectColor(UIColor.greenColor);
     nextCover.image = a;
-    take()(UIColor.redColor);
-    expectColor(UIColor.redColor);
+    expectColor(UIColor.greenColor);
     list.first = row;
     [list reloadData];
-    expected = a;
     [list layoutSubviews];
-    take()(UIColor.greenColor);
     [list reconfigureItemsAtIndexPaths:@[[NSIndexPath indexPathForItem:1 inSection:0]]];
-    expectNone();
+    expectColor(UIColor.greenColor);
     list.first = nil;
     [list layoutSubviews];
     expectNone();
@@ -232,10 +305,11 @@ int main(void) { @autoreleasepool {
     list.suggestion = nil;
     results.accessibilityIdentifier = @"FilterSERPViewController";
 
-    // No results: the list empties and the color goes.
+    // A filter chip with no results.
     expected = a;
     [list layoutSubviews];
     take()(UIColor.greenColor);
+    [list reloadData];
     list.empty = YES;
     list.first = nil;
     [list layoutSubviews];
@@ -248,6 +322,7 @@ int main(void) { @autoreleasepool {
     NSIndexPath *topItem = [NSIndexPath indexPathForItem:0 inSection:0], *other = [NSIndexPath indexPathForItem:5 inSection:0];
     NSIndexSet *topSection = [NSIndexSet indexSetWithIndex:0];
     NSArray<void (^)(void)> *updates = @[
+        ^{ [list reloadData]; },
         ^{ [list reconfigureItemsAtIndexPaths:@[topItem]]; },
         ^{ [list reloadItemsAtIndexPaths:@[topItem]]; },
         ^{ [list deleteItemsAtIndexPaths:@[topItem]]; },
@@ -258,6 +333,8 @@ int main(void) { @autoreleasepool {
         ^{ [list insertSections:topSection]; },
         ^{ [list moveSection:0 toSection:1]; },
     ];
+    typing(updates);
+    results.accessibilityIdentifier = @"FilterSERPViewController";
     for (void (^update)(void) in updates) {
         UICollectionViewCell *shown = [_TtC12Element_List18CollectionViewCell new];
         Cover *art = [Cover new];
@@ -307,6 +384,60 @@ int main(void) { @autoreleasepool {
     held(UIColor.blueColor);
     expectNone();
     HARNESS_CHECK(pending.count == 0);
+
+    // A reload binds a different top; neither unloading nor recycling it may leave the old song behind.
+    for (NSNumber *recycle in @[@NO, @YES]) {
+        list.first = row;
+        expected = late.image;
+        [list layoutSubviews];
+        take()(UIColor.redColor);
+        [list reloadData];
+        [row prepareForReuse];
+        replacingCover.image = b;
+        list.first = replacing;
+        expected = b;
+        [list layoutSubviews];
+        expectColor(UIColor.redColor);
+        void (^cancelled)(UIColor *) = take();
+        if (recycle.boolValue) [replacing prepareForReuse];
+        else replacingCover.image = nil;
+        expectNone();
+        cancelled(UIColor.blueColor);
+        expectNone();
+    }
+
+    list.first = row;
+    expected = late.image;
+    [list layoutSubviews];
+    take()(UIColor.redColor);
+    [list reloadData];
+    list.first = [_TtC12Element_List18CollectionViewCell new];
+    [list layoutSubviews];
+    expectNone();
+
+    // An incoming cover can finish loading before layout, while the previous view is still in the row.
+    list.first = row;
+    expected = late.image;
+    [list layoutSubviews];
+    take()(UIColor.redColor);
+    [list reconfigureItemsAtIndexPaths:@[[NSIndexPath indexPathForItem:1 inSection:0]]];
+    Cover *incoming = [Cover new];
+    [row.contentView addSubview:incoming];
+    [incoming reportAttachment];
+    expected = incoming.image = picture();
+    [list layoutSubviews];
+    [late removeFromSuperview];
+    expectColor(UIColor.redColor);
+    take()(UIColor.blueColor);
+    expectColor(UIColor.blueColor);
+    late = incoming;
+
+    // Only the first recent searches are on screen; trailing cells have not been requested yet.
+    [list reloadData];
+    list.suggestion = rowWith(@"Components.UI.RecentItemRowSearch");
+    list.first = rowWith(@"Components.UI.RecentItemRowSearch");
+    [list layoutSubviews];
+    expectNone();
     list.suggestion = nil;
     results.accessibilityIdentifier = @"FilterSERPViewController";
 

@@ -14,7 +14,7 @@ NSString *SGL(NSString *key, NSString *english) { return english; }
 const CGFloat SGRGlassCircleSize = 44;
 const CGFloat SGRGrid = 8;
 
-static BOOL mockIncreaseContrast;
+static BOOL mockIncreaseContrast, mockReduceMotion;
 const NSTimeInterval SGRCrossfade = 0.35;
 const CGFloat SGRRadiusThumb = 6, SGRRadiusCard = 16;
 UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
@@ -27,7 +27,7 @@ UIColor *SGRElevated(UIColor *field) {
     return [UIColor colorWithRed:r + (1 - r) * 0.4 green:g + (1 - g) * 0.4 blue:b + (1 - b) * 0.4 alpha:1];
 }
 BOOL SGRIncreaseContrast(void) { return mockIncreaseContrast; }
-BOOL SGRReduceMotion(void) { return NO; }
+BOOL SGRReduceMotion(void) { return mockReduceMotion; }
 
 @interface Cover : UIImageView
 @property(nonatomic, copy) void (^changed)(UIImageView *);
@@ -82,7 +82,9 @@ static void (^take(void))(UIColor *) {
 }
 
 static UIImage *picture(void) {
-    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(48, 48)] imageWithActions:^(UIGraphicsImageRendererContext *c) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 2;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(48, 48) format:format] imageWithActions:^(UIGraphicsImageRendererContext *c) {
         [c fillRect:CGRectMake(0, 0, 48, 48)];
     }];
 }
