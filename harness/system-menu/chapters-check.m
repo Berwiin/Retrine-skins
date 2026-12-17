@@ -1136,16 +1136,15 @@ static void runChecks(void) {
     exit(failed ? 1 : 0);
 }
 
-@interface ChaptersCheckApp : UIResponder <UIApplicationDelegate>
+@interface ChaptersCheckApp : UIResponder <UIWindowSceneDelegate>
 @end
 @implementation ChaptersCheckApp
 - (void)startChecks { checkDeferredRows(^{ runChecks(); }); }
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     [self performSelector:@selector(startChecks) withObject:nil afterDelay:0];
-    return YES;
 }
 @end
 
 int main(int argc, char *argv[]) {
-    @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass(ChaptersCheckApp.class)); }
+    @autoreleasepool { return UIApplicationMain(argc, argv, nil, nil); }
 }

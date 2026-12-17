@@ -751,12 +751,13 @@ static void runChecks(UIWindow *window) {
     exit(0);
 }
 
-@interface FooterDiscApp : UIResponder <UIApplicationDelegate>
+@interface FooterDiscApp : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
 @implementation FooterDiscApp
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
-    self.window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 402, 874)];
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    self.window.frame = CGRectMake(0, 0, 402, 874);
     self.window.rootViewController = [UIViewController new];
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     // Pin displayScale to pixelsOf's kScale so headless 1x runners do not downsample the mask.
@@ -765,14 +766,13 @@ static void runChecks(UIWindow *window) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         HARNESS_FAIL(@"footer disc checks did not finish");
     });
-    return YES;
 }
-- (void)applicationDidBecomeActive:(UIApplication *)application {
+- (void)sceneDidBecomeActive:(UIScene *)scene {
     runChecks(self.window);
 }
 @end
 
 int main(int argc, char **argv) {
-    @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass(FooterDiscApp.class)); }
+    @autoreleasepool { return UIApplicationMain(argc, argv, nil, nil); }
 }
 #endif

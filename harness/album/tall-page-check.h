@@ -1101,15 +1101,18 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
 - (UIEdgeInsets)safeAreaInsets { return UIEdgeInsetsMake(48, 0, 34, 0); }
 @end
 
-@interface TallPageHost : UIResponder <UIApplicationDelegate>
+@interface TallPageHost : UIResponder <UIWindowSceneDelegate>
+@property (nonatomic, strong) UIWindow *window;
 @end
 @implementation TallPageHost
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    UIWindow *window = [[NotchedWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    window.frame = CGRectMake(0, 0, 390, 844);
+    window.rootViewController = [UIViewController new];
+    self.window = window;
+    [window makeKeyAndVisible];
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIWindow *window = [[NotchedWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
-        window.hidden = NO;
         checkTallPage(window, NO);
     });
-    return YES;
 }
 @end

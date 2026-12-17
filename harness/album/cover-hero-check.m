@@ -1482,7 +1482,7 @@ int main(int argc, char *argv[]) {
 #if !SGR_COVER_BASELINE
         if ([mode isEqual:@"motion-align"]) { checkMotionAlign(); return 0; }
         if ([mode isEqual:@"tall-page"]) { checkTallPage(nil, NO); return 0; }
-        if ([mode isEqual:@"tall-window"]) return UIApplicationMain(argc, argv, nil, NSStringFromClass(TallPageHost.class));
+        if ([mode isEqual:@"tall-window"]) return UIApplicationMain(argc, argv, nil, nil);
         if ([mode isEqual:@"motion-verified"]) { checkVerifiedEdition(); return 0; }
         if ([mode isEqual:@"nav-appearance"]) { checkNavigationAppearance(); return 0; }
         if ([mode isEqual:@"row-settle"]) { checkRowSettle(); return 0; }

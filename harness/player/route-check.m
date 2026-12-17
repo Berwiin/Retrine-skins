@@ -1569,8 +1569,13 @@ static void runChecks(UIWindow *window) {
     self.window = [[UIWindow alloc] initWithFrame:CGRectMake(0,0,200,200)];
     self.window.rootViewController = [UIViewController new];
     [self.window makeKeyAndVisible];
-    [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) { runChecks(self.window); }];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(startChecks:)
+                                              name:UIApplicationDidBecomeActiveNotification object:nil];
     return YES;
+}
+- (void)startChecks:(NSNotification *)note {
+    [NSNotificationCenter.defaultCenter removeObserver:self name:note.name object:nil];
+    [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) { runChecks(self.window); }];
 }
 @end
 int main(int argc, char **argv) {

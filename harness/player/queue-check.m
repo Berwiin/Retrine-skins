@@ -1748,9 +1748,7 @@ static void run(void) {
 #import "../animated-covers/fixtures.inc"
 #endif
 @implementation QueueApp
-#ifdef EXTRA_COVERS_FIXTURE
 - (UIWindow *)window { return window; }
-#endif
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     window.rootViewController = [UIViewController new];

@@ -216,6 +216,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 </dict></plist>
 PLIST
+sh "$HERE/../catalyst-scene.sh" "$APP" SceneGateApp
 codesign -f -s - "$APP" >/dev/null 2>&1
 "$APP/Contents/MacOS/SceneGate"
 SG_GATE_LINE_OFF=1 "$APP/Contents/MacOS/SceneGate"

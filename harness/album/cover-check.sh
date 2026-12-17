@@ -82,6 +82,7 @@ PLIST
         "$SRC"/Redesigned/Album/AlbumPlaysPlace.m "$SRC"/Redesigned/Kit/SGRRollingDigits.m "$SRC"/Redesigned/Kit/SGRRefinements.m \
         $FRAMEWORKS -framework Metal -framework Symbols -framework CoreText -framework AVFoundation -framework CoreMedia -framework CoreVideo \
         -o "$dir/CoverHero.app/Contents/MacOS/cover-hero-check"
+    sh "$HERE/../catalyst-scene.sh" "$dir/CoverHero.app" TallPageHost
     codesign -f -s - "$dir/CoverHero.app"
 }
 

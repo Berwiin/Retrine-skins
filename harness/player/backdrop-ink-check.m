@@ -700,23 +700,23 @@ static void runField(UIWindow *window) {
 }
 @end
 
-@interface BackdropInkApp : UIResponder <UIApplicationDelegate>
+@interface BackdropInkApp : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
 @implementation BackdropInkApp
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
-    self.window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 402, 874)];
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    self.window.frame = CGRectMake(0, 0, 402, 874);
     self.window.traitOverrides.displayScale = 3;
     self.window.rootViewController = [UIViewController new];
     [self.window makeKeyAndVisible];
     checkScrubGeometry();
     runSolve();
     after(30, ^{ HARNESS_FAIL(@"backdrop ink checks did not finish"); });
-    return YES;
 }
 
-- (void)applicationDidBecomeActive:(UIApplication *)application {
-    InkApplication *app = (InkApplication *)application;
+- (void)sceneDidBecomeActive:(UIScene *)scene {
+    InkApplication *app = (InkApplication *)UIApplication.sharedApplication;
     if (app.runningChecks) return;
     app.runningChecks = YES;
     [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
@@ -729,5 +729,5 @@ static void runField(UIWindow *window) {
 @end
 
 int main(int argc, char **argv) {
-    @autoreleasepool { return UIApplicationMain(argc, argv, NSStringFromClass(InkApplication.class), NSStringFromClass(BackdropInkApp.class)); }
+    @autoreleasepool { return UIApplicationMain(argc, argv, NSStringFromClass(InkApplication.class), nil); }
 }

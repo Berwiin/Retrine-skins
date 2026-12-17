@@ -1863,16 +1863,15 @@ static void runChecks(void) {
     exit(failed ? 1 : 0);
 }
 
-@interface FloatingCheckApp : UIResponder <UIApplicationDelegate>
+@interface FloatingCheckApp : UIResponder <UIWindowSceneDelegate>
 @end
 @implementation FloatingCheckApp
 - (void)startChecks { runChecks(); }
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     [self performSelector:@selector(startChecks) withObject:nil afterDelay:0];
-    return YES;
 }
 @end
 
 int main(int argc, char *argv[]) {
-    @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass(FloatingCheckApp.class)); }
+    @autoreleasepool { return UIApplicationMain(argc, argv, nil, nil); }
 }

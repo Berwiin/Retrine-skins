@@ -487,6 +487,7 @@ static void run(void) {
 @interface QueueApp : UIResponder <UIApplicationDelegate>
 @end
 @implementation QueueApp
+- (UIWindow *)window { return window; }
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 402, 600)];
     window.rootViewController = [UIViewController new];
