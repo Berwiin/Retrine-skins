@@ -71,6 +71,10 @@ static NSUInteger historyReads;
 @end
 @implementation SPTCommandOptions
 @end
+@interface SPTSkipPrevOptions : SPTCommandOptions
+@end
+@implementation SPTSkipPrevOptions
+@end
 @interface QueueSnapshot : NSObject <NSCopying>
 @property SPTPlayerTrack *track;
 @property NSArray *prevTracks;
@@ -90,6 +94,7 @@ static NSUInteger historyReads;
 @property BOOL withoutQueueAPI;
 @property NSArray<SPTPlayerTrack *> *sentNextTracks;
 @property BOOL sentOverrideRestrictions;
+@property SPTPlayerTrack *skippedTo, *rewoundTo;
 @property NSUInteger moves;
 @property NSUInteger fetches;
 @property (copy) NSString *fetchedRevision;
@@ -114,9 +119,11 @@ static NSUInteger historyReads;
     return nil;
 }
 - (id)skipToNextTrackWithOptions:(id)options track:(SPTPlayerTrack *)track {
+    self.skippedTo = track;
     self.currentQueue.track = track; return nil;
 }
 - (id)skipToPreviousTrackWithOptions:(id)options track:(SPTPlayerTrack *)track {
+    self.rewoundTo = track;
     self.currentQueue.track = track; return nil;
 }
 @end
@@ -314,6 +321,7 @@ static UIView *findReorderControl(UIView *view) {
 - (void)goToRest;
 - (void)setHeadHeight:(CGFloat)height;
 - (void)playerStateDidReport:(SPTPlayerState *)state;
+- (void)refreshQueue;
 @end
 
 // Hand the data source a known, previously clipped cell on its next dequeue.
@@ -843,6 +851,214 @@ static void checkDropHandoff(SGRPlayerQueueController *list, NSIndexPath *from, 
     object_setClass(table, original);
 }
 
+static void searchQueue(SGRPlayerQueueController *list, NSString *text) {
+    UISearchTextField *field = [list valueForKey:@"search"];
+    HARNESS_CHECK(field.window);
+    field.text = text;
+    [field sendActionsForControlEvents:UIControlEventEditingChanged];
+    [list.tableView layoutIfNeeded];
+}
+
+static void checkFilteredReplay(SGRPlayerQueueController *list) {
+    QueueState *savedState = state;
+    QueuePlayer *savedPlayer = player;
+    BOOL savedMotion = reduceMotion;
+    reduceMotion = YES;
+    state = [QueueState new];
+    player = [QueuePlayer new];
+    player.currentQueue = [QueueSnapshot new];
+    QueueTrack *older = song(@"a1", @"Earlier copy"), *carried = song(@"a2", @"Carried copy");
+    QueueTrack *now = song(@"other", @"Different song");
+    [now setValue:@"spotify:track:other" forKey:@"URI"];
+    player.currentQueue.track = carried;
+    player.currentQueue.nextTracks = @[now];
+    [state setValue:carried forKey:@"track"];
+    state.queueRevision = @"before-replay";
+    [list playerStateDidReport:state];
+    [list tableView:list.tableView didSelectRowAtIndexPath:row(list.tableView.numberOfSections - 1, 0)];
+    QueueTrack *forward = song(@"a2", @"Carried copy");
+    player.currentQueue.prevTracks = @[older];
+    player.currentQueue.nextTracks = @[forward];
+    [state setValue:now forKey:@"track"];
+    state.queueRevision = @"replay";
+    [list playerStateDidReport:state];
+    searchQueue(list, @"carried");
+    HARNESS_CHECK([list trackAt:row(0, 0)] == carried);
+    [list tableView:list.tableView didSelectRowAtIndexPath:row(0, 0)];
+    check(player.skippedTo == forward && !player.rewoundTo,
+          @"filtered carried History skips to its exact future UID before an earlier duplicate URI");
+    state = savedState;
+    player = savedPlayer;
+    reduceMotion = savedMotion;
+}
+
+static void checkSearch(UIView *host) {
+    UIViewController *page = SGRPlayerQueuePage();
+    page.view.frame = host.bounds;
+    [host addSubview:page.view];
+    SGRPlayerQueuePageConfigure(page, queueHeadHeight, nil);
+    [page.view layoutIfNeeded];
+    SGRPlayerQueueController *music = (id)page.childViewControllers.firstObject;
+    music.traitOverrides.displayScale = 2;
+    UIView *bar = [music valueForKey:@"searchBar"];
+    CGFloat fullHeight = CGRectGetHeight(page.view.bounds);
+    check(CGRectGetMaxY(bar.frame) == fullHeight && CGRectGetHeight(music.tableView.bounds) == CGRectGetMinY(bar.frame),
+          @"the list reaches the search bar before any keyboard frame is available");
+    CGRect keyboard = [page.view convertRect:CGRectMake(0, fullHeight - 120, page.view.bounds.size.width, 120)
+                           toCoordinateSpace:page.view.window.screen.coordinateSpace];
+    [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardWillChangeFrameNotification object:page.view.window.screen
+        userInfo:@{UIKeyboardFrameEndUserInfoKey:[NSValue valueWithCGRect:keyboard]}];
+    check(fabs(CGRectGetMaxY(bar.frame) - (fullHeight - 120)) < 1 && CGRectGetHeight(music.tableView.bounds) == CGRectGetMinY(bar.frame),
+          @"a keyboard frame in screen coordinates leaves the search bar above it and the list above the bar");
+    [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardWillHideNotification object:page.view.window.screen];
+    check(CGRectGetMaxY(bar.frame) == fullHeight, @"keyboard dismissal restores the full page");
+    SGRPlayerQueueController *side = (id)SGRPlayerQueueList();
+    side.view.frame = CGRectMake(0, 0, 320, 360);
+    side.traitOverrides.displayScale = 2;
+    [host addSubview:side.view];
+    QueueSnapshot *original = player.currentQueue;
+    player.currentQueue = [original copy];
+    QueueTrack *match = song(@"match", @"Café 밤하늘 🌙");
+    [match setValue:@"Björk 서울" forKey:@"artistName"];
+    NSMutableArray *songs = [original.nextTracks mutableCopy];
+    songs[12] = match;
+    player.currentQueue.nextTracks = songs;
+    report(@"search");
+    for (SGRPlayerQueueController *list in @[side, music]) {
+        UITableView *table = list.tableView;
+        [table layoutIfNeeded];
+        UIButton *jump = [list valueForKey:@"jump"];
+        HARNESS_CHECK(jump.window);
+        for (NSNumber *history in @[@YES, @NO]) {
+            table.contentOffset = CGPointMake(0, history.boolValue ? -table.adjustedContentInset.top : table.contentSize.height - table.bounds.size.height);
+            [table layoutIfNeeded];
+            check(!jump.hidden, @"the jump button is available in History and deep in Up Next");
+            if (list == side && !history.boolValue) {
+                UIView *strip = jump.superview;
+                UISearchTextField *field = [list valueForKey:@"search"];
+                strip.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+                table.contentOffset = CGPointMake(0, table.contentOffset.y - 100);
+                [table layoutIfNeeded];
+                check(CGRectGetMaxX(jump.frame) <= CGRectGetMinX(field.frame), @"RTL places jump left of search");
+                for (UIView *control in @[field, jump]) {
+                    CGPoint center = [strip convertPoint:control.center toView:table];
+                    UIView *hit = [table hitTest:center withEvent:nil];
+                    check([hit isDescendantOfView:control], @"scrolled rows cannot take taps from search or jump");
+                }
+            }
+            [jump sendActionsForControlEvents:UIControlEventTouchUpInside];
+            [table layoutIfNeeded];
+            check(jump.hidden && (list == music ? fabs(table.contentOffset.y - [list restOffset]) < 1 :
+                  [table cellForRowAtIndexPath:row(1,0)] != nil), @"jump restores the active queue position");
+        }
+        searchQueue(list, @"upCOMING");
+        NSIndexPath *first = row(table.numberOfSections - 1, 0);
+        check([table numberOfRowsInSection:first.section] == 49 && ![list tableView:table canMoveRowAtIndexPath:first],
+              @"case-insensitive results never expose a movable subset");
+        for (NSString *text in @[@"CAFE", @"bjOrK", @"서울", @"밤하늘 🌙"]) {
+            searchQueue(list, text);
+            check([table numberOfRowsInSection:first.section] == 1 && [list trackAt:first] == match,
+                  @"title and artist searches preserve Unicode and match without accents");
+        }
+        [list tableView:table didSelectRowAtIndexPath:first];
+        check(player.currentQueue.track == match, @"a filtered tap skips to the exact duplicate URI occurrence");
+        player.currentQueue.track = original.track;
+        searchQueue(list, @"unmatched");
+        check(labelIn(list == music ? table.tableFooterView : table.backgroundView, @"No matching tracks.") != nil,
+              @"a search miss shows a specific empty message");
+        searchQueue(list, @"");
+        NSIndexPath *restored = row(2, 12);
+        check([list trackAt:restored] == match && jump.hidden &&
+              [list tableView:table canMoveRowAtIndexPath:restored] == (list == music),
+              @"clearing search returns to current and restores the original grips");
+    }
+    [side.view removeFromSuperview];
+    checkFilteredReplay(music);
+    [page.view removeFromSuperview];
+    player.currentQueue = original;
+    report(@"search-end");
+}
+
+static void checkDragReports(SGRPlayerQueueController *list, NSIndexPath *from, NSIndexPath *to) {
+    UITableView *table = list.tableView;
+    Class originalClass = object_setClass(table, CountedQueueTable.class);
+    QueueSnapshot *original = player.currentQueue;
+    NSArray *next = original.nextTracks;
+    CGFloat y = table.contentOffset.y;
+    NSUInteger loads = queueReloads, moves = player.moves;
+    [list tableView:table willBeginReorderingRowAtIndexPath:from];
+    player.currentQueue = [original copy];
+    player.currentQueue.nextTracks = @[];
+    report(@"drag-intermediate");
+    QueueTrack *fresh = song(@"Upcoming 6", @"Updated");
+    NSMutableArray *updated = [next mutableCopy];
+    updated[6] = fresh;
+    [updated insertObject:song(@"inserted", @"Inserted") atIndex:0];
+    player.currentQueue.nextTracks = updated;
+    report(@"drag-latest");
+    check(queueReloads == loads && table.contentOffset.y == y && [list trackAt:from] == next[6] &&
+          [list valueForKey:@"snapshot"] == original, @"reports freeze the lifted occurrence, viewport and write base");
+    [list tableView:table moveRowAtIndexPath:from toIndexPath:to];
+    [list tableView:table didEndReorderingRowAtIndexPath:to];
+    drainMainQueue();
+    [updated exchangeObjectAtIndex:7 withObjectAtIndex:8];
+    check(player.moves == moves + 1 && [player.sentNextTracks isEqual:updated] &&
+          [list trackAt:row(from.section, 8)] == fresh && queueReloads == loads + 1,
+          @"drop moves the refreshed occurrence against the latest neighbor without losing the new head or unseen tail");
+    player.currentQueue = original;
+    report(@"drag-restored");
+    [list tableView:table willBeginReorderingRowAtIndexPath:from];
+    report(@"pending-read");
+    player.delayFetch = YES;
+    [list tableView:table moveRowAtIndexPath:from toIndexPath:to];
+    [list tableView:table didEndReorderingRowAtIndexPath:to];
+    drainMainQueue();
+    HARNESS_CHECK(player.reply);
+    check([renderedTitle(table, from) isEqual:@"Upcoming 7"] && [renderedTitle(table, to) isEqual:@"Upcoming 6"] &&
+          player.moves == moves + 1, @"the dropped destination stays rendered while waiting for the new write base");
+    player.delayFetch = NO;
+    player.reply(original);
+    player.reply = nil;
+    check(player.moves == moves + 2 && [list trackAt:to] == next[6] &&
+          [renderedTitle(table, to) isEqual:@"Upcoming 6"],
+          @"a compatible delayed authoritative read still applies the completed drag");
+    report(@"drag-confirmed");
+    player.delayFetch = YES;
+    [list refreshQueue];
+    [list tableView:table willBeginReorderingRowAtIndexPath:from];
+    loads = queueReloads;
+    QueueSnapshot *during = [original copy];
+    during.nextTracks = updated;
+    HARNESS_CHECK(player.reply);
+    player.reply(during);
+    player.reply = nil;
+    player.delayFetch = NO;
+    check([list trackAt:from] == next[6] && queueReloads == loads && [list valueForKey:@"snapshot"] == original,
+          @"a read completing during a lift leaves the write base and rows untouched");
+    [list tableView:table didCancelReorderingRowAtIndexPath:from];
+    drainMainQueue();
+    check(player.moves == moves + 2 && [list trackAt:row(from.section, 0)] == updated.firstObject &&
+          [list valueForKey:@"snapshot"] == during, @"cancellation accepts the held snapshot without sending a move");
+    report(@"drag-after-cancel");
+    [list tableView:table willBeginReorderingRowAtIndexPath:from];
+    id context = state.contextURI;
+    [state setValue:@"spotify:album:other" forKey:@"contextURI"];
+    report(@"changed-context");
+    player.currentQueue = [original copy];
+    player.currentQueue.nextTracks = updated;
+    report(@"changed-latest");
+    [list tableView:table moveRowAtIndexPath:from toIndexPath:to];
+    [list tableView:table didEndReorderingRowAtIndexPath:to];
+    drainMainQueue();
+    check(player.moves == moves + 2 && [list trackAt:row(from.section, 0)] == updated.firstObject &&
+          ![[list valueForKey:@"reordering"] boolValue], @"another context wins even when both dragged occurrences remain");
+    [state setValue:context forKey:@"contextURI"];
+    player.currentQueue = original;
+    report(@"drag-reset");
+    table.contentOffset = CGPointMake(0, y);
+    object_setClass(table, originalClass);
+}
+
 static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *page, UIScrollView *outer, NSArray *past) {
     UITableView *table = list.tableView;
     until(@"previous drop finished", ^BOOL { return ![[list valueForKey:@"reordering"] boolValue]; });
@@ -866,11 +1082,13 @@ static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *pag
     player.currentQueue.nextTracks = next;
     player.currentQueue.prevTracks = past;
     report(@"300");
+    checkSearch(outer);
     NSInteger section = table.numberOfSections - 1;
     CGFloat rest = [list restOffset], shift = 320;
     table.contentOffset = CGPointMake(0, rest + shift);
     [table layoutIfNeeded];
     NSIndexPath *from = row(section, 6), *to = row(section, 7);
+    checkDragReports(list, from, to);
     checkDropHandoff(list, from, to);
     report(@"300");
     [table layoutIfNeeded];
@@ -1632,6 +1850,7 @@ static void run(void) {
     SGRPlayerQueuePageConfigure(musicPage, queueHeadHeight, nil);
     [musicPage.view layoutIfNeeded];
     SGRPlayerQueueController *musicList = (SGRPlayerQueueController *)musicPage.childViewControllers.firstObject;
+    musicList.traitOverrides.displayScale = 2;
     UITableView *musicTable = musicList.tableView;
     toggleBars(YES);
     [musicTable layoutIfNeeded];
@@ -1705,6 +1924,11 @@ static void run(void) {
     [musicList tableView:musicTable didSelectRowAtIndexPath:second];
     check(selectedSet == djSet && selectedIndex == 1 && [musicList trackAt:second] == djSecond &&
           player.currentQueue.track == playingBeforePick, @"reordered DJ occurrence is picked through its new snapshot only");
+    searchQueue(musicList, @"second");
+    selectedSet = nil;
+    [musicList tableView:musicTable didSelectRowAtIndexPath:row(musicTable.numberOfSections - 1, 0)];
+    check(selectedSet == djSet && selectedIndex == 1, @"filtered DJ selection uses the full projection index");
+    searchQueue(musicList, @"");
     djSet = nil;
     [musicList playerStateDidReport:state];
     check([musicList trackAt:first] == djFirst && [musicList trackAt:second] == djSecond,

@@ -216,6 +216,10 @@ dispatch_block_t SGRPlayerBackgroundPresentation(UIView *anchor, BOOL (^current)
 @end
 @implementation SPTPlayerTrack
 @end
+@interface SGSongMenuModel : NSObject @end
+@implementation SGSongMenuModel
++ (id)model:(id)sheet { return nil; }
+@end
 @interface SPTPlayerState ()
 @property (nonatomic, readwrite) SPTPlayerTrack *track;
 @end

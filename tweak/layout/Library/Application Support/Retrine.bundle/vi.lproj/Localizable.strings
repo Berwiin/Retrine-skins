@@ -3139,6 +3139,9 @@
 "settings.player.queue.sleep.minutes" = "%ld phút";
 "settings.player.queue.sleep.track" = "Hết bài hát";
 "settings.player.queue.title" = "Phát tiếp theo";
+"settings.player.queue.jump" = "Đến bài đang phát";
+"settings.player.queue.no_matches" = "Không tìm thấy bài hát phù hợp.";
+"settings.player.queue.search" = "Tìm trong hàng đợi";
 "settings.player.queue.up_next" = "Tiếp theo";
 "settings.player.queue_and_devices.title" = "Hàng đợi & thiết bị";
 "settings.player.queue_bottom_sheet.title" = "Hàng đợi dạng bảng trượt từ dưới lên";

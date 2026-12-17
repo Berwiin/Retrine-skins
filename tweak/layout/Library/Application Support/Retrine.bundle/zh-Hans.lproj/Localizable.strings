@@ -3217,6 +3217,9 @@
 "settings.player.queue.sleep.minutes" = "%ld 分钟";
 "settings.player.queue.sleep.track" = "歌曲结束时";
 "settings.player.queue.title" = "接下来播放";
+"settings.player.queue.jump" = "跳转到正在播放的歌曲";
+"settings.player.queue.no_matches" = "没有匹配的歌曲。";
+"settings.player.queue.search" = "搜索播放队列";
 "settings.player.queue.up_next" = "接下来播放";
 "settings.player.queue_and_devices.title" = "播放队列与设备";
 "settings.player.queue_bottom_sheet.title" = "以底部面板显示播放队列";

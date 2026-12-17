@@ -214,7 +214,9 @@ static const CFTimeInterval kSlideDuration = 0.45;
 }
 
 - (void)reportScroll {
-    if (!_musicStyle || !self.isViewLoaded) return;
+    if (!self.isViewLoaded) return;
+    [self placeSearch];
+    if (!_musicStyle) return;
     [self placePins];
     // To the pixel: the thumbnail and the title ride on it with the rows, which the list moves by the pixel. Whole points
     // stepped them against the rows (three pixels at a time on a 3x screen), which read as a lower frame rate.
@@ -457,7 +459,7 @@ static const CGFloat kSnapDistance = 200;
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
     [self reportScroll];
-    if (!_musicStyle || !scrollView.tracking) return;
+    if (!_musicStyle || _query.length || !scrollView.tracking) return;
     CGFloat rest = [self restOffset], y = scrollView.contentOffset.y;
     CGFloat pull = _dragStart >= rest ? rest - y : y - [self historyOpenOffset];
     if (pull < kSnapDistance) _hapticArmed = YES;
@@ -472,7 +474,7 @@ static const CGFloat kSnapDistance = 200;
 // Without a flick, a pull of kSnapDistance switches, a shorter one goes back. A stop inside the room the playing song's
 // thumbnail and title stand in goes on past it, and any target moved settles fast.
 - (void)scrollViewWillEndDragging:(UIScrollView *)scrollView withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)target {
-    if (!_musicStyle || !target) return;
+    if (!_musicStyle || _query.length || !target) return;
     CGFloat rest = [self restOffset], open = [self historyOpenOffset], y = scrollView.contentOffset.y;
     CGFloat height = scrollView.bounds.size.height, start = _dragStart, v = velocity.y;
     CGFloat proposed = target->y, t = proposed;
@@ -503,7 +505,7 @@ static const CGFloat kSnapDistance = 200;
 // list and leaves History above it alone. Nothing while a song is to come, or while nothing plays at all.
 - (void)placeEmpty {
     UITableView *table = self.tableView;
-    BOOL shows = !_tracks.count && _current;
+    BOOL shows = _query.length ? _groups.count == 1 : !_tracks.count && _current;
     if (table.backgroundView) table.backgroundView = nil;
     if (!shows) {
         if (table.tableFooterView) table.tableFooterView = nil;
@@ -529,6 +531,7 @@ static const CGFloat kSnapDistance = 200;
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    [self placeSearch];
     if (_musicStyle && self.tableView.tableFooterView) [self placeEmpty];
     [self placeAtUpcomingForcingLayout:NO];
 }

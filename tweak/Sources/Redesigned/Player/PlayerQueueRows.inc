@@ -116,7 +116,7 @@ static const CGFloat kMusicHistoryGap = 25;
         cell.preservesSuperviewLayoutMargins = NO;
         cell.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, SGRPlayerSideMargin, 0, SGRPlayerSideMargin);
     }
-    cell.showsReorderControl = _musicStyle;
+    cell.showsReorderControl = _musicStyle && !_query.length;
     [self setTitleIn:content cell:cell track:track shown:shownBadge(track)];
     cell.contentConfiguration = content;
     [self repaintCell:cell atPath:path];

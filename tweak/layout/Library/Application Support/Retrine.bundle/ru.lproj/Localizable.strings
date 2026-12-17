@@ -3221,6 +3221,9 @@
 "settings.player.queue.sleep.minutes" = "%ld мин";
 "settings.player.queue.sleep.track" = "В конце песни";
 "settings.player.queue.title" = "Далее";
+"settings.player.queue.jump" = "К текущему треку";
+"settings.player.queue.no_matches" = "Подходящих треков нет.";
+"settings.player.queue.search" = "Поиск в очереди";
 "settings.player.queue.up_next" = "Далее";
 "settings.player.queue_and_devices.title" = "Очередь и устройства";
 "settings.player.queue_bottom_sheet.title" = "Очередь в виде нижней панели";

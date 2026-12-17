@@ -3222,9 +3222,12 @@
 "settings.player.queue.from" = "From %@";
 "settings.player.queue.header" = "Queue";
 "settings.player.queue.history" = "History";
+"settings.player.queue.jump" = "Jump to Now Playing";
 "settings.player.queue.menu" = "Playing Next";
+"settings.player.queue.no_matches" = "No matching tracks.";
 "settings.player.queue.now" = "Now Playing";
 "settings.player.queue.playing_next" = "Playing Next";
+"settings.player.queue.search" = "Search queue";
 "settings.player.queue.sleep" = "Sleep Timer";
 "settings.player.queue.sleep.album" = "End of Album or Playlist";
 "settings.player.queue.sleep.left" = "Sleep Timer, %@ left";

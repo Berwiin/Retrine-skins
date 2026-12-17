@@ -233,6 +233,7 @@ static BOOL mixToggleActive(void) {
     UIView *_holder;
     CAGradientLayer *_fade;
     SGRPlayerQueueController *_list;
+    CGRect _keyboardScreenFrame;
     BOOL _needsOptionsSync;
 }
 
@@ -246,7 +247,11 @@ static BOOL mixToggleActive(void) {
 - (void)pageVisibilityChanged {
     [_list updateQueueVisibility];
     if (queueViewIsVisible(self.viewIfLoaded)) [self syncOptionsIfNeeded];
-    else _needsOptionsSync = YES;
+    else {
+        _needsOptionsSync = YES;
+        _keyboardScreenFrame = CGRectZero;
+        [self.viewIfLoaded setNeedsLayout];
+    }
 }
 
 - (void)viewDidLoad {
@@ -296,11 +301,27 @@ static BOOL mixToggleActive(void) {
     [_holder addSubview:_list.view];
     [_list didMoveToParentViewController:self];
     [self.view addSubview:_holder];
+    [self.view addSubview:_list.searchBar];
     [self showOptions:NO];
     SGAddPlayerStateObserver(self);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(transitionsChanged) name:SGTransitionSettingsDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(resumeOptions) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [center addObserver:self selector:@selector(keyboardChanged:) name:UIKeyboardWillChangeFrameNotification object:nil];
+    [center addObserver:self selector:@selector(keyboardChanged:) name:UIKeyboardWillHideNotification object:nil];
+}
+
+- (void)keyboardChanged:(NSNotification *)note {
+    UIView *view = self.viewIfLoaded;
+    if (!view.window || ([note.object isKindOfClass:UIScreen.class] && note.object != view.window.screen)) return;
+    NSDictionary *info = note.userInfo;
+    _keyboardScreenFrame = [note.name isEqual:UIKeyboardWillHideNotification] ? CGRectZero :
+        [info[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+    [view setNeedsLayout];
+    UIViewAnimationOptions curve = [info[UIKeyboardAnimationCurveUserInfoKey] unsignedIntegerValue] << 16;
+    [UIView animateWithDuration:[info[UIKeyboardAnimationDurationUserInfoKey] doubleValue] delay:0
+                        options:curve | UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ [view layoutIfNeeded]; } completion:nil];
 }
 
 - (void)resumeOptions {
@@ -366,6 +387,13 @@ static BOOL mixToggleActive(void) {
     [self syncOptionsIfNeeded];
     CGRect bounds = self.view.bounds;
     CGRect list = bounds;
+    CGFloat bottom = CGRectGetMaxY(bounds);
+    if (self.view.window && !CGRectIsEmpty(_keyboardScreenFrame)) {
+        CGRect keyboard = [self.view convertRect:_keyboardScreenFrame fromCoordinateSpace:self.view.window.screen.coordinateSpace];
+        if (CGRectIntersectsRect(bounds, keyboard)) bottom = CGRectGetMinY(keyboard);
+    }
+    list.size.height = MAX(0, bottom - CGRectGetMinY(bounds) - kQueueSearchHeight);
+    _list.searchBar.frame = CGRectMake(CGRectGetMinX(bounds), CGRectGetMaxY(list), bounds.size.width, kQueueSearchHeight);
     if (!CGRectEqualToRect(_holder.frame, list)) _holder.frame = list;
     _list.view.frame = _holder.bounds;
     CGFloat height = MAX(1, list.size.height);
