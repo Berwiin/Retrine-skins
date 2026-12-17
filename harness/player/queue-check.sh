@@ -10,7 +10,7 @@ mkdir -p "$APP/Contents/MacOS"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" \
-    -Wno-deprecated-declarations -DSGR_QUEUE_TEST_CLOCK \
+    -Wno-deprecated-declarations -DSGR_QUEUE_TEST_CLOCK -include "$HERE/queue-activity.h" \
     "$SRC/Redesigned/Player/PlayerQueue.m" "$HERE/queue-check.m" "$HERE/../scene.m" \
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" \
     "$SRC/Redesigned/Kit/SGRMotionPolicy.m" \
@@ -27,4 +27,4 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 sh "$HERE/../catalyst-scene.sh" "$APP" SGRHarnessScene
 codesign -f -s - "$APP" >/dev/null 2>&1
-"$APP/Contents/MacOS/Check"
+"$APP/Contents/MacOS/Check" -ApplePersistenceIgnoreState YES

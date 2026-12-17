@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #ifdef EXTRA_COVERS_FIXTURE
+#import <objc/runtime.h>
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 static NSString *SGFixtureAlbum;
 static NSURL *SGFixtureStill;
@@ -7,7 +8,6 @@ void SGFixtureTag(UIImage *, NSString *);
 #else
 #import "../album-covers/automatic-stills.h"
 #endif
-#import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/DJQueue.h"
@@ -1319,28 +1319,24 @@ static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *pag
     [host removeGestureRecognizer:disabled];
 }
 
-static const NSNotificationName kQueueTestResign = @"queue.check.resign";
-static const NSNotificationName kQueueTestActivate = @"queue.check.activate";
-
-static void loadQueuePageWithTestLifecycle(UIViewController *page) {
-    // Catalyst's scene machinery also consumes UIKit's real lifecycle notifications. Reposting activation
-    // while it is already active raises an exception. Redirect only the list's registrations to test names.
-    SEL selector = @selector(addObserver:selector:name:object:);
-    Method method = class_getInstanceMethod(NSNotificationCenter.class, selector);
-    IMP original = method_getImplementation(method);
-    Class listClass = NSClassFromString(@"SGRPlayerQueueController");
-    IMP replacement = imp_implementationWithBlock(^(NSNotificationCenter *center, id observer, SEL action, NSString *name, id object) {
-        if ([observer isKindOfClass:listClass]) {
-            if ([name isEqual:UIApplicationWillResignActiveNotification]) name = kQueueTestResign;
-            if ([name isEqual:UIApplicationDidBecomeActiveNotification]) name = kQueueTestActivate;
-        }
-        ((void (*)(id, SEL, id, SEL, NSString *, id))original)(center, selector, observer, action, name, object);
-    });
-    method_setImplementation(method, replacement);
-    [page loadViewIfNeeded];
-    method_setImplementation(method, original);
-    imp_removeBlock(replacement);
+static UIApplicationState appState = UIApplicationStateActive;
+#ifndef EXTRA_COVERS_FIXTURE
+#undef applicationState
+#undef activationState
+#undef isKeyWindow
+@implementation UIApplication (QueueFixture)
+- (UIApplicationState)queueApplicationState { return appState; }
+@end
+@implementation UIScene (QueueFixture)
+- (UISceneActivationState)queueActivationState {
+    return self.activationState == UISceneActivationStateUnattached ?
+        UISceneActivationStateUnattached : UISceneActivationStateForegroundActive;
 }
+@end
+@implementation UIWindow (QueueFixture)
+- (BOOL)queueIsKeyWindow { return self == window && self.windowScene && !self.hidden; }
+@end
+#endif
 
 static void checkQueueVisibility(SGRPlayerQueueController *list, UIViewController *page, UIScrollView *outer) {
     screen.view.hidden = YES;
@@ -1363,19 +1359,15 @@ static void checkQueueVisibility(SGRPlayerQueueController *list, UIViewControlle
           [[list valueForKey:@"submittedKey"] isEqual:submitted] && [list valueForKey:@"snapshot"] == nil,
           @"unhiding fetches the current revision once without allowing a duplicate move");
 
-    UIApplication *app = UIApplication.sharedApplication;
-    Method method = class_getInstanceMethod(app.class, @selector(applicationState));
-    __block UIApplicationState appState = UIApplicationStateInactive;
-    IMP replacement = imp_implementationWithBlock(^UIApplicationState(id owner) { return appState; });
-    IMP original = method_setImplementation(method, replacement);
+    appState = UIApplicationStateInactive;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    [center postNotificationName:kQueueTestResign object:nil];
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
     report(@"inactive-1");
     report(@"inactive-2");
     check(player.fetches == fetches && [[list valueForKey:@"submittedKey"] isEqual:submitted],
           @"inactive reports defer RPC and keep the submitted revision");
     appState = UIApplicationStateActive;
-    [center postNotificationName:kQueueTestActivate object:nil];
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
     check(player.fetches == ++fetches && [player.fetchedRevision isEqual:@"inactive-2"] &&
           [list valueForKey:@"snapshot"] != nil, @"activation fetches only the latest inactive revision");
     player.delayFetch = YES;
@@ -1384,11 +1376,11 @@ static void checkQueueVisibility(SGRPlayerQueueController *list, UIViewControlle
     player.reply = nil;
     check(firstReply && player.fetches == ++fetches, @"first same-revision RPC is in flight");
     appState = UIApplicationStateInactive;
-    [center postNotificationName:kQueueTestResign object:nil];
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
     check(![[list valueForKey:@"fetching"] boolValue] && [list valueForKey:@"snapshot"] == nil,
           @"the registered resign observer invalidates the in-flight request");
     appState = UIApplicationStateActive;
-    [center postNotificationName:kQueueTestActivate object:nil];
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
     void (^freshReply)(id) = player.reply;
     player.reply = nil;
     check(freshReply && player.fetches == ++fetches && [player.fetchedRevision isEqual:@"in-flight"],
@@ -1403,8 +1395,6 @@ static void checkQueueVisibility(SGRPlayerQueueController *list, UIViewControlle
     check([list valueForKey:@"snapshot"] == player.currentQueue && player.fetches == fetches,
           @"the late old callback leaves the fresh editable snapshot intact");
     player.delayFetch = NO;
-    method_setImplementation(method, original);
-    imp_removeBlock(replacement);
 
     UIControl *mix = [page valueForKey:@"mix"];
     check([[mix valueForKey:@"on"] boolValue], @"parent visibility fixture starts with AutoMix on");
@@ -1519,7 +1509,7 @@ static NSData *badgePixels(UIImage *image) {
     }];
 }
 
-static void run(void) {
+static void prepareQueue(void) {
     fetchedCover = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8)] imageWithActions:^(UIGraphicsImageRendererContext *context) {}];
     player = [QueuePlayer new];
     player.currentQueue = [QueueSnapshot new];
@@ -1531,7 +1521,9 @@ static void run(void) {
     [state setValue:player.currentQueue.track forKey:@"track"];
     screen = [NSClassFromString(@"SGRPlayerQueueController") new];
     window.rootViewController = [[UINavigationController alloc] initWithRootViewController:screen];
-    [screen loadViewIfNeeded];
+}
+
+static void run(void) {
     until(@"attached queue receives its first snapshot", ^BOOL { return titles(2).count == 2; });
     check([titles(0) isEqual:@[@"Earlier", @"Recent"]] && [titles(1) isEqual:@[@"Current"]] &&
           [titles(2) isEqual:@[@"First occurrence", @"Second occurrence"]], @"Spotify History appears chronologically above current and Up Next");
@@ -1605,12 +1597,14 @@ static void run(void) {
     check(!bar.animationKeys.count, @"Reduce Motion keeps playing bars static");
     reduceMotion = NO;
     [currentCell setNeedsLayout]; [currentCell layoutIfNeeded];
+    appState = UIApplicationStateBackground;
     [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
     until(@"background removes animations", ^BOOL { return !bar.animationKeys.count; });
     SPTPlayerTrack *beforeSkip = state.track;
     QueueTrack *duplicate = song(@"other-uid", @"Current");
     [duplicate setValue:beforeSkip.URI forKey:@"URI"];
     [state setValue:duplicate forKey:@"track"];
+    appState = UIApplicationStateActive;
     [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
     until(@"foreground rejects a stale UID", ^BOOL { return !mark.superview; });
     [state setValue:beforeSkip forKey:@"track"];
@@ -1843,7 +1837,7 @@ static void run(void) {
     outer.delaysContentTouches = YES;
     [window.rootViewController.view addSubview:outer];
     [window.rootViewController addChildViewController:musicPage];
-    loadQueuePageWithTestLifecycle(musicPage);
+    [musicPage loadViewIfNeeded];
     musicPage.view.frame = outer.bounds;
     [outer addSubview:musicPage.view];
     [musicPage didMoveToParentViewController:window.rootViewController];
@@ -1973,15 +1967,28 @@ static void run(void) {
 #endif
 @implementation QueueApp
 - (UIWindow *)window { return window; }
+- (void)startQueueChecks:(NSNotification *)note {
+    [NSNotificationCenter.defaultCenter removeObserver:self name:note.name object:nil];
+    [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
+#ifdef EXTRA_COVERS_FIXTURE
+        checkExtraCovers();
+#else
+        run();
+#endif
+    }];
+}
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    window.rootViewController = [UIViewController new];
-    [window makeKeyAndVisible];
 #ifdef EXTRA_COVERS_FIXTURE
-    [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) { checkExtraCovers(); }];
+    window.rootViewController = [UIViewController new];
+    NSNotificationName ready = UIApplicationDidBecomeActiveNotification;
 #else
-    [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) { run(); }];
+    window.traitOverrides.displayScale = 2;
+    prepareQueue();
+    NSNotificationName ready = UISceneWillConnectNotification;
 #endif
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(startQueueChecks:)
+        name:ready object:nil];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         HARNESS_FAIL(@"queue checks did not finish");
     });
@@ -1990,8 +1997,9 @@ static void run(void) {
 @end
 int main(int argc, char **argv) {
     @autoreleasepool {
-        // A previous failed check must not leave AppKit asking to reopen its windows.
+#ifdef EXTRA_COVERS_FIXTURE
         [NSUserDefaults.standardUserDefaults registerDefaults:@{@"ApplePersistenceIgnoreState": @YES}];
+#endif
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(QueueApp.class));
     }
 }
