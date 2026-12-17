@@ -35,10 +35,10 @@ else
     TARGET=$(uname -m)-apple-ios17.0-macabi
     FRAMEWORKS="-iframework $SDK/System/iOSSupport/System/Library/Frameworks"
 fi
-xcrun clang -target "$TARGET" -fobjc-arc -g -O0 -isysroot "$SDK" $FRAMEWORKS \
+xcrun clang -target "$TARGET" -fobjc-arc -g -O0 -DSG_MEDIA_CLOCK=SGBarFixtureClock -isysroot "$SDK" $FRAMEWORKS \
     -I"$SRC" -I"$SRC/Redesigned/NowPlayingBar" -I"$OUT" -Wall -Werror -Wno-unused-parameter -Wno-unused-function -Wno-deprecated-declarations \
     -I"$SRC/Shared/Haptics" -I"$SRC/Shared/Player" "$OUT/ControlHaptics.gen.m" "$OUT/PlayerEvents.gen.m" \
-    "$SRC/Redesigned/NowPlayingBar/BarSwipe.m" \
+    "$SRC/Redesigned/NowPlayingBar/BarSwipe.m" "$SRC/Redesigned/NowPlayingBar/BarSwipeArtwork.m" \
     "$HERE/check.m" "$HERE/../scene.m" "$HERE/stubs.m" "$OUT/BarConnect.gen.m" \
     "$SRC/Settings/SGMarquee.m" "$SRC/Redesigned/Kit/SGRTokens.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" "$SRC"/Core/SG*Glass*.m \

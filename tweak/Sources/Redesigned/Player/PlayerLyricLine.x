@@ -945,6 +945,8 @@ static void installPrimarySwitchHooks(void) {
     sg_floatingTrackObserver = [SGRFloatingTrackObserver new];
     SGAddPlayerStateObserver(sg_floatingTrackObserver);
     SGRPlayerTitleSetFloatingObserver(^{ refreshFloatingHost(); });
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayerContextChangedNotification object:nil queue:NSOperationQueue.mainQueue
+        usingBlock:^(NSNotification *note) { refreshFloatingHost(); }];
     [NSNotificationCenter.defaultCenter addObserverForName:@"SGRTitleVideoSwitchDidLeaveWindow" object:nil queue:nil usingBlock:^(NSNotification *note) {
         restoreFloatingView(note.object);
         scheduleFloatingHostRefresh();

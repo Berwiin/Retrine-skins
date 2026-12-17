@@ -14,6 +14,7 @@
 
 @interface SPTPlayerTrack ()
 @property (nonatomic, readwrite) id URI;
+@property (nonatomic, readwrite) NSDictionary<NSString *, NSString *> *metadata;
 @property (nonatomic, readwrite) NSString *trackTitle;
 @property (nonatomic, readwrite) NSString *artistName;
 @end

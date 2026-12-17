@@ -1298,7 +1298,7 @@ static void loadLyrics(void) {
     CGFloat W = root.view.bounds.size.width, H = root.view.bounds.size.height;
     BOOL stripPreview = [scenario() isEqual:@"cover-strip-preview"];
     BOOL placeholder = [scenario() hasPrefix:@"lyrics-placeholder"];
-    if (placeholder) self.window.traitOverrides.displayScale = 3;
+    if (placeholder || [scenario() isEqual:@"lyrics-open"] || [scenario() isEqual:@"artwork"]) self.window.traitOverrides.displayScale = 3;
     BOOL emptyLine = [scenario() isEqual:@"lyric-line-empty-strip"];
     BOOL stripCheck = stripPreview || emptyLine || [scenario() isEqual:@"cover-empty-strip"];
     BOOL ownerChip = stripCheck || [scenario() isEqual:@"lyric-line-owner"] || [scenario() isEqual:@"lyric-line-owner-clip"];
@@ -3177,11 +3177,19 @@ static void logLandscape(NSString *step, NSString *want) {
         [self playTrack:@"spotify:track:harnessB" image:imageURI(@"bbbb")];
     }],
     @[PLAYER_GATE(draws(@"green")), ^{
+        harnessMotion = allowMotion;
+        _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl *cell = (id)firstOfClass(self->_covers, @"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl");
+        cell.coverArtView = self->_cover.superview.superview.superview;
+        setFixtureContent(self->_cover.superview, fixtureURL(SGPlayerState().track));
         [self showOnScreen:green];
+        UIView *metadata = SGRPlayerTrackMetadata();
+        HARNESS_CHECK(metadata.window && self->_tilt.layer.animationKeys.count && metadata.layer.animationKeys.count);
         [self check:@"2 album switch, the screens late" want:@"green"];
         older = serve(imageURI(@"cccc"), blue, 0, NO);
         older.held = YES;
         [self playTrack:@"spotify:track:harnessC" image:imageURI(@"cccc")];
+        HARNESS_CHECK(!metadata.layer.animationKeys.count && CGAffineTransformIsIdentity(metadata.transform) && metadata.alpha == 1);
+        cell.coverArtView = nil;
     }],
     @[PLAYER_GATE(pictureReady(older)), ^{
         [self showOnScreen:blue];

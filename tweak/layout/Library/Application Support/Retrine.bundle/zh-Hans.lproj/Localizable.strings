@@ -3143,6 +3143,12 @@
 "settings.player.hide_cards.header" = "隐藏播放器下方的卡片";
 "settings.player.hide_context.subtitle" = "播放器顶部的艺人、专辑或歌单名称。";
 "settings.player.hide_context.title" = "播放来源";
+"settings.player.hide_ai_chat.title" = "隐藏 AI 聊天按钮";
+"settings.player.hide_dislike.title" = "隐藏“不喜欢”按钮";
+"settings.player.hide_dislike.keywords" = "X 减号 隐藏歌曲 不再播放";
+"settings.player.device_symbols.title" = "音频输出设备图标";
+"settings.player.device_symbols.subtitle" = "用已连接设备的图标替代 AirPlay 图标。";
+"settings.player.device_symbols.keywords" = "AirPods Beats 蓝牙 Bluetooth Connect 耳机 扬声器 音箱";
 "settings.player.hide_on_player.header" = "在播放器中隐藏";
 "settings.player.hide_video_switch.subtitle" = "带音乐视频的歌曲标题上方显示的切换标签";
 "settings.player.hide_video_switch.title" = "切换到视频";

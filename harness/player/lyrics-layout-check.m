@@ -350,6 +350,7 @@ static UIView *sg_turnRoot;   // the player holding the stage, kept for every tu
 
 static void checkPageTurn(void) {
     sg_turnRoot = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    sg_turnRoot.traitOverrides.displayScale = 3;
     sg_turnStage = [[UIView alloc] initWithFrame:kLinesStage];
     [sg_turnRoot addSubview:sg_turnStage];
     sg_pageA = [[HarnessPage alloc] initWithFrame:CGRectMake(0, 0, 10, 10)];
@@ -395,6 +396,22 @@ static void checkPageTurn(void) {
         HARNESS_FAIL(@"taken over mid turn: A in the stage %d at alpha %.2f, the abandoned turn's arrival ran %lu times",
                      sg_pageA.superview == sg_turnStage, sg_pageA.alpha, (unsigned long)sg_shownCount);
     NSLog(@"PASS a stage taken over mid turn keeps what its new owner shows");
+    turnTo(sg_pageB, @"close before queue enters");
+    abandonStageTurn();
+    clearStage(sg_turnStage);
+    HARNESS_CHECK(!sg_turnStage.subviews.count && sg_pageA.alpha == 1 && sg_pageB.alpha == 1);
+    [sg_drawnFrames removeAllObjects];
+    sg_turnStage.frame = kLinesStage;
+    turnStage((SGRStageTurn){.stage = sg_turnStage, .coming = sg_pageA, .going = sg_pageB, .prepare = readying(sg_pageA)});
+    HarnessFade *abandoned = sg_fades.firstObject;
+    [sg_fades removeObject:abandoned];
+    checkTurnStep(@"reopened on lyrics");
+    turnTo(sg_pageB, @"queue after reopening");
+    expectSettled(sg_pageB, @"the new queue must not wait on a closed page");
+    abandoned.completion(NO);
+    HARNESS_CHECK(sg_pageB.superview == sg_turnStage && sg_pageB.alpha == 1 && !sg_pageA.superview);
+    turnTo(sg_pageA, @"lyrics again");
+    expectSettled(sg_pageA, @"lyrics again");
 }
 
 // Issue #95: the thumbnail and the title row, carried over the stage, move only once they are off the screen. Riding a

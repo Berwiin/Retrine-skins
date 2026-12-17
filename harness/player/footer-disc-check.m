@@ -24,7 +24,7 @@
 #pragma mark - what the footer reaches outside the file
 
 static BOOL sg_contrast, sg_lyricsOpen, sg_musicIcons = YES;
-static BOOL sg_litDevice = YES, sg_quoteAvailable = YES;
+static BOOL sg_litDevice = YES, sg_quoteAvailable = YES, sg_deviceSymbols = YES;
 static BOOL sg_lyricsAvailable = YES;
 static NSURL *openedURI;
 BOOL SGOpenSpotifyURI(NSURL *uri) { openedURI = uri; return YES; }
@@ -47,6 +47,7 @@ BOOL UIAccessibilityIsReduceMotionEnabled(void) { return YES; }
 #ifndef SGR_PLAYER_ACCENT_CHECK
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGEnabled(NSString *key) {
+    if ([key isEqual:SGRKeyPlayerDeviceSymbols]) return sg_deviceSymbols;
     return [key isEqualToString:SGRKeyPlayerMusicIcons] ? sg_musicIcons : [key isEqual:SGRKeyPlayerLitDevice] && sg_litDevice;
 }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }

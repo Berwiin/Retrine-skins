@@ -26,6 +26,7 @@
 #import "PlayerCoverCD.h"
 #import "PlayerCoverSlot.h"
 #import "PlayerMix.h"
+#import "PlayerTrackMotion.h"
 #if SG_CLOVER
 #import "Redesigned/ShaderPort/SGRShaderPlayer.h"
 #endif
@@ -652,6 +653,20 @@ void SGRPlayerCoverStyleChanged(void) {
 static BOOL liveReceipt(SGRMixPage *page);
 static SGRMixPage *cellReceipt(UICollectionViewCell *cell);
 
+static NSString *pendingTrackMotion;
+
+void SGRPlayerCancelTrackMotion(void) {
+    pendingTrackMotion = nil;
+    SGRTrackMotion(nil, nil);
+}
+
+static void showTrackMotion(SGRMixPage *page, UIScrollView *pager) {
+    if (!pendingTrackMotion || ![page.configuration.uri isEqual:pendingTrackMotion] || !centeredCell(page.cell, pager)) return;
+    pendingTrackMotion = nil;
+    if (sg_lease || sg_coverKeptHidden || SGRPlayerIsTransitioning() || SGRPlayerPagerMoving(pager) || SGRPlayerMotionShowing()) return;
+    SGRTrackMotion(page.cover.superview, SGRPlayerTrackMetadata());
+}
+
 static BOOL publishReceipt(SGRMixPage *receipt) {
     if (!coverActive() || !receipt || !receipt.bitmap.window || !liveReceipt(receipt)) return NO;
     UIScrollView *pager = coverPagerOf(receipt.cell);
@@ -659,6 +674,7 @@ static BOOL publishReceipt(SGRMixPage *receipt) {
     NSString *playing = SGURIString(SGPlayerState().track.URI);
     if (!playing || ![receipt.configuration.uri isEqualToString:playing]) return NO;
     SGRSetNowPlayingVerifiedArtwork(receipt.image, receipt.configuration.uri, receipt.writtenURL, SGRArtworkQualityHigh);
+    showTrackMotion(receipt, pager);
     return YES;
 }
 
@@ -677,6 +693,7 @@ static BOOL publishVerifiedNativeCover(UIScrollView *preferredPager) {
         if (!receipt || ![receipt.configuration.uri isEqualToString:playing]) continue;
         if (centeredCell(cell, pager)) {
             SGRSetNowPlayingVerifiedArtwork(receipt.image, receipt.configuration.uri, receipt.writtenURL, SGRArtworkQualityHigh);
+            showTrackMotion(receipt, pager);
             return YES;
         }
         if (!fallback) fallback = receipt;
@@ -690,6 +707,7 @@ static void bindPlayerHost(void) {
     if (!coverActive()) return;
     UIScrollView *list = (UIScrollView *)SGRPlayerCoverList();
     UIScrollView *pager = list ?: coverPagerOf(settledHost);
+    if (SGRPlayerPagerMoving(pager)) SGRPlayerCancelTrackMotion();
     if (pager.dragging || pager.decelerating) return;
     publishVerifiedNativeCover(pager);
     if (sg_cdEnabled && SGRPlayerPagerMoving(pager)) return;
@@ -714,6 +732,7 @@ static void bindPlayerHost(void) {
 
 %hook _TtC35NowPlaying_ContentLayerPlatformImpl24AccessibleCollectionView
 - (void)setContentOffset:(CGPoint)offset animated:(BOOL)animated {
+    if (animated && [settledHost isDescendantOfView:(UIView *)self]) SGRPlayerCancelTrackMotion();
     %orig;
     SGRPlayerRefreshCoverSpin();
 }
@@ -790,6 +809,7 @@ void SGRPlayerSetCoverHidden(BOOL hidden) {
     if (sg_coverKeptHidden == hidden) return;
     sg_coverKeptHidden = hidden;
     if (hidden) {
+        SGRPlayerCancelTrackMotion();
         sg_morphPager = sg_lease.pager ?: coverPagerOf(showingTilt()) ?: coverPagerOf(settledHost);
         sg_morphAlphas = [NSMapTable weakToStrongObjectsMapTable];
         for (UIView *tilt in playerTilts()) {
@@ -1038,6 +1058,7 @@ SGRArtworkLease *SGRPlayerAcquireArtwork(SGRMixPage *page, UIView *stage) {
     SGRPlayerCoverCDView *cd = cdIn(page.cover.superview);
     if (sg_cdEnabled && !cd.artwork) return nil;
     SGRArtworkLease *lease = [SGRArtworkLease new];
+    SGRPlayerCancelTrackMotion();
     sg_lease = lease;
     lease.originalCover = page.cover;
     lease.pager = pager;
@@ -1714,6 +1735,7 @@ static void checkSlotSelection(UIView *parent) {
 
 @implementation SGRPlayerArtworkWatcher {
     NSInteger _paused;
+    NSString *_track;
 }
 
 - (instancetype)init {
@@ -1724,6 +1746,13 @@ static void checkSlotSelection(UIView *parent) {
 
 - (void)playerStateDidReport:(SPTPlayerState *)state { bindPlayerHost(); SGRPlayerRefreshCoverSpin(); }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
+    NSString *uri = SGURIString(state.track.URI);
+    if (![uri isEqual:_track]) {
+        SGRPlayerCancelTrackMotion();
+        if (_track && coverActive() && !sg_lease && !sg_coverKeptHidden && !SGRPlayerIsTransitioning() &&
+            SGRPlayerTrackMetadata().window && !SGRPlayerPagerMoving(coverPagerOf(settledHost))) pendingTrackMotion = uri;
+        _track = [uri copy];
+    }
     if (!coverActive()) return;
     bindPlayerHost();
     SGRPlayerRefreshCoverSpin();
@@ -1754,6 +1783,7 @@ static SGRPlayerArtworkWatcher *sg_artworkWatcher;
             BOOL active = [note.name isEqual:UIApplicationDidBecomeActiveNotification];
             sg_artworkForegrounding = foregrounding && sg_artworkInactive;
             if (!foregrounding && !active) {
+                SGRPlayerCancelTrackMotion();
                 sg_artworkInactive = YES;
                 return;
             }

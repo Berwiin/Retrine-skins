@@ -145,6 +145,8 @@ UIView *SGRPlayerCoverList(void);
 // The cover on screen itself (its corners clip, its transform is the paused shrink), nil when none has laid out:
 // a square clip plays inside it (PlayerMotion.x).
 UIView *SGRPlayerShowingCover(void);
+UIView *SGRPlayerTrackMetadata(void);
+void SGRPlayerCancelTrackMotion(void);
 // The cover on screen as it is drawn, its paused shrink included, in `host`'s coordinates; CGRectNull
 // when no cover has laid out.
 CGRect SGRPlayerCoverFrameIn(UIView *host);
@@ -358,12 +360,17 @@ void SGRPlayerPaintCover(UIView *stack);
 // accessibility, and the grabber stays. Followed at once (SGRPlayerLookChanged).
 #define SGRKeyPlayerHeaderGlass @"spotifyglass.redesign.player.headerGlass"
 #define SGRKeyPlayerHideContext @"spotifyglass.redesign.player.hideContext"
+#define SGRKeyPlayerHideDislike @"spotifyglass.redesign.player.hideDislike"
+#define SGRKeyPlayerHideAIChat @"spotifyglass.redesign.player.hideAIChat"
+#define SGRPlayerDislikeIdentifier @"feedback_headunit_right_ban_button_accessibility_identifier"
+#define SGRPlayerContextChangedNotification @"SGRPlayerContextChanged"
 // The Music app's glyphs in the footer row (PlayerFooter.x) and the AI DJ's (DJPlayer.x): AirPlay audio for Connect and a
 // bulleted list for the queue over Spotify's own, a quote bubble for Lyrics, and the DJ button as a waveform. On until
 // switched off; off, Spotify's Connect and queue glyphs show again in the colors and state Spotify gives them, Lyrics and
 // the AI DJ's Queue draw Spotify's Encore glyphs (SGRPlayerFooterGlyph), and the DJ button its blue disc. Followed at
 // once (SGRPlayerLookChanged).
 #define SGRKeyPlayerMusicIcons @"spotifyglass.redesign.player.musicIcons"
+#define SGRKeyPlayerDeviceSymbols @"spotifyglass.redesign.player.deviceSymbols"
 #define SGRKeyPlayerLitDevice @"spotifyglass.redesign.player.litDevice"
 // Not a setting: each Bluetooth output's Apple product ID read over Bluetooth LE, by port UID (PlayerRouteModel.m). Left
 // out of exported settings, since it describes this phone's accessories.

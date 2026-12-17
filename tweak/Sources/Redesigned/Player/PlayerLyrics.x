@@ -446,7 +446,7 @@ static BOOL keepsTitle(void) {
 
 - (void)sgr_thumbTapped {
     // The kept title's cover doesn't close the lyrics while the controls are hidden. In two columns the player is already visible.
-    if (sg_open && !sg_moving && !sg_alone && !sg_wide) {
+    if (sg_open && !sg_alone && !sg_wide) {
         forgetPreview();
         setOpen(NO, YES);
     }
@@ -466,6 +466,7 @@ static BOOL keepsTitle(void) {
 // directly, the row answers for where it is drawn. Not while the lines are alone, unless the title is kept: the
 // row is faded then, and a tap where its add button was is the player's, which brings everything back.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (self.hidden || !self.userInteractionEnabled || (!sg_open && !sg_wide)) return nil;
     // The queue page's list reaches up behind the title row it carries: the row's buttons (add, ⋯) keep their taps, and
     // anywhere else there scrolls the list.
     UIView *carried = sg_open && sg_queuePage ? sg_info.viewIfLoaded : nil;
@@ -721,6 +722,10 @@ BOOL SGRPlayerLyricsOpen(void) {
 
 BOOL SGRPlayerPageOpen(void) {
     return sg_open;
+}
+
+UIView *SGRPlayerTrackMetadata(void) {
+    return sg_open || sg_moving || sg_wide ? nil : sg_titleElement;
 }
 
 BOOL SGRPlayerQueueShown(void) {

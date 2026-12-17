@@ -3143,6 +3143,12 @@
 "settings.player.hide_cards.header" = "Ocultar tarjetas debajo del reproductor";
 "settings.player.hide_context.subtitle" = "El nombre del artista, álbum o playlist en la parte superior del reproductor.";
 "settings.player.hide_context.title" = "Desde dónde se reproduce";
+"settings.player.hide_ai_chat.title" = "Ocultar el botón del chat con IA";
+"settings.player.hide_dislike.title" = "Ocultar el botón «No me gusta»";
+"settings.player.hide_dislike.keywords" = "X menos ocultar canción no reproducir";
+"settings.player.device_symbols.title" = "Iconos de salida de audio";
+"settings.player.device_symbols.subtitle" = "Muestra el dispositivo conectado en lugar del icono de AirPlay.";
+"settings.player.device_symbols.keywords" = "AirPods Beats Bluetooth Connect auriculares altavoz";
 "settings.player.hide_on_player.header" = "Ocultar en el reproductor";
 "settings.player.hide_video_switch.subtitle" = "La etiqueta sobre el título de una canción con vídeo musical";
 "settings.player.hide_video_switch.title" = "Cambiar a vídeo";

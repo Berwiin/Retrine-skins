@@ -3117,6 +3117,9 @@
 "settings.player.controls.header" = "Controls";
 "settings.player.cover_cd.subtitle" = "Spinning CD beside the album cover";
 "settings.player.cover_cd.title" = "With CD";
+"settings.player.device_symbols.keywords" = "AirPods Beats Bluetooth Connect headphones speaker";
+"settings.player.device_symbols.subtitle" = "Show the connected device instead of the AirPlay icon.";
+"settings.player.device_symbols.title" = "Audio output icons";
 "settings.player.disable_canvas.title" = "Disable Canvas";
 "settings.player.expand_sticky_header.title" = "Expand the sticky header on tap";
 "settings.player.fluid.blur" = "Blur";
@@ -3154,9 +3157,12 @@
 "settings.player.hide.share.title" = "Share";
 "settings.player.hide.shuffle.title" = "Shuffle";
 "settings.player.hide.song_dna.title" = "SongDNA";
+"settings.player.hide_ai_chat.title" = "Hide the AI Chat button";
 "settings.player.hide_cards.header" = "Hide cards below the player";
 "settings.player.hide_context.subtitle" = "The artist, album or playlist name at the top of the player.";
 "settings.player.hide_context.title" = "Where it plays from";
+"settings.player.hide_dislike.keywords" = "X minus hide song don't play";
+"settings.player.hide_dislike.title" = "Hide the Dislike button";
 "settings.player.hide_on_player.header" = "Hide on the player";
 "settings.player.hide_video_switch.subtitle" = "The chip over the title of a song with a music video";
 "settings.player.hide_video_switch.title" = "Switch to video";

@@ -1334,6 +1334,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                                  SGL(@"settings.player.music_icons.subtitle", @"The Music app's lyrics, AirPlay and queue icons under the controls, and the AI DJ's button as a waveform, in place of Spotify's."),
                                                  SGRKeyPlayerMusicIcons), @"playerMusicIcons");
     musicIcons.changed = ^(BOOL on) { SGRPlayerLookChanged(); SGRPlayerMusicIconsChanged(); };
+    SGModRow *deviceSymbols = SGSwitchRow(SGL(@"settings.player.device_symbols.title", @"Audio output icons"),
+        SGL(@"settings.player.device_symbols.subtitle", @"Show the connected device instead of the AirPlay icon."), SGRKeyPlayerDeviceSymbols);
+    deviceSymbols.waitsOn = SGRKeyPlayerMusicIcons;
+    deviceSymbols.changed = ^(BOOL on) { SGRPlayerRefreshConnect(); };
+    SGSearchKeywords(deviceSymbols, SGL(@"settings.player.device_symbols.keywords", @"AirPods Beats Bluetooth Connect headphones speaker"));
     SGModRow *litDevice = SGSwitchRow(SGL(@"settings.player.lit_device.title", @"Color the device button"),
         SGL(@"settings.player.lit_device.subtitle", @"Use the accent color for the active device in Music app icons."), SGRKeyPlayerLitDevice);
     litDevice.changed = ^(BOOL on) { SGRPlayerRefreshConnect(); };
@@ -1352,6 +1357,13 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                       SGL(@"settings.player.hide_context.subtitle", @"The artist, album or playlist name at the top of the player."),
                                       SGRKeyPlayerHideContext);
     hideContext.defaultOn = YES; // the stored *hide* switch defaults on
+    SGModRow *hideDislike = SGHideRow(SGL(@"settings.player.hide_dislike.title", @"Hide the Dislike button"), nil, SGRKeyPlayerHideDislike);
+    SGModRow *hideChat = SGHideRow(SGL(@"settings.player.hide_ai_chat.title", @"Hide the AI Chat button"), nil, SGRKeyPlayerHideAIChat);
+    SGSearchKeywords(hideDislike, SGL(@"settings.player.hide_dislike.keywords", @"X minus hide song don't play"));
+    SGSearchKeywords(hideChat, @"Spotify AI Chat Martini");
+    hideDislike.changed = hideChat.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerContextChangedNotification object:nil];
+    };
     hideContext.changed = ^(BOOL on) {
         SGRPlayerLookChanged();
         [weakPlayerPage.preview reloadLook];
@@ -1399,7 +1411,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                       SGWithNew(SGSwitchRow(SGL(@"settings.player.rolling_digits.title", @"Rolling time digits"),
                                                   SGL(@"settings.player.rolling_digits.subtitle", @"The digits that change under the progress bar roll into place."),
                                                   SGRKeyPlayerRollingDigits), @"playerRollingDigits"),
-                                      addButton, musicIcons, litDevice, queueStyle,
+                                      addButton, hideDislike, hideChat, musicIcons, deviceSymbols, litDevice, queueStyle,
                                       SGSwitchRow(SGL(@"settings.player.queue_history.title", @"Show recently played songs in queue"), nil, SGRKeyPlayerQueueHistory),
                                       landscape,
                                       SGOptionRow(SGL(@"settings.player.music_close.title", @"Music-like player close"),

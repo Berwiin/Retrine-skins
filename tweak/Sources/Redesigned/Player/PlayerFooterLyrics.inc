@@ -50,6 +50,7 @@ static void updateLyricsButton(SGRGlyphButton *glyph) {
     glyph.accessibilityLabel = glyph.largeContentTitle = episode ? SGL(@"settings.player.transcript", @"Transcript")
                                                                  : SGL(@"settings.main.lyrics.title", @"Lyrics");
     BOOL enabled = episode || open || SGRPlayerLyricsAvailable();
+    glyph.accessibilityTraits = UIAccessibilityTraitButton | (open ? UIAccessibilityTraitSelected : 0);
     BOOL wasOpen = [glyph.glyph.symbol isEqualToString:kLyricsSymbolOpen];
     if (glyph.enabled == enabled && wasOpen == open) {
         // Nothing to animate, but the glyph may be another (a new reading of the backdrop does not look, markActive).

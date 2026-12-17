@@ -376,7 +376,7 @@ static NSArray<UIMenuElement *> *titleRowItems(UIButton *button) {
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray array];
     UIView *row = button.superview;
     UIControl *add = rowControl(row, @"Components.UI.AddToButton", &kAddKey);
-    UIControl *ban = rowControl(row, @"feedback_headunit_right_ban_button_accessibility_identifier", &kBanKey);
+    UIControl *ban = SGHidden(SGRKeyPlayerHideDislike) ? nil : rowControl(row, SGRPlayerDislikeIdentifier, &kBanKey);
     if (add && !SGRStarAddOn() && shownBySpotify(add, row)) {
         BOOL saved = add.isSelected;
         NSString *title = saved ? SGL(@"player.menu.add.saved", @"Change Where It's Saved") : SGL(@"player.menu.add.save", @"Save to Your Library");
@@ -438,7 +438,7 @@ void SGRPlayerMenuInTitleRow(UIView *title) {
     if (!row) return;
     [row layoutIfNeeded];
     UIControl *add = rowControl(row, @"Components.UI.AddToButton", &kAddKey);
-    UIControl *ban = rowControl(row, @"feedback_headunit_right_ban_button_accessibility_identifier", &kBanKey);
+    UIControl *ban = rowControl(row, SGRPlayerDislikeIdentifier, &kBanKey);
     UIButton *more = SGRSystemMenuButtonIn(row, sg_spotifyMore, sg_leadItems, sg_playerItems, sg_kind);
     if (!more) return;
     BOOL created = (sg_moreButton != more);

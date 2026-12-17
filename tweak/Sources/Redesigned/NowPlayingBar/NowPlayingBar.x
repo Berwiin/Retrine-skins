@@ -44,6 +44,7 @@
 #import "Shared/Navigation/Links.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
@@ -206,7 +207,7 @@ static UIView *stripIn(UIView *root) {
 }
 
 static BOOL eachOutsideStrip(UIView *view, UIView *root, BOOL (^visit)(UIView *)) {
-    if (view != root && (view == sg_swipe.preview || isStrip(view))) return NO;
+    if (view != root && (view == sg_swipe.preview || view == sg_swipe.metadataPreview || isStrip(view))) return NO;
     if (visit(view)) return YES;
     for (UIView *child in view.subviews) if (eachOutsideStrip(child, root, visit)) return YES;
     return NO;
@@ -923,10 +924,15 @@ static void showPlayerOptions(void) {
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     showPlayerOptions();
+    UIWindow *window = sg_cardArtwork.window;
+    BOOL visible = window && barIsActiveForView(sg_cardArtwork) && !SGRPlayerLandscapeCovers(window) &&
+        !CGRectContainsRect(SGRSettledPlayerRect(window), [sg_cardArtwork convertRect:sg_cardArtwork.bounds toView:window]);
+    [sg_swipe trackChanged:state.track visible:visible];
 }
 // Repeat is not among what a change is reported for: every report is looked at.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     showPlayerOptions();
+    [sg_swipe refreshArtwork];
 }
 @end
 
@@ -1157,7 +1163,10 @@ static void ensureBarActivityObserver(void) {
                 if (backgrounded) [sg_barBackgroundedScenes addObject:scene];
                 else [sg_barBackgroundedScenes removeObject:scene];
                 if (!backgrounded) reconcileNowPlayingBarForScene(scene);
-                else if (barWindowScene(sg_durationFollower.duration.window) == scene) [sg_durationFollower suspend];
+                else {
+                    if (barWindowScene(sg_durationFollower.duration.window) == scene) [sg_durationFollower suspend];
+                    if (barWindowScene(sg_cardArtwork.window) == scene) [sg_swipe reset];
+                }
                 for (SGRBarText *text in [sg_barTexts allObjects]) {
                     if (barWindowScene(text.window) == scene) [text updateScrolling];
                 }
@@ -1478,6 +1487,24 @@ static void placeText(UIView *page) {
     for (UIView *sub in unit.subviews) if (sub != text && sub.alpha > 0) sub.alpha = 0;
 }
 
+UIView *SGRBarPreviewText(SPTPlayerTrack *track, UIScrollView *pager, CGFloat pageX) {
+    SGRBarText *source = (id)SGFirstView(pager, ^BOOL(UIView *view) {
+        return [view isKindOfClass:SGRBarText.class] && CGRectContainsPoint([view convertRect:view.bounds toView:pager],
+            CGPointMake(pageX + pager.bounds.size.width / 2, CGRectGetMidY(pager.bounds)));
+    });
+    NSString *title = source.title.text ?: track.trackTitle;
+    if (!title.length) return nil;
+    SGRBarText *text = [SGRBarText new];
+    text.titleFamily = source.titleFamily;
+    text.artistsFamily = source.artistsFamily;
+    [text applyFonts];
+    text.title.text = title;
+    text.artists.text = source.artists.text ?: (SGInt(SGRKeyBarArtists, SGRBarArtistsAll) == SGRBarArtistsNone ? @"" : track.artistName);
+    text.inRow = sg_inline != nil;
+    text.artistInRow = SGHidden(SGRKeyBarInlineArtist);
+    return text;
+}
+
 static void placeTexts(UIView *bar) {
     SGForEachView(bar, ^(UIView *v) {
         NSString *name = v.accessibilityIdentifier;
@@ -1779,6 +1806,8 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
     if (!SGRedesignedUI()) return;
     %init;
     sg_swipe = [SGRBarSwipe new];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) { settleCard(); }];
     Class duration = NSClassFromString(@"NowPlaying_BarImpl.DurationViewController");
     if (SGBelowiOS26() && duration) {
         %init(SGRLegacyDuration, _TtC18NowPlaying_BarImpl22DurationViewController = duration);

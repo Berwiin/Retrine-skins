@@ -3147,6 +3147,12 @@
 "settings.player.hide_cards.header" = "Скрыть карточки под плеером";
 "settings.player.hide_context.subtitle" = "Название исполнителя, альбома или плейлиста вверху плеера.";
 "settings.player.hide_context.title" = "Откуда воспроизводится";
+"settings.player.hide_ai_chat.title" = "Скрыть кнопку чата с ИИ";
+"settings.player.hide_dislike.title" = "Скрыть кнопку «Не нравится»";
+"settings.player.hide_dislike.keywords" = "X минус скрыть трек не воспроизводить";
+"settings.player.device_symbols.title" = "Значки устройств вывода звука";
+"settings.player.device_symbols.subtitle" = "Вместо значка AirPlay показывать значок подключённого устройства.";
+"settings.player.device_symbols.keywords" = "AirPods Beats Bluetooth Connect наушники колонка";
 "settings.player.hide_on_player.header" = "Скрыть в плеере";
 "settings.player.hide_video_switch.subtitle" = "Кнопка над названием песни, у которой есть клип";
 "settings.player.hide_video_switch.title" = "Переключение на видео";
