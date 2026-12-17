@@ -3079,6 +3079,17 @@
 "settings.player.keep_paused.title" = "넘겨도 일시정지 유지";
 "settings.player.landscape.subtitle" = "가사를 닫은 상태에서도 플레이어를 연 채 iPhone을 돌립니다.";
 "settings.player.landscape.title" = "가로 모드 플레이어";
+"settings.player.landscape.layout" = "레이아웃";
+"settings.player.landscape.split" = "나란히";
+"settings.player.landscape.cinema" = "시네마";
+"settings.player.landscape.side" = "나란히 모드의 앨범 커버 위치";
+"settings.player.landscape.left" = "왼쪽";
+"settings.player.landscape.right" = "오른쪽";
+"settings.player.landscape.clock" = "시계 표시";
+"settings.player.landscape.progress" = "재생 진행 막대";
+"settings.player.landscape.first" = "가사가 있으면 먼저 표시";
+"settings.player.landscape.awake" = "재생 중 화면 켜짐 유지";
+"settings.player.landscape.tap" = "탭할 때만 컨트롤 숨기기";
 "settings.player.like_dislike.subtitle" = "'별로 전환'이 켜져 있으면 끔으로 고정되며 별이 이 자리를 대신합니다";
 "settings.player.like_dislike.title" = "좋아요 및 싫어요 버튼";
 "settings.player.lockscreen.title" = "잠금 화면";

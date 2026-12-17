@@ -18,6 +18,13 @@
 static int failed, checked;
 static SGRLandscapeLyricsController *screen;
 
+@interface LandscapeBounds : UIView
+@property(nonatomic) UIEdgeInsets insets;
+@end
+@implementation LandscapeBounds
+- (UIEdgeInsets)safeAreaInsets { return self.insets; }
+@end
+
 static void check(BOOL ok, NSString *what) {
     printf("%s %s\n", ok ? "PASS" : "FAIL", what.UTF8String);
     fflush(stdout);
@@ -185,7 +192,48 @@ static void afterVisibleCompletion(void) {
         });
     });
 }
+static void checkLayout(CGSize size, UIEdgeInsets insets, BOOL cinema, BOOL right, BOOL bare) {
+    SGTitleHarnessMissingLines = bare;
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGRKeyLandscapeCinema:@(cinema), SGRKeyLandscapeRight:@(right),
+        SGRKeyLandscapeClock:@YES, SGRKeyLandscapeProgress:@YES} forName:NSArgumentDomain];
+    screen = [SGRLandscapeLyricsController new];
+    LandscapeBounds *view = [[LandscapeBounds alloc] initWithFrame:(CGRect){CGPointZero, size}];
+    view.insets = insets;
+    view.traitOverrides.displayScale = 3;
+    screen.view = view;
+    [screen viewDidLoad];
+    [view layoutIfNeeded];
+    CGRect safe = UIEdgeInsetsInsetRect(view.bounds, insets);
+    UIView *cover = field(@"cover"), *stage = field(@"stage"), *title = field(@"title");
+    HARNESS_CHECK((stage.superview == nil) == bare);
+    NSMutableArray *views = [@[@"title", @"artist", @"controls", @"close", @"clock", @"progress", @"elapsed", @"remaining"] mutableCopy];
+    if (!bare) [views addObject:@"stage"];
+    if (cinema) {
+        UIView *scrim = field(@"scrim");
+        HARNESS_CHECK(!scrim.hidden && CGRectEqualToRect(cover.frame, view.bounds) && CGRectEqualToRect(scrim.frame, view.bounds));
+    } else {
+        [views addObject:@"cover"];
+        UIView *other = bare ? title : stage;
+        HARNESS_CHECK(right ? CGRectGetMinX(cover.frame) > CGRectGetMaxX(other.frame) : CGRectGetMaxX(cover.frame) < CGRectGetMinX(other.frame));
+    }
+    for (NSString *key in views) {
+        UIView *item = field(key);
+        HARNESS_CHECK(!item.hidden && item.superview == view && !CGRectIsEmpty(item.frame) && CGRectContainsRect(safe, item.frame));
+        for (NSString *other in views) {
+            if ([other isEqual:key]) break;
+            if (CGRectIntersectsRect(item.frame, [field(other) frame])) HARNESS_FAIL(@"%@ overlaps %@", key, other);
+        }
+    }
+    screen = nil;
+}
 static void runChecks(void) {
+    for (int mode = 0; mode < 3; mode++) for (int bare = 0; bare <= 1; bare++) {
+        checkLayout(CGSizeMake(852, 393), UIEdgeInsetsMake(0, 59, 21, 59), mode == 2, mode == 1, bare);
+        checkLayout(CGSizeMake(812, 375), UIEdgeInsetsMake(0, 44, 21, 0), mode == 2, mode == 1, bare);
+        checkLayout(CGSizeMake(667, 375), UIEdgeInsetsZero, mode == 2, mode == 1, bare);
+    }
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{} forName:NSArgumentDomain];
+    puts("PASS 18 landscape safe-area layouts");
     extern UIImage *SGTitleHarnessArtwork;
     extern NSString *SGTitleHarnessArtworkOwner;
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];

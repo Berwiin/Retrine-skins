@@ -3201,6 +3201,17 @@
 "settings.player.landscape.play" = "播放";
 "settings.player.landscape.subtitle" = "在播放界面打开时旋转 iPhone，即使歌词已关闭也可以。";
 "settings.player.landscape.title" = "横屏播放器";
+"settings.player.landscape.layout" = "布局";
+"settings.player.landscape.split" = "并排";
+"settings.player.landscape.cinema" = "影院";
+"settings.player.landscape.side" = "并排模式下的封面位置";
+"settings.player.landscape.left" = "左侧";
+"settings.player.landscape.right" = "右侧";
+"settings.player.landscape.clock" = "显示时钟";
+"settings.player.landscape.progress" = "播放进度条";
+"settings.player.landscape.first" = "有歌词时优先显示";
+"settings.player.landscape.awake" = "播放时保持屏幕常亮";
+"settings.player.landscape.tap" = "仅在轻点时隐藏控件";
 "settings.player.like_dislike.subtitle" = "当“用星标切换”开启时关闭并锁定：星标取代它们";
 "settings.player.like_dislike.title" = "喜欢和不喜欢按钮";
 "settings.player.lit_device.keywords" = "AirPlay Connect 输出 扬声器 路由 着色";

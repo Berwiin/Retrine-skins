@@ -3201,6 +3201,17 @@
 "settings.player.landscape.play" = "Reproducir";
 "settings.player.landscape.subtitle" = "Gira tu iPhone con el reproductor abierto, incluso con las letras cerradas.";
 "settings.player.landscape.title" = "Reproductor en horizontal";
+"settings.player.landscape.layout" = "Diseño";
+"settings.player.landscape.split" = "En paralelo";
+"settings.player.landscape.cinema" = "Cine";
+"settings.player.landscape.side" = "Portada en modo paralelo";
+"settings.player.landscape.left" = "Izquierda";
+"settings.player.landscape.right" = "Derecha";
+"settings.player.landscape.clock" = "Mostrar reloj";
+"settings.player.landscape.progress" = "Progreso de reproducción";
+"settings.player.landscape.first" = "Mostrar la letra si está disponible";
+"settings.player.landscape.awake" = "Mantener la pantalla encendida al reproducir";
+"settings.player.landscape.tap" = "Ocultar los controles solo al tocar";
 "settings.player.like_dislike.subtitle" = "Desactivado y bloqueado mientras Cambiar con la estrella está activado: la estrella ocupa su lugar";
 "settings.player.like_dislike.title" = "Botones Me gusta y No me gusta";
 "settings.player.lit_device.keywords" = "AirPlay Connect salida altavoz ruta tinte";

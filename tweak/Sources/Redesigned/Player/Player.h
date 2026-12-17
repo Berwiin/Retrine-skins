@@ -410,6 +410,13 @@ void SGRPlayerMusicIconsChanged(void);
 // The player turns onto it too with its lyrics closed, laid out as for a track without lines. Off until switched on
 // (PlayerSettings.m), read at each turn. Either switch on turns a player whose lyrics are open.
 #define SGRKeyPlayerLandscape @"spotifyglass.redesign.player.landscape"
+#define SGRKeyLandscapeCinema SGRKeyPlayerLandscape @".cinema"
+#define SGRKeyLandscapeRight SGRKeyPlayerLandscape @".right"
+#define SGRKeyLandscapeClock SGRKeyPlayerLandscape @".clock"
+#define SGRKeyLandscapeProgress SGRKeyPlayerLandscape @".progress"
+#define SGRKeyLandscapeLyricsFirst SGRKeyPlayerLandscape @".lyricsFirst"
+#define SGRKeyLandscapeAwake SGRKeyPlayerLandscape @".awake"
+#define SGRKeyLandscapeTapOnly SGRKeyPlayerLandscape @".tapOnly"
 // Goes up only over the player on screen, in its scene.
 void SGRPlayerShowLandscape(BOOL show);
 BOOL SGRPlayerLandscapeCovers(UIWindow *window);

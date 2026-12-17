@@ -3205,6 +3205,17 @@
 "settings.player.landscape.play" = "Воспроизвести";
 "settings.player.landscape.subtitle" = "Поверните iPhone, когда открыт плеер, даже если текст песни закрыт.";
 "settings.player.landscape.title" = "Горизонтальный плеер";
+"settings.player.landscape.layout" = "Макет";
+"settings.player.landscape.split" = "В два столбца";
+"settings.player.landscape.cinema" = "Кино";
+"settings.player.landscape.side" = "Обложка в режиме двух столбцов";
+"settings.player.landscape.left" = "Слева";
+"settings.player.landscape.right" = "Справа";
+"settings.player.landscape.clock" = "Показывать часы";
+"settings.player.landscape.progress" = "Шкала воспроизведения";
+"settings.player.landscape.first" = "Показывать текст песни, если он доступен";
+"settings.player.landscape.awake" = "Не выключать экран при воспроизведении";
+"settings.player.landscape.tap" = "Скрывать кнопки только по касанию";
 "settings.player.like_dislike.subtitle" = "Выключено и заблокировано, пока включено «Переключать звёздочкой»: звёздочка занимает их место";
 "settings.player.like_dislike.title" = "Кнопки «Нравится» и «Не нравится»";
 "settings.player.lit_device.keywords" = "AirPlay Connect выход динамик маршрут цвет";

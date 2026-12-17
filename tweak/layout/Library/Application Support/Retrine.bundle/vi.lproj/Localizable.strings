@@ -3123,6 +3123,17 @@
 "settings.player.landscape.play" = "Phát";
 "settings.player.landscape.subtitle" = "Xoay ngang iPhone khi trình phát đang mở, ngay cả khi đã đóng lời bài hát.";
 "settings.player.landscape.title" = "Trình phát xoay ngang";
+"settings.player.landscape.layout" = "Bố cục";
+"settings.player.landscape.split" = "Song song";
+"settings.player.landscape.cinema" = "Điện ảnh";
+"settings.player.landscape.side" = "Vị trí ảnh bìa ở chế độ song song";
+"settings.player.landscape.left" = "Trái";
+"settings.player.landscape.right" = "Phải";
+"settings.player.landscape.clock" = "Hiện đồng hồ";
+"settings.player.landscape.progress" = "Tiến trình phát";
+"settings.player.landscape.first" = "Hiện lời bài hát khi có";
+"settings.player.landscape.awake" = "Giữ màn hình sáng khi phát";
+"settings.player.landscape.tap" = "Chỉ ẩn nút điều khiển khi chạm";
 "settings.player.like_dislike.subtitle" = "Tắt và bị khóa khi đang bật Đổi bằng ngôi sao: ngôi sao sẽ thay thế chúng";
 "settings.player.like_dislike.title" = "Nút thích và không thích";
 "settings.player.lit_device.keywords" = "AirPlay Connect đầu ra loa tuyến phát sắc nhấn";

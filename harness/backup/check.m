@@ -514,6 +514,10 @@ static void runChecks(UIWindowScene *scene) {
         checkSongBackups(store, suite);
         checkAppearanceBackups(store, suite);
         NSDictionary *switches = @{@"spotifyglass.speed.remember":@NO, @"spotifyglass.redesign.player.litDevice":@NO,
+                                   @"spotifyglass.redesign.player.landscape.cinema":@1, @"spotifyglass.redesign.player.landscape.right":@1,
+                                   @"spotifyglass.redesign.player.landscape.clock":@YES, @"spotifyglass.redesign.player.landscape.progress":@YES,
+                                   @"spotifyglass.redesign.player.landscape.lyricsFirst":@YES, @"spotifyglass.redesign.player.landscape.awake":@YES,
+                                   @"spotifyglass.redesign.player.landscape.tapOnly":@YES,
                                    SGRKeyNavbarHaptics:@NO, SGRKeyNavbarKeyboard:@YES, SGRKeyNavbarBlur:@34,
                                    SGRKeyNavbarStrength:@65, SGRKeyNavbarRange:@109,
                                    SGKeyShaderPortHDR:@YES, SGKeyShaderPortAmbience:@YES,
