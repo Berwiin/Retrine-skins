@@ -69,6 +69,12 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
         run: python3 scripts/release-notes-en.py pr
+      - name: Advance the published beta pin
+        if: ${{ !cancelled() && github.repository == 'oneulddu/Retrine' && steps.release.outputs.release_created == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+        run: python3 scripts/release-beta-pin.py
 
   certify-release:
     needs: release-please
