@@ -40,6 +40,9 @@ SGRGlyphButton *SGRPlayerQueueGlyphIn(UIView *host, BOOL djFooter) {
     return glyph;
 }
 
+#import "Redesigned/Podcast/Podcast.h"
+BOOL (*SGRPodcastPresent)(UIView *source);
+
 static NSString *playingEpisode(void) {
     NSString *uri = SGURIString(SGPlayerState().track.URI), *prefix = @"spotify:episode:";
     return [uri hasPrefix:prefix] && uri.length > prefix.length ? [uri substringFromIndex:prefix.length] : nil;
@@ -104,11 +107,13 @@ SGRGlyphButton *SGRPlayerLyricsGlyphIn(UIView *host) {
         glyph.contextMenuInteractionEnabled = YES;
         footerWeight(glyph);
         glyph.glyph.tintColor = footerRest(glyph);
+        __weak SGRGlyphButton *source = glyph;
         glyph.onTap = ^{
             NSString *episode = playingEpisode();
-            if (episode && !SGRPlayerLyricsOpen())
+            if (episode && !SGRPlayerLyricsOpen()) {
+                if (SGRPodcastPresent && SGRPodcastPresent(source)) return;
                 SGOpenSpotifyURI([NSURL URLWithString:[@"spotify:readalong:" stringByAppendingString:episode]]);
-            else SGRPlayerToggleLyrics();
+            } else SGRPlayerToggleLyrics();
         };
         footerPress(glyph);
         objc_setAssociatedObject(host, &kLyricsGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

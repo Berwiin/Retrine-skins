@@ -3310,6 +3310,16 @@
 "settings.player.sound_menu" = "速度、音高与混响";
 "settings.player.title" = "播放器";
 "settings.player.transcript" = "文稿";
+"podcast.back" = "后退 15 秒";
+"podcast.forward" = "快进 15 秒";
+"podcast.native" = "打开 Spotify 文稿";
+"podcast.no_matches" = "没有匹配结果。";
+"podcast.played" = "已播完";
+"podcast.remaining" = "还剩 %@";
+"podcast.speed" = "播放速度";
+"podcast.unavailable" = "本集暂无文稿。";
+"settings.podcast.title" = "播客页面和播放器";
+"settings.podcast.subtitle" = "为节目和单集页面添加玻璃效果。轻点播放器中的“文稿”即可搜索、跳转章节、前后跳转 15 秒或调整播放速度。重启 Spotify 后生效。";
 "settings.player.visualizer_heat.subtitle" = "iPhone 发热时仍保持可视化效果运行。会增加耗电。";
 "settings.player.visualizer_heat.title" = "忽略发热警告";
 "settings.player.visualizer_shuffle.subtitle" = "每首歌曲使用不同的样式";

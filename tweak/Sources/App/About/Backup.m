@@ -18,6 +18,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Navbar/BarTint.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Podcast/Podcast.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
 #import "Redesigned/Library/SGRLikedArtwork.h"
@@ -242,7 +243,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
         [key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle]) return NSNumber.class;
     if (barTintSetting(key)) return NSNumber.class;
     if ([key isEqual:SGKeyDJQueue] || [key isEqual:SGKeyDJQueuePickButton] || [key isEqual:SGKeyDJQueueSetMode]) return NSNumber.class;
-    if ([key isEqual:SGKeyLegacyGlass]) return NSNumber.class;
+    if ([key isEqual:SGKeyLegacyGlass] || [key isEqual:SGRKeyPodcast]) return NSNumber.class;
     Class kind = kindOf(registered[key]);
     if (kind) return kind;
     if (![key hasPrefix:@"spotifyglass."]) return Nil;
@@ -386,7 +387,8 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     }
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
-    if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat])
+    if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGRKeyPageAmbient] ||
+        [key isEqual:SGRKeyPageAmbientBeat] || [key isEqual:SGRKeyPodcast])
         return [value isEqual:@0] || [value isEqual:@1];
     if ([key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle]) {
         if (CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;

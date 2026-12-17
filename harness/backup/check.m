@@ -467,6 +467,7 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     [store removePersistentDomainForName:suite];
     NSDictionary *saved = @{@"spotifyglass.redesign.lyricsTextLook.translation.scale":@110,
         @"spotifyglass.redesign.pageAmbient":@YES, @"spotifyglass.redesign.pageAmbient.beat":@NO,
+        @"spotifyglass.redesign.podcast":@NO,
         @"spotifyglass.redesign.pageAmbient.speed":@2, @"spotifyglass.redesign.library.likedStyle":@3,
         @"spotifyglass.likedSongs.pullSearch":@NO,
         @"spotifyglass.redesign.lyricsTextLook.pronunciation.brightness":@140,
@@ -477,6 +478,7 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:saved]);
     NSDictionary *invalid = @{@"spotifyglass.redesign.lyricsTextLook.translation.scale":@111,
         @"spotifyglass.redesign.pageAmbient":@2, @"spotifyglass.redesign.pageAmbient.beat":@"true",
+        @"spotifyglass.redesign.podcast":@2,
         @"spotifyglass.redesign.pageAmbient.speed":@3, @"spotifyglass.redesign.library.likedStyle":@1.5,
         @"spotifyglass.likedSongs.pullSearch":@2,
         @"spotifyglass.redesign.lyricsTextLook.pronunciation.brightness":@45,

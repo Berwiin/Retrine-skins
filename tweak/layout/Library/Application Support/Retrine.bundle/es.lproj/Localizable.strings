@@ -3310,6 +3310,16 @@
 "settings.player.sound_menu" = "Velocidad, tono y reverberación";
 "settings.player.title" = "Reproductor";
 "settings.player.transcript" = "Transcripción";
+"podcast.back" = "Retroceder 15 segundos";
+"podcast.forward" = "Avanzar 15 segundos";
+"podcast.native" = "Abrir la transcripción de Spotify";
+"podcast.no_matches" = "No hay coincidencias.";
+"podcast.played" = "Reproducido";
+"podcast.remaining" = "Quedan %@";
+"podcast.speed" = "Velocidad de reproducción";
+"podcast.unavailable" = "Este episodio no tiene transcripción disponible.";
+"settings.podcast.title" = "Páginas y reproductor de pódcasts";
+"settings.podcast.subtitle" = "Efecto de cristal en las páginas de programas y episodios. Toca Transcripción en el reproductor para buscar, ir a un capítulo, saltar 15 segundos o cambiar la velocidad. Reinicia Spotify para aplicar los cambios.";
 "settings.player.visualizer_heat.subtitle" = "Mantiene el Visualizador en movimiento aunque el iPhone esté caliente. Consume más batería.";
 "settings.player.visualizer_heat.title" = "Ignorar avisos de calor";
 "settings.player.visualizer_shuffle.subtitle" = "Un estilo distinto con cada canción";

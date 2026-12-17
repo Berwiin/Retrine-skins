@@ -3314,6 +3314,16 @@
 "settings.player.sound_menu" = "Скорость, тон и реверберация";
 "settings.player.title" = "Плеер";
 "settings.player.transcript" = "Расшифровка";
+"podcast.back" = "Назад на 15 секунд";
+"podcast.forward" = "Вперёд на 15 секунд";
+"podcast.native" = "Открыть расшифровку Spotify";
+"podcast.no_matches" = "Совпадений нет.";
+"podcast.played" = "Прослушано";
+"podcast.remaining" = "Осталось %@";
+"podcast.speed" = "Скорость воспроизведения";
+"podcast.unavailable" = "Расшифровка этого выпуска недоступна.";
+"settings.podcast.title" = "Страницы и плеер подкастов";
+"settings.podcast.subtitle" = "Эффект стекла на страницах подкастов и выпусков. Нажмите «Расшифровка» в плеере, чтобы искать по тексту, переходить к главам, перематывать на 15 секунд или менять скорость. Перезапустите Spotify, чтобы применить изменения.";
 "settings.player.visualizer_heat.subtitle" = "Не останавливает визуализатор при нагреве iPhone. Повышает расход заряда.";
 "settings.player.visualizer_heat.title" = "Игнорировать перегрев";
 "settings.player.visualizer_shuffle.subtitle" = "Новый стиль для каждой песни";

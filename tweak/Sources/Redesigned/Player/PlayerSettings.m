@@ -48,6 +48,7 @@
 #import "Redesigned/Kit/SGRFluidGPU.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "Redesigned/Podcast/Podcast.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/SGLastTrack.h"
@@ -1412,6 +1413,9 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                                   SGRKeyPlayerRollingDigits), @"playerRollingDigits"),
                                       addButton, hideDislike, hideChat, musicIcons, deviceSymbols, litDevice, queueStyle,
                                       SGSwitchRow(SGL(@"settings.player.queue_history.title", @"Show recently played songs in queue"), nil, SGRKeyPlayerQueueHistory),
+                                      SGSwitchRow(SGL(@"settings.podcast.title", @"Podcast pages and player"),
+                                                  SGL(@"settings.podcast.subtitle", @"Glass show and episode pages. Tap Transcript in the player to search, jump to chapters, skip 15 seconds or change speed. Restart Spotify to apply."),
+                                                  SGRKeyPodcast),
                                       SGOptionRow(SGL(@"settings.player.music_close.title", @"Music-like player close"),
                                                   SGL(@"settings.player.music_close.subtitle", @"Tap to close into the mini player in stages. If you drag down, the player follows your finger. Restart Spotify to apply."),
                                                   SGRKeyPlayerMusicClose)],

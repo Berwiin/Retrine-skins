@@ -89,6 +89,8 @@ typedef OSStatus (*SGPlayerPull)(void *context, UInt32 frames, AudioBufferList *
 typedef OSStatus (*SGPlayerStage)(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, void *context, bool gap);
 void SGPlayerSetStage(SGPlayerStage stage);
 @class SPTPlayerState;
+// Spotify's own rate before the local clock multiplier, including zero while stopped.
+double SGPlayerNativePlaybackSpeed(SPTPlayerState *state);
 // Sing's lead, for the own clock -[SPTPlayerState position] keeps away from 1x (SpeedPitch.x): the seconds it holds ahead
 // of what plays now, and the correction it takes off a report. Set once by Sing.x.
 typedef double (*SGPlayerHeldLead)(void);

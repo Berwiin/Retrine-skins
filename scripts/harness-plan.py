@@ -242,6 +242,8 @@ HARNESSES = [
      "run": "sh harness/player/route-check.sh"},
     {"name": "Player podcast buffering", "dir": "player", "theos": True,
      "run": "sh harness/player/buffering-check.sh"},
+    {"name": "Redesigned podcast", "dir": "podcast", "theos": True,
+     "run": "sh harness/podcast/check.sh"},
     {"name": "Player scroll layout", "dir": "player", "theos": True,
      "run": "sh harness/player/scroll-layout-check.sh"},
     {"name": "Player video and podcast", "dir": "player", "theos": True,

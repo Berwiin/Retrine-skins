@@ -3232,6 +3232,16 @@
 "settings.player.sound_menu" = "Tốc độ, Cao độ & Vang";
 "settings.player.title" = "Trình phát";
 "settings.player.transcript" = "Bản ghi lời";
+"podcast.back" = "Tua lại 15 giây";
+"podcast.forward" = "Tua tới 15 giây";
+"podcast.native" = "Mở bản ghi lời của Spotify";
+"podcast.no_matches" = "Không có kết quả phù hợp.";
+"podcast.played" = "Đã nghe";
+"podcast.remaining" = "Còn %@";
+"podcast.speed" = "Tốc độ phát";
+"podcast.unavailable" = "Tập này chưa có bản ghi lời.";
+"settings.podcast.title" = "Trang và trình phát podcast";
+"settings.podcast.subtitle" = "Hiệu ứng kính trên trang chương trình và tập. Nhấn vào Bản ghi lời trong trình phát để tìm kiếm, chuyển chương, tua 15 giây hoặc đổi tốc độ. Khởi động lại Spotify để áp dụng.";
 "settings.player.visualizer_heat.subtitle" = "Giữ Hiệu ứng hình ảnh chuyển động khi iPhone bị nóng. Tốn pin hơn.";
 "settings.player.visualizer_heat.title" = "Bỏ qua cảnh báo nhiệt";
 "settings.player.visualizer_shuffle.subtitle" = "Mỗi bài hát một kiểu khác nhau";

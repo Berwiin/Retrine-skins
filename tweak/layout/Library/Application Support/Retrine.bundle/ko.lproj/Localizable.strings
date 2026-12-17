@@ -3187,6 +3187,16 @@
 "settings.player.sound_menu" = "속도, 음정 및 리버브";
 "settings.player.title" = "플레이어";
 "settings.player.transcript" = "대본";
+"podcast.back" = "15초 뒤로";
+"podcast.forward" = "15초 앞으로";
+"podcast.native" = "Spotify 대본 열기";
+"podcast.no_matches" = "검색 결과가 없어요.";
+"podcast.played" = "재생 완료";
+"podcast.remaining" = "%@ 남음";
+"podcast.speed" = "재생 속도";
+"podcast.unavailable" = "이 에피소드에는 대본이 없어요.";
+"settings.podcast.title" = "팟캐스트 페이지 및 플레이어";
+"settings.podcast.subtitle" = "쇼와 에피소드 페이지에 글래스 효과를 적용해요. 플레이어에서 대본을 탭하면 검색, 챕터 이동, 15초 건너뛰기, 배속 조절을 할 수 있어요. Spotify를 다시 시작하면 적용돼요.";
 "settings.player.visualizer_heat.subtitle" = "iPhone이 뜨거울 때도 비주얼라이저를 계속 움직입니다. 배터리를 더 사용합니다.";
 "settings.player.visualizer_heat.title" = "열 경고 무시";
 "settings.player.visualizer_shuffle.subtitle" = "노래마다 다른 스타일";

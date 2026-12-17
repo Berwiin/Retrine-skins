@@ -369,6 +369,15 @@
 
 "player.volume" = "Volume";
 
+"podcast.back" = "Back 15 seconds";
+"podcast.forward" = "Forward 15 seconds";
+"podcast.native" = "Open Spotify transcript";
+"podcast.no_matches" = "No matches.";
+"podcast.played" = "Played";
+"podcast.remaining" = "%@ left";
+"podcast.speed" = "Playback speed";
+"podcast.unavailable" = "No transcript is available for this episode.";
+
 "settings.addtab.action.use_link" = "Use Link";
 "settings.addtab.add_tab.title" = "Add a Tab";
 "settings.addtab.all_glyphs.header" = "All glyphs";
@@ -3381,6 +3390,9 @@
 "settings.playlist.sort_mix.subtitle" = "At the top of a playlist's ⋯ menu";
 "settings.playlist.sort_mix.title" = "Sort and Mix";
 "settings.playlist.title" = "Playlists";
+
+"settings.podcast.subtitle" = "Glass show and episode pages. Tap Transcript in the player to search, jump to chapters, skip 15 seconds or change speed. Restart Spotify to apply.";
+"settings.podcast.title" = "Podcast pages and player";
 
 "settings.privacy.ad_flags.row.title" = "Ad and upsell flags";
 "settings.privacy.ad_flags.title" = "Ad and upsell flags";
