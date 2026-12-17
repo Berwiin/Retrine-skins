@@ -260,8 +260,23 @@ dispatch_block_t SGSpotifyISRCWithOutcome(NSString *uri, NSUInteger tries, void 
 #import "Shared/LyricsSources/OpenLyrics.m"
 #undef SGLyricsSourceRequestIn
 #undef SGLyricsPlusHosts
-static void (^syncResponse)(NSData *, NSInteger);
 static NSString *expectedSyncCode;
+static void (^syncResponse)(NSData *, NSInteger);
+static BOOL biniDelivered;
+static void observeBini(id (^work)(void), void (^done)(id)) {
+    SGLyricsTransform(work, ^(id value) {
+        done(value);
+        biniDelivered = YES;
+    });
+}
+@interface BiniClock : NSObject
++ (instancetype)processInfo;
+- (NSTimeInterval)systemUptime;
+@end
+@implementation BiniClock
++ (instancetype)processInfo { return self.new; }
+- (NSTimeInterval)systemUptime { return sg_virtualSeconds; }
+@end
 static void biniRequest(SGLyricsRequestContext *context, NSURL *url, NSDictionary *headers, NSData *body,
                         void (^done)(NSData *, NSInteger)) {
     CHECK(SGLyricsBiniFileURLAllowed(url));
@@ -273,11 +288,16 @@ static void biniRequest(SGLyricsRequestContext *context, NSURL *url, NSDictionar
         syncResponse = done;
     }
 }
+#import "Shared/Haptics/SGHapticTrack.m"
+#define NSProcessInfo BiniClock
+#define SGLyricsTransform observeBini
 #define SGLyricsSourceRequestIn biniRequest
 #define kAPI kBiniAPI
 #import "Shared/LyricsSources/BiniLyrics.m"
 #undef kAPI
 #undef SGLyricsSourceRequestIn
+#undef SGLyricsTransform
+#undef NSProcessInfo
 SGLyricsAsk SGPetitLyricsAsk, SGAlsongAsk;
 static void (^sg_alsongSheetReply)(SGLyricsResult *);
 static NSString *sg_alsongAskedID;
@@ -4653,11 +4673,17 @@ static void checkWordRefinementSkipsLowerLineCatalogs(void) {
     [f restore];
 }
 
-static void answerSync(BOOL success) {
+static void deliverSync(NSDictionary *response, NSInteger status) {
     CHECK(syncResponse);
-    NSString *xml = @"<tt timing=\"Word\"><body><div><p begin=\"1s\" end=\"2s\"><span begin=\"1s\" end=\"2s\">New</span></p></div></body></tt>";
-    syncResponse(success ? [NSJSONSerialization dataWithJSONObject:@{@"ttml": xml} options:0 error:nil] : nil, success ? 200 : 500);
+    biniDelivered = NO;
+    syncResponse(response ? [NSJSONSerialization dataWithJSONObject:response options:0 error:nil] : nil, status);
     syncResponse = nil;
+    pumpUntil(^BOOL { return biniDelivered; });
+}
+
+static void answerSync(NSString *text) {
+    NSString *xml = [NSString stringWithFormat:@"<tt timing=\"Word\"><body><div><p begin=\"1s\" end=\"2s\"><span begin=\"1s\" end=\"2s\">%@</span></p></div></body></tt>", text];
+    deliverSync(text ? @{@"ttml": xml, @"isrc": expectedSyncCode} : nil, text ? 200 : 500);
 }
 
 static void checkSyncWaiters(void) {
@@ -4680,7 +4706,7 @@ static void checkSyncWaiters(void) {
         });
         drainReplies();
         CHECK(!deliveries && SGLyricsDiskInterest(f.track));
-        answerSync(success.boolValue);
+        answerSync(success.boolValue ? @"New" : nil);
         pumpUntil(^BOOL { return deliveries != 0; });
         drainReplies();
         CHECK(deliveries == 1 && f.deliveries == 1 && !SGLyricsDiskInterest(f.track) && !SGLyricsPlaybackRequestsActive());
@@ -4708,7 +4734,7 @@ static void checkDisabledMusixmatchWalk(void) {
     drainReplies();
     SGLyricsResult *settled = SGLyricsKeptAnswer(f.track);
     CHECK(syncResponse && settled.synced && !settled.provisional && !SGLyricsRecoveryActive(f.track));
-    answerSync(YES);
+    answerSync(@"BiniLyrics");
     pumpUntil(^BOOL { return [SGLyricsKeptAnswer(f.track) wordTimed]; });
     SGLyricsResetHostRateLimits();
     [f restore];
@@ -4736,15 +4762,78 @@ static void checkBiniWalk(void) {
         }
         if ([scenario isEqual:@"complete"]) {
             CHECK(!f.held.count);
-            answerSync(YES);
-            pumpUntil(^BOOL { return [SGLyricsKeptAnswer(f.track) wordTimed]; });
+            advanceTimers(9);
+            CHECK(f.deliveries == 1 && ![SGLyricsKeptAnswer(f.track) wordTimed]);
+            deliverSync(@{@"isrc": expectedSyncCode, @"lyrics": @[@{@"text": @"Line", @"syllables": @[
+                @{@"text": @"Li", @"start": @1, @"end": @1.25}, @{@"text": @"ne", @"start": @1.3, @"end": @2}]}]}, 200);
             SGLyricsResult *upgraded = SGLyricsKeptAnswer(f.track);
-            CHECK([upgraded.texts.firstObject isEqual:@"New"] && f.deliveries == 1);
+            CHECK(upgraded.wordTimed && [upgraded.texts.firstObject isEqual:@"Line"] && f.deliveries == 1);
+            CHECK(upgraded.karaokeLines.firstObject.words.lastObject.start == 1300 && !f.delivery.wordTimed);
+            CHECK(SGKaraokeLinesTiming(SGKaraokeLinesForTrack(f.track)) == SGKaraokeTimingWords);
         } else CHECK(!syncResponse);
         [f restore];
     }
     catalogResponse = nil;
     puts("BiniLyrics walk: no early, word-covered, background or disabled POST; skipped Genie/Genius still allow sync");
+}
+
+static void checkBiniPromotion(void) {
+    NSUInteger sequence = 0;
+    for (NSString *scenario in @[@"different", @"changed case", @"punctuation", @"extra line", @"changed recording",
+                                 @"wrong ISRC", @"return", @"disabled", @"background", @"Spotify", @"new sheet", @"picked", @"retired"]) {
+        RefinementFixture *f = RefinementFixture.new;
+        SGSetEnabled(SGKeyLyricsOffline, NO);
+        f.track = fixtureTrackID();
+        SGLyricsPlaybackChanged(f.track);
+        expectedSyncCode = [NSString stringWithFormat:@"USABC24%05lu", (unsigned long)sequence++];
+        SGLyricsProviderFor(@"binilyrics").ask = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) {
+            query.requestContext.recordingISRC = expectedSyncCode;
+            done(madeUpLyrics(@"Line", [scenario isEqual:@"new sheet"] ? SGKaraokeTimingNone : SGKaraokeTimingLine));
+        };
+        SGLyricsWalk *walk = [f launch:1 keys:@[@"binilyrics"] retireOnDelivery:NO];
+        CHECK(syncResponse && f.deliveries == 1 && !f.delivery.wordTimed);
+        if ([scenario isEqual:@"changed recording"]) walk.query.recordingISRC = @"USABC2499999";
+        if ([scenario isEqual:@"wrong ISRC"]) expectedSyncCode = @"USABC2499999";
+        if ([scenario isEqual:@"return"]) { SGLyricsPlaybackChanged(fixtureTrackID()); SGLyricsPlaybackChanged(f.track); }
+        if ([scenario isEqual:@"disabled"]) SGLyricsSetOrder(@[@"genie"]);
+        if ([scenario isEqual:@"background"]) sg_testApplication.applicationState = UIApplicationStateBackground;
+        if ([scenario isEqual:@"Spotify"]) SGKaraokeKeepSpotifyLines(f.track, madeUpLyrics(@"Line", SGKaraokeTimingWords).karaokeLines);
+        if ([scenario isEqual:@"new sheet"]) {
+            SGKaraokeKeepSpotifyLines(f.track, madeUpLyrics(@"Line", SGKaraokeTimingLine).karaokeLines);
+            CHECK([[SGLyricsKeptAnswer(f.track) provider] isEqual:@"Spotify"]);
+        }
+        if ([scenario isEqual:@"picked"]) SGLyricsKeepChosen(f.track, madeUpLyrics(@"Line", SGKaraokeTimingLine));
+        if ([scenario isEqual:@"retired"]) SGLyricsForgetAnswer(f.track);
+        id before = SGLyricsKeptAnswer(f.track);
+        if ([scenario isEqual:@"extra line"]) {
+            deliverSync(@{@"lines": @[@{@"words": @[@{@"text": @"Line", @"start": @1, @"end": @2}]},
+                                      @{@"words": @[@{@"text": @"Again", @"start": @3, @"end": @4}]}]}, 200);
+        } else {
+            NSString *text = [scenario isEqual:@"different"] ? @"Other" : [scenario isEqual:@"changed case"] ? @"line" :
+                [scenario isEqual:@"punctuation"] ? @"Line!" : @"Line";
+            answerSync(text);
+        }
+        CHECK(SGLyricsKeptAnswer(f.track) == before && f.deliveries == 1);
+        [f restore];
+    }
+    puts("BiniLyrics promotion: exact original text, recording, visit, selection, background, Spotify and retirement");
+}
+
+static void checkSyncRetry(void) {
+    expectedSyncCode = @"USABC2490000";
+    NSString *track = fixtureTrackID();
+    NSTimeInterval previous = sg_virtualSeconds;
+    sg_virtualSeconds = 0;
+    __block BOOL received = NO;
+    CHECK(SGBiniRequestSync(track, expectedSyncCode, ^(SGLyricsResult *result) { CHECK(!result); received = YES; }));
+    deliverSync(nil, 0);
+    CHECK(received && !SGBiniRequestSync(fixtureTrackID(), expectedSyncCode, nil));
+    sg_virtualSeconds = 61;
+    received = NO;
+    CHECK(SGBiniRequestSync(track, expectedSyncCode, ^(SGLyricsResult *result) { CHECK(result.wordTimed); received = YES; }));
+    answerSync(@"Retry");
+    CHECK(received);
+    sg_virtualSeconds = previous;
 }
 
 static void checkMixedMirrorRateLimit(void) {
@@ -7217,6 +7306,8 @@ int main(void) {
         checkWordWindow();
         checkMixedMirrorRateLimit();
         checkBiniWalk();
+        checkBiniPromotion();
+        checkSyncRetry();
         checkSyncWaiters();
         checkDisabledMusixmatchWalk();
         checkExpiredPrefetchDoesNotCacheHitAsMiss(1);

@@ -67,6 +67,7 @@ typedef NS_ENUM(NSInteger, SGLyricsBatch) { SGLyricsBatchNone, SGLyricsBatchPixi
 @property (atomic) NSTimeInterval rateLimitUntil;
 @property (atomic) BOOL originUnavailable;
 @property (nonatomic, copy) NSString *recordingISRC;
+@property (nonatomic) BOOL generatingWordSync;
 // Set only for a successful, genuinely empty name search, before matching or fetching lyrics.
 // The continuation must search by name only, never repeat an ID or ISRC lookup.
 @property (atomic, copy) SGLyricsAsk emptyNameSearch;
@@ -374,7 +375,7 @@ NSString *SGLyricsTranslationLanguage(void);
 
 // The sources themselves, each in its own file.
 extern SGLyricsAsk SGBiniLyricsAsk;
-// Main queue. No callback when another recording is in flight or this one was already submitted.
+// Main queue. Returns NO without a callback for duplicate submissions or cooldown.
 BOOL SGBiniRequestSync(NSString *track, NSString *isrc, void (^done)(SGLyricsResult *));
 extern SGLyricsAsk SGMusixmatchAsk;
 // Musixmatch's community translations of a track into `language`, by SGMusixmatchLineKey of each original

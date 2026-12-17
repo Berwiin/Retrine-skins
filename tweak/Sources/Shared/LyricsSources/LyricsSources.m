@@ -1153,6 +1153,9 @@ static BOOL syncEligible(SGLyricsWalk *walk) {
         ![track isEqual:SGKaraokePlayingTrack() ?: sg_playing] || ![walk.selection isEqual:SGLyricsSelection()] ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
         SGLyricsRemotePathBlocked() || SGLyricsRecoveryPowerLimited()) return NO;
+    BOOL protectedAnswer = NO;
+    SGLyricsResolveAnswer(track, NULL, &protectedAnswer);
+    if (protectedAnswer) return NO;
     for (NSString *key in walk.originalOrder) {
         SGLyricsResult *answer = walk.answers[key] ?: walk.doubtfulReplies[key];
         if (answer.wordTimed || SGKaraokeLinesTiming(answer.karaokeLines) == SGKaraokeTimingWords) return NO;
@@ -1161,13 +1164,36 @@ static BOOL syncEligible(SGLyricsWalk *walk) {
         SGKaraokeLinesTiming(SGKaraokeInstalledLines(track)) != SGKaraokeTimingWords;
 }
 
+static NSArray<NSString *> *sungTexts(NSArray<NSString *> *texts) {
+    NSMutableArray *sung = [NSMutableArray array];
+    for (NSString *text in texts) if (text.length && ![text isEqual:@"♪"]) [sung addObject:text];
+    return sung;
+}
+
+static BOOL syncPreservesLyrics(NSString *track, SGLyricsResult *result) {
+    NSArray *display;
+    id resolved = SGLyricsResolveAnswer(track, &display, NULL);
+    SGLyricsResult *original = [resolved isKindOfClass:SGLyricsResult.class] ? resolved : nil;
+    NSArray *generated = sungTexts(result.texts);
+    if (generated.count != result.karaokeLines.count || (original.texts.count && ![generated isEqual:sungTexts(original.texts)])) return NO;
+    if (display.count) {
+        NSArray *starts, *texts;
+        SGLyricsPageLines(display, &starts, &texts);
+        if (![generated isEqual:sungTexts(texts)]) return NO;
+    }
+    return YES;
+}
+
 static BOOL requestWordSync(SGLyricsWalk *walk) {
     if (!syncEligible(walk)) return NO;
     NSString *track = walk.query.trackID;
-    return SGBiniRequestSync(track, walk.query.recordingISRC, ^(SGLyricsResult *result) {
+    NSString *isrc = walk.query.recordingISRC;
+    id visit = sg_visit, original = sg_kept[track];
+    return SGBiniRequestSync(track, isrc, ^(SGLyricsResult *result) {
         if (!ownsWalk(walk)) return;
         NSArray *waiting = walk.answered ? nil : [takeWaiters(track) copy];
-        if (result && syncEligible(walk)) {
+        if (result && visit == sg_visit && original == sg_kept[track] && [isrc isEqual:walk.query.recordingISRC] &&
+            syncEligible(walk) && syncPreservesLyrics(track, result)) {
             result.provider = SGLyricsProviderFor(@"binilyrics").name;
             walk.merged = result;
             walk.answered = YES;

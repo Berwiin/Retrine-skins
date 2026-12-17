@@ -183,7 +183,13 @@ void SGLyricsSourceRequestIn(SGLyricsRequestContext *context, NSURL *url, NSDict
     }
     request.HTTPShouldHandleCookies = NO;
     if (body) { request.HTTPMethod = @"POST"; request.HTTPBody = body; }
-    sendForReply(context, request, kTimeout, ^(NSData *data, NSHTTPURLResponse *reply) {
+    if (context.generatingWordSync) {
+        static const NSTimeInterval generationTimeoutSeconds = 60;
+        request.timeoutInterval = generationTimeoutSeconds;
+    }
+    sendForReply(context, request, request.timeoutInterval, ^(NSData *data, NSHTTPURLResponse *reply) {
+        // A sync reply need not echo its recording. Do not accept a different recording after a redirect.
+        if (context.generatingWordSync && reply && ![reply.URL isEqual:url]) [context noteFailure:YES];
         dispatch_async(dispatch_get_main_queue(), ^{ if (!context.cancelled) done(data, reply.statusCode); });
     });
 }
