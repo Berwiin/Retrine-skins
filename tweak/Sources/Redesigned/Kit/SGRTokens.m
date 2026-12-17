@@ -48,6 +48,10 @@ UIColor *SGRSolidGlassFill(void) {
     return [UIColor colorWithWhite:1 alpha:0.16];
 }
 
+UIColor *SGRBrightGlassFill(void) {
+    return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.20 : 0.28];
+}
+
 UIColor *SGRHairline(void) {
     return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.20 : 0.12];
 }

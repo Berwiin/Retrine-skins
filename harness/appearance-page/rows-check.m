@@ -51,6 +51,7 @@ BOOL SGRReduceMotion(void) { return NO; }
 BOOL SGRedesignedUI(void) { return redesignRunning; }
 BOOL SGRedesignedUIStored(void) { return redesignRunning; }
 UIColor *SGRSolidGlassFill(void) { return UIColor.clearColor; }
+UIColor *SGRBrightGlassFill(void) { return UIColor.clearColor; }
 UIColor *SGRAccent(void) { return UIColor.cyanColor; }
 void SGSetInt(NSString *key, NSInteger value) { values[key] = @(value); }
 void SGSetEnabled(NSString *key, BOOL on) { values[key] = @(on); }

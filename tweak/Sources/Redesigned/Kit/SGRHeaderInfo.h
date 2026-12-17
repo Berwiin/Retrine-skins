@@ -102,10 +102,17 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 // capped with the rest at Extra Large), the name, the logo standing for it and the lines under it centered like the
 // album's. NO is the album's and the playlist's centered Title 2.
 @property (nonatomic) BOOL largeTitle;
-// Play a circle 64pt across with its glyph alone, its word only what VoiceOver reads, in a 64pt row, and the buttons
-// either side 44pt across, 20pt off it (the artist's, SGRKeyArtistRoundPlay). NO is the capsule in its 48pt row.
+// Play a circle 72pt across with its glyph alone, its word only what VoiceOver reads, in a 72pt row, and the buttons
+// either side 48pt across, 20pt off it (the artist's, SGRKeyArtistRoundPlay). NO is the capsule in its 48pt row.
 // Round, Play is cut out while SGRKeyArtistCutOutPlay is on. Set before the first -showShuffle:....
 @property (nonatomic) BOOL roundPlay;
+// The buttons either side of Play drawn bright, as large as their place (SGRMirrorButton's bright): the artist's row.
+// NO is the album's and the playlist's 44pt circles on the controls' dark glass.
+@property (nonatomic) BOOL brightControls;
+// In shuffle's place, a button of the page's own instead of Spotify's shuffle (the artist's Info, its shuffle being Play's
+// hold): SGRMirrorButton's -showSymbol:label:action:, and -showShuffle:...'s shuffle is passed over while it is there.
+// nil `action` gives the place back to shuffle. Cheap to call again on every pass.
+- (void)showLeadingSymbol:(NSString *)symbol label:(NSString *)label action:(dispatch_block_t)action;
 // On every step of `scroll` and after each of the info's own passes: what of the content has gone under the pinned
 // top bar -- the window's top safe area and 44pt under it -- is clipped there, once it is half a point past it,
 // fading in over the 14pt under the line rather than cut at it; the clip goes when nothing is under the bar. The

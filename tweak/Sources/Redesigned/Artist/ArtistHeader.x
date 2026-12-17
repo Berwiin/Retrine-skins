@@ -578,6 +578,7 @@ static void applyHeader(UIView *header, BOOL full) {
         info.trailingOffSymbol = @"person.badge.plus";
         info.trailingOnSymbol = @"person.fill.checkmark";
         info.roundPlay = roundPlay();
+        info.brightControls = YES;
         // The Music app's artist name on iOS 26: large and centered, on the bottom of the photo.
         info.largeTitle = YES;
         objc_setAssociatedObject(container, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -697,37 +698,57 @@ static void applyHeader(UIView *header, BOOL full) {
 }
 
 // What the header shows besides its text: the logo, the buttons, More, and the watch on the buttons' row.
+// The artist's link in the share sheet, from the top bar's Share (`from`, the popover's anchor on an iPad).
+static void shareArtist(UIView *page, UIView *from) {
+    NSString *uri = SGRArtistPageArtist(page, NULL);
+    UIViewController *top = SGTopController();
+    if (!uri || !top || !from.window) return;
+    NSString *artist = [uri substringFromIndex:@"spotify:artist:".length];
+    NSURL *link = [NSURL URLWithString:[@"https://open.spotify.com/artist/" stringByAppendingString:artist]];
+    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[link] applicationActivities:nil];
+    sheet.popoverPresentationController.sourceView = from;
+    sheet.popoverPresentationController.sourceRect = from.bounds;
+    SGPresentDark(sheet);
+    [top presentViewController:sheet animated:YES completion:nil];
+}
+
 static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info, NSString *name, UIView *listeners, UIColor *fieldColor) {
     UIView *shuffle = SGRFindByIdentifier(header, @"Components.UI.ShuffleButton", &kShuffleKey);
     UIView *play = SGRFindByIdentifier(header, @"header-play-button", &kPlayKey);
     UIView *follow = SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey);
-    [info showShuffle:shuffle play:play trailing:follow trailingFallback:nil playColor:fieldColor];
+    UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
+    UIView *page = SGRArtistPageOf(container);
+    __weak UIView *weakPage = page;
+    BOOL named = SGRArtistURI(page, more.accessibilityIdentifier) != nil;
+    // The Music app's row: Info where shuffle was. Spotify's shuffle stays in its concealed row, for Play's hold.
+    [info showLeadingSymbol:@"info.circle" label:SGL(@"settings.artist.hide.about.title", @"About") action:!named ? nil : ^{
+        NSString *uri = SGRArtistPageArtist(weakPage, NULL);
+        if (uri) SGOpenSpotifyURI([NSURL URLWithString:[uri stringByAppendingString:@":about"]]);
+    }];
+    [info showShuffle:nil play:play trailing:follow trailingFallback:nil playColor:fieldColor];
+    artistBindHold(info, header, play, shuffle, more.accessibilityIdentifier);
 
     // More, in the top trailing corner of the page itself rather than of the container, which scrolls away
     // with the photo: pinned there it is the same button in the same place on the album and the playlist,
-    // and the page keeps it however far down the list one is (issue #57).
-    UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
-    artistBindHold(info, header, play, shuffle, more.accessibilityIdentifier);
-    UIView *page = SGRArtistPageOf(container);
+    // and the page keeps it however far down the list one is (issue #57). Share beside it, its own circle.
     SGRMirrorButton *pinned = SGRPinnedMore(page, &kMoreButtonKey, more);
-    static char aboutKey, glassKey;
-    UIButton *about = objc_getAssociatedObject(page, &aboutKey);
-    if (!about) {
-        __weak UIView *weakPage = page;
-        about = [UIButton buttonWithType:UIButtonTypeSystem primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
-            NSString *uri = SGRArtistPageArtist(weakPage, NULL);
-            if (uri) SGOpenSpotifyURI([NSURL URLWithString:[uri stringByAppendingString:@":about"]]);
-        }]];
-        about.accessibilityLabel = SGL(@"settings.artist.hide.about.title", @"About");
-        [about setImage:[UIImage systemImageNamed:@"info.circle"] forState:UIControlStateNormal];
-        about.tintColor = SGRPrimary();
-        [page insertSubview:about belowSubview:pinned];
-        objc_setAssociatedObject(page, &aboutKey, about, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    static char shareKey, glassKey;
+    UIButton *share = objc_getAssociatedObject(page, &shareKey);
+    if (!share) {
+        share = [UIButton buttonWithType:UIButtonTypeSystem];
+        __weak UIButton *weakShare = share;
+        [share addAction:[UIAction actionWithHandler:^(UIAction *action) { shareArtist(weakPage, weakShare); }]
+            forControlEvents:UIControlEventPrimaryActionTriggered];
+        share.accessibilityLabel = SGL(@"settings.player.hide.share.title", @"Share");
+        [share setImage:[UIImage systemImageNamed:@"square.and.arrow.up"] forState:UIControlStateNormal];
+        share.tintColor = SGRPrimary();
+        [page insertSubview:share belowSubview:pinned];
+        objc_setAssociatedObject(page, &shareKey, share, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    about.hidden = !SGRArtistURI(page, more.accessibilityIdentifier);
+    share.hidden = !named;
     BOOL rtl = page.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    about.frame = CGRectOffset(pinned.frame, (rtl ? 1 : -1) * (pinned.bounds.size.width + SGRGrid), 0);
-    if (!about.hidden) SGRGlassInside(about, &glassKey, pinned.bounds.size.width);
+    share.frame = CGRectOffset(pinned.frame, (rtl ? 1 : -1) * (pinned.bounds.size.width + SGRGrid), 0);
+    if (!share.hidden) SGRGlassInside(share, &glassKey, pinned.bounds.size.width);
 
     // The buttons arrive after the header has laid out, in a row that keeps its size and so lays nothing out
     // again (Native/Artist/Artist.x): the row's own pass is watched, a plain UIStackView.

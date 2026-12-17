@@ -51,8 +51,8 @@ static BOOL accentPlay(void) {
 
 // The text kSide in from the edges; Play at least kPlayWidth wide, the Music app's; the gaps between.
 static const CGFloat kSide = 20, kPlayWidth = 148, kRowSpacing = 16, kRowAbove = 16, kAboutAbove = 14;
-// Round Play: the row as tall as the circle, and the round buttons either side this far off it.
-static const CGFloat kRoundRow = 64, kRoundSpacing = 20;
+// Round Play: the row as tall as the circle, the Music app's artist Play, and the round buttons either side this far off it.
+static const CGFloat kRoundRow = 72, kRoundSpacing = 20;
 // The pinned top bar under the top safe area, how far past its line the content goes before it is clipped, and how
 // far under the line the clip fades in, clear at the line and opaque from there.
 static const CGFloat kTopBar = 44, kUnderBar = 0.5, kBarFade = 14;
@@ -90,14 +90,15 @@ static BOOL setText(UILabel *label, NSString *text) {
     return YES;
 }
 
-// The most a title picture takes: a share of the text's width, and a height near three lines of the title.
-static const CGFloat kLogoWidthShare = 0.8, kLogoMaxHeight = 64;
+// The most a title picture takes: a share of the text's width, and a height near two and a half lines of the artist's
+// Large Title, the wordmark's weight on the Music app's hero.
+static const CGFloat kLogoWidthShare = 0.9, kLogoMaxHeight = 100;
 static const NSUInteger kMeasuredWidths = 3;
 typedef struct { CGSize slot; CGRect pixels, visible; } LogoLayout;
 static LogoLayout logoLayout(CGSize master, CGRect ink, SGArtistLogoAdjustments a, CGFloat text) {
     CGRect crop = a.trim ? ink : CGRectMake(0, 0, 1, 1);
     CGFloat w = master.width * crop.size.width, h = master.height * crop.size.height;
-    CGFloat cap = text * kLogoWidthShare;
+    CGFloat cap = floor(text * kLogoWidthShare);
     if (w <= 0 || h <= 0 || cap <= 0) return (LogoLayout){};
     CGFloat fit = MIN(cap / w, kLogoMaxHeight / h) * a.scale;
     CGSize slot = CGSizeMake(MIN(cap, ceil(w * fit)), MIN(kLogoMaxHeight, ceil(h * fit + 2 * fabs(a.offsetY))));
@@ -254,6 +255,8 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     NSUInteger _placedCount;
     UIImage *_titleImage;   // what the title's place is laid out for; the logo keeps its picture while it fades out
     SGRMirrorButton *_shuffle, *_trailing;
+    // Shuffle's place holds the page's own button (-showLeadingSymbol:label:action:).
+    BOOL _leadingOwn;
     SGRPlayCapsule *_play;
     __weak UIView *_creatorLink;
     // The lines measured at each text width a pass asks at (-sgr_linesAt:). Emptied when what they are measured from
@@ -842,6 +845,20 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     [self setNeedsLayout];
 }
 
+- (void)showLeadingSymbol:(NSString *)symbol label:(NSString *)label action:(dispatch_block_t)action {
+    BOOL own = action != nil;
+    [_shuffle showSymbol:symbol label:label action:action];
+    if (own == _leadingOwn) return;
+    _leadingOwn = own;
+    if (_shuffle.hidden == own) _shuffle.hidden = !own;
+    [self setNeedsLayout];
+}
+
+- (void)setBrightControls:(BOOL)brightControls {
+    _brightControls = brightControls;
+    _shuffle.bright = _trailing.bright = brightControls;
+}
+
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing
    trailingFallback:(UIImage *)trailingFallback playColor:(UIColor *)playColor {
     _trailing.fallbackGlyph = trailingFallback;
@@ -850,7 +867,8 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
         _trailing.stateOffSymbol = self.trailingOffSymbol;
         _trailing.stateOnSymbol = self.trailingOnSymbol;
     }
-    if (shuffle) [_shuffle feedFrom:shuffle];
+    if (_leadingOwn) shuffle = nil;
+    else if (shuffle) [_shuffle feedFrom:shuffle];
     if (play) {
         if (playColor && playInPageColour()) _play.contentColor = playColor;
         // The accent as it is now: Automatic moves it with the page.
@@ -867,7 +885,7 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 
     BOOL changed = NO;
     NSArray<UIView *> *buttons = @[_shuffle, _play, _trailing];
-    NSArray<NSNumber *> *shown = @[@(shuffle != nil), @(play != nil), @(trailing != nil)];
+    NSArray<NSNumber *> *shown = @[@(_leadingOwn || shuffle != nil), @(play != nil), @(trailing != nil)];
     for (NSUInteger i = 0; i < buttons.count; i++) {
         BOOL hide = !shown[i].boolValue;
         if (buttons[i].hidden != hide) {
@@ -1113,7 +1131,7 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
     if (narrow) playWidth = row;
     if (_roundPlay) {
         // The circle the row's height; the round buttons level with its middle.
-        CGFloat side = SGRGlassCircleSize, level = y + round((row - side) / 2);
+        CGFloat side = SGRActionHeight, level = y + round((row - side) / 2);
         CGRect play = CGRectMake(round((width - row) / 2), y, row, row);
         _play.frame = play;
         _shuffle.frame = CGRectMake(CGRectGetMinX(play) - kRoundSpacing - side, level, side, side);

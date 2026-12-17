@@ -19,7 +19,7 @@ static const CGFloat kPill = 24, kPillPad = 9, kPillGlyph = 11, kPillWord = 18, 
 // its menu, Sort and Mix at its top while they are on it.
 static SGRPagePreview *playlistPreview(NSString *coverName, NSString *pillsName, NSString *sortMixName) {
     SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.playlist.preview.a11y", @"Preview of a playlist")];
-    SGRPreviewHeader *header = SGRPreviewAddHeader(card, kCover, @"arrow.up.left.and.arrow.down.right", @"plus");
+    SGRPreviewHeader *header = SGRPreviewAddHeader(card, kCover, @"arrow.up.left.and.arrow.down.right", @"shuffle", @"plus");
 
     // Add, Sort, Edit and Mix over the first track.
     NSArray<NSString *> *pillGlyphs = @[@"plus", @"arrow.up.arrow.down", @"pencil", @"wand.and.stars"];

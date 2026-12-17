@@ -1,5 +1,5 @@
 // What photo-hero-check does not compile: the rest of the artist header's pass (the Kit's header info and lookups,
-// Follow, About, the logo), which the harness never runs, and the hooks the field leans on elsewhere.
+// Follow, Info, Share, the logo), which the harness never runs, and the hooks the field leans on elsewhere.
 #import <UIKit/UIKit.h>
 #import "motion-view-stubs.h"
 #import "../shared/no-music-spectrum.h"
@@ -19,6 +19,9 @@ void SGRChooseArtistLogo(UIView *anchor, SGArtistLogoEdit *edit, NSString *name,
 NSString *SGRArtistURI(UIView *page, NSString *moreIdentifier) { return nil; }
 BOOL SGOpenSpotifyURI(NSURL *uri) { return NO; }
 UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side) { return nil; }
+// The top bar's Share, never tapped here.
+UIViewController *SGTopController(void) { return nil; }
+void SGPresentDark(UIViewController *controller) {}
 
 const CGFloat SGRHeaderInfoBottom = 14;
 const CGFloat SGRHeaderInfoTitleRise = 56;
@@ -54,6 +57,7 @@ const CGFloat SGRHeaderInfoTitleRise = 56;
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about { return NO; }
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing
    trailingFallback:(UIImage *)trailingFallback playColor:(UIColor *)playColor {}
+- (void)showLeadingSymbol:(NSString *)symbol label:(NSString *)label action:(dispatch_block_t)action {}
 - (CGFloat)contentHeightForWidth:(CGFloat)width {
     return self.tag > 0 ? (CGFloat)self.tag : 132;
 }

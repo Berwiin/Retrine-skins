@@ -90,6 +90,14 @@ static inline UIImage *SGRCutOutMask(UIView *view, CGRect shape, UIImageView *gl
 // than scrolling with its header, so it is left where it is, concealed, and this stands in for it.
 @interface SGRMirrorButton : UIControl
 - (void)setFlat:(BOOL)flat;
+// The circle as large as the button on bright glass (SGRGlassBrightInside), or flat, filled with SGRBrightGlassFill: the
+// artist's row beside its white Play. NO, the default, is the top bar's 44pt circle on the controls' dark glass, or
+// flat, dark gray.
+@property (nonatomic) BOOL bright;
+// A button of the page's own rather than a stand-in for one of Spotify's (the artist's Info): `symbol` drawn in the
+// primary color, `label` what VoiceOver reads, `action` run on a tap. It then has no source; nil gives the button back
+// to -feedFrom:. Cheap to call again on every pass.
+- (void)showSymbol:(NSString *)symbol label:(NSString *)label action:(dispatch_block_t)action;
 @property (nonatomic, copy) NSString *menuLayoutKey;
 @property (nonatomic, copy) NSString *menuURI;
 @property (nonatomic, weak, readonly) UIView *source;

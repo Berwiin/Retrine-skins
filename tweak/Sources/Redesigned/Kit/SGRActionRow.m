@@ -19,6 +19,8 @@
 // The capsule: the glyph is Spotify's own 48pt canvas with the triangle small in the middle of it, so the
 // lead is short and the gap to the word comes out of the canvas itself.
 static const CGFloat kGlyphSide = 44, kCapsuleLead = 4, kCapsuleTrail = 20;
+// Round, the glyph's share of the circle, never under kGlyphSide.
+static const CGFloat kRoundGlyphShare = 2.0 / 3;
 // The mirrored glyph, the size Spotify draws one inside a 48pt round button.
 static const CGFloat kMirrorGlyph = 24;
 
@@ -201,14 +203,15 @@ static void takeEnabled(UIControl *mirror, UIView *source, NSArray<UIView *> *dr
         SGRGlassCapsuleInside(self, &kCapsuleGlassKey, bounds.size, YES);
     }
     // Given more room than the word asks for, the glyph and the word stay together in the middle; round, the glyph
-    // is alone there.
-    CGFloat lead = self.round ? round((bounds.size.width - kGlyphSide) / 2)
+    // is alone there, growing with a circle past the row's: Spotify's 48pt canvas at its own size in the artist's 72pt.
+    CGFloat glyph = self.round ? MAX(kGlyphSide, round(bounds.size.height * kRoundGlyphShare)) : kGlyphSide;
+    CGFloat lead = self.round ? round((bounds.size.width - glyph) / 2)
                               : kCapsuleLead + MAX(0, round((bounds.size.width - [self sgr_wordWidth]) / 2));
-    _glyph.frame = CGRectMake(lead, round((bounds.size.height - kGlyphSide) / 2), kGlyphSide, kGlyphSide);
+    _glyph.frame = CGRectMake(lead, round((bounds.size.height - glyph) / 2), glyph, glyph);
     // Spotify's glyph comes on a 48pt canvas and is scaled down into the frame; one drawn tight is shown at
     // its own size instead of blown up to fill it.
     CGSize image = _glyph.image.size;
-    UIViewContentMode mode = image.width <= kGlyphSide && image.height <= kGlyphSide ? UIViewContentModeCenter : UIViewContentModeScaleAspectFit;
+    UIViewContentMode mode = image.width <= glyph && image.height <= glyph ? UIViewContentModeCenter : UIViewContentModeScaleAspectFit;
     if (_glyph.contentMode != mode) _glyph.contentMode = mode;
     if (_title.hidden != self.round) _title.hidden = self.round;
     if (!self.round) {
@@ -471,6 +474,8 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     NSHashTable *_downloadScrolls;
     // A two-state glyph drawn for Spotify (add-to, readState): 1 on, 0 off, -1 none drawn.
     NSInteger _stateShown;
+    // The page's own action (-showSymbol:label:action:), nil while the button stands in for Spotify's.
+    dispatch_block_t _ownAction;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -502,10 +507,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
         SGGlassDetachTouch(glass);
         [glass removeFromSuperview];
         objc_setAssociatedObject(self, &kMirrorGlassKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        CGFloat side = SGRGlassCircleSize;
-        _flatCircle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, side, side)];
-        _flatCircle.backgroundColor = [UIColor colorWithWhite:0.18 alpha:1];
-        _flatCircle.layer.cornerRadius = side / 2;
+        _flatCircle = [UIView new];
         _flatCircle.userInteractionEnabled = NO;
         [self insertSubview:_flatCircle atIndex:0];
     } else {
@@ -515,6 +517,26 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     [self setNeedsLayout];
 }
 
+- (void)setBright:(BOOL)bright {
+    if (_bright == bright) return;
+    _bright = bright;
+    [self setNeedsLayout];
+}
+
+- (void)showSymbol:(NSString *)symbol label:(NSString *)label action:(dispatch_block_t)action {
+    if (!action) {
+        _ownAction = nil;
+        return;
+    }
+    if (!_ownAction) [self feedFrom:nil];
+    _ownAction = [action copy];
+    UIImage *image = [UIImage systemImageNamed:symbol];
+    if (![_glyph.image isEqual:image]) _glyph.image = image;
+    if (![_glyph.tintColor isEqual:SGRPrimary()]) _glyph.tintColor = SGRPrimary();
+    _glyph.hidden = NO;
+    self.accessibilityLabel = label;
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
@@ -522,9 +544,14 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     if (_downloadPaused) [self sgr_updateDownloadTimer];
     CGFloat reach = self.sgr_glassReach;
     BOOL pending = self.readState && _stateShown < 0;
+    CGFloat side = self.bright ? MIN(bounds.size.width, bounds.size.height) : SGRGlassCircleSize;
     if (_flatCircle) {
         _flatCircle.hidden = pending;
         if (pending) return;
+        UIColor *fill = self.bright ? SGRBrightGlassFill() : [UIColor colorWithWhite:0.18 alpha:1];
+        if (![_flatCircle.backgroundColor isEqual:fill]) _flatCircle.backgroundColor = fill;
+        _flatCircle.bounds = CGRectMake(0, 0, side, side);
+        _flatCircle.layer.cornerRadius = side / 2;
         _flatCircle.center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
     } else if (pending || reach < 0) {
         UIView *glass = objc_getAssociatedObject(self, &kMirrorGlassKey);
@@ -532,8 +559,8 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
         glass.hidden = YES;
         if (pending) return;
     } else {
-        CGFloat side = SGRGlassCircleSize;
-        UIView *glass = SGRGlassCapsuleInside(self, &kMirrorGlassKey, CGSizeMake(side + reach, side), NO);
+        UIView *glass = self.bright ? SGRGlassBrightInside(self, &kMirrorGlassKey, CGSizeMake(side, side))
+                                    : SGRGlassCapsuleInside(self, &kMirrorGlassKey, CGSizeMake(side + reach, side), NO);
         CGFloat shift = self.sgr_glassReachesLeft ? -reach / 2 : reach / 2;
         CGPoint middle = CGPointMake(CGRectGetMidX(bounds) + shift, CGRectGetMidY(bounds));
         if (!CGPointEqualToPoint(glass.center, middle)) glass.center = middle;
@@ -903,6 +930,10 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
 }
 
 - (void)sgr_tap {
+    if (_ownAction) {
+        _ownAction();
+        return;
+    }
     [self feedFrom:self.source];
     if (!SGRSourceEnabled(self.source)) return;
     if ([self.source.accessibilityIdentifier hasPrefix:SGAlbumQueueButtonPrefix]) SGAlbumQueueMarkSource(self.source);

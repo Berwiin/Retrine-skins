@@ -39,7 +39,7 @@ static const NSUInteger kSectionCount = sizeof(kSections) / sizeof(kSections[0])
 // track's ⋯ menu with its plays while they go there.
 static SGRPagePreview *albumPreview(NSDictionary<NSString *, NSString *> *names) {
     SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.album.preview.a11y", @"Preview of an album")];
-    SGRPreviewHeader *header = SGRPreviewAddHeader(card, kCover, @"livephoto", @"plus");
+    SGRPreviewHeader *header = SGRPreviewAddHeader(card, kCover, @"livephoto", @"shuffle", @"plus");
     UIView *notesUnderPlay = SGRPreviewAddParagraph(card, kNoteLines);
     SGRPreviewTracks *tracks = SGRPreviewAddTracks(card, kTracks, NO, 0);
     UIView *notesUnderTracks = SGRPreviewAddParagraph(card, kNoteLines);

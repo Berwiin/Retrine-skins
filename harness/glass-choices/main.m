@@ -52,6 +52,7 @@ BOOL UIAccessibilityIsReduceTransparencyEnabled(void) { return sg_reduceTranspar
 BOOL SGRReduceTransparency(void) { return sg_reduceTransparency; }
 BOOL SGRReduceMotion(void) { return UIAccessibilityIsReduceMotionEnabled(); }
 UIColor *SGRSolidGlassFill(void) { return [UIColor colorWithWhite:1 alpha:0.16]; }
+UIColor *SGRBrightGlassFill(void) { return [UIColor colorWithWhite:1 alpha:0.28]; }
 UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
 // The redesign's own green.
 UIColor *SGRAccent(void) { return [UIColor colorWithRed:0x37 / 255.0 green:0xF2 / 255.0 blue:0 alpha:1]; }

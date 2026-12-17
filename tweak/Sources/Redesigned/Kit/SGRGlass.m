@@ -144,15 +144,19 @@ BOOL SGRIsGlassShape(UIView *view) {
     return SGIsGlassSurface(view) || objc_getAssociatedObject(view, &kInsideModeKey) != nil;
 }
 
-// The film that makes a shape prominent, inside the effect's own content view so the corners clip it.
-static void keepFilm(UIView *shape, BOOL prominent, SGRGlassMode mode) {
+// What is laid over a shape: nothing, the prominent film, or the bright one (SGRBrightGlassFill).
+typedef NS_ENUM(NSInteger, SGRGlassFilm) { SGRGlassFilmNone, SGRGlassFilmProminent, SGRGlassFilmBright };
+
+// The film, inside the effect's own content view so the corners clip it.
+static void keepFilm(UIView *shape, SGRGlassFilm level, SGRGlassMode mode) {
     if (mode == SGRGlassModeSolid) {
-        shape.backgroundColor = prominent ? [SGRSolidGlassFill() colorWithAlphaComponent:0.26] : SGRSolidGlassFill();
+        shape.backgroundColor = level == SGRGlassFilmBright ? SGRBrightGlassFill()
+                              : level == SGRGlassFilmProminent ? [SGRSolidGlassFill() colorWithAlphaComponent:0.26] : SGRSolidGlassFill();
         return;
     }
-    if (mode == SGRGlassModeLegacy || mode == SGRGlassModeLegacyBlur) SGSetLegacyGlassProminent(shape, prominent);
+    if (mode == SGRGlassModeLegacy || mode == SGRGlassModeLegacyBlur) SGSetLegacyGlassProminent(shape, level != SGRGlassFilmNone);
     UIView *film = objc_getAssociatedObject(shape, &kFilmKey);
-    if (!prominent) {
+    if (level == SGRGlassFilmNone) {
         film.hidden = YES;
         return;
     }
@@ -160,11 +164,13 @@ static void keepFilm(UIView *shape, BOOL prominent, SGRGlassMode mode) {
     if ([shape isKindOfClass:SGLegacyGlassView.class]) content = ((SGLegacyGlassView *)shape).contentView;
     if (!film) {
         film = [UIView new];
-        film.backgroundColor = mode == SGRGlassModeLegacy ? SGRSolidGlassFill() : [UIColor colorWithWhite:1 alpha:0.14];
         film.userInteractionEnabled = NO;
         film.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(shape, &kFilmKey, film, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    UIColor *color = level == SGRGlassFilmBright ? SGRBrightGlassFill()
+                   : mode == SGRGlassModeLegacy ? SGRSolidGlassFill() : [UIColor colorWithWhite:1 alpha:0.14];
+    if (![film.backgroundColor isEqual:color]) film.backgroundColor = color;
     film.hidden = NO;
     if (film.superview != content) [content addSubview:film];
     // The effect's content view does not clip, so the film carries the shape's corners itself; square ones
@@ -176,7 +182,7 @@ static void keepFilm(UIView *shape, BOOL prominent, SGRGlassMode mode) {
     }
 }
 
-static UIView *glassInsideAt(UIView *control, const void *key, CGSize size, BOOL prominent, CGPoint center) {
+static UIView *glassInsideAt(UIView *control, const void *key, CGSize size, SGRGlassFilm film, CGPoint center) {
     if (!control || !key) return nil;
     SGRGlassMode mode = glassMode();
     UIView *shape = objc_getAssociatedObject(control, key);
@@ -207,18 +213,26 @@ static UIView *glassInsideAt(UIView *control, const void *key, CGSize size, BOOL
         shape.bounds = bounds;
         SGShapeGlass(shape, MIN(size.width, size.height) / 2, YES);
     }
-    keepFilm(shape, prominent, mode);
+    keepFilm(shape, film, mode);
     if (mode == SGRGlassModeLegacy) SGGlassInteractive(control, shape);
     if (!CGPointEqualToPoint(shape.center, center)) shape.center = center;
     return shape;
 }
 
+static CGPoint middleOf(UIView *control) {
+    return CGPointMake(CGRectGetMidX(control.bounds), CGRectGetMidY(control.bounds));
+}
+
 UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOOL prominent) {
-    return glassInsideAt(control, key, size, prominent, CGPointMake(CGRectGetMidX(control.bounds), CGRectGetMidY(control.bounds)));
+    return glassInsideAt(control, key, size, prominent ? SGRGlassFilmProminent : SGRGlassFilmNone, middleOf(control));
+}
+
+UIView *SGRGlassBrightInside(UIView *control, const void *key, CGSize size) {
+    return glassInsideAt(control, key, size, SGRGlassFilmBright, middleOf(control));
 }
 
 UIView *SGRGlassInsideAt(UIView *control, const void *key, CGFloat side, CGPoint center) {
-    return glassInsideAt(control, key, CGSizeMake(side, side), NO, center);
+    return glassInsideAt(control, key, CGSizeMake(side, side), SGRGlassFilmNone, center);
 }
 
 UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side) {

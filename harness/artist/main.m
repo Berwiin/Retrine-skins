@@ -413,10 +413,23 @@ static BOOL sameColor(UIColor *a, UIColor *b) {
     return fabs(ar - br) < 0.002 && fabs(ag - bg) < 0.002 && fabs(ab - bb) < 0.002 && fabs(aa - ba) < 0.002;
 }
 
-// `verify-play`: the row's Play as the two settings have it. -spotifyglass.redesign.artist.roundPlay YES: a 64pt circle
-// centered on the page with its glyph alone in its middle and its word what VoiceOver reads, shuffle and Follow 44pt
-// either side of it, 20pt off and level with its middle. Unset: the capsule, 48pt tall and at least 148 wide, the
-// buttons 48pt and 16pt off. White either way; the glyph and the word in the page's color, or with
+// The view under `root` (itself included) filled with `color`.
+static UIView *filledWith(UIView *root, UIColor *color) {
+    if (root.backgroundColor && sameColor(root.backgroundColor, color)) return root;
+    for (UIView *sub in root.subviews) {
+        UIView *found = filledWith(sub, color);
+        if (found) return found;
+    }
+    return nil;
+}
+
+// `verify-play`: the row as the Music app sets an artist's, [Info] [Play] [Follow], as the two settings have Play, and
+// the top bar's [Share] [⋯]. -spotifyglass.redesign.artist.roundPlay YES: a 72pt circle centered on the page with its
+// glyph alone in its middle and its word what VoiceOver reads, Info and Follow 48pt either side of it, 20pt off and
+// level with its middle. Unset: the capsule, 48pt tall and at least 148 wide, the buttons 48pt and 16pt off. Info is a
+// 48pt circle on the bright film (white 28%) named About, and opens the artist's About; Spotify's shuffle stays bound to
+// Play's hold and its VoiceOver Shuffle action. Share is a 44pt circle beside ⋯ and opens the share sheet anchored on
+// itself. Play white either way; the glyph and the word in the page's color, or with
 // -spotifyglass.redesign.playInPageColour NO in the accent -- Spotify's green #1ED760 here, the harness having no
 // accent of its own -- three colors none of which is another. Round with -spotifyglass.redesign.artist.cutOutPlay YES
 // too: the glyph unpainted, cut out of the circle by its mask, which is white, or with -spotifyglass.redesign.accentPlay
@@ -424,12 +437,24 @@ static BOOL sameColor(UIColor *a, UIColor *b) {
 static void verifyPlay(UIView *root) {
     extern NSURL *artistHarnessRoute;
     UIView *artistPage = veilFind(root, @"_TtC32CreativeWorkPlatform_TemplateKit12TemplateView");
-    UIButton *about = nil;
-    for (UIView *view in artistPage.subviews)
-        if ([view isKindOfClass:UIButton.class] && [view.accessibilityLabel isEqual:@"About"]) about = (id)view;
-    HARNESS_CHECK(about && !about.hidden && CGRectContainsRect(artistPage.bounds, about.frame));
-    [about sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
-    HARNESS_CHECK([artistHarnessRoute.absoluteString isEqual:@"spotify:artist:7n2wHs1TKAczGzO7Dd2rGr:about"]);
+    UIButton *share = nil;
+    UIView *pinned = nil;
+    for (UIView *view in artistPage.subviews) {
+        if ([view isKindOfClass:UIButton.class] && [view.accessibilityLabel isEqual:@"Share"]) share = (id)view;
+        if ([NSStringFromClass(view.class) isEqualToString:@"SGRMirrorButton"]) pinned = view;
+        HARNESS_CHECK(!([view isKindOfClass:UIButton.class] && [view.accessibilityLabel isEqual:@"About"]));
+    }
+    HARNESS_CHECK(share && !share.hidden && pinned && CGRectContainsRect(artistPage.bounds, share.frame));
+    HARNESS_CHECK(CGSizeEqualToSize(share.bounds.size, CGSizeMake(44, 44)) && CGSizeEqualToSize(pinned.bounds.size, CGSizeMake(44, 44)));
+    HARNESS_CHECK(fabs(CGRectGetMidY(share.frame) - CGRectGetMidY(pinned.frame)) < 0.5 &&
+                  fabs(CGRectGetMinX(pinned.frame) - CGRectGetMaxX(share.frame) - 8) < 0.5);
+    [share sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    UIViewController *presenter = root.window.rootViewController;
+    HARNESS_AWAIT(presenter.presentedViewController.viewIfLoaded.window);
+    UIViewController *sheet = presenter.presentedViewController;
+    HARNESS_CHECK([sheet isKindOfClass:UIActivityViewController.class] && sheet.popoverPresentationController.sourceView == share);
+    [sheet dismissViewControllerAnimated:NO completion:nil];
+    HARNESS_AWAIT(!presenter.presentedViewController);
     // A pass of the header after the photo's color has landed, as the phone has once the page lays out again.
     UIView *header = veilFind(root, @"_TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView");
     [header setNeedsLayout];
@@ -437,7 +462,24 @@ static void verifyPlay(UIView *root) {
     UIView *info = veilFind(root, @"SGRHeaderInfo"), *hero = veilFind(root, @"SGRArtistHero");
     [info layoutIfNeeded];
     UIControl *play = [info valueForKey:@"play"];
-    UIView *shuffle = [info valueForKey:@"shuffle"], *follow = [info valueForKey:@"trailing"];
+    UIControl *about = [info valueForKey:@"shuffle"];
+    UIView *follow = [info valueForKey:@"trailing"], *shuffle = about;
+    HARNESS_CHECK(!about.hidden && [about.accessibilityLabel isEqual:@"About"]);
+    [about layoutIfNeeded];
+    HARNESS_CHECK(filledWith(about.subviews.firstObject, [UIColor colorWithWhite:1 alpha:0.28]) &&
+                  CGSizeEqualToSize(about.subviews.firstObject.bounds.size, CGSizeMake(48, 48)));
+    artistHarnessRoute = nil;
+    [about sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_CHECK([artistHarnessRoute.absoluteString isEqual:@"spotify:artist:7n2wHs1TKAczGzO7Dd2rGr:about"]);
+    // Play's hold reads and fires Spotify's own shuffle, concealed in its row under the header.
+    UIGestureRecognizer *hold = nil;
+    for (UIGestureRecognizer *recognizer in play.gestureRecognizers)
+        if ([NSStringFromClass(recognizer.class) isEqualToString:@"SGRArtistHold"]) hold = recognizer;
+    UIView *spotifyShuffle = [hold valueForKey:@"shuffle"];
+    HARNESS_CHECK(hold && [spotifyShuffle.accessibilityIdentifier isEqual:@"Components.UI.ShuffleButton"] && [spotifyShuffle isDescendantOfView:header]);
+    HARNESS_CHECK([[hold valueForKey:@"play"] isEqual:[play valueForKey:@"source"]] &&
+                  [[hold valueForKey:@"artist"] isEqual:@"Components.UI.ContextMenuButton-7n2wHs1TKAczGzO7Dd2rGr"]);
+    HARNESS_CHECK([[play.accessibilityCustomActions valueForKey:@"name"] containsObject:@"Shuffle"]);
     UILabel *word = nil;
     UIImageView *glyph = nil;
     for (UIView *v in play.subviews) {
@@ -450,7 +492,7 @@ static void verifyPlay(UIView *root) {
     BOOL pageColor = ![defaults objectForKey:@"spotifyglass.redesign.playInPageColour"] || [defaults boolForKey:@"spotifyglass.redesign.playInPageColour"];
     BOOL cut = round && [defaults boolForKey:@"spotifyglass.redesign.artist.cutOutPlay"];
     BOOL accentFill = cut && [defaults boolForKey:@"spotifyglass.redesign.accentPlay"];
-    CGFloat width = info.bounds.size.width, side = round ? 44 : 48, gap = round ? 20 : 16;
+    CGFloat width = info.bounds.size.width, side = 48, gap = round ? 20 : 16;
     HARNESS_CHECK(fabs(CGRectGetMidX(play.frame) - width / 2) < 0.5);
     HARNESS_CHECK(CGSizeEqualToSize(shuffle.bounds.size, CGSizeMake(side, side)) && CGSizeEqualToSize(follow.bounds.size, CGSizeMake(side, side)));
     HARNESS_CHECK(fabs(CGRectGetMinX(play.frame) - CGRectGetMaxX(shuffle.frame) - gap) < 0.5);
@@ -458,9 +500,9 @@ static void verifyPlay(UIView *root) {
     HARNESS_CHECK(fabs(CGRectGetMidY(shuffle.frame) - CGRectGetMidY(play.frame)) < 0.5);
     HARNESS_CHECK(fabs(CGRectGetMidY(follow.frame) - CGRectGetMidY(play.frame)) < 0.5);
     if (round) {
-        HARNESS_CHECK(CGSizeEqualToSize(play.bounds.size, CGSizeMake(64, 64)) && fabs(play.layer.cornerRadius - 32) < 0.5);
-        HARNESS_CHECK(word.hidden && !glyph.hidden);
-        HARNESS_CHECK(fabs(CGRectGetMidX(glyph.frame) - 32) < 0.5 && fabs(CGRectGetMidY(glyph.frame) - 32) < 0.5);
+        HARNESS_CHECK(CGSizeEqualToSize(play.bounds.size, CGSizeMake(72, 72)) && fabs(play.layer.cornerRadius - 36) < 0.5);
+        HARNESS_CHECK(word.hidden && !glyph.hidden && CGSizeEqualToSize(glyph.bounds.size, CGSizeMake(48, 48)));
+        HARNESS_CHECK(fabs(CGRectGetMidX(glyph.frame) - 36) < 0.5 && fabs(CGRectGetMidY(glyph.frame) - 36) < 0.5);
     } else {
         HARNESS_CHECK(play.bounds.size.height == 48 && play.bounds.size.width >= 148 && !word.hidden);
     }

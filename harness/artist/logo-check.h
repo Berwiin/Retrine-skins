@@ -309,7 +309,7 @@ static void verifyLogos(MockArtistPageController *root, UIView *header, UIScroll
     UISlider *scale = [sheet valueForKey:@"scale"], *offset = [sheet valueForKey:@"offset"];
     UISegmentedControl *tint = [sheet valueForKey:@"tint"];
     [sheet.view layoutIfNeeded];
-    for (NSNumber *crop in @[@NO,@YES]) for (NSNumber *zoom in @[@0.5,@2]) for (NSNumber *y in @[@-32,@32]) {
+    for (NSNumber *crop in @[@NO,@YES]) for (NSNumber *zoom in @[@0.75,@1.5]) for (NSNumber *y in @[@-32,@32]) {
         for (NSInteger color = 0; color < 3; color++) {
             trim.on = crop.boolValue; scale.value = zoom.floatValue; offset.value = y.floatValue; tint.selectedSegmentIndex = color;
             [tint sendActionsForControlEvents:UIControlEventValueChanged];
@@ -319,16 +319,16 @@ static void verifyLogos(MockArtistPageController *root, UIView *header, UIScroll
             if (!CGSizeEqualToSize(picture.bounds.size,drawing.bounds.size))
                 HARNESS_FAIL(@"header %@ preview %@ stage %@ header widths %.1f/%.1f", NSStringFromCGRect(picture.frame),
                     NSStringFromCGRect(drawing.frame), NSStringFromCGRect(preview.superview.frame), info.bounds.size.width, preview.bounds.size.width);
-            HARNESS_CHECK(picture.frame.size.height <= 64);
+            HARNESS_CHECK(picture.frame.size.height <= 100);
             HARNESS_CHECK(CGRectGetMaxY(picture.frame) <= CGRectGetMinY([[info valueForKey:@"length"] frame]));
             NSData *pixels = logoDrawing(drawing);
             NSData *live = logoDrawing(picture);
             size_t w = drawing.bounds.size.width, h = drawing.bounds.size.height;
-            HARNESS_CHECK(w == (zoom.floatValue < 1 ? 64 : 256) && h == 64);
+            HARNESS_CHECK(w == (zoom.floatValue < 1 ? 150 : 300) && h == 100);
             NSUInteger row = y.floatValue < 0 ? 1 : h-2;
             CGPoint marked = CGPointMake(CGRectGetMidX(picture.frame), CGRectGetMinY(picture.frame) + row);
             HARNESS_CHECK([info hitTest:marked withEvent:nil]);
-            if (zoom.intValue == 2 && !crop.boolValue) {
+            if (zoom.floatValue > 1 && !crop.boolValue) {
                 HARNESS_CHECK(![info hitTest:CGPointMake(CGRectGetMinX(picture.frame)+2,marked.y) withEvent:nil]);
             }
             const uint8_t *px = pixels.bytes, *paint = px + 4*(w*row + w/2);
@@ -362,7 +362,7 @@ static void verifyLogos(MockArtistPageController *root, UIView *header, UIScroll
     [header layoutIfNeeded];
     [info layoutIfNeeded];
     HARNESS_CHECK([[hero valueForKey:@"restHeight"] doubleValue] == shortHero);
-    HARNESS_CHECK(fabs((tabs.transform.ty - shortShift) - 32) < 0.5);
+    HARNESS_CHECK(fabs((tabs.transform.ty - shortShift) - 50) < 0.5);
     CGFloat tallShift = tabs.transform.ty;
     // With a tall logo shown at nativeH=432, partial collapse must keep the logo over the hero,
     // full collapse must restore tabs to native y, and return to rest must restore exact geometry.
@@ -410,7 +410,7 @@ static void verifyLogos(MockArtistPageController *root, UIView *header, UIScroll
     HARNESS_AWAIT(!root.presentedViewController);
     SGArtistLogoEdit *committed = [SGArtistLogoEdit beginForArtist:uri error:nil];
     HARNESS_CHECK([saved.revisionID isEqual:committed.revisionID] && committed.adjustments.trim &&
-        committed.adjustments.scale == 2 && committed.adjustments.offsetY == 32 && committed.adjustments.tint == SGArtistLogoTintAccent);
+        committed.adjustments.scale == 1.5 && committed.adjustments.offsetY == 32 && committed.adjustments.tint == SGArtistLogoTintAccent);
     HARNESS_AWAIT(([info layoutIfNeeded], !picture.hidden && [logoDrawing(picture) isEqual:chosenPixels]));
     info.chooseLogo(); HARNESS_AWAIT(root.presentedViewController.viewIfLoaded.window);
     nav = (id)root.presentedViewController; sheet = nav.topViewController;
