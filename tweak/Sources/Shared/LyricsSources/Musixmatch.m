@@ -109,10 +109,11 @@ static void call(SGLyricsRequestContext *context, NSString *method, NSDictionary
         dispatch_async(dispatch_get_main_queue(), ^{ if (!context.cancelled) done(nil); });
         return;
     }
+    NSTimeInterval start = NSProcessInfo.processInfo.systemUptime;
     NSURLSessionDataTask *task = SGBoundedRequestTask(request, 0, ^(NSData *data, NSURLResponse *response, NSError *error) {
+        [context noteResponse:response error:error URL:request.URL elapsed:NSProcessInfo.processInfo.systemUptime - start];
         if (context.cancelled) return;
         SGLyricsNoteReply(response, error);
-        [context noteResponse:response error:error];
         id message = dig(jsonOf(data), @"message");
         NSInteger status = integerOf(dig(message, @"header/status_code"));
         [context noteFailure:!message || (status != 200 && status != 404)];
@@ -122,6 +123,13 @@ static void call(SGLyricsRequestContext *context, NSString *method, NSDictionary
         });
     });
     if (!context || [context trackTask:task]) [task resume];
+}
+
+static void inheritOutcome(SGLyricsRequestContext *context, SGLyricsRequestContext *transport) {
+    [context noteFailure:transport.failed];
+    context.rateLimitUntil = MAX(context.rateLimitUntil, transport.rateLimitUntil);
+    context.recoveryUnavailable |= transport.recoveryUnavailable;
+    context.originUnavailable |= transport.originUnavailable;
 }
 
 static void withToken(SGLyricsRequestContext *context, void (^use)(NSString *token)) {
@@ -136,8 +144,7 @@ static void withToken(SGLyricsRequestContext *context, void (^use)(NSString *tok
         return;
     }
     void (^waiter)(NSString *, SGLyricsRequestContext *) = ^(NSString *token, SGLyricsRequestContext *transport) {
-        [context noteFailure:transport.failed];
-        context.rateLimitUntil = MAX(context.rateLimitUntil,transport.rateLimitUntil);
+        inheritOutcome(context, transport);
         if (!context.cancelled) use(token);
     };
     [sg_tokenWaiting addObject:waiter];
@@ -421,8 +428,7 @@ SGLyricsAsk SGMusixmatchAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
     }
     void (^completed)(SGLyricsResult *, SGLyricsRequestContext *) = ^(SGLyricsResult *result, SGLyricsRequestContext *transport) {
         if (query.requestContext.cancelled) return;
-        [query.requestContext noteFailure:transport.failed];
-        query.requestContext.rateLimitUntil = transport.rateLimitUntil;
+        inheritOutcome(query.requestContext, transport);
         query.requestContext.definiteMiss = transport.definiteMiss;
         query.requestContext.emptyNameSearch = transport.emptyNameSearch;
         done(result);
@@ -597,8 +603,7 @@ SGLyricsRequestContext *SGMusixmatchTranslationsIn(SGLyricsRequestContext *conte
     }
     void (^completed)(NSDictionary *, SGLyricsRequestContext *) = ^(NSDictionary *found, SGLyricsRequestContext *transport) {
         if (context.cancelled) return;
-        [context noteFailure:transport.failed];
-        context.rateLimitUntil = MAX(context.rateLimitUntil, transport.rateLimitUntil);
+        inheritOutcome(context, transport);
         done(found.count ? found : nil);
     };
     [lookup.subscribers addObject:completed];

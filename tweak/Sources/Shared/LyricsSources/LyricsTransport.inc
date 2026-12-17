@@ -56,11 +56,12 @@ static void sendForReply(SGLyricsRequestContext *context, NSURLRequest *request,
         });
         return;
     }
+    NSTimeInterval start = NSProcessInfo.processInfo.systemUptime;
     NSURLSessionDataTask *task = SGBoundedRequestTask(request, resourceTimeout, ^(NSData *data, NSURLResponse *response, NSError *error) {
+        [context noteResponse:response error:error URL:url elapsed:NSProcessInfo.processInfo.systemUptime - start];
         if (context.cancelled) return;
         NSHTTPURLResponse *reply = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
         SGLyricsNoteReply(response, error);
-        [context noteResponse:response error:error];
         if (error || reply.statusCode >= 400) SGLog(@"lyrics: %@ answered %ld, error %@ (%ld)", url.host, (long)reply.statusCode, error.domain, (long)error.code);
         if (!error && reply.statusCode >= 200 && reply.statusCode < 300 && !data.length)
             [context noteFailure:YES];

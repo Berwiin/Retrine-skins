@@ -311,6 +311,10 @@ static NSTimeInterval sg_waitUntil;   // a rate limit's end, by the system's upt
 static NSString *sg_refused;          // the error code of the last 401 or 403, "" when it gave none
 static NSTimeInterval sg_refusedUntil;
 
+void SGSpicyLyricsResetCooldown(void) {
+    sg_waitUntil = 0;
+}
+
 static NSTimeInterval uptime(void) {
     return NSProcessInfo.processInfo.systemUptime;
 }
@@ -474,7 +478,7 @@ NSString *SGSpicyLyricsKeyProblem(NSString *key) {
 static void dropKeyState(void) {
     sg_keyGeneration++;
     [sg_answers removeAllObjects];
-    sg_waitUntil = 0;
+    SGSpicyLyricsResetCooldown();
     sg_refused = nil;
     sg_refusedUntil = 0;
 }

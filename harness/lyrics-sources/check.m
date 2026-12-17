@@ -1245,6 +1245,7 @@ static void checkAlsong(void) {
     CHECK([SGAlsongSearchTitle(@"Song feat. Guest") isEqualToString:@"Song"]);
     CHECK([SGAlsongSearchTitle(@"未完成タイムリミッター - Mikansei Time") isEqualToString:@"未完成タイムリミッター"]);
     CHECK([SGAlsongSearchTitle(@"Midnight - Acoustic") isEqualToString:@"Midnight - Acoustic"]);
+    CHECK([SGAlsongSearchTitle(@"노래 - Special Ver.") isEqualToString:@"노래 - Special Ver."]);
     CHECK([SGAlsongSearchTitle(@"  (feat. Only)  ") isEqualToString:@"(feat. Only)"]);
 
     // SOAP envelope: strips XML-illegal C0 controls, keeps legal whitespace and splits ]]>; nil UTF-8 body fails without GET.
@@ -1456,6 +1457,29 @@ int main(int argc, char **argv) {
         CHECK([SGLyricsLeadArtist(@"周杰伦 feat. 费玉清") isEqualToString:@"周杰伦"]);
         CHECK(SGLyricsSameArtist(@"周杰伦、费玉清", @"周杰伦 Feat. Someone") && !SGLyricsSameArtist(@"林俊杰", @"周杰伦"));
         CHECK(!SGLyricsSameArtist(@"", @"周杰伦") && !SGLyricsSameArtist(nil, @"x"));
+        for (NSArray *pair in @[@[@"밤양갱 (Bam Yang Gang)", @"밤양갱"], @[@"밤양갱【Bam Yang Gang】", @"Bam Yang Gang"],
+                              @[@"Love wins all (러브 윈즈 올)", @"러브 윈즈 올"], @[@"제목 - English Subtitle", @"English Subtitle"],
+                              @[@"노래（드라마 OST Part 1）", @"노래"], @[@"노래 - 2024 Remastered", @"노래"],
+                              @[@"노래 [feat. 가수]", @"노래"], @[@"노래ft.가수", @"노래"], @[@"노래 featuring 가수", @"노래"],
+                              @[@"노래（with 가수）", @"노래"], @[@"노래【prod.가수】", @"노래"]]) {
+            CHECK(SGLyricsSongRank(pair[0], @"아이유 (IU)", pair[1], @[@"IU"]) == 3);
+            CHECK(SGLyricsSongRank(pair[1], @"BTS", pair[0], @[@"방탄소년단（BTS）"]) == 3);
+        }
+        CHECK(SGLyricsSongRank(@"Ditto", @"뉴진스(NewJeans) ft. Artist", @"Ditto", @[@"NewJeans"]) == 3);
+        for (NSString *version in @[@"Live", @"Remix", @"Acoustic", @"Instrumental", @"Ver.", @"Sped Up", @"Karaoke", @"라이브"]) {
+            NSString *cut = [NSString stringWithFormat:@"밤양갱（%@）", version];
+            CHECK(!SGLyricsSameTitle(cut, @"밤양갱") && !SGLyricsSameTitle(@"밤양갱", cut));
+        }
+        CHECK(!SGLyricsSameTitle(@"노래【Live】", @"노래 - Remix"));
+        CHECK(!SGLyricsSameTitle(@"노래 feat. 가수 (Live)", @"노래"));
+        CHECK(!SGLyricsSameTitle(@"Stay With Me", @"Stay"));
+        CHECK(!SGLyricsSameTitle(@"Dancing With Myself", @"Dancing"));
+        CHECK([SGLyricsLeadArtist(@"Sleeping With Sirens") isEqual:@"Sleeping With Sirens"]);
+        CHECK([SGLyricsLeadArtist(@"Studio Prod Records") isEqual:@"Studio Prod Records"]);
+        CHECK(!SGLyricsSameTitle(@"Song", @"Song (feat. Singer - Remix)"));
+        CHECK(SGLyricsSameTitle(@"Song - Remix", @"Song (feat. Singer - Remix)"));
+        CHECK(SGLyricsSameTitle(@"노래", @"노래 prod.가수"));
+        puts("Multilingual recording identity: dual titles, aliases, credits and version guards passed");
 
         // KRC: pieces timed from their line's start, a spaced word's pieces run together, a syllable each
         // in Chinese, a piece of no length shown for 1 ms, a line ending at its last word when that is later.
@@ -1708,7 +1732,7 @@ int main(int argc, char **argv) {
         CHECK(got.wordTimed && got.karaokeLines.count == 1);
         // Only a record that is the track can win, however it is timed: not another song of the artist's, nor
         // the song by someone whose name only begins with the artist's. A record that names the artist first of
-        // several is theirs, and another version of the song ("a - Live") is still the song.
+        // several is theirs, but another recording of the song is not.
         NSDictionary *otherSong = @{@"id": @6, @"trackName": @"c", @"artistName": @"b", @"duration": @200, @"hasWordSync": @YES, @"syncedLyrics": twoLines, @"lyricsfile": wordFile};
         NSDictionary *otherArtist = @{@"id": @7, @"trackName": @"a", @"artistName": @"b key", @"duration": @200, @"hasWordSync": @YES, @"syncedLyrics": twoLines, @"lyricsfile": wordFile};
         found = @[otherSong, otherArtist, found[0]];
@@ -1717,8 +1741,11 @@ int main(int argc, char **argv) {
         found = @[otherSong, otherArtist];
         CHECK(!lrclibAnswer(query, nil));
         found = @[@{@"id": @8, @"trackName": @"a - Live", @"artistName": @"b, x", @"duration": @200, @"hasWordSync": @YES, @"syncedLyrics": twoLines, @"lyricsfile": wordFile}];
-        got = lrclibAnswer(query, nil);
-        CHECK(got.wordTimed && got.karaokeLines.count == 1);
+        CHECK(!lrclibAnswer(query, nil));
+        found = @[@{@"id": @8, @"trackName": @"a", @"artistName": @"b, x", @"duration": @200, @"syncedLyrics": twoLines}];
+        CHECK(lrclibAnswer(query, nil).synced);
+        found = @[@{@"id": @8, @"trackName": @"a", @"artistName": @"b", @"duration": @240, @"syncedLyrics": twoLines}];
+        CHECK(!lrclibAnswer(query, nil));
         // The artists joined by a word or by punctuation, in either order, as LRCLIB's records write them.
         for (NSString *joined in @[@"b and x", @"B And X", @"x; b", @"B/X/B/X", @"b x x", @"x • b", @"b vs. x"]) {
             found = @[@{@"id": @12, @"trackName": @"a", @"artistName": joined, @"duration": @200, @"syncedLyrics": twoLines}];

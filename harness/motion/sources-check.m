@@ -51,7 +51,7 @@ SGMotionTicket *SGMotionRequestSongCover(NSString *artist, NSString *album, NSSt
 SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) { return nil; }
 SGModRow *SGWithSymbol(SGModRow *row, NSString *symbol) { return row; }
 UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray *all,
-                                   NSArray *(^order)(void), void (^setOrder)(NSArray *)) { return nil; }
+                                   NSArray *(^order)(void), void (^setOrder)(NSArray *), NSArray *actions) { return nil; }
 
 static BOOL revised;
 static NSUInteger heldRequests;

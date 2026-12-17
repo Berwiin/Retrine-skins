@@ -240,7 +240,7 @@ SGModRow *SGMotionSourcesRow(void) {
     SGModRow *row = SGPageRow(SGL(@"settings.artwork.sources.row.title", @"Artwork sources"), ^UIViewController *{
         return SGSourcesPageMake(SGL(@"settings.artwork.sources.title", @"Artwork sources"), SGL(@"settings.artwork.sources.intro", @"Sources are tried in order until one has a clip. For a new Apple Music lookup, Retrine checks the album barcode, then the track’s recording code. If neither matches, it searches by name. Apple Music never sees your account."),
                                  allSources(), ^NSArray<NSString *> * { return SGMotionSourceOrder(); },
-                                 ^(NSArray<NSString *> *keys) { [NSUserDefaults.standardUserDefaults setObject:keys forKey:SGKeyMotionSources]; });
+                                 ^(NSArray<NSString *> *keys) { [NSUserDefaults.standardUserDefaults setObject:keys forKey:SGKeyMotionSources]; }, nil);
     });
     row.value = ^NSString * {
         NSArray<NSString *> *order = SGMotionSourceOrder();

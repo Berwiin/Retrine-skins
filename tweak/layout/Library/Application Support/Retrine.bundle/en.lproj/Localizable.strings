@@ -1848,6 +1848,10 @@
 "settings.lyricssources.deezer.subtitle" = "Word and line timing, your own ARL";
 "settings.lyricssources.genie.subtitle" = "Line timing, Korean catalog";
 "settings.lyricssources.genius.subtitle" = "Untimed, when no other has lyrics";
+"settings.lyricssources.health.cooling" = "Cooling down";
+"settings.lyricssources.health.degraded" = "Slow or unstable";
+"settings.lyricssources.health.disabled" = "Temporarily disabled";
+"settings.lyricssources.health.retry" = "Re-enable servers and clear cooldowns";
 "settings.lyricssources.importedlrc.subtitle" = "Your own LRC, TTML or text files";
 "settings.lyricssources.importedlrc.title" = "Imported lyrics";
 "settings.lyricssources.intro" = "Drag to set source priority. Choose how sources are asked in Request mode & lyric types. In All at once mode, the first word-timed answer wins regardless of order. Deezer uses your own login cookie when you add it.";
@@ -1864,6 +1868,8 @@
 "settings.lyricssources.pick.menu" = "Lyrics Source";
 "settings.lyricssources.pick.order" = "As the order chooses";
 "settings.lyricssources.qqmusic.subtitle" = "Line timing, Chinese catalog";
+"settings.lyricssources.reset" = "Reset to default";
+"settings.lyricssources.reset.subtitle" = "Restore the recommended sources and order, and clear server cooldowns.";
 "settings.lyricssources.spicy.action.open_dashboard" = "Open Dashboard";
 "settings.lyricssources.spicy.alert.instructions" = "Sign up at Spicy Lyrics for Developers, create an application, turn on client access with No origin header allowed, and paste its publishable key (sl_pk_). The key stays on this iPhone.";
 "settings.lyricssources.spicy.alert.invalid_key" = "That is not a publishable key.";

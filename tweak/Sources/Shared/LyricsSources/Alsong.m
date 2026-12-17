@@ -314,42 +314,23 @@ SGLyricsResult *SGAlsongResult(NSString *lrc) {
 
 #pragma mark - what ALSong is asked
 
-static NSSet<NSString *> *alsongRecordingWords(void) {
-    static NSSet<NSString *> *recordings;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        recordings = [NSSet setWithArray:@[@"remix", @"live", @"acoustic", @"instrumental", @"inst", @"mr", @"piano", @"cover",
-                                           @"karaoke", @"demo", @"acapella", @"sped", @"slowed", @"english", @"japanese", @"korean"]];
-    });
-    return recordings;
-}
-
 NSString *SGAlsongSearchTitle(NSString *title) {
-    static NSRegularExpression *bracketed, *trailing, *gloss, *otherScript;
+    static NSRegularExpression *gloss, *otherScript;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        // (feat. X), [ft. X], (with X), (prod. X), and the full-width and lenticular brackets.
-        bracketed = [NSRegularExpression regularExpressionWithPattern:
-            @"(?i)\\s*[\\(\\[（【〔]\\s*(?:feat|ft|featuring|with|prod)\\b[^\\)\\]）】〕]*[\\)\\]）】〕]" options:0 error:nil];
-        // "feat. X" or "feat.X" running to the end, not the "ft" inside a word.
-        trailing = [NSRegularExpression regularExpressionWithPattern:
-            @"(?i)\\s*(?<![\\p{L}\\p{N}])(?:feat|ft|featuring)(?:\\.\\s*|\\s+).*$" options:0 error:nil];
         // "未完成タイムリミッター - Mikansei Time": a wholly Latin name after one in another script.
         gloss = [NSRegularExpression regularExpressionWithPattern:
             @"\\s+[-–—~/|]\\s+[\\p{Script=Latin}\\p{N}\\s'’!?.,:&()\\[\\]-]+$" options:0 error:nil];
         otherScript = [NSRegularExpression regularExpressionWithPattern:
             @"[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}]" options:0 error:nil];
     });
-    NSString *name = title ?: @"";
-    for (NSRegularExpression *credit in @[bracketed, trailing])
-        name = [credit stringByReplacingMatchesInString:name options:0 range:NSMakeRange(0, name.length) withTemplate:@""];
+    NSString *name = SGLyricsWithoutGuests(title);
     NSTextCheckingResult *tail = [gloss firstMatchInString:name options:0 range:NSMakeRange(0, name.length)];
     if (tail) {
         NSString *head = [name substringToIndex:tail.range.location];
         NSString *suffix = SGLyricsFoldedText([name substringWithRange:tail.range]);
-        NSSet *words = [NSSet setWithArray:[suffix componentsSeparatedByString:@" "]];
         if ([otherScript numberOfMatchesInString:head options:0 range:NSMakeRange(0, head.length)] &&
-            ![words intersectsSet:alsongRecordingWords()]) name = head;
+            !SGLyricsRecordingTag(suffix)) name = head;
     }
     name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     // A title that was only packaging is asked as it was given.
@@ -508,16 +489,13 @@ typedef NS_ENUM(NSInteger, SGAlsongMatch) { SGAlsongMatchGuess, SGAlsongMatchTit
 static SGAlsongMatch alsongMatch(NSDictionary *record, NSArray<NSArray<NSString *> *> *names) {
     // A catalogue alias can translate the title, not change the recording requested.
     NSString *found = SGAlsongSearchTitle(record[@"title"]);
-    NSSet *own = SGLyricsTitleVersion(found), *wanted = SGLyricsTitleVersion(SGAlsongSearchTitle(names.firstObject[0]));
-    for (NSString *word in alsongRecordingWords())
-        if ([own containsObject:word] != [wanted containsObject:word]) return SGAlsongMatchGuess;
     NSString *key = SGLyricsMatchKey(SGLyricsBareTitle(found));
     if (!key.length) return SGAlsongMatchGuess;
     BOOL titled = NO, telling = NO, by = NO;
     for (NSArray<NSString *> *name in names) {
         NSString *bare = SGLyricsBareTitle(SGAlsongSearchTitle(name[0]));
         NSString *titleKey = SGLyricsMatchKey(bare);
-        if ([key isEqualToString:titleKey]) {
+        if (SGLyricsSameTitle(found, name[0])) {
             titled = YES;
             // A title alone tells a song apart when it is a long one; "Lemon" is anyone's.
             telling |= titleKey.length >= (alsongJapanese(bare) ? 4u : 8u);
@@ -534,6 +512,7 @@ static NSArray<NSDictionary *> *alsongRanked(NSArray<NSDictionary *> *records, N
     for (NSDictionary *record in records) {
         if ([seen containsObject:record[@"id"]]) continue;
         [seen addObject:record[@"id"]];
+        if (![SGLyricsTitleVersion(record[@"title"]) isEqual:SGLyricsTitleVersion(names.firstObject[0])]) continue;
         SGAlsongMatch match = alsongMatch(record, names);
         NSInteger score = 0;
         for (NSArray<NSString *> *name in names) score = MAX(score, alsongScore(record, name[0], name[1]));

@@ -1847,6 +1847,10 @@
 "settings.lyricssources.deezer.subtitle" = "단어 단위 싱크 및 줄 단위 싱크, 내 ARL 필요";
 "settings.lyricssources.genie.subtitle" = "줄 단위 싱크, 국내 음원";
 "settings.lyricssources.genius.subtitle" = "싱크 없음, 다른 소스에 가사가 없을 때";
+"settings.lyricssources.health.cooling" = "재시도 대기 중";
+"settings.lyricssources.health.degraded" = "응답이 느리거나 불안정함";
+"settings.lyricssources.health.disabled" = "일시적으로 비활성화됨";
+"settings.lyricssources.health.retry" = "서버 다시 활성화 및 대기 해제";
 "settings.lyricssources.importedlrc.subtitle" = "직접 가져온 LRC, TTML, 텍스트 파일";
 "settings.lyricssources.importedlrc.title" = "가져온 가사";
 "settings.lyricssources.intro" = "드래그하여 소스 우선순위를 정하세요. 요청 방식 및 가사 유형에서 소스 요청 방식을 선택할 수 있습니다. 모두 동시에 모드에서는 순서와 관계없이 단어 단위 싱크가 있는 첫 응답을 사용합니다. Deezer는 직접 추가한 로그인 쿠키를 사용합니다.";
@@ -1854,6 +1858,8 @@
 "settings.lyricssources.lrclib.subtitle" = "줄 단위 싱크, 공개 대체 소스";
 "settings.lyricssources.petitlyrics.subtitle" = "단어 및 줄 단위 싱크, 일본 카탈로그";
 "settings.lyricssources.lyricsplus.subtitle" = "단어 단위 싱크 및 줄 단위 싱크, 여러 음원";
+"settings.lyricssources.reset" = "기본값으로 재설정";
+"settings.lyricssources.reset.subtitle" = "추천 소스와 순서로 복원하고 서버 재시도 대기를 해제합니다.";
 "settings.lyricssources.openlyrics.subtitle" = "단어 및 줄 단위 싱크, Apple Music 포함";
 "settings.lyricssources.musixmatch.subtitle" = "Spotify 라이선스 카탈로그";
 "settings.lyricssources.netease.subtitle" = "단어 단위 싱크, 검열됨";

@@ -175,7 +175,7 @@ static void plusLookup(SGLyricsQuery *query, BOOL withISRC, void (^done)(SGLyric
             [mirror noteFailure:upstreamFailed || malformed];
             mirror.definiteMiss = !upstreamFailed && (structured404 ||
                 (status == 200 && [rows isKindOfClass:NSArray.class] && ![rows count]));
-            mirror.recoveryUnavailable = mirror.originUnavailable ||
+            mirror.recoveryUnavailable = mirror.recoveryUnavailable || mirror.originUnavailable ||
                 (structured404 && upstreamFailed && onlyUnavailable);
             SGLyricsResult *result = status == 200 ? SGLyricsPlusResult(root) : nil;
             if (status == 200 && !mirror.definiteMiss && !result) [mirror noteFailure:YES];
@@ -202,7 +202,10 @@ static void plusLookup(SGLyricsQuery *query, BOOL withISRC, void (^done)(SGLyric
         [hosts removeObject:preferredPlusHost];
         [hosts insertObject:preferredPlusHost atIndex:0];
     }
-    lookup.hosts = hosts;
+    NSMutableArray *healthy = [NSMutableArray array], *degraded = [NSMutableArray array];
+    for (NSString *host in hosts)
+        [(SGLyricsHostHealth(host) == SGLyricsHostHealthy ? healthy : degraded) addObject:host];
+    lookup.hosts = [healthy arrayByAddingObjectsFromArray:degraded];
     NSMutableDictionary *parameters = [@{@"title": query.title, @"artist": SGLyricsLeadArtist(query.artist), @"album": query.album ?: @"", @"duration": [NSString stringWithFormat:@"%.3f", (double)MAX(0, query.seconds)]} mutableCopy];
     lookup.parameters = parameters;
     BOOL eligible = withISRC && query.trackID.length == 22 && parent.batch == SGLyricsBatchNone;

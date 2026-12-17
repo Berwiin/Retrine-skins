@@ -211,12 +211,10 @@ static void plusAfter(dispatch_time_t delay, dispatch_queue_t queue, dispatch_bl
     CHECK(queue == dispatch_get_main_queue() && delay == 750 * NSEC_PER_MSEC);
     plusHedge = block;
 }
-#define SGLyricsPlusHosts() (@[@"lyricsplus.binimum.org", @"mirror.invalid"])
 #define dispatch_time(now, delta) (delta)
 #define dispatch_after plusAfter
 #import "Shared/LyricsSources/LyricsPlus.m"
 #undef dispatch_after
-#undef SGLyricsPlusHosts
 static dispatch_block_t openDeadline;
 static BOOL catalogDelivered;
 static void openAfter(dispatch_time_t delay, dispatch_queue_t queue, dispatch_block_t block) {
@@ -505,7 +503,7 @@ static void checkBackgroundHostRateLimit(void) {
             replyStatus = 429;
             return nil;
         }
-        CHECK([request.URL.host isEqual:@"mirror.invalid"]);
+        CHECK([request.URL.host isEqual:@"lyricsplus.prjktla.my.id"]);
         mirror2Hits++;
         replyStatus = 200;
         return json(@{@"type": @"Word", @"lyrics": @[
@@ -600,6 +598,118 @@ static NSDictionary *queryFields(NSURL *url) {
     return fields;
 }
 
+static void checkMirrorHealth(void) {
+    SGLyricsResetHostRateLimits();
+    preferredPlusHost = nil;
+    NSArray *hosts = @[@"lyricsplus.binimum.org", @"lyricsplus.prjktla.my.id", @"lyrics.geeked.wtf"];
+    for (NSString *host in hosts) {
+        CHECK([SGLyricsProviderHosts() containsObject:host]);
+        for (NSString *pattern in @[@"https://%@/", @"http://%@/", @"https://%@.invalid/", @"https://%@:8443/"]) {
+            NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:pattern, host]];
+            CHECK(SGLyricsProviderURLAllowed(url) == [pattern isEqual:@"https://%@/"]);
+        }
+    }
+    NSMutableArray *attempts = [NSMutableArray array];
+    reply = ^NSData *(NSURLRequest *request) {
+        [attempts addObject:request.URL.host];
+        replyStatus = 200;
+        replyError = nil;
+        if ([request.URL.host isEqual:hosts[0]]) replyError = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil];
+        if ([request.URL.host isEqual:hosts[1]]) replyStatus = 503;
+        return json(@{@"type": @"Line", @"lyrics": @[@{@"time": @1000, @"duration": @1000, @"text": @"Third"}]});
+    };
+    CHECK([probeAnswer(SGLyricsPlusAsk, SGLyricsRequestContext.new).texts.firstObject isEqual:@"Third"]);
+    CHECK([attempts isEqual:hosts]);
+    CHECK(SGLyricsHostHealth(hosts[0]) == SGLyricsHostDegraded && SGLyricsHostHealth(hosts[1]) == SGLyricsHostCooling);
+    preferredPlusHost = hosts[0];
+    [attempts removeAllObjects];
+    CHECK(probeAnswer(SGLyricsPlusAsk, SGLyricsRequestContext.new) && [attempts isEqual:@[hosts[2]]]);
+    NSURL *spotify = [NSURL URLWithString:@"https://spclient.wg.spotify.com/"];
+    NSHTTPURLResponse *limited = [[NSHTTPURLResponse alloc] initWithURL:spotify statusCode:429 HTTPVersion:nil
+        headerFields:@{@"Retry-After": @"20"}];
+    SGLyricsRequestContext *context = SGLyricsRequestContext.new;
+    for (NSUInteger i = 0; i < 3; i++) [context noteResponse:limited error:nil];
+    CHECK(SGLyricsHostHealth(spotify.host) == SGLyricsHostCooling &&
+          SGLyricsHostRateLimitUntil(spotify.host) == context.rateLimitUntil);
+    NSURL *mxm = [NSURL URLWithString:@"https://apic-appmobile.musixmatch.com/"];
+    NSHTTPURLResponse *down = [[NSHTTPURLResponse alloc] initWithURL:mxm statusCode:530 HTTPVersion:nil headerFields:nil];
+    for (NSUInteger i = 0; i < 3; i++) [SGLyricsRequestContext.new noteResponse:down error:nil];
+    context = SGLyricsRequestContext.new;
+    CHECK(!probeAnswer(SGMusixmatchAsk, context) && context.failed && context.recoveryUnavailable && context.originUnavailable);
+    preferredPlusHost = nil;
+    SGLyricsResetHostRateLimits();
+    puts("LyricsPlus: HTTPS allowlist, timeout then 503 fallback and degraded preference demotion passed");
+}
+
+static void checkBiniTransport(void) {
+    SGLyricsResetHostRateLimits();
+    fixtureISRC = @"USUG11904206";
+    SGLyricsAsk lookup = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) {
+        query.trackID = @"1234567890123456789012";
+        SGBiniLyricsAsk(query, done);
+    };
+    NSArray *paths = @[@"/s/USUG11904206.ttml", @"/s/USUG11904206.lrc"];
+    for (NSString *lrc in @[@"[ar:Singer]\n[00:01.25]<00:01.25>First <00:01.70>word<00:01.99>\n[00:02]Second",
+                            @"", @"[00:01]", @"[00:77]Bad", @"[00:01]<00:70.00>Bad", @"[00:01]<00:01.50>",
+                            @"[00:01]Bad\nunrelated text", @"<html>Oops</html>"]) {
+        NSMutableArray *requests = [NSMutableArray array];
+        reply = ^NSData *(NSURLRequest *request) {
+            CHECK([request.HTTPMethod isEqual:@"GET"] && SGLyricsBiniFileURLAllowed(request.URL));
+            [requests addObject:request.URL.path];
+            if ([request.URL.path isEqual:paths[0]]) { replyStatus = 404; return nil; }
+            replyStatus = 200;
+            if ([request.URL.path isEqual:paths[1]]) return [lrc dataUsingEncoding:NSUTF8StringEncoding];
+            CHECK([request.URL.path isEqual:@"/api/v1"]);
+            return json(@{@"results": @[]});
+        };
+        SGLyricsResult *answer = probeAnswer(lookup, SGLyricsRequestContext.new);
+        if ([lrc hasPrefix:@"[ar:"]) {
+            CHECK([requests isEqual:paths] && answer.synced && !answer.wordTimed && answer.karaokeLines.firstObject.start == 1250);
+            CHECK([SGKaraokeLineText(answer.karaokeLines.firstObject) isEqual:@"First word"] && [answer.texts.firstObject isEqual:@"First word"]);
+        } else CHECK(!answer && [requests isEqual:[paths arrayByAddingObject:@"/api/v1"]]);
+    }
+    fixtureISRC = nil;
+    NSString *track = @"1234567890123456789012";
+    NSString *isrc = @"USUG11904206";
+    NSString *xml = @"<tt timing=\"Word\"><body><div><p begin=\"1s\" end=\"2s\"><span begin=\"1s\" end=\"2s\">Generated</span></p></div></body></tt>";
+    NSData *valid = json(@{@"ttml": xml});
+    reply = ^NSData *(NSURLRequest *request) {
+        CHECK([request.HTTPMethod isEqual:@"POST"] && [request.URL.absoluteString isEqual:@"https://lrc.red/s/USUG11904206/sync"]);
+        return valid;
+    };
+    heldTokenTasks = [NSMutableArray array];
+    holdAllTasks = YES;
+    __block BOOL received = NO;
+    CHECK(SGBiniRequestSync(track, isrc, ^(SGLyricsResult *result) {
+        CHECK(result.wordTimed && [result.texts.firstObject isEqual:@"Generated"]);
+        received = YES;
+    }));
+    CHECK(!SGBiniRequestSync(@"another", @"USUG11904207", nil) && heldTokenTasks.count == 1);
+    completeHeldTaskAndDrain(heldTokenTasks.firstObject);
+    waitFor(&received);
+    CHECK(!SGBiniRequestSync(@"another", isrc, nil) && !SGBiniRequestSync(track, @"USUG11904207", nil));
+    heldTokenTasks = nil;
+    holdAllTasks = NO;
+    NSUInteger sequence = 0;
+    for (NSArray *sample in @[@[@202, valid], @[@200, json(@{@"status": @"queued"})], @[@200, json(@{@"lyrics": @42})],
+                             @[@200, [@"not JSON" dataUsingEncoding:NSUTF8StringEncoding]], @[@200, json(@{@"ttml": @"<tt/>"})],
+                             @[@200, valid, @YES], @[@302, valid], @[@429, valid], @[@503, valid]]) {
+        NSString *code = [NSString stringWithFormat:@"USUG119%05lu", (unsigned long)sequence++];
+        replyStatus = [sample[0] integerValue];
+        replyError = sample.count == 3 ? [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil] : nil;
+        reply = ^NSData *(NSURLRequest *request) { return sample[1]; };
+        received = NO;
+        CHECK(SGBiniRequestSync(NSUUID.UUID.UUIDString, code, ^(SGLyricsResult *result) { CHECK(!result); received = YES; }));
+        waitFor(&received);
+        if (replyStatus == 429 || replyStatus == 503) {
+            CHECK(SGLyricsHostCooldownActive(@"lrc.red", NO) && !SGBiniRequestSync(@"another", @"USUG11904207", nil));
+            SGLyricsResetHostRateLimits();
+        }
+    }
+    replyStatus = 200;
+    puts("BiniLyrics: TTML 404 to LRC, malformed fallback, sync concurrency, deduplication, queued/error handling and cooldowns passed");
+}
+
 static void checkPlusWindow(void) {
     preferredPlusHost = nil;
     SGLyricsResetHostRateLimits();
@@ -625,12 +735,16 @@ static void checkPlusWindow(void) {
     CHECK([queryFields(slow.originalRequest.URL) isEqual:(@{@"title": @"Fixture", @"artist": @"Singer",
         @"album": @"Record & More", @"duration": @"200.000", @"isrc": fixtureISRC})]);
     plusHedge();
+    TransportTask *second = heldTokenTasks.lastObject;
+    CHECK(heldTokenTasks.count == 2 && [second.originalRequest.URL.host isEqual:@"lyricsplus.prjktla.my.id"]);
+    plusHedge();
     TransportTask *fast = heldTokenTasks.lastObject;
-    CHECK(heldTokenTasks.count == 2 && [fast.originalRequest.URL.host isEqual:@"mirror.invalid"]);
+    CHECK(heldTokenTasks.count == 3 && [fast.originalRequest.URL.host isEqual:@"lyrics.geeked.wtf"]);
     CHECK([queryFields(fast.originalRequest.URL) isEqual:queryFields(slow.originalRequest.URL)]);
     completeHeldTaskAndDrain(fast);
     waitFor(&received);
-    CHECK(slow.cancelled && !fast.cancelled);
+    CHECK(slow.cancelled && second.cancelled && !fast.cancelled);
+    completeHeldTaskAndDrain(second);
     completeHeldTaskAndDrain(slow);
     [heldTokenTasks removeAllObjects];
     for (NSString *scenario in @[@"batch", @"non-track", @"missing"]) {
@@ -640,7 +754,7 @@ static void checkPlusWindow(void) {
         if ([scenario isEqual:@"missing"]) fixtureISRC = nil;
         SGLyricsPlusAsk(q, ^(SGLyricsResult *r) { CHECK(NO); });
         TransportTask *sticky = heldTokenTasks.firstObject;
-        CHECK([sticky.originalRequest.URL.host isEqual:@"mirror.invalid"]);
+        CHECK([sticky.originalRequest.URL.host isEqual:@"lyrics.geeked.wtf"]);
         CHECK([queryFields(sticky.originalRequest.URL) isEqual:(@{@"title": @"Fixture", @"artist": @"Singer",
             @"album": @"Record & More", @"duration": @"200.000"})]);
         CHECK(isrcLookups == ([scenario isEqual:@"missing"] ? 2 : 1));
@@ -1839,9 +1953,9 @@ static void checkAlsongTransport(void) {
         }
         return alsongSearchXML(versions);
     };
-    CHECK(asked(@"夜に駆ける", @"YOASOBI").doubtful);
+    CHECK(!asked(@"夜に駆ける", @"YOASOBI"));
     versions = @[studio];
-    CHECK(asked(@"夜に駆ける - Live", @"YOASOBI").doubtful);
+    CHECK(!asked(@"夜に駆ける - Live", @"YOASOBI"));
     versions = @[studio, live];
     SGLyricsResult *concert = asked(@"夜に駆ける - Live", @"YOASOBI");
     CHECK(!concert.doubtful && [SGKaraokeLineText(concert.karaokeLines.firstObject) isEqual:@"Live"]);
@@ -2115,6 +2229,8 @@ int main(void) {
         }
         [probeDefaults removePersistentDomainForName:suite];
         checkOpenLyrics();
+        checkBiniTransport();
+        checkMirrorHealth();
         checkPlusWindow();
         checkPlusISRCFailure();
         checkBackgroundHostRateLimit();
