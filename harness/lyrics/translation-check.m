@@ -4,6 +4,8 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#import "Core/SGViewTree.h"
+#import "../harness-wait.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Redesigned/Lyrics/LyricsText.h"
 #import "Redesigned/Kit/SGRDownload.h"
@@ -308,13 +310,7 @@ void SGHarnessRunTranslationCheck(UIWindow *window) {
     UIViewController *root = [UIViewController new];
     window.rootViewController = root;
     [window makeKeyAndVisible];
-    if (!extrasWait(^BOOL {
-        return window.windowScene && window.windowScene.activationState == UISceneActivationStateForegroundActive &&
-            UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-    })) {
-        check(NO, @"translation check requires a foreground Catalyst scene before the initial lyric tick");
-        exit(1);
-    }
+    HARNESS_AWAIT(window.windowScene && SGViewForegroundActive(root.view));
     CGRect bounds = root.view.bounds;
     SGRKaraokeView *player = [[SGRKaraokeView alloc] initWithFrame:CGRectMake(0, 0, bounds.size.width, bounds.size.height / 2)];
     SGRKaraokeView *page = [[SGRKaraokeView alloc] initWithFrame:CGRectMake(0, bounds.size.height / 2, bounds.size.width, bounds.size.height / 2)];

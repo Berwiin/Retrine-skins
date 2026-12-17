@@ -51,6 +51,7 @@ static void readerCornerGestures(SGRKaraokeView *view) {
     view.extrasHidden = NO;
 }
 
+#import "translation-activity.h"
 static UIApplicationState readerInactive(id app, SEL cmd) { return UIApplicationStateInactive; }
 
 static void readerInterruptedError(SGRKaraokeView *view) {
@@ -60,16 +61,16 @@ static void readerInterruptedError(SGRKaraokeView *view) {
     check(started, @"manual translation starts before interruption");
     if (!started) return;
     UIApplication *app = UIApplication.sharedApplication;
-    Method state = class_getInstanceMethod(app.class, @selector(applicationState));
+    Method state = class_getInstanceMethod(app.class, @selector(LyricsApplicationState));
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    [center postNotificationName:UIApplicationWillResignActiveNotification object:app];
+    [center postNotificationName:LyricsWillResignActive object:app];
     IMP realState = method_setImplementation(state, (IMP)readerInactive);
     sg_alert = nil;
     view.superview.alpha = 0;
     sg_held(nil, @"interrupted request");
     BOOL waited = !sg_alert;
     method_setImplementation(state, realState);
-    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:app];
+    [center postNotificationName:LyricsDidBecomeActive object:app];
     BOOL stillCovered = !sg_alert;
     view.superview.alpha = 1;
     check(waited && stillCovered && [sg_alert.message containsString:@"interrupted request"],

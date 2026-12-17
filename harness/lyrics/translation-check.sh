@@ -9,6 +9,8 @@ trap 'rm -rf "$OUT"' EXIT
 APP=$OUT/Check.app
 mkdir -p "$APP/Contents/MacOS"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
+ACTIVITY=-DSG_LYRICS_TRANSLATION_ACTIVITY
+if [ "${SG_LYRICS_CLOCK_ONLY:-0}" = 1 ]; then ACTIVITY=; fi
 # As build.sh: main.m drives the real Keep screen on row, which stubs.m includes from here.
 sed -n '/^#pragma mark - Keep screen on/,$p' "$SRC/Redesigned/Lyrics/LyricsTools.m" > "$OUT/awake-row-under-check.inc"
 sed '/^#pragma mark - Keep screen on/,$d' "$SRC/Redesigned/Lyrics/LyricsTools.m" > "$OUT/tools.m"
@@ -16,7 +18,7 @@ sed -n '/^BOOL SGRPlayerLyricsAvailable(void) {/,/^}/p' "$SRC/Redesigned/Player/
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$OUT" -I"$SRC" -I"$SRC/Redesigned/Lyrics" -Wall -Wno-deprecated-declarations \
     "$HERE/main.m" "$HERE/../scene.m" "$HERE/stubs.m" "$HERE/translation-check.m" "$HERE/../sing/button/sing-stubs.m" \
-    -DSG_HARNESS_LYRICS_TOOLS "$OUT/tools.m" "$HERE/tools-stubs.m" \
+    $ACTIVITY -DSG_HARNESS_LYRICS_TOOLS "$OUT/tools.m" "$HERE/tools-stubs.m" \
     "$SRC"/Shared/LyricsSources/LyricsRequest.m "$SRC"/Shared/LyricsSources/LyricsHosts.m \
     "$SRC"/Redesigned/Lyrics/LyricsSourceControl.m -framework UniformTypeIdentifiers \
     "$SRC"/Redesigned/Lyrics/AutoTranslatorName.m \
@@ -25,7 +27,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$SRC"/Redesigned/Lyrics/SongLanguage.m "$SRC"/Redesigned/Lyrics/MeaningSheet.m "$SRC"/Redesigned/Lyrics/SGRSingButton.m \
     "$SRC"/Shared/Lyrics/KaraokeTiming.m "$SRC"/Shared/Lyrics/Romanise.m "$SRC"/Shared/Lyrics/LyricsLanguage.m \
     "$SRC"/Shared/LyricsMeanings/Meanings.m "$SRC"/Shared/LyricsSources/SongMatch.m "$SRC"/Shared/AdBlock/Protobuf.m "$SRC"/Shared/LyricsSources/SGTTML.m \
-    "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Redesigned/Kit/SGRGlass.m "$HERE"/download-source.m "$SRC"/Redesigned/Kit/SGRRestyle.m "$SRC"/Redesigned/Kit/SGRRollingDigits.m "$SRC"/Redesigned/Kit/SGRRefinements.m "$HERE/../page-style-with-presenter-stubs.m" "$SRC"/Core/SGViewTree.m \
+    "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Redesigned/Kit/SGRGlass.m "$HERE"/download-source.m "$SRC"/Redesigned/Kit/SGRRestyle.m "$SRC"/Redesigned/Kit/SGRRollingDigits.m "$SRC"/Redesigned/Kit/SGRRefinements.m "$HERE/../page-style-with-presenter-stubs.m" "$HERE"/translation-scene.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGLocalize.m "$SRC"/Core/SG*Glass*.m \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreText -framework Foundation \
     -framework Symbols -framework NaturalLanguage -o "$APP/Contents/MacOS/Check"
@@ -53,8 +55,9 @@ codesign -f -s - "$APP" >/dev/null 2>&1
 if [ "${SG_LYRICS_CLOCK_ONLY:-0}" = 1 ]; then
     "$APP/Contents/MacOS/Check" -song plain -frameRateCheck 1
     "$APP/Contents/MacOS/Check" -song static -plainIdle 1
-elif [ "${SG_LYRICS_PROGRESSIVE_BACKING_ONLY:-0}" = 1 ]; then
-    "$APP/Contents/MacOS/Check" -translationCheck 1 -progressiveBackingOnly 1
 else
-    "$APP/Contents/MacOS/Check" -translationCheck 1
+    # AppKit's restore-windows prompt after an interrupted run blocks scene connection.
+    set -- -ApplePersistenceIgnoreState YES -translationCheck 1
+    if [ "${SG_LYRICS_PROGRESSIVE_BACKING_ONLY:-0}" = 1 ]; then set -- "$@" -progressiveBackingOnly 1; fi
+    "$APP/Contents/MacOS/Check" "$@"
 fi

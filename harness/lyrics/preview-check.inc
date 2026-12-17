@@ -23,7 +23,7 @@ static void vocalChecks(UIWindow *window) {
     UIViewController *root = [UIViewController new];
     window.rootViewController = root;
     [window makeKeyAndVisible];
-    HARNESS_AWAIT(window.windowScene.activationState == UISceneActivationStateForegroundActive);
+    HARNESS_AWAIT(window.windowScene && SGViewForegroundActive(root.view));
     SGRKaraokeView *view = [[SGRKaraokeView alloc] initWithSampleLines:SGRLyricsSampleLines() length:SGRLyricsSampleLength()];
     view.frame = CGRectMake(0, 0, 360, 600);
     view.traitOverrides.displayScale = 2;
