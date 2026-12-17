@@ -91,10 +91,6 @@ static BOOL quotaExhausted(NSInteger status, NSData *data) {
     self.cancelWork = ^{ [timer invalidate]; };
 }
 - (void)backoff:(NSTimeInterval)minimum retry:(dispatch_block_t)retry {
-    if (_retries == kRetryLimit || minimum > kMaxPauseSeconds) {
-        [self stop:SGL(@"bulk.busy", @"The service is still busy. Please try again later.")];
-        return;
-    }
     _pause = MAX(minimum, (NSTimeInterval)(2U << _retries));
     _retries++;
     [self wait:_pause then:^{
@@ -123,20 +119,19 @@ static BOOL quotaExhausted(NSInteger status, NSData *data) {
                 if (!self.active) return;
                 self.cancelWork = nil;
                 if (translating && ![self settingsCurrent]) return;
-                if (quota) {
-                    [self stop:SGL(@"bulk.quota", @"Your translation quota or credit is used up. Check your provider account.")];
-                    return;
-                }
-                if (status == 401 || status == 403) {
-                    if (translating) [self stop:SGL(@"bulk.auth", @"The translator refused access. Check your API key or account.")];
-                    else [self spotifyUnavailable];
-                    return;
-                }
-                if (retry) {
+                if (quota) self->_message = SGL(@"bulk.quota", @"Your translation quota or credit is used up. Check your provider account.");
+                else if (status == 401 || status == 403) {
+                    if (!translating) { [self spotifyUnavailable]; return; }
+                    self->_message = SGL(@"bulk.auth", @"The translator refused access. Check your API key or account.");
+                } else if (retry && (self->_retries == kRetryLimit || minimum > kMaxPauseSeconds)) {
+                    self->_message = SGL(@"bulk.busy", @"The service is still busy. Please try again later.");
+                    if (!translating) { [self stop:self.message]; return; }
+                } else if (retry) {
                     [self backoff:minimum retry:^{ [self send:request translating:translating done:done]; }];
                     return;
                 }
-                done(data, status, error);
+                // Finish the provider before stopping: earlier batches may still need a durable save.
+                done(self.message ? nil : data, status, error);
             });
         });
         self.cancelWork = ^{ [task cancel]; };
@@ -247,6 +242,7 @@ static BOOL quotaExhausted(NSInteger status, NSData *data) {
         SGRTranslationChanged(self.track.trackID, self.language, nil);
         SGRBulkTranslate(self, lines, ^(BOOL success) {
             if (!self.active) return;
+            if (self.message) { [self stop:self.message]; return; }
             if (success) self->_translated++;
             else self->_failed++;
             [self advance];

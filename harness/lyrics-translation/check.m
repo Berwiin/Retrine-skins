@@ -33,20 +33,24 @@ NSURL *SGLyricsTestCacheRoot(void) {
 }
 static BOOL deviceAvailable;
 static NSArray *deviceAnswer;
+static NSArray *intelligenceProgress;
 static NSUInteger deviceCalls;
 static NSMutableArray *heldDeviceReplies;
 static NSTimeInterval titleTestClock = 100;
 NSTimeInterval SGLyricsTitleTestTime(void) { return titleTestClock; }
 @implementation SGOnDeviceTranslation
 + (BOOL)translationAvailable { return deviceAvailable; }
-+ (BOOL)appleIntelligenceAvailable:(NSString *)languageTag { return NO; }
++ (BOOL)appleIntelligenceAvailable:(NSString *)languageTag { return intelligenceProgress != nil; }
 + (void)translate:(NSArray<NSString *> *)lines to:(NSString *)tag done:(void (^)(NSArray<NSString *> *, NSString *))done {
     deviceCalls++;
     if (heldDeviceReplies) { [heldDeviceReplies addObject:[done copy]]; return; }
     NSArray *answer = deviceAnswer;
     dispatch_async(dispatch_get_main_queue(), ^{ done(answer, answer ? nil : @"Languages not installed"); });
 }
-+ (void)translateWithAppleIntelligence:(NSArray<NSString *> *)lines to:(NSString *)tag song:(NSString *)song progress:(void (^)(NSArray<NSString *> *))progress done:(void (^)(NSArray<NSString *> *, NSString *))done { done(nil, @"Not exercised"); }
++ (void)translateWithAppleIntelligence:(NSArray<NSString *> *)lines to:(NSString *)tag song:(NSString *)song progress:(void (^)(NSArray<NSString *> *))progress done:(void (^)(NSArray<NSString *> *, NSString *))done {
+    for (NSArray *rows in intelligenceProgress) progress(rows);
+    done(nil, @"Interrupted");
+}
 @end
 @implementation SGModRow
 @end
@@ -623,6 +627,7 @@ static void checkProviders(void) {
 #include "check-ai-gaps.m"
 #include "check-prompt.m"
 #include "check-gemini-guidance.m"
+#include "check-batches.m"
 
 int main(int argc, const char **argv) {
     @autoreleasepool {
@@ -645,6 +650,7 @@ int main(int argc, const char **argv) {
         }
         if (argc > 1 && strcmp(argv[1], "--auto-retry-only") == 0) { checkAutoRetry(); return 0; }
         if (argc > 1 && strcmp(argv[1], "--ai-gaps-only") == 0) { checkAIGaps(); return 0; }
+        if (argc > 1 && strcmp(argv[1], "--batches-only") == 0) { checkBatches(); return 0; }
         if (argc > 1 && strcmp(argv[1], "--prompt-only") == 0) { checkTranslationPrompt(); return 0; }
         if (argc > 1 && strcmp(argv[1], "--bing-completion-only") == 0) { checkBing(); checkBingCompletion(); return 0; }
         if (argc > 1 && strcmp(argv[1], "--kept-only") == 0) { checkKeptTranslation(); return 0; }
@@ -705,6 +711,7 @@ int main(int argc, const char **argv) {
         checkBingCompletion();
         checkAIGaps();
         checkTranslationPrompt();
+        checkBatches();
         puts("lyrics translation: all checks passed");
     }
     return 0;
