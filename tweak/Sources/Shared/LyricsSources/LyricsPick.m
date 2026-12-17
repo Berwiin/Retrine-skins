@@ -9,6 +9,7 @@
 // has the lyrics asked for again as on a first play.
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
+#import "LyricsCache.h"
 #import "Shared/Lyrics/Lyrics.h"
 
 NSNotificationName const SGLyricsSourceChosenNotification = @"spotifyglass.lyricsSourceChosen";
@@ -16,7 +17,7 @@ NSNotificationName const SGLyricsOffersDidChangeNotification = @"spotifyglass.ly
 
 // Each track's asks are kept for the menu opened on it again; the picks are kept for the replays, and what
 // Automatic puts back, which holds lines, for as many tracks as the walk keeps.
-static const NSUInteger kAskedTracks = 10, kChosenTracks = 200, kAutomaticTracks = 40;
+static SGLyricsRecency sg_askOrder = {.limit = 10}, sg_choiceOrder = {.limit = 200}, sg_automaticOrder = {.limit = 40};
 
 // Every source asked for one track.
 @interface SGLyricsOfferAsk : NSObject
@@ -42,16 +43,16 @@ static const NSUInteger kAskedTracks = 10, kChosenTracks = 200, kAutomaticTracks
 
 static NSMutableDictionary<NSString *, SGLyricsOfferAsk *> *sg_asks;
 static NSMutableDictionary<NSString *, NSString *> *sg_chosen;
-static NSMutableDictionary<NSString *, SGLyricsAutomatic *> *sg_automatic;   // the last tracks in sg_chosen
+static NSMutableDictionary<NSString *, SGLyricsAutomatic *> *sg_automatic;
 
 NSString *SGLyricsChosenSource(NSString *trackID) {
-    return trackID ? sg_chosen[trackID] : nil;
+    return trackID ? SGLyricsCacheGet(sg_chosen, &sg_choiceOrder, trackID) : nil;
 }
 
 void SGLyricsRestoreSourceChoice(NSString *trackID, NSString *key) {
     if (!sg_chosen) sg_chosen = [NSMutableDictionary dictionary];
-    if (sg_chosen.count >= kChosenTracks && !sg_chosen[trackID]) [sg_chosen removeAllObjects];
-    sg_chosen[trackID] = key;
+    NSString *evicted = SGLyricsCachePut(sg_chosen, &sg_choiceOrder, trackID, key);
+    if (evicted) SGLyricsForgetAutomaticFallback(evicted);
 }
 
 static NSDictionary<NSString *, SGLyricsResult *> *offersIn(SGLyricsOfferAsk *ask) {
@@ -99,10 +100,10 @@ static void askMissing(SGLyricsOfferAsk *ask) {
 // The track's ask, made if new, with every source missing an answer asked.
 void SGLyricsAskOffers(NSString *trackID) {
     if (!sg_asks) sg_asks = [NSMutableDictionary dictionary];
-    SGLyricsOfferAsk *ask = sg_asks[trackID];
+    SGLyricsOfferAsk *ask = SGLyricsCacheGet(sg_asks, &sg_askOrder, trackID);
     if (!ask) {
-        if (sg_asks.count >= kAskedTracks) [sg_asks removeAllObjects];
-        ask = sg_asks[trackID] = [SGLyricsOfferAsk new];
+        ask = [SGLyricsOfferAsk new];
+        SGLyricsCachePut(sg_asks, &sg_askOrder, trackID, ask);
         ask.trackID = trackID;
         ask.answers = [NSMutableDictionary dictionary];
         ask.asking = [NSMutableSet set];
@@ -111,7 +112,7 @@ void SGLyricsAskOffers(NSString *trackID) {
 }
 
 NSDictionary<NSString *, SGLyricsResult *> *SGLyricsOffersSoFar(NSString *trackID, NSArray<NSString *> **asking) {
-    SGLyricsOfferAsk *ask = trackID ? sg_asks[trackID] : nil;
+    SGLyricsOfferAsk *ask = trackID ? SGLyricsCacheGet(sg_asks, &sg_askOrder, trackID) : nil;
     if (asking) *asking = ask.asking.allObjects ?: @[];
     return ask ? offersIn(ask) : @{};
 }
@@ -135,18 +136,18 @@ static void show(NSString *trackID, NSString *credit, NSArray<SGKaraokeLine *> *
 }
 
 void SGLyricsChooseSource(NSString *trackID, NSString *key) {
-    id result = sg_asks[trackID].answers[key];
+    SGLyricsOfferAsk *ask = SGLyricsCacheGet(sg_asks, &sg_askOrder, trackID);
+    id result = ask.answers[key];
     if (![result isKindOfClass:SGLyricsResult.class]) return;
     SGLyricsResult *lyrics = result;
     if (!sg_automatic) sg_automatic = [NSMutableDictionary dictionary];
-    if (sg_automatic.count >= kAutomaticTracks && !sg_automatic[trackID]) [sg_automatic removeAllObjects];
     if (!sg_chosen[trackID]) {
         SGLyricsAutomatic *automatic = [SGLyricsAutomatic new];
         automatic.kept = SGLyricsKeptAnswer(trackID);
         automatic.credit = SGLyricsCreditFor(trackID);
         automatic.lines = SGKaraokeLinesForTrack(trackID);
-        sg_automatic[trackID] = automatic;
-    }
+        SGLyricsCachePut(sg_automatic, &sg_automaticOrder, trackID, automatic);
+    } else if (sg_automatic[trackID]) SGLyricsCacheTouch(&sg_automaticOrder, trackID);
     SGLyricsRestoreSourceChoice(trackID, key);
     SGLyricsInvalidateDelivery(trackID);
     SGLog(@"lyrics: %@ picked for %@, %lu lines", key, trackID, (unsigned long)lyrics.karaokeLines.count);
@@ -155,7 +156,7 @@ void SGLyricsChooseSource(NSString *trackID, NSString *key) {
 }
 
 void SGLyricsNoteOrderChoice(NSString *trackID, SGLyricsResult *lyrics) {
-    SGLyricsAutomatic *automatic = sg_automatic[trackID];
+    SGLyricsAutomatic *automatic = SGLyricsCacheGet(sg_automatic, &sg_automaticOrder, trackID);
     if (!automatic || automatic.kept) return;
     automatic.kept = SGLyricsSnapshot(lyrics);
     automatic.credit = lyrics.provider;
@@ -163,21 +164,21 @@ void SGLyricsNoteOrderChoice(NSString *trackID, SGLyricsResult *lyrics) {
 }
 
 void SGLyricsForgetAutomaticFallback(NSString *trackID) {
-    [sg_automatic removeObjectForKey:trackID];
+    SGLyricsCacheRemove(sg_automatic, &sg_automaticOrder, trackID);
 }
 
 void SGLyricsDropChoice(NSString *trackID, NSString *key) {
     if (!trackID || ![sg_chosen[trackID] isEqualToString:key]) return;
     SGLog(@"lyrics: %@ gave %@ nothing or is off, back to Automatic", key, trackID);
-    [sg_chosen removeObjectForKey:trackID];
-    [sg_automatic removeObjectForKey:trackID];
+    SGLyricsCacheRemove(sg_chosen, &sg_choiceOrder, trackID);
+    SGLyricsForgetAutomaticFallback(trackID);
 }
 
 void SGLyricsChooseAutomatic(NSString *trackID) {
     if (!trackID || !sg_chosen[trackID]) return;
     SGLyricsAutomatic *automatic = sg_automatic[trackID];
-    [sg_chosen removeObjectForKey:trackID];
-    [sg_automatic removeObjectForKey:trackID];
+    SGLyricsCacheRemove(sg_chosen, &sg_choiceOrder, trackID);
+    SGLyricsForgetAutomaticFallback(trackID);
     // The order's answer when it was learned, else nothing, so the next request walks the order again.
     SGLyricsInvalidateDelivery(trackID);
     // A pick is saved offline too. Cancel pending writes/reads and delete its disk entry before

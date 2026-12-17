@@ -6,6 +6,7 @@
 // no id, so for one the matcher searches by its names and length (q_track, q_artist, q_album, q_duration).
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
+#import "LyricsCache.h"
 #import "LyricsHosts.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 
@@ -28,6 +29,7 @@ static const NSUInteger kKeptTracks = 40;
 @end
 
 static NSMutableDictionary<NSString *, id> *sg_kept;
+static SGLyricsRecency sg_keptOrder = {.limit = kKeptTracks};
 static NSMutableDictionary<NSString *, SGMusixmatchLookup *> *sg_waiting;
 static NSMutableArray<void (^)(NSString *, SGLyricsRequestContext *)> *sg_tokenWaiting;
 static SGLyricsRequestContext *sg_tokenRequest;
@@ -35,8 +37,10 @@ static NSDate *sg_tokenRefused;
 static BOOL sg_tokenFailed;
 // Musixmatch's own id of a track, by Spotify's, as the lyrics call matched it; translations go by it.
 static NSMutableDictionary<NSString *, NSString *> *sg_commontracks;
+static SGLyricsRecency sg_commontrackOrder = {.limit = kKeptTracks};
 // The community translations, by track and language: those answered, and those still being asked for.
 static NSMutableDictionary<NSString *, NSDictionary *> *sg_translations;
+static SGLyricsRecency sg_translationOrder = {.limit = kKeptTracks};
 static NSMutableDictionary<NSString *, SGMusixmatchLookup *> *sg_translationsWaiting;
 
 static void setUp(void) {
@@ -292,16 +296,14 @@ static SGLyricsResult *fromCalls(NSDictionary *calls) {
 static void noteCommontrack(NSString *trackID, id commontrack) {
     if ([commontrack respondsToSelector:@selector(stringValue)]) commontrack = [commontrack stringValue];
     if (![commontrack isKindOfClass:NSString.class] || ![commontrack length] || [commontrack isEqualToString:@"0"]) return;
-    if (sg_commontracks.count >= kKeptTracks) [sg_commontracks removeAllObjects];
-    sg_commontracks[trackID] = commontrack;
+    SGLyricsCachePut(sg_commontracks, &sg_commontrackOrder, trackID, commontrack);
 }
 
 static void finish(SGLyricsRequestContext *context, NSString *trackID, SGLyricsResult *lyrics, BOOL answered) {
     SGMusixmatchLookup *lookup = sg_waiting[trackID];
     if (lookup.transport != context || context.cancelled) return;
     if (answered && !context.failed && (lyrics || context.definiteMiss || context.emptyNameSearch)) {
-        if (sg_kept.count >= kKeptTracks) [sg_kept removeAllObjects];
-        sg_kept[trackID] = lyrics ?: NSNull.null;
+        SGLyricsCachePut(sg_kept, &sg_keptOrder, trackID, lyrics ?: NSNull.null);
     }
     NSArray *waiting = [lookup.subscribers copy];
     [lookup.subscribers removeAllObjects];
@@ -368,7 +370,7 @@ static void ask(SGLyricsRequestContext *context, NSString *trackID, NSDictionary
             }
             if (emptyNameSearch) context.emptyNameSearch = ^(SGLyricsQuery *again, void (^done)(SGLyricsResult *)) {
                 // The refined name is a different search, not the cached miss for the original title.
-                if (sg_kept[again.trackID] == NSNull.null) [sg_kept removeObjectForKey:again.trackID];
+                if (sg_kept[again.trackID] == NSNull.null) SGLyricsCacheRemove(sg_kept, &sg_keptOrder, again.trackID);
                 SGMusixmatchAsk(again, done);
             };
             noteCommontrack(trackID, dig(calls, @"matcher.track.get/message/body/track/commontrack_id"));
@@ -411,7 +413,7 @@ SGLyricsAsk SGMusixmatchAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
         done(nil);
         return;
     }
-    id kept = sg_kept[trackID];
+    id kept = SGLyricsCacheGet(sg_kept, &sg_keptOrder, trackID);
     if (kept) {
         if (kept == NSNull.null) query.requestContext.definiteMiss = YES;
         done(kept == NSNull.null ? nil : kept);
@@ -560,7 +562,7 @@ static void askTranslations(SGLyricsRequestContext *context, NSString *trackID, 
             translationsIn(context, token, commontrack, codesFor(language), found, ^(NSInteger status) { ended(status, found); });
         };
         // The lyrics call has usually matched the track already; the matcher is asked only when it has not.
-        NSString *known = sg_commontracks[trackID];
+        NSString *known = SGLyricsCacheGet(sg_commontracks, &sg_commontrackOrder, trackID);
         if (known) {
             translate(known);
             return;
@@ -571,7 +573,7 @@ static void askTranslations(SGLyricsRequestContext *context, NSString *trackID, 
             if (context.cancelled) return;
             NSInteger status = integerOf(dig(message, @"header/status_code"));
             noteCommontrack(trackID, dig(message, @"body/track/commontrack_id"));
-            NSString *commontrack = status == 200 ? sg_commontracks[trackID] : nil;
+            NSString *commontrack = status == 200 ? SGLyricsCacheGet(sg_commontracks, &sg_commontrackOrder, trackID) : nil;
             if (commontrack) translate(commontrack);
             else ended(status, nil);
         });
@@ -588,7 +590,7 @@ SGLyricsRequestContext *SGMusixmatchTranslationsIn(SGLyricsRequestContext *conte
         return context;
     }
     NSString *memo = [NSString stringWithFormat:@"%@|%@", trackID, language];
-    NSDictionary *known = sg_translations[memo];
+    NSDictionary *known = SGLyricsCacheGet(sg_translations, &sg_translationOrder, memo);
     if (known) {
         done(known.count ? known : nil);
         return context;
@@ -628,8 +630,7 @@ SGLyricsRequestContext *SGMusixmatchTranslationsIn(SGLyricsRequestContext *conte
             if (sg_translationsWaiting[memo] != lookup || transport.cancelled) return;
             // Only a whole answer is kept: a page lost on the way leaves the track to be asked again.
             if (answered && transport.rateLimitUntil <= 0) {
-                if (sg_translations.count >= kKeptTracks) [sg_translations removeAllObjects];
-                sg_translations[memo] = [found copy] ?: @{};
+                SGLyricsCachePut(sg_translations, &sg_translationOrder, memo, [found copy] ?: @{});
             }
             SGLog(@"musixmatch: %lu translated lines in %@ for %@%@", (unsigned long)found.count, language, trackID,
                   answered ? @"" : @", cut short; not kept, so the next lines ask again");

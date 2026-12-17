@@ -819,7 +819,11 @@ static void checkCompletedBounds(void) {
 
 static void checkSpotifyHasCorrection(void) {
     NSDictionary *previous;
-    @synchronized (sg_spotifyHas) { previous = [sg_spotifyHas copy]; [sg_spotifyHas removeAllObjects]; }
+    NSMutableOrderedSet *previousOrder;
+    @synchronized (sg_spotifyHas) {
+        previous = [sg_spotifyHas copy]; previousOrder = sg_spotifyHasOrder.keys;
+        [sg_spotifyHas removeAllObjects]; sg_spotifyHasOrder.keys = nil;
+    }
     NSMutableArray<NSString *> *tracks = [NSMutableArray array];
     for (NSUInteger i = 0; i < 200; i++) {
         NSString *track = fixtureTrackID();
@@ -845,6 +849,7 @@ static void checkSpotifyHasCorrection(void) {
         CHECK(sg_spotifyHas.count <= 200);
         [sg_spotifyHas removeAllObjects];
         [sg_spotifyHas addEntriesFromDictionary:previous];
+        sg_spotifyHasOrder.keys = previousOrder;
     }
     puts("spotify has_lyrics: resident corrections at 200 keep the other verdicts, new tracks stay bounded");
 }
@@ -7226,6 +7231,8 @@ static void checkAlsongPins(void) {
     puts("ALSong pins: split dictionaries, migration, 500 cap, pick races/overflow, dispatch, catalog guard and cold offline restore passed");
 }
 
+#include "state-cache-check.inc"
+
 int main(void) {
     @autoreleasepool {
         NSString *line = @"<p begin=\"0\" end=\"1\"><span begin=\"0\">verse</span></p>";
@@ -7523,6 +7530,7 @@ int main(void) {
         CHECK([defaults dictionaryForKey:SGKeyLyricsPins].count == 500 && [SGLyricsPinnedID(@"500") isEqual:@123]);
         [NSNotificationCenter.defaultCenter removeObserver:observer];
         printf("pins: immediate keep, invalid choice, stale walk, unpin, stored-id lookup, failed-pin fallback, instrumental and 500 pins passed\n");
+        checkSourceCacheLRU();
     }
     return 0;
 }
