@@ -2,8 +2,9 @@
 #import "Settings/SGModPage.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "TranslationBatches.h"
+#import "TranslationMemo.h"
 
-static NSMutableDictionary *sg_done;
+static SGTranslationMemo sg_done;
 
 NSString *SGGoogleTargetLanguage(NSString *tag) {
     if (![tag isKindOfClass:NSString.class] || !tag.length || tag.length > 64) return nil;
@@ -135,10 +136,8 @@ static void startGoogle(NSString *target, NSArray<NSString *> *texts, NSMutableA
     job.transport = transport;
     job.target = target; job.texts = texts; job.out = out; job.batches = [batches mutableCopy];
     job.done = ^(NSArray *translated, NSString *problem) {
-            if (!sg_done) sg_done = [NSMutableDictionary dictionary];
-            if (sg_done.count >= 32) [sg_done removeAllObjects];
-            sg_done[memo] = @{@"texts": [texts copy], @"translations": translated};
         if (translated && !problem && memo) {
+            SGTranslationMemoSave(&sg_done, memo, @{@"texts": [texts copy], @"translations": translated});
         }
         done(translated, problem);
     };
@@ -161,8 +160,8 @@ void SGGoogleTranslateLyrics(NSString *trackID, NSArray *lines, NSString *langua
         NSArray *batches = SGLyricsTranslationBatches(send, 2000, 3500);
         if (!batches) { done(nil, unreadable()); return; }
         NSString *memo = trackID ? [NSString stringWithFormat:@"%@|%@", trackID, languageTag] : nil;
-        NSDictionary *cached = memo ? sg_done[memo] : nil;
-        if ([cached[@"texts"] isEqual:texts]) { done(cached[@"translations"], nil); return; }
+        NSArray *cached = SGTranslationMemoRead(&sg_done, memo, texts, nil, nil);
+        if (cached) { done(cached, nil); return; }
         startGoogle(target, texts, out, batches, memo, transport, done);
     });
 }

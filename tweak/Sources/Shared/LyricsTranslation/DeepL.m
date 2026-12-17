@@ -5,11 +5,12 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "TranslationBatches.h"
+#import "TranslationMemo.h"
 #import "CredentialSettings.h"
 
 // Stable Keychain service for existing keys, including deletion.
 static NSString *const kService = @"Vitrine.DeepL", *const kAccount = @"api-key";
-static NSMutableDictionary *sg_done;
+static SGTranslationMemo sg_done;
 
 #pragma mark - replies and batches
 
@@ -257,7 +258,7 @@ static NSString *storedKey(void) {
 static BOOL storeKey(NSString *key) {
     sg_credentialGeneration++;
     sg_keyAvailable = nil;
-    [sg_done removeAllObjects];
+    SGTranslationMemoClear(&sg_done);
     OSStatus status = SGStoreDeviceKey(keyQuery(), key);
     if (status != errSecSuccess) SGLog(@"deepl: the key could not be kept (%d)", (int)status);
     return status == errSecSuccess;
@@ -267,7 +268,7 @@ BOOL SGDeepLKeySet(void) { return sg_keyAvailable ? sg_keyAvailable.boolValue : 
 BOOL SGDeepLForgetKey(void) {
     sg_credentialGeneration++;
     sg_keyAvailable = nil;
-    [sg_done removeAllObjects];
+    SGTranslationMemoClear(&sg_done);
     OSStatus status = SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
                                                                 (__bridge id)kSecAttrService: kService});
     if (status != errSecSuccess && status != errSecItemNotFound) SGLog(@"deepl: the keys could not be cleared (%d)", (int)status);
@@ -331,10 +332,8 @@ static void startDeepL(NSString *key, NSString *target, NSArray<NSString *> *tex
     job.generation = sg_credentialGeneration;   // the key was read in this ask, on main
     job.key = key; job.target = target; job.texts = texts; job.out = out; job.batches = [batches mutableCopy];
     job.done = ^(NSArray *translated, NSString *problem) {
-            if (!sg_done) sg_done = [NSMutableDictionary dictionary];
-            if (sg_done.count >= 32) [sg_done removeAllObjects];
-            sg_done[memo] = @{@"texts": [texts copy], @"translations": translated};
         if (translated && !problem && memo) {
+            SGTranslationMemoSave(&sg_done, memo, @{@"texts": [texts copy], @"translations": translated});
         }
         done(translated, problem);
     };
@@ -359,8 +358,8 @@ void SGDeepLTranslateLyrics(NSString *trackID, NSArray *lines, NSString *languag
         NSArray *batches = SGLyricsTranslationBatches(texts, 50, 16000);
         if (!batches) { done(nil, SGL(@"settings.translation.deepl.error.toolong", @"The song is too long to send to DeepL.")); return; }
         NSString *memo = trackID ? [NSString stringWithFormat:@"%@|%@", trackID, languageTag] : nil;
-        NSDictionary *cached = memo ? sg_done[memo] : nil;
-        if ([cached[@"texts"] isEqual:texts]) { done(cached[@"translations"], nil); return; }
+        NSArray *cached = SGTranslationMemoRead(&sg_done, memo, texts, nil, nil);
+        if (cached) { done(cached, nil); return; }
         startDeepL(key, target, texts, batches, memo, transport, done);
     });
 }

@@ -2,6 +2,7 @@
 #import "Settings/SGModPage.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "AIServicesInternal.h"
+#import "TranslationMemo.h"
 
 NSUInteger SGLyricsAIProseOutputTokens(SGLyricsAI service) {
     switch (service) {
@@ -107,6 +108,7 @@ NSArray<NSDictionary<NSString *, NSString *> *> *SGLyricsAIModelsIn(SGLyricsAI s
 }
 
 static NSMutableDictionary<NSString *, NSArray *> *sg_modelLists;   // for the launch, by service, address and key
+static SGLyricsRecency sg_modelOrder = {.limit = 16};
 
 // A request that never reached the service says why in its NSError: an ATS refusal (the address is
 // plain HTTP and the app carries no exception for it), a host that does not resolve, no network, or
@@ -177,7 +179,7 @@ SGLyricsAIModelLoad *SGLyricsAIFetchModels(SGLyricsAI service, BOOL fresh,
         [request valueForHTTPHeaderField:@"Authorization"] ?: @"", [request valueForHTTPHeaderField:@"x-api-key"] ?: @"",
         [request valueForHTTPHeaderField:@"x-goog-api-key"] ?: @""];
     if (!sg_modelLists) sg_modelLists = [NSMutableDictionary dictionary];
-    NSArray *kept = fresh ? nil : sg_modelLists[identity];
+    NSArray *kept = fresh ? nil : SGLyricsCacheGet(sg_modelLists, &sg_modelOrder, identity);
     if (kept) { done(kept, nil); return nil; }
 
     SGLyricsAIModelLoad *load = [SGLyricsAIModelLoad new];
@@ -246,10 +248,7 @@ SGLyricsAIModelLoad *SGLyricsAIFetchModels(SGLyricsAI service, BOOL fresh,
         }
         SGLog(@"ai models: %@ %ld pages=%lu, %@", SGLyricsAIName(service), (long)lastStatus, (unsigned long)pages,
               models ? (id)@(models.count) : failure);
-        if (models) {
-            if (sg_modelLists.count >= 16) [sg_modelLists removeAllObjects];
-            sg_modelLists[identity] = models;
-        }
+        if (models) SGLyricsCachePut(sg_modelLists, &sg_modelOrder, identity, models);
         done(models, failure);
         send = nil; received = nil;
     };
@@ -515,6 +514,7 @@ void SGLyricsAIAskUsing(SGLyricsAI service, NSString *system, NSString *prompt, 
 // Main owns the memo and waiting callbacks. Disk answers match source text, so another lyrics source
 // can reuse lines without putting an answer under a different line.
 static NSMutableDictionary *sg_memo, *sg_waiting;
+static SGLyricsRecency sg_memoOrder = {.limit = SGTranslationMemoLimit};
 static NSUInteger sg_generation;
 NSNotificationName const SGLyricsAIResultDidChangeNotification = @"spotifyglass.lyricsAIResultDidChange";
 static void announceAI(NSString *track) {
@@ -522,9 +522,11 @@ static void announceAI(NSString *track) {
 }
 NSDictionary<NSString *, NSString *> *SGLyricsAIValues(NSString *kind, NSString *track, NSString *variant) {
     if (!kind || !track || !variant) return nil;
-    NSDictionary *cached = sg_memo[@[track, kind, variant]];
+    NSArray *memo = @[track, kind, variant];
+    NSDictionary *cached = sg_memo[memo];
     BOOL followsLanguage = [kind isEqual:@"pronunciation"] && [variant isEqual:@"0"];
     if (cached && (!followsLanguage || [cached[@"language"] isEqual:SGLyricsGeminiLanguage()])) {
+        SGLyricsCacheTouch(&sg_memoOrder, memo);
         NSArray *texts = cached[@"texts"], *answer = cached[@"answer"];
         NSMutableDictionary *byLine = [NSMutableDictionary dictionary];
         for (NSUInteger i = 0; i < texts.count; i++) byLine[texts[i]] = answer[i];
@@ -533,7 +535,6 @@ NSDictionary<NSString *, NSString *> *SGLyricsAIValues(NSString *kind, NSString 
     if (!sg_memo) { sg_memo = [NSMutableDictionary dictionary]; sg_waiting = [NSMutableDictionary dictionary]; }
     NSString *language = SGLyricsGeminiLanguage();
     NSUInteger generation = sg_generation;
-    NSArray *memo = @[track, kind, variant];
     NSArray *load = @[@"saved", memo, language, @(generation)];
     if (!sg_waiting[load]) {
         sg_waiting[load] = @[];
@@ -545,15 +546,14 @@ NSDictionary<NSString *, NSString *> *SGLyricsAIValues(NSString *kind, NSString 
             NSArray *texts = saved.allKeys ?: @[];
             NSMutableArray *answer = [NSMutableArray arrayWithCapacity:texts.count];
             for (NSString *text in texts) [answer addObject:saved[text]];
-            if (sg_memo.count >= 32) [sg_memo removeAllObjects];
-            sg_memo[memo] = @{@"texts": texts, @"answer": answer, @"language": language};
+            SGLyricsCachePut(sg_memo, &sg_memoOrder, memo, @{@"texts": texts, @"answer": answer, @"language": language});
             if (saved.count) announceAI(track);
         });
     }
     return nil;
 }
 
-void SGLyricsAIForgotten(void) { [sg_memo removeAllObjects]; sg_generation++; }
+void SGLyricsAIForgotten(void) { SGLyricsCacheClear(sg_memo, &sg_memoOrder); sg_generation++; }
 static void job(SGLyricsAI service, NSString *track, NSArray<SGKaraokeLine *> *lines, NSString *kind, NSString *language, NSInteger notation,
                 void (^done)(NSArray *, NSString *)) {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -565,7 +565,10 @@ static void job(SGLyricsAI service, NSString *track, NSArray<SGKaraokeLine *> *l
         if (!sg_memo) { sg_memo = [NSMutableDictionary dictionary]; sg_waiting = [NSMutableDictionary dictionary]; }
         NSDictionary *cached = sg_memo[memo];
         BOOL followsLanguage = [kind isEqual:@"pronunciation"] && notation == 0;
-        if ([cached[@"texts"] isEqual:texts] && (!followsLanguage || [cached[@"language"] isEqual:language])) { announceAI(track); done(cached[@"answer"], nil); return; }
+        if ([cached[@"texts"] isEqual:texts] && (!followsLanguage || [cached[@"language"] isEqual:language])) {
+            SGLyricsCacheTouch(&sg_memoOrder, memo);
+            announceAI(track); done(cached[@"answer"], nil); return;
+        }
         // Different line sets must never share an in-flight result merely because the track matches.
         NSUInteger generation = sg_generation;
         NSArray *waiting = @[memo, texts, @(service), language, @(generation)];
@@ -578,8 +581,7 @@ static void job(SGLyricsAI service, NSString *track, NSArray<SGKaraokeLine *> *l
         void (^finish)(NSArray *, NSString *, BOOL) = ^(NSArray *result, NSString *problem, BOOL save) {
             BOOL cancelled = !current();
             if (result && !cancelled) {
-                if (sg_memo.count >= 32) [sg_memo removeAllObjects];
-                sg_memo[memo] = @{@"texts": texts, @"answer": result, @"language": language};
+                SGLyricsCachePut(sg_memo, &sg_memoOrder, memo, @{@"texts": texts, @"answer": result, @"language": language});
                 NSMutableDictionary *byLine = [NSMutableDictionary dictionary];
                 for (NSUInteger i = 0; i < texts.count; i++) byLine[texts[i]] = result[i];
                 if (save) SGLyricsSaveAI(kind, track, variant, byLine);

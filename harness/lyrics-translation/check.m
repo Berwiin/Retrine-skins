@@ -628,6 +628,7 @@ static void checkProviders(void) {
 #include "check-prompt.m"
 #include "check-gemini-guidance.m"
 #include "check-batches.m"
+#include "check-cache.m"
 
 int main(int argc, const char **argv) {
     @autoreleasepool {
@@ -711,6 +712,7 @@ int main(int argc, const char **argv) {
         checkBingCompletion();
         checkAIGaps();
         checkTranslationPrompt();
+        checkTranslationCacheLRU();
         checkBatches();
         puts("lyrics translation: all checks passed");
     }
