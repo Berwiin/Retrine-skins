@@ -66,7 +66,26 @@ static NSNumber *releaseDateYear(id date) {
     return @([[date substringToIndex:4] integerValue]);
 }
 
-static NSDictionary *albumNotesIn(NSArray *records, NSString *artist, NSString *album, NSDictionary *edition, BOOL *conclusiveMiss) {
+static NSString *primaryGenre(id names) {
+    if (![names isKindOfClass:NSArray.class]) return nil;
+    static NSSet *generic;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        generic = [NSSet setWithArray:@[@"music", @"musica", @"música", @"musik", @"musique", @"muziek",
+            @"музыка", @"музика", @"музіка", @"muzyka", @"müzik", @"musiikki", @"μουσική",
+            @"hudba", @"zene", @"muzică", @"glazba", @"glasba", @"muzika", @"tónlist",
+            @"음악", @"音楽", @"音乐", @"音樂", @"ミュージック", @"nhạc", @"âm nhạc", @"เพลง", @"ดนตรี",
+            @"موسيقى", @"الموسيقى", @"מוזיקה", @"מוסיקה", @"संगीत", @"muzik", @"muziki"]];
+    });
+    for (id name in names) {
+        if (![name isKindOfClass:NSString.class]) continue;
+        NSString *text = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (text.length && ![generic containsObject:text.lowercaseString]) return text;
+    }
+    return nil;
+}
+
+static NSDictionary *albumMetadataIn(NSArray *records, NSString *artist, NSString *album, NSDictionary *edition, BOOL *conclusiveMiss) {
     if (conclusiveMiss) *conclusiveMiss = NO;
     NSString *artistKey = plain(artist), *editionKey = plain(album);
     NSString *identity = [NSString stringWithFormat:@"notes %@ by %@", album, artist];
@@ -121,11 +140,19 @@ static NSDictionary *albumNotesIn(NSArray *records, NSString *artist, NSString *
     if (!accepted) reason = @"short/standard editorial text missing or empty after cleanup";
     catalogDiagnostic(identity, accepted ? @"accepted" : reason,
         accepted ? @"accept: exact edition and editorial text" : [@"refuse: " stringByAppendingString:reason]);
-    return accepted ? @{@"short": shortText, @"standard": standard} : nil;
+    NSString *genre = primaryGenre(match[@"genreNames"]);
+    if (!accepted && !genre) return nil;
+    NSMutableDictionary *result = [NSMutableDictionary dictionary];
+    if (accepted) {
+        result[@"short"] = shortText;
+        result[@"standard"] = standard;
+    }
+    result[@"genre"] = genre;
+    return result;
 }
 
 NSDictionary *SGMotionAlbumNotesIn(NSArray *records, NSString *artist, NSString *album, NSDictionary *edition) {
-    return albumNotesIn(records, artist, album, edition, NULL);
+    return albumMetadataIn(records, artist, album, edition, NULL);
 }
 
 static NSString *artistFold(NSString *text) {

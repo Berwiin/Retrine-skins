@@ -178,7 +178,9 @@ static NSData *ratings(NSArray *entries) {
 }
 
 static SGSpotifyMetadataReply replyToBatch;
+static NSUInteger spotifyRequests;
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
+    spotifyRequests++;
     if (body) {
         CHECK([path isEqual:SGSpotifyExtendedMetadataPath]);
         CHECK(SGPBParse(body).count == 2);
@@ -201,6 +203,60 @@ static void answerBatch(NSNumber *rating) {
     replyToBatch(ratings(@[ratingEntry(first, 200, trackType, @[SGPBString(2, @"First")]),
                            ratingEntry(last, 200, trackType, lastFields)]), 200, nil);
     replyToBatch = nil;
+}
+
+static NotesPage *startGenreLookup(UILabel *rendered) {
+    placement = SGRAlbumNotesOff;
+    CatalogFlags = @{SGRKeyAlbumCompactMetadata:@YES, SGRKeyAlbumGenre:@YES};
+    NotesPage *page = makePage(22);
+    [page.header addObserver:page forKeyPath:@"tag" options:0 context:NULL];
+    CHECK(object_getClass(page.header) != page.header.class);
+    [page.header addSubview:rendered];
+    SGRAlbumDisplayMetadata(@[@"앨범 • 31. 1. 2025"], page.page, rendered.font, 300, ^(NSString *line) {
+        rendered.text = line;
+    });
+    showTrack(slot(page), 0, @"First", @"Components.UI.ExplicitIcon");
+    CHECK([rendered.text isEqual:@"앨범 · 2025"]);
+    return page;
+}
+
+static void checkMetadataLine(void) {
+    placement = SGRAlbumNotesOff;
+    NSArray *parts = @[@"앨범", @"•", @"2025년 1월 31일"];
+    UIFont *font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    CHECK([SGRAlbumMetadataLine(parts, nil, font, 300) isEqual:@"앨범 • 2025년 1월 31일"]);
+    NSUInteger requests = spotifyRequests, searches = CatalogSearches;
+    CatalogFlags = @{SGRKeyAlbumCompactMetadata:@YES};
+    NotesPage *local = openPage(5, cleanURI);
+    [local.footer layoutSubviews];
+    CHECK(!SGRAlbumNotesEdition(local.page).count && spotifyRequests == requests && CatalogSearches == searches);
+    for (NSArray *pair in @[
+        @[@[@"Album", @"December 3, 2022"], @"Album · 2022"],
+        @[@[@"Single • 2024"], @"Single · 2024"],
+        @[@[@"2023年", @"EP"], @"EP · 2023"],
+        @[@[@"Álbum · 4 de mayo de 2021"], @"Álbum · 2021"],
+        @[@[@"Сингл", @"2020 г."], @"Сингл · 2020"],
+        @[@[@"Đĩa đơn", @"2019"], @"Đĩa đơn · 2019"],
+        @[@[@"专辑", @"2020年1月"], @"专辑 · 2020"],
+        @[@[@"Album", @"Single", @"2022"], @"Album Single 2022"],
+        @[@[@"EP", @"2021 • 2022"], @"EP 2021 • 2022"],
+        @[@[@"5 songs", @"2022"], @"5 songs 2022"],
+        @[@[@"Album"], @"Album"]
+    ]) CHECK([SGRAlbumMetadataLine(pair[0], local.page, font, 300) isEqual:pair[1]]);
+    CatalogFlags = @{SGRKeyAlbumCompactMetadata:@YES, SGRKeyAlbumGenre:@YES};
+    NotesPage *page = makePage(22);
+    CHECK([SGRAlbumMetadataLine(parts, page.page, font, 300) isEqual:@"앨범 · 2025"]);
+    showTrack(slot(page), 0, @"First", @"Components.UI.ExplicitIcon");
+    CHECK([SGRAlbumMetadataLine(parts, page.page, font, 300) isEqual:@"Alternative · 앨범 · 2025"]);
+    CHECK([SGRAlbumMetadataLine(parts, page.page, font, 90) isEqual:@"앨범 · 2025"]);
+    CHECK(page.stack.arrangedSubviews.count == 2 && CatalogSearches == searches);
+    CatalogFlags = @{SGRKeyAlbumGenre:@YES};
+    CHECK([SGRAlbumMetadataLine(parts, page.page, font, 360) isEqual:@"Alternative · 앨범 • 2025년 1월 31일"]);
+    page.count.text = @"25 songs";
+    [page.footer layoutSubviews];
+    CHECK([SGRAlbumMetadataLine(parts, page.page, font, 360) isEqual:@"앨범 • 2025년 1월 31일"]);
+    CatalogFlags = nil;
+    placement = SGRAlbumNotesUnderTracks;
 }
 
 static void checkRatingBoundaries(void) {
@@ -294,9 +350,18 @@ static void checkBeforeScrolling(void) {
     NotesPage *off = openPage(26, cleanURI);
     CHECK(!SGRAlbumNotesEdition(off.page).count);
     placement = SGRAlbumNotesUnderPlay;
-    NotesPage *page = openPage(26, cleanURI);
+    CatalogFlags = @{SGRKeyAlbumCompactMetadata:@YES};
+    NotesPage *page = openPage(26, nil);
+    UILabel *metadata = (UILabel *)SGRFindByIdentifier(page.header, @"Components.UI.MetadataRow", NULL);
+    metadata.text = @"Album";
+    SGRAlbumNotesUpdate(page.header, page.page, @"Fixture Echo", @"Signals", cleanURI);
+    CHECK([SGRAlbumMetadataLine(@[metadata.text], page.page, nil, 300) isEqual:@"Album"]);
     answerBatch(nil);
     CatalogWait(^BOOL { return page.stack.arrangedSubviews.count == 3; });
+    CHECK([SGRAlbumNotesEdition(page.page)[@"releaseYear"] isEqual:@2025]);
+    CHECK([SGRAlbumMetadataLine(@[metadata.text], page.page, nil, 300) isEqual:@"Album"]);
+    CHECK([SGRAlbumMetadataLine(@[@"Album • May 3, 2024"], page.page, nil, 300) isEqual:@"Album · 2024"]);
+    CatalogFlags = nil;
     SGRAlbumNoteView *note = (SGRAlbumNoteView *)page.stack.arrangedSubviews[1];
     CHECK([note.notes[@"short"] isEqual:@"The clean alternate."]);
     UILabel *label = note.subviews.firstObject;
@@ -438,6 +503,12 @@ int main(int argc, const char **argv) {
         NSDictionary *deluxe = @{@"trackCount": @26, @"releaseYear": @2025, @"explicit": @YES};
         NSDictionary *notes = SGMotionAlbumNotesIn(records, @"Fixture Echo", @"Signals", edition);
         CHECK([notes[@"short"] isEqual:@"Bright & spare.\n\nA second paragraph."]);
+        NSMutableDictionary *genreOnly = [records[0][@"attributes"] mutableCopy];
+        [genreOnly removeObjectForKey:@"editorialNotes"];
+        NSArray *noNotes = @[@{@"attributes":genreOnly}];
+        CHECK([SGMotionAlbumNotesIn(noNotes, @"Fixture Echo", @"Signals", edition)[@"genre"] isEqual:@"Alternative"]);
+        genreOnly[@"genreNames"] = @[@" Music ", @"Musique", @"Música", @"音楽", @"音乐", @"음악", @"Музыка", @"Nhạc"];
+        CHECK(!SGMotionAlbumNotesIn(noNotes, @"Fixture Echo", @"Signals", edition));
         CHECK([notes[@"standard"] isEqual:@"A full account of the record.\n\n“Signals” — in detail.\n\nAnother line."]);
         CHECK([SGMotionAlbumNotesIn(records, @"Fixture Echo", @"Signals (Deluxe)", deluxe)[@"short"] isEqual:@"The expanded edition."]);
         CHECK(SGMotionAlbumNotesIn(records, @"Fixture Echo", @"Signals (Remastered)", edition) == nil);
@@ -466,6 +537,8 @@ int main(int argc, const char **argv) {
         placement = 1;
 
         __block NSUInteger done = 0;
+        UILabel *rendered = [UILabel new];
+        NotesPage *genrePage = startGenreLookup(rendered);
         // Only Deluxe has a unique title. The two plain Signals releases cannot be
         // distinguished by the presence of motion, but their notes have edition facts.
         SGMotionAlbumCover(@"Fixture Echo", @"Signals (Deluxe)", 720, ^(NSURL *file) {
@@ -474,7 +547,14 @@ int main(int argc, const char **argv) {
         SGMotionAlbumNotes(@"Fixture Echo", @"Signals", edition, ^(NSDictionary *value) {
             CHECK([value[@"short"] isEqual:@"Bright & spare.\n\nA second paragraph."]); done++;
         });
-        CatalogWait(^BOOL { return done == 2; });
+        CatalogWait(^BOOL { return done == 2 && [rendered.text isEqual:@"Alternative · 앨범 · 2025"]; });
+        genrePage.count.text = @"25 songs";
+        [genrePage.footer layoutSubviews];
+        CHECK([rendered.text isEqual:@"앨범 · 2025"]);
+        [genrePage.header removeObserver:genrePage forKeyPath:@"tag"];
+        CatalogFlags = nil;
+        placement = SGRAlbumNotesUnderTracks;
+        puts("album metadata: KVO header received uncached genre and invalidation without a layout pass");
         CHECK(CatalogSearches == 1);
         __block BOOL ambiguous = NO;
         SGMotionAlbumCover(@"Fixture Echo", @"Signals", 720, ^(NSURL *file) {
@@ -485,6 +565,7 @@ int main(int argc, const char **argv) {
             CHECK([value[@"short"] isEqual:@"The expanded edition."]); done++;
         });
         CHECK(done == 3 && CatalogSearches == 1);
+        checkMetadataLine();
         checkRatingBoundaries();
         checkIndexRowCoverage();
         checkRetainedAlbum();

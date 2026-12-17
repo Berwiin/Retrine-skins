@@ -367,10 +367,11 @@
 "settings.album.animated_covers.subtitle" = "Вверху страницы альбома, если есть, около 5 МБ каждая";
 "settings.album.animated_covers.title" = "Анимированные обложки";
 "settings.album.apple_music.header" = "Apple Music";
-"settings.album.apple_music.note" = "В Apple Music отправляется только название альбома. В режиме энергосбережения обложка не анимируется.";
+"settings.album.apple_music.note" = "В Apple Music отправляются имя исполнителя и название альбома. В режиме энергосбережения обложка не анимируется.";
 "settings.album.artist_picture.subtitle" = "Показывать фото исполнителей рядом с их именами.";
 "settings.album.artist_picture.title" = "Фото исполнителя";
 "settings.album.artwork_background.title" = "Фон обложки";
+"settings.album.compact_metadata" = "Краткие сведения об альбоме";
 "settings.album.cover.header" = "Обложка";
 "settings.album.cover_choice.action" = "Выбрать обложку";
 "settings.album.cover_choice.automatic" = "Автоматически";
@@ -393,6 +394,7 @@
 "settings.album.cover_choice.unsupported" = "Выберите изображение или видео.";
 "settings.album.cover_layout" = "Макет обложки";
 "settings.album.cover_viewer.cover" = "Обложка альбома";
+"settings.album.genre" = "Жанр альбома";
 "settings.album.header" = "Шапка";
 "settings.album.hide.add_to_library.title" = "Добавить в медиатеку";
 "settings.album.hide.concerts.title" = "Концерты";

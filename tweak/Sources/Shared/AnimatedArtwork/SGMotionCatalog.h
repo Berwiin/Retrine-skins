@@ -12,8 +12,8 @@ void SGMotionPageDetail(NSString *artist, NSString *album, NSURL *address, CGFlo
 void SGMotionPageStill(NSString *artist, NSString *album, NSString *uri, SGMotionIdentifierOutcome outcome, CGFloat pixels,
                        void (^done)(UIImage *image, UIColor *background));
 
-// Main queue. Only an unambiguous, exact artist AND edition match supplies notes.
-// The dictionary contains plain-text "short" and "standard", or is nil.
+// Main queue. Only an unambiguous, exact artist AND edition match supplies metadata.
+// Optional plain-text fields: "short" and "standard" together, "genre" independently.
 // Edition evidence keys: trackCount, releaseYear, explicit (NSNumber, absent
 // when unknown). Count, year and the page-established explicit flag are all
 // required and must agree. Unknown rating never authorizes a note.

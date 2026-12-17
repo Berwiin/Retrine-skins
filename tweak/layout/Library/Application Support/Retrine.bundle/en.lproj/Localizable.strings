@@ -372,10 +372,11 @@
 "settings.album.animated_covers.subtitle" = "At the top of an album that has one, about 5 MB each";
 "settings.album.animated_covers.title" = "Animated covers";
 "settings.album.apple_music.header" = "Apple Music";
-"settings.album.apple_music.note" = "Only the album's name is sent to Apple Music. A cover stays still in Low Power Mode.";
+"settings.album.apple_music.note" = "The artist's name and album title are sent to Apple Music. A cover stays still in Low Power Mode.";
 "settings.album.artist_picture.subtitle" = "Shows the artists' pictures beside their names.";
 "settings.album.artist_picture.title" = "Artist picture";
 "settings.album.artwork_background.title" = "Artwork background";
+"settings.album.compact_metadata" = "Compact album metadata";
 "settings.album.cover.header" = "Cover";
 "settings.album.cover_choice.action" = "Choose cover";
 "settings.album.cover_choice.automatic" = "Automatic";
@@ -398,6 +399,7 @@
 "settings.album.cover_choice.unsupported" = "Choose a picture or a video.";
 "settings.album.cover_layout" = "Cover layout";
 "settings.album.cover_viewer.cover" = "Album cover";
+"settings.album.genre" = "Album genre";
 "settings.album.header" = "Header";
 "settings.album.hide.add_to_library.title" = "Add to library";
 "settings.album.hide.concerts.title" = "Concerts";

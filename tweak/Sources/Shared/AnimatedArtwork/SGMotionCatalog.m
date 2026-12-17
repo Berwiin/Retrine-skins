@@ -426,9 +426,9 @@ void SGMotionAlbumNotes(NSString *artist, NSString *album, NSDictionary *edition
     albumRecordsInStorefront(storefront, artist, album, ^(NSArray *records) {
         if (generation != sg_generation || !records) { done(nil); return; }
         BOOL conclusiveMiss = NO;
-        NSDictionary *notes = albumNotesIn(records, artist, album, edition, &conclusiveMiss);
-        if (notes || !conclusiveMiss || [storefront isEqualToString:@"us"]) {
-            done(notes);
+        NSDictionary *metadata = albumMetadataIn(records, artist, album, edition, &conclusiveMiss);
+        if (metadata || !conclusiveMiss || [storefront isEqualToString:@"us"]) {
+            done(metadata);
             return;
         }
         albumRecordsInStorefront(@"us", artist, album, ^(NSArray *usRecords) {

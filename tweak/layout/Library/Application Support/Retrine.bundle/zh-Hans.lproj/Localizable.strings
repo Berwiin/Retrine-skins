@@ -367,10 +367,11 @@
 "settings.album.animated_covers.subtitle" = "若专辑有动态封面，在专辑页顶部显示，每张约 5 MB";
 "settings.album.animated_covers.title" = "动态封面";
 "settings.album.apple_music.header" = "Apple Music";
-"settings.album.apple_music.note" = "仅将专辑名称发送给 Apple Music。低电量模式下封面保持静止。";
+"settings.album.apple_music.note" = "艺人姓名和专辑名称会发送给 Apple Music。低电量模式下封面保持静止。";
 "settings.album.artist_picture.subtitle" = "在艺人姓名旁显示艺人照片。";
 "settings.album.artist_picture.title" = "艺人照片";
 "settings.album.artwork_background.title" = "封面背景";
+"settings.album.compact_metadata" = "精简专辑信息";
 "settings.album.cover.header" = "封面";
 "settings.album.cover_choice.action" = "选择封面";
 "settings.album.cover_choice.automatic" = "自动";
@@ -393,6 +394,7 @@
 "settings.album.cover_choice.unsupported" = "请选择图片或视频。";
 "settings.album.cover_layout" = "封面布局";
 "settings.album.cover_viewer.cover" = "专辑封面";
+"settings.album.genre" = "专辑流派";
 "settings.album.header" = "页头";
 "settings.album.hide.add_to_library.title" = "添加到音乐库";
 "settings.album.hide.concerts.title" = "演唱会";

@@ -109,6 +109,8 @@ SGRAlbumNotesPlace SGRAlbumNotesWhere(void) {
 @property (nonatomic, weak) UIView *header;
 @property (nonatomic, weak) UIView *page;
 @property (nonatomic, copy) NSDictionary *edition;
+@property (nonatomic, copy) NSString *genre;
+@property (nonatomic, copy) dispatch_block_t redrawMetadata;
 @property (nonatomic, strong) NSMutableDictionary<NSIndexPath *, NSDictionary *> *tracks;
 @property (nonatomic) NSUInteger explicitTracks;
 @property (nonatomic, strong) NSNumber *trackCount, *releaseYear;
@@ -166,21 +168,93 @@ static void placeUnderPlay(UIView *header, SGRAlbumNotesState *state) {
     noteDiagnostic(state, @"header-no-stack", @"display deferred: Under Play has no header stack");
 }
 
-static NSNumber *yearInHeader(UIView *header) {
-    UIView *metadata = SGRFindByIdentifier(header, @"Components.UI.MetadataRow", NULL);
-    __block NSNumber *year = nil;
-    __block BOOL conflictingYears = NO;
-    NSRegularExpression *years = [NSRegularExpression regularExpressionWithPattern:@"(?<![0-9])[0-9]{4}(?![0-9])" options:0 error:nil];
-    SGForEachView(metadata, ^(UIView *view) {
-        if (![view isKindOfClass:UILabel.class]) return;
-        NSString *text = ((UILabel *)view).text ?: @"";
+static NSNumber *metadataYear(NSArray<NSString *> *parts, BOOL *conflict) {
+    NSNumber *year = nil;
+    static NSRegularExpression *years;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        years = [NSRegularExpression regularExpressionWithPattern:@"(?<![0-9])[0-9]{4}(?![0-9])" options:0 error:nil];
+    });
+    for (NSString *text in parts) {
         for (NSTextCheckingResult *match in [years matchesInString:text options:0 range:NSMakeRange(0, text.length)]) {
             NSNumber *found = @([[text substringWithRange:match.range] integerValue]);
-            if (year && ![year isEqual:found]) conflictingYears = YES;
+            if (year && ![year isEqual:found]) {
+                if (conflict) *conflict = YES;
+                return nil;
+            }
             year = found;
         }
+    }
+    return year;
+}
+
+static NSNumber *yearInHeader(UIView *header) {
+    UIView *metadata = SGRFindByIdentifier(header, @"Components.UI.MetadataRow", NULL);
+    NSMutableArray *parts = [NSMutableArray array];
+    SGForEachView(metadata, ^(UIView *view) {
+        if ([view isKindOfClass:UILabel.class] && ((UILabel *)view).text) [parts addObject:((UILabel *)view).text];
     });
-    return conflictingYears ? nil : year;
+    return metadataYear(parts, NULL);
+}
+
+static NSString *releaseType(NSArray<NSString *> *parts) {
+    static NSRegularExpression *types;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        types = [NSRegularExpression regularExpressionWithPattern:
+            @"(?:^|[•·‧])\\s*(album|álbum|single|ep|compilation|recopilatorio|sencillo|singolo|"
+             "앨범|싱글|컴필레이션|专辑|專輯|单曲|單曲|合辑|合輯|迷你专辑|迷你專輯|альбом|сингл|сборник|"
+             "мини-альбом|đĩa đơn|tuyển tập|アルバム|シングル)(?=\\s*(?:$|[•·‧]|[0-9]))"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+    });
+    NSString *type = nil;
+    for (NSString *part in parts) {
+        for (NSTextCheckingResult *match in [types matchesInString:part options:0 range:NSMakeRange(0, part.length)]) {
+            if (type) return nil;
+            type = [part substringWithRange:[match rangeAtIndex:1]];
+        }
+    }
+    return type;
+}
+
+NSString *SGRAlbumMetadataLine(NSArray<NSString *> *parts, UIView *page, UIFont *font, CGFloat width) {
+    if (!parts.count) return nil;
+    NSString *line = [parts componentsJoinedByString:@" "];
+    SGRAlbumNotesState *state = objc_getAssociatedObject(page, &kNotesKey);
+    BOOL compact = SGFlag(SGRKeyAlbumCompactMetadata, NO);
+    NSString *genre = SGFlag(SGRKeyAlbumGenre, NO) ? state.genre : nil;
+    if (!compact && !genre) return line;
+    BOOL conflict = NO;
+    NSNumber *year = metadataYear(parts, &conflict);
+    if (conflict) return line;
+    NSString *type = compact && year.integerValue > 0 ? releaseType(parts) : nil;
+    if (type) line = [NSString stringWithFormat:@"%@ · %@", type, year];
+    if (!genre || !font) return line;
+    NSString *candidate = [NSString stringWithFormat:@"%@ · %@", genre, line];
+    if ([candidate rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location != NSNotFound) return line;
+    NSDictionary *attributes = @{NSFontAttributeName:font};
+    CGSize size = [candidate sizeWithAttributes:attributes];
+    return ceil(size.width) <= width && ceil(size.height) == ceil([line sizeWithAttributes:attributes].height) ? candidate : line;
+}
+
+void SGRAlbumDisplayMetadata(NSArray<NSString *> *parts, UIView *page, UIFont *font, CGFloat width,
+                             void (^display)(NSString *line)) {
+    SGRAlbumNotesState *state = objc_getAssociatedObject(page, &kNotesKey);
+    if (state && font && SGFlag(SGRKeyAlbumGenre, NO)) {
+        __weak UIView *weakPage = page;
+        state.redrawMetadata = ^{
+            display(SGRAlbumMetadataLine(parts, weakPage, font, width));
+        };
+        state.redrawMetadata();
+    } else {
+        display(SGRAlbumMetadataLine(parts, page, font, width));
+    }
+}
+
+static void setGenre(SGRAlbumNotesState *state, NSString *genre) {
+    if (state.genre == genre || [state.genre isEqual:genre]) return;
+    state.genre = genre;
+    if (state.redrawMetadata) state.redrawMetadata();
 }
 
 static NSNumber *countInText(NSString *consumption) {
@@ -232,6 +306,7 @@ static BOOL updateEdition(SGRAlbumNotesState *state) {
 
 static void clearNote(UIView *page, SGRAlbumNotesState *state) {
     state.generation++;
+    setGenre(state, nil);
     BOOL hadNote = state.view.notes != nil;
     state.view.notes = nil;
     [state.view removeFromSuperview];
@@ -253,9 +328,13 @@ static void disableNotes(UIView *page) {
     clearNote(page, state);
 }
 
+static BOOL needsEdition(void) {
+    return SGRAlbumNotesWhere() != SGRAlbumNotesOff || SGFlag(SGRKeyAlbumGenre, NO);
+}
+
 static BOOL acceptsResults(SGRAlbumNotesState *state) {
     if (!state.page) return NO;
-    if (SGRAlbumNotesWhere() != SGRAlbumNotesOff) return YES;
+    if (needsEdition()) return YES;
     disableNotes(state.page);
     return NO;
 }
@@ -263,7 +342,7 @@ static BOOL acceptsResults(SGRAlbumNotesState *state) {
 static void refreshNote(UIView *page, SGRAlbumNotesState *state) {
     clearNote(page, state);
     NSUInteger generation = state.generation;
-    if (SGRAlbumNotesWhere() == SGRAlbumNotesOff) return;
+    if (!needsEdition()) return;
     NSString *reason = !state.identity.length ? @"missing identity" : !state.edition[@"trackCount"] ? @"missing or conflicting Spotify trackCount" :
         !state.edition[@"releaseYear"] ? @"missing or conflicting Spotify releaseYear" : !state.edition[@"explicit"] ? @"unknown Spotify rating" : nil;
     if (reason) {
@@ -273,18 +352,20 @@ static void refreshNote(UIView *page, SGRAlbumNotesState *state) {
     noteDiagnostic(state, @"catalog-request", @"page evidence ready; requesting shared catalog record (independent of cached motion cover)");
     __weak UIView *weakPage = page;
     __weak SGRAlbumNotesState *weakState = state;
-    SGMotionAlbumNotes(state.artist, state.album, state.edition, ^(NSDictionary *notes) {
+    SGMotionAlbumNotes(state.artist, state.album, state.edition, ^(NSDictionary *metadata) {
         SGRAlbumNotesState *current = weakState;
         if (!weakPage || !acceptsResults(current)) return;
         if (current.generation != generation) {
             noteDiagnostic(current, @"stale-result", @"discard: stale catalog result");
             return;
         }
+        setGenre(current, metadata[@"genre"]);
+        NSDictionary *notes = metadata[@"short"] ? metadata : nil;
         noteDiagnostic(current, notes ? @"accepted" : @"catalog-refused",
             notes ? @"accept: note ready" : @"refuse: catalog supplied no eligible note (see catalog diagnostic)");
         current.view.notes = notes;
         placeUnderPlay(current.header, current);
-        if (notes) SGRAlbumNotesChanged(weakPage);
+        if (notes && SGRAlbumNotesWhere() != SGRAlbumNotesOff) SGRAlbumNotesChanged(weakPage);
     });
 }
 
@@ -393,11 +474,12 @@ NSDictionary *SGRAlbumNotesEdition(UIView *page) {
 void SGRAlbumNotesUpdate(UIView *header, UIView *page, NSString *artist, NSString *album, NSString *albumURI) {
     if (!page) return;
     SGRAlbumNotesPlace place = SGRAlbumNotesWhere();
-    if (place == SGRAlbumNotesOff) {
+    if (!needsEdition()) {
         disableNotes(page);
         return;
     }
     SGRAlbumNotesState *state = stateOf(page);
+    state.redrawMetadata = nil;
     BOOL moved = state.place != place && state.view.notes != nil;
     state.place = place;
     NSString *identity = artist.length && album.length ? [NSString stringWithFormat:@"%@\n%@\n%@", artist, album, albumURI ?: @""] : @"";
@@ -442,7 +524,7 @@ void SGRAlbumNotesUpdate(UIView *header, UIView *page, NSString *artist, NSStrin
 }
 
 void SGRAlbumNotesObserveCell(UICollectionViewCell *cell) {
-    if (SGRAlbumNotesWhere() == SGRAlbumNotesOff) return;
+    if (!needsEdition()) return;
     UIView *page = SGRAlbumPageOf(cell);
     if (!page) return;
     UIView *content = cell.contentView.subviews.firstObject;
