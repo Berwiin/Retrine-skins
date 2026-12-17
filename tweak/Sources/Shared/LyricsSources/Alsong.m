@@ -246,16 +246,16 @@ static NSArray<NSDictionary *> *alsongRows(NSString *lrc) {
         options:NSRegularExpressionSearch | NSCaseInsensitiveSearch range:NSMakeRange(0, lrc.length)];
     NSArray<NSString *> *rows = [body componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet];
     if (rows.count > kAlsongMaxInputRows) return nil;
+    NSInteger offsetMs = SGLyricsLRCOffsetMs(rows);
     NSMutableDictionary<NSNumber *, NSMutableArray<NSString *> *> *byStamp = [NSMutableDictionary dictionary];
     NSUInteger totalStamps = 0, expandedEntries = 0, expandedChars = 0;
     for (NSString *row in rows) {
         NSArray<NSTextCheckingResult *> *stamps = [SGLyricsLRCStamp() matchesInString:row options:0 range:NSMakeRange(0, row.length)];
         // Only the stamps a line opens with are its own; one further in is part of the words.
         NSUInteger end = 0;
-        while (end < row.length && [NSCharacterSet.whitespaceCharacterSet characterIsMember:[row characterAtIndex:end]]) end++;
         NSMutableArray<NSNumber *> *at = [NSMutableArray array];
         for (NSTextCheckingResult *stamp in stamps) {
-            if (stamp.range.location != end) break;
+            if (!SGLyricsLRCContinuesPrefix(row, end, stamp)) break;
             end = NSMaxRange(stamp.range);
             if (++totalStamps > kAlsongMaxExpandedEntries) return nil;
             NSInteger ms = SGLyricsLRCStampMs(row, stamp);
@@ -281,8 +281,11 @@ static NSArray<NSDictionary *> *alsongRows(NSString *lrc) {
         }
     }
     NSMutableArray *sorted = [NSMutableArray arrayWithCapacity:byStamp.count];
-    for (NSNumber *at in [byStamp.allKeys sortedArrayUsingSelector:@selector(compare:)])
-        [sorted addObject:@{@"at": at, @"texts": byStamp[at]}];
+    for (NSNumber *at in [byStamp.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+        NSInteger start = MAX(0, at.integerValue - offsetMs);
+        if (start > SGKaraokeMaxTimeMs) return nil;
+        [sorted addObject:@{@"at": @(start), @"texts": byStamp[at]}];
+    }
     return sorted;
 }
 
@@ -290,23 +293,22 @@ SGLyricsResult *SGAlsongResult(NSString *lrc) {
     NSArray<NSDictionary *> *rows = alsongRows(lrc);
     if (!rows.count) return nil;
     NSMutableArray *starts = [NSMutableArray array], *texts = [NSMutableArray array];
-    NSMutableDictionary<NSNumber *, NSArray<NSString *> *> *extras = [NSMutableDictionary dictionary];
-    BOOL sung = NO;
+    // Distinct stacks can land on zero together. Pair by sung row, not adjusted time.
+    NSMutableArray<NSArray<NSString *> *> *sung = [NSMutableArray array];
     for (NSDictionary *row in rows) {
         NSArray<NSString *> *said = row[@"texts"];
         [starts addObject:row[@"at"]];
         [texts addObject:said.firstObject ?: @""];
-        sung |= said.count > 0;
-        if (said.count > 1) extras[row[@"at"]] = [said subarrayWithRange:NSMakeRange(1, said.count - 1)];
+        if (said.count && ![said.firstObject isEqual:@"♪"]) [sung addObject:said];
     }
-    if (!sung) return nil;
     NSArray<SGKaraokeLine *> *lines = SGKaraokeEstimatedLines(starts, texts);
-    for (SGKaraokeLine *line in lines) {
-        NSArray<NSString *> *more = extras[@(line.start)];
-        if (!more.count) continue;
+    for (NSUInteger i = 0; i < lines.count; i++) {
+        SGKaraokeLine *line = lines[i];
+        NSArray<NSString *> *stack = sung[i];
+        if (stack.count < 2) continue;
         // Original, pronunciation, translation; a sheet with only two lines translates.
-        if (more.count >= 2) line.pronunciation = SGLyricsPronunciation(nil, more[0], line);
-        line.translation = more.lastObject;
+        if (stack.count >= 3) line.pronunciation = SGLyricsPronunciation(nil, stack[1], line);
+        line.translation = stack.lastObject;
         line.translationLanguage = @"ko";
     }
     return SGLyricsResultWithLines(lines, @"ALSong");

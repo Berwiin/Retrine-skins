@@ -503,6 +503,28 @@ static inline NSInteger SGLyricsLRCStampMs(NSString *row, NSTextCheckingResult *
     return (minutes * 60 + seconds) * 1000 + fraction;
 }
 
+static inline BOOL SGLyricsLRCContinuesPrefix(NSString *row, NSUInteger end, NSTextCheckingResult *stamp) {
+    while (end < stamp.range.location && [NSCharacterSet.whitespaceCharacterSet characterIsMember:[row characterAtIndex:end]]) end++;
+    return end == stamp.range.location;
+}
+
+// A positive LRC offset advances the whole sheet, including breaks.
+static inline NSInteger SGLyricsLRCOffsetMs(NSArray<NSString *> *rows) {
+    static NSRegularExpression *tag;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        tag = [NSRegularExpression regularExpressionWithPattern:@"^\\s*\\[offset:\\s*([+-]?[0-9]+)\\s*\\]\\s*$"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+    });
+    for (NSString *row in rows.reverseObjectEnumerator) {
+        NSTextCheckingResult *match = [tag firstMatchInString:row options:0 range:NSMakeRange(0, row.length)];
+        if (!match) continue;
+        NSInteger ms = [row substringWithRange:[match rangeAtIndex:1]].integerValue;
+        if (ms >= -SGKaraokeMaxTimeMs && ms <= SGKaraokeMaxTimeMs) return ms;
+    }
+    return 0;
+}
+
 // Every color-lyrics request carries this before the track it asks for.
 #define SGLyricsColorLyricsPath @"/color-lyrics/v2/track/"
 // The track a color-lyrics URL asks for, out of its path alone: the segment after the first

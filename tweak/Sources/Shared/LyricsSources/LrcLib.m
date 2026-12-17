@@ -67,13 +67,16 @@ static NSArray<SGKaraokeLine *> *linesFromLRC(NSString *lrc, BOOL strict) {
     NSRegularExpression *stamp = SGLyricsLRCStamp();
     NSMutableArray<NSDictionary *> *stamped = [NSMutableArray array];
     BOOL hasText = NO;
-    for (NSString *row in [lrc componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+    NSArray<NSString *> *rows = [lrc componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet];
+    NSInteger offsetMs = SGLyricsLRCOffsetMs(rows);
+    for (NSString *raw in rows) {
+        NSString *row = [raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
         NSArray<NSTextCheckingResult *> *found = [stamp matchesInString:row options:0 range:NSMakeRange(0, row.length)];
         // Only the stamps a line opens with are its own; one further in is part of the words.
         NSUInteger end = 0;
         NSMutableArray<NSNumber *> *at = [NSMutableArray array];
         for (NSTextCheckingResult *match in found) {
-            if (match.range.location != end) break;
+            if (!SGLyricsLRCContinuesPrefix(row, end, match)) break;
             if (strict && [[row substringWithRange:[match rangeAtIndex:2]] integerValue] >= 60) return nil;
             end = NSMaxRange(match.range);
             if (stamped.count + at.count >= kMostTimedRows) return nil;
@@ -102,7 +105,9 @@ static NSArray<SGKaraokeLine *> *linesFromLRC(NSString *lrc, BOOL strict) {
     NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
     NSMutableArray<NSString *> *texts = [NSMutableArray array];
     for (NSDictionary *row in stamped) {
-        [starts addObject:row[@"ms"]];
+        NSInteger start = MAX(0, [row[@"ms"] integerValue] - offsetMs);
+        if (start > SGKaraokeMaxTimeMs) return nil;
+        [starts addObject:@(start)];
         [texts addObject:row[@"text"]];
     }
     return SGKaraokeEstimatedLines(starts, texts);

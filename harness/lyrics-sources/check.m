@@ -352,8 +352,8 @@ static void checkQQWordsAndArtists(void) {
         [NSString stringWithFormat:@"[by:%@]", padding]];
     CHECK(SGQQMusicResult(qqPayload(atLimit, YES)).karaokeLines[0].words[0].end == 120);
     CHECK(!SGQQMusicResult(qqPayload([atLimit stringByAppendingString:@" "], YES)));
-    SGLyricsResult *lrc = SGQQMusicResult(qqPayload(@"[00:01.234]plain\n[00:03.456]next", NO));
-    CHECK(lrc.synced && !lrc.wordTimed && lrc.karaokeLines[0].start == 1234 && lrc.karaokeLines[1].start == 3456);
+    SGLyricsResult *lrc = SGQQMusicResult(qqPayload(@"[offset:-125]\n[00:01.234]plain\n[00:03.456]next", NO));
+    CHECK(lrc.synced && !lrc.wordTimed && lrc.karaokeLines[0].start == 1359 && lrc.karaokeLines[1].start == 3581);
     CHECK(lrc.karaokeLines[0].timing != SGKaraokeTimingWords);
     CHECK(!SGLyricsSameArtist(@"MIURA", @"IU") && !SGLyricsSameArtist(@"IU", @"MIURA"));
     CHECK(SGLyricsSameArtist(@"IU", @"IU"));
@@ -948,6 +948,21 @@ static void checkDeezerKeychain(void) {
     puts("Deezer credentials: present/absent reads cached until credential invalidation");
 }
 
+static void checkLRCTiming(void) {
+    SGLyricsResult *record = SGLrcLibRecordResult(@{@"syncedLyrics":
+        @"[00:03.007][00:00.12]Meet at [01:23]\r\n[00:01.50]Next\r\n[OFFSET: +250]"});
+    CHECK([[record.karaokeLines valueForKey:@"start"] isEqual:(@[@0, @1250, @2757])]);
+    CHECK([SGKaraokeLineText(record.karaokeLines[2]) isEqual:@"Meet at [01:23]"]);
+
+    SGLyricsResult *strict = SGLyricsStrictLRCResult(
+        @"[offset:-37]\n[00:01:02] [01:02.003]<00:01.02>Hi<00:01.50>");
+    CHECK([[strict.karaokeLines valueForKey:@"start"] isEqual:(@[@1057, @62040])]);
+    CHECK([SGKaraokeLineText(strict.karaokeLines[1]) isEqual:@"Hi"]);
+    CHECK(!SGLyricsStrictLRCResult(@"[offset:+300]\n[00:01][00:60]Hi"));
+    CHECK(!SGLyricsStrictLRCResult(@"[offset:-300]\n[00:01]<00:60>Hi"));
+    CHECK(SGLyricsLRCResult(@"[offset:250ms]\n[00:01]Hi").karaokeLines.firstObject.start == 1000);
+}
+
 static void checkMalformedTiming(void) {
     // The unpacked 100k-piece sheet is below KuGou's 1 MiB input bound.
     for (NSNumber *size in @[@25000, @100000]) {
@@ -987,7 +1002,6 @@ static void checkMalformedTiming(void) {
     for (NSUInteger i = 0; i < 20000; i++) [repeated appendString:@"[00:00]"];
     [repeated appendString:@"Hi"];
     CHECK(!SGLyricsLRCResult(repeated));
-    CHECK(SGLyricsLRCResult(@"[00:01][00:02]Hi").karaokeLines.count == 2);
     // The one stamp and its conversion to milliseconds the two LRC parsers share (LyricsSources.h): a
     // fraction of no digit, of one (tenths), of two (hundredths) and of three (thousandths).
     for (NSArray *each in @[@[@"[01:02]", @62000], @[@"[01:02.3]", @62300], @[@"[01:02.35]", @62350],
@@ -1221,6 +1235,11 @@ static void checkAlsong(void) {
     CHECK([SGKaraokeLineText(bare.karaokeLines[1]) isEqualToString:@"Meet at [01:23] tonight"] && bare.karaokeLines[1].start == 5000);
     CHECK(!SGAlsongResult(@"plain untimed text") && !SGAlsongResult(@""));
 
+    SGLyricsResult *shifted = SGAlsongResult(@"[offset:+250]<br>[00:00.10]One<br>[00:00.15]♪<br>"
+        "[00:00.20] [00:02.003]Two<br>[00:00.20]둘");
+    CHECK([[shifted.karaokeLines valueForKey:@"start"] isEqual:(@[@0, @0, @1753])]);
+    CHECK(!shifted.karaokeLines[0].translation && [shifted.karaokeLines[1].translation isEqual:@"둘"]);
+
     // R1: Multi-stamp expansion bounds (expanded text budget and expanded row count) reject bombs before tokenization.
     NSMutableString *charBomb = [NSMutableString string];
     for (NSUInteger i = 0; i < 150; i++)
@@ -1423,6 +1442,7 @@ int main(int argc, char **argv) {
         checkPetitLyrics();
         checkAlsong();
         checkTimingNames();
+        checkLRCTiming();
         checkMalformedTiming();
         checkVoiceScaling();
         checkQQWordsAndArtists();
