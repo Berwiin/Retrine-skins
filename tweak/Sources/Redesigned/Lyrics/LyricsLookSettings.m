@@ -386,6 +386,13 @@ UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArra
     rhymes.changed = ^(BOOL on) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsStyleDidChangeNotification object:nil];
     };
+    SGModRow *study = SGOptionRow(SGL(@"settings.lyrics.study.title", @"Word study"),
+        SGL(@"settings.lyrics.study.subtitle", @"See readings on the current line. Hold for context. With AI set up, each line is sent for meanings."),
+        SGRKeyLyricsStudy);
+    study.changed = ^(BOOL on) {
+        if (!on) [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsStudyDisabledNotification object:nil];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsStyleDidChangeNotification object:nil];
+    };
     return [[SGRLyricsPage alloc] initWithTitle:title note:intro
-                                      sections:[@[SGSection(nil, @[rhymes])] arrayByAddingObjectsFromArray:sections]];
+                                      sections:[@[SGSection(nil, @[rhymes, study])] arrayByAddingObjectsFromArray:sections]];
 }

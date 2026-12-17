@@ -195,6 +195,7 @@ NSURLSessionDataTask *SGLyricsTranslationSendOnceUpTo(NSURLRequest *request, NSU
 }
 
 static void sendRequest(NSURLRequest *request, BOOL retryServer, BOOL (^allowed)(void), NSUInteger attempt,
+                        void (^started)(NSURLSessionDataTask *),
                         void (^finished)(NSData *, NSInteger, NSError *)) {
     if (allowed && !allowed()) {
         finished(nil, 0, [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]);
@@ -208,7 +209,7 @@ static void sendRequest(NSURLRequest *request, BOOL retryServer, BOOL (^allowed)
             double delay = (double)(1 << attempt) * (0.75 + arc4random_uniform(500) / 1000.0);
             SGLog(@"translation: %ld, asking again in %.1f s", (long)status, delay);
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                sendRequest(request, retryServer, allowed, attempt + 1, finished);
+                sendRequest(request, retryServer, allowed, attempt + 1, started, finished);
             });
             return;
         }
@@ -220,12 +221,15 @@ static void sendRequest(NSURLRequest *request, BOOL retryServer, BOOL (^allowed)
     // A Gemini job's chosen timeout (30–300 s) bounds the whole job; every other caller asks for 60 s or less.
     config.timeoutIntervalForResource = MAX(60, request.timeoutInterval);
     NSURLSession *session = [NSURLSession sessionWithConfiguration:config delegate:receiver delegateQueue:NSOperationQueue.mainQueue];
-    [[session dataTaskWithRequest:request] resume];
+    NSURLSessionDataTask *task = [session dataTaskWithRequest:request];
+    if (started) started(task);
+    [task resume];
 }
 
 void SGLyricsTranslationSendRequest(NSURLRequest *request, BOOL retryServer, BOOL (^allowed)(void),
+                                   void (^started)(NSURLSessionDataTask *),
                                    void (^finished)(NSData *, NSInteger, NSError *)) {
-    sendRequest(request, retryServer, allowed, 0, finished);
+    sendRequest(request, retryServer, allowed, 0, started, finished);
 }
 
 #pragma mark - the key

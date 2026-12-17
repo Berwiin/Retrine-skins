@@ -1769,6 +1769,11 @@
 "settings.lyricslook.adjust.value.custom" = "Tùy chỉnh";
 "settings.lyricslook.blur.title" = "Độ mờ";
 "settings.lyrics.rhymes.title" = "Làm nổi bật vần tiếng Anh";
+"settings.lyrics.study.actions" = "Thao tác với dòng";
+"settings.lyrics.study.loading" = "Đang tra từ…";
+"settings.lyrics.study.setup" = "Thiết lập dịch vụ trong Lời bài hát › Dịch và AI để xem nghĩa và cách dùng.";
+"settings.lyrics.study.subtitle" = "Hiện cách đọc ở dòng đang hát. Nhấn giữ để xem ngữ cảnh. Nếu đã thiết lập AI, từng dòng sẽ được gửi đi để tra nghĩa.";
+"settings.lyrics.study.title" = "Học từ vựng";
 "settings.lyrics.rhymes.subtitle" = "Gạch chân các từ cùng vần ở cuối những dòng gần nhau";
 "settings.lyricslook.anchor" = "Vị trí dòng đang hát";
 "settings.lyricslook.anchor.center" = "Ở giữa";

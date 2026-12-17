@@ -29,6 +29,7 @@ static const double kBreakCollapse = 0.5;
 // Filled on the layout worker before publication; source words are immutable and shared by snapshots.
 @property (nonatomic, copy) NSDictionary<NSArray *, SGLyricsPreparedExtras *> *extras;
 @property (nonatomic) BOOL highlightRhymes;
+@property (nonatomic) BOOL study;
 @property (nonatomic) BOOL duet;
 @property (nonatomic, copy) NSDictionary<NSArray *, NSValue *> *rhymeRanges;
 @property (nonatomic, copy) NSArray<NSNumber *> *lyricBaselines;
@@ -84,6 +85,11 @@ static const double kBreakCollapse = 0.5;
 @property (nonatomic, copy) BOOL (^shareText)(void);
 @property (nonatomic, copy) BOOL (^shareCard)(void);
 @property (nonatomic, copy) BOOL (^editText)(void);
+@property (nonatomic, copy) BOOL (^studyText)(void);
+- (NSUInteger)sourceOffsetAt:(CGPoint)point;
+@property (nonatomic, readonly) CGFloat studyRowHeight;
+- (void)showStudyRowAt:(double)ms;
+- (void)restoreStudyRows:(CGFloat)trim;
 // Source identity captured when this row was built, so editing never re-indexes into a newer sheet.
 @property (nonatomic, copy) NSString *sourceTrack;
 @property (nonatomic, copy) NSString *correctionKey;

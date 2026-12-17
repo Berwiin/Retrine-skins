@@ -1851,6 +1851,11 @@
 "settings.lyricslook.adjust.value.custom" = "사용자 지정";
 "settings.lyricslook.blur.title" = "흐림";
 "settings.lyrics.rhymes.title" = "영어 가사 라임 강조";
+"settings.lyrics.study.actions" = "가사 줄 메뉴";
+"settings.lyrics.study.loading" = "단어를 찾는 중…";
+"settings.lyrics.study.setup" = "뜻과 쓰임을 보려면 가사 › 번역 및 AI에서 서비스를 설정하세요.";
+"settings.lyrics.study.subtitle" = "현재 줄에 단어별 발음을 표시해요. 길게 누르면 문맥 해설을 볼 수 있어요. AI를 설정하면 뜻을 찾기 위해 가사를 한 줄씩 전송해요.";
+"settings.lyrics.study.title" = "단어별 뜻·발음 학습";
 "settings.lyrics.rhymes.subtitle" = "가까운 가사 줄 끝에서 운이 맞는 단어에 밑줄을 그어요";
 "settings.lyricslook.anchor" = "현재 가사 위치";
 "settings.lyricslook.anchor.center" = "가운데";

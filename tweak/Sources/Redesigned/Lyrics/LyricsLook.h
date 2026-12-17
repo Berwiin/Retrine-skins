@@ -4,6 +4,7 @@
 // view there is, the Lyrics page's own preview among them (LyricsLookSettings.m).
 #import <UIKit/UIKit.h>
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsTranslation/LyricsTranslation.h"
 
 typedef NS_ENUM(NSInteger, SGRLyricsMotion) {
     SGRLyricsMotionDefault,

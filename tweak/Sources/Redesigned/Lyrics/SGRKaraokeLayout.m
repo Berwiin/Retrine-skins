@@ -658,7 +658,7 @@ NSArray<NSNumber *> *SGRKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat
         for (SGKaraokeLine *run in line.backing ? @[line, line.backing] : @[line]) {
             if (!run.words.count) continue;
             extras[run.words] = SGLyricsPrepareExtras(run, style.japanese, style.hangul, style.hiragana,
-                style.generatesReading && !run.pronunciation, style.furigana != nil);
+                (style.generatesReading || (style.study && run == line)) && !run.pronunciation, style.furigana != nil);
         }
     }
     style.extras = extras;

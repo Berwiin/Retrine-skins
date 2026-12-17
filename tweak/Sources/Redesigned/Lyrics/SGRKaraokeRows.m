@@ -621,6 +621,52 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
 
 // VoiceOver's actions on the line: Meaning first where it has one, then Copy line, Share line, Share as card and Edit
 // line, each the menu's own item. A line with nothing to copy, and a backing row, offer none.
+- (CGFloat)studyRowHeight {
+    return _lyricWords.count ? _lyricWords.firstObject.bounds.size.height + ceil(kLift * 2 + kMaxEdgeGrowth) : 0;
+}
+
+- (void)showStudyRowAt:(double)ms {
+    SGRKaraokeWordView *current = _lyricWords.firstObject;
+    for (SGRKaraokeWordView *word in _lyricWords) {
+        if (word.word.start > ms) break;
+        current = word;
+    }
+    CGRect bounds = self.bounds;
+    bounds.size.height = self.studyRowHeight;
+    bounds.origin.y = current.center.y + current.bounds.size.height / 2 - bounds.size.height;
+    if (CGRectEqualToRect(self.bounds, bounds)) return;
+    self.bounds = bounds;
+    self.clipsToBounds = YES;
+    // Adjacent rows share leading; don't let the preceding row's descenders show above this one.
+    for (UIView *child in self.subviews) child.hidden = child.center.y != current.center.y;
+}
+
+- (void)restoreStudyRows:(CGFloat)trim {
+    CGRect bounds = self.bounds;
+    bounds.origin.y = 0;
+    bounds.size.height += trim;
+    self.bounds = bounds;
+    self.clipsToBounds = NO;
+    for (UIView *child in self.subviews) child.hidden = NO;
+}
+
+- (NSUInteger)sourceOffsetAt:(CGPoint)point {
+    NSUInteger offset = 0;
+    for (NSUInteger i = 0; i < _lyricWords.count; i++) {
+        SGKaraokeWord *word = self.line.words[i];
+        if (offset && !word.joined) offset++;
+        UIView *glyph = _lyricWords[i];
+        CGRect frame = (glyph.layer.presentationLayer ?: glyph.layer).frame;
+        if (CGRectContainsPoint(frame, point) && word.text.length) {
+            CGFloat fraction = (point.x - CGRectGetMinX(frame)) / CGRectGetWidth(frame);
+            if (SGRKaraokeReadsRightToLeft(word.text)) fraction = 1 - fraction;
+            return offset + MIN(word.text.length - 1, (NSUInteger)(fraction * word.text.length));
+        }
+        offset += word.text.length;
+    }
+    return NSNotFound;
+}
+
 - (void)buildActions {
     NSString *text = heldLineText(self.line);
     if (!text.length || !self.copyText || !self.isAccessibilityElement) {
@@ -630,6 +676,11 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
     NSMutableArray<UIAccessibilityCustomAction *> *actions = [NSMutableArray array];
     [actions addObjectsFromArray:_meaningActions];
     __weak SGRKaraokeLineView *weakSelf = self;
+    if (self.studyText) [actions addObject:[[UIAccessibilityCustomAction alloc]
+        initWithName:SGL(@"settings.lyrics.study.title", @"Word study") actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            SGRKaraokeLineView *line = weakSelf;
+            return line.studyText ? line.studyText() : NO;
+        }]];
     [actions addObject:[[UIAccessibilityCustomAction alloc]
         initWithName:SGL(@"settings.lyrics.hold.copy.line", @"Copy line") actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
             SGRKaraokeLineView *line = weakSelf;

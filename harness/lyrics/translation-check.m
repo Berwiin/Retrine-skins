@@ -152,6 +152,9 @@ static void googleHolds(void) {
 #include "round-one-check.inc"
 #include "model-budget-check.inc"
 #include "reader-check.inc"
+#ifdef SGRKeyLyricsStudy
+#include "study-check.inc"
+#endif
 #include "timed-idle-check.inc"
 #include "progressive-backing-check.inc"
 #include "motion-check.inc"
@@ -295,6 +298,9 @@ void SGHarnessRunTranslationCheck(UIWindow *window) {
 #ifdef SG_HARNESS_AUTO_TRANSLATION
     [args removeObjectForKey:SGRKeyLyricsAutoTranslation];
     [args removeObjectForKey:SGRKeyLyricsAutoTranslationOrder];
+#endif
+#ifdef SGRKeyLyricsStudy
+    studyChecks(window);
 #endif
     [args setBool:YES forKey:@"gemini"];
     [args setDouble:0 forKey:@"geminiDelay"];

@@ -28,6 +28,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Shared/LyricsSources/LyricsRequest.m "$SRC"/Shared/LyricsSources/LyricsHosts.m \
     "$SRC"/Redesigned/Lyrics/AutoTranslatorName.m \
     $( [ -f "$SRC"/Redesigned/Lyrics/SGRKaraokeLayout.m ] && echo "$SRC"/Redesigned/Lyrics/SGRKaraokeLayout.m ) \
+    $( [ -f "$SRC"/Redesigned/Lyrics/WordStudy.m ] && echo "$SRC"/Redesigned/Lyrics/WordStudy.m "$HERE"/study-stubs.m ) \
     $( [ -f "$SRC"/Redesigned/Lyrics/AutoTranslation.m ] && echo "$HERE"/auto-source.m ) $( [ -f "$SRC"/Redesigned/Lyrics/TranslationStatusView.m ] && echo "$SRC"/Redesigned/Lyrics/TranslationStatusView.m ) "$HERE"/karaoke-source.m $( [ -f "$SRC"/Redesigned/Lyrics/LyricsText.m ] && echo "$SRC"/Redesigned/Lyrics/LyricsText.m ) $( [ -f "$SRC"/Redesigned/Lyrics/LyricsLook.m ] && echo "$SRC"/Redesigned/Lyrics/LyricsLook.m ) $( [ -f "$SRC"/Redesigned/Lyrics/LyricsStyle.m ] && echo "$SRC"/Redesigned/Lyrics/LyricsStyle.m ) "$SRC"/Shared/Lyrics/KaraokeTiming.m $( [ -f "$SRC"/Shared/Lyrics/Romanise.m ] && echo "$SRC"/Shared/Lyrics/Romanise.m ) "$SRC"/Shared/AdBlock/Protobuf.m \
     "$SRC"/Shared/LyricsSources/SGTTML.m "$SRC"/Redesigned/Kit/SGRTokens.m "$HERE"/download-source.m "$SRC"/Redesigned/Kit/SGRRestyle.m \
     "$SRC"/Redesigned/Kit/SGRRollingDigits.m "$SRC"/Redesigned/Kit/SGRRefinements.m \

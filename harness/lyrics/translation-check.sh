@@ -23,6 +23,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$SRC"/Redesigned/Lyrics/LyricsSourceControl.m -framework UniformTypeIdentifiers \
     "$SRC"/Redesigned/Lyrics/AutoTranslatorName.m \
     $( [ -f "$SRC"/Redesigned/Lyrics/SGRKaraokeLayout.m ] && echo "$SRC"/Redesigned/Lyrics/SGRKaraokeLayout.m ) \
+    $( [ -f "$SRC"/Redesigned/Lyrics/WordStudy.m ] && echo "$SRC"/Redesigned/Lyrics/WordStudy.m "$HERE"/study-stubs.m ) \
     "$HERE"/auto-source.m $( [ -f "$SRC"/Redesigned/Lyrics/TranslationStatusView.m ] && echo "$SRC"/Redesigned/Lyrics/TranslationStatusView.m ) "$HERE"/karaoke-source.m "$SRC"/Redesigned/Lyrics/LyricsText.m "$SRC"/Redesigned/Lyrics/LyricsLook.m "$SRC"/Redesigned/Lyrics/LyricsStyle.m \
     "$SRC"/Redesigned/Lyrics/SongLanguage.m "$SRC"/Redesigned/Lyrics/MeaningSheet.m "$SRC"/Redesigned/Lyrics/SGRSingButton.m \
     "$SRC"/Shared/Lyrics/KaraokeTiming.m "$SRC"/Shared/Lyrics/Romanise.m "$SRC"/Shared/Lyrics/LyricsLanguage.m \
@@ -53,8 +54,8 @@ mkdir -p "$APP/Contents/Resources"
 cp "$HERE/fixtures/plain.lrc" "$HERE/fixtures/static.txt" "$HERE/fixtures/duet.ttml" "$APP/Contents/Resources/"
 codesign -f -s - "$APP" >/dev/null 2>&1
 if [ "${SG_LYRICS_CLOCK_ONLY:-0}" = 1 ]; then
-    "$APP/Contents/MacOS/Check" -song plain -frameRateCheck 1
-    "$APP/Contents/MacOS/Check" -song static -plainIdle 1
+    "$APP/Contents/MacOS/Check" -ApplePersistenceIgnoreState YES -song plain -frameRateCheck 1
+    "$APP/Contents/MacOS/Check" -ApplePersistenceIgnoreState YES -song static -plainIdle 1
 else
     # AppKit's restore-windows prompt after an interrupted run blocks scene connection.
     set -- -ApplePersistenceIgnoreState YES -translationCheck 1

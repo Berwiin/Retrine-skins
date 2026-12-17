@@ -193,6 +193,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$HERE/lyrics-scene-gate-check.m" \
     $( [ -f "$SRC/Redesigned/Lyrics/SGRKaraokeLayout.m" ] && echo "$SRC/Redesigned/Lyrics/SGRKaraokeLayout.m" ) \
     $( [ -f "$SRC/Redesigned/Lyrics/SGRKaraokeRows.m" ] && echo "$SRC/Redesigned/Lyrics/SGRKaraokeRows.m" ) \
+    $( [ -f "$SRC/Redesigned/Lyrics/WordStudy.m" ] && echo "$SRC/Redesigned/Lyrics/WordStudy.m" "$HERE/../lyrics/study-stubs.m" ) \
     "$SRC/Redesigned/Lyrics/LyricsText.m" "$SRC/Redesigned/Lyrics/LyricsLook.m" \
     "$SRC/Redesigned/Lyrics/LyricsStyle.m" "$SRC/Redesigned/Lyrics/SGRSingButton.m" \
     "$SRC/Redesigned/Lyrics/MeaningSheet.m" "$SRC/Redesigned/Lyrics/AutoTranslatorName.m" \

@@ -1847,6 +1847,11 @@
 "settings.lyricslook.adjust.value.custom" = "自定义";
 "settings.lyricslook.blur.title" = "模糊";
 "settings.lyrics.rhymes.title" = "突出显示英文歌词中的押韵词";
+"settings.lyrics.study.actions" = "歌词行操作";
+"settings.lyrics.study.loading" = "正在查词…";
+"settings.lyrics.study.setup" = "请在「歌词 › 翻译与 AI」中设置服务，以查看词义和用法说明。";
+"settings.lyrics.study.subtitle" = "显示当前行的单词读音，长按查看语境解析。配置 AI 后，将逐行发送歌词以查询词义。";
+"settings.lyrics.study.title" = "单词学习";
 "settings.lyrics.rhymes.subtitle" = "为相近歌词行末尾的押韵词添加下划线";
 "settings.lyricslook.anchor" = "当前歌词位置";
 "settings.lyricslook.anchor.center" = "居中";

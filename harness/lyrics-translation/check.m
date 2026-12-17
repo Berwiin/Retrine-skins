@@ -167,10 +167,10 @@ SGModRow *SGStatActionRow(NSString *t, NSString *s, NSString *(^v)(void), void (
 SGModRow *SGOptionRow(NSString *t, NSString *s, NSString *k) { return nil; }
 SGModRow *SGSwitchRow(NSString *t, NSString *s, NSString *k) { SGModRow *r = [SGModRow new]; r.title = t; r.subtitle = s; r.key = k; return r; }
 id SGKaraokeTrackFor(NSString *trackID) { return nil; }
-static BOOL bingEnabled, googleEnabled, titlesEnabled, autoRetryEnabled;
+static BOOL bingEnabled, googleEnabled, titlesEnabled, autoRetryEnabled, studyEnabled;
 NSString *SGKaraokePlayingTrack(void) { return nil; }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
-BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqual:SGRKeyLyricsAutoTranslation] ? autoRetryEnabled : [key isEqual:SGKeyLyricsBingTranslate] ? bingEnabled : [key isEqual:SGKeyLyricsGoogleTranslate] ? googleEnabled : [key isEqual:SGKeyLyricsTranslateTitles] ? titlesEnabled : fallback; }
+BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqual:SGRKeyLyricsStudy] ? studyEnabled : [key isEqual:SGRKeyLyricsAutoTranslation] ? autoRetryEnabled : [key isEqual:SGKeyLyricsBingTranslate] ? bingEnabled : [key isEqual:SGKeyLyricsGoogleTranslate] ? googleEnabled : [key isEqual:SGKeyLyricsTranslateTitles] ? titlesEnabled : fallback; }
 BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
 static UIAlertController *keyPrompt;
 @interface SGKeyPresenter : UIViewController
@@ -378,9 +378,9 @@ void SGLyricsSourceRequest(NSURL *url, NSDictionary<NSString *, NSString *> *hea
 }
 // DeepL.m is compiled with just this transport symbol renamed so the production implementation
 // stays available for the explicit live run, while offline Bing jobs can receive scripted replies.
-void SGLyricsTranslationRealSendRequest(NSURLRequest *, BOOL, BOOL (^)(void), void (^)(NSData *, NSInteger, NSError *));
+void SGLyricsTranslationRealSendRequest(NSURLRequest *, BOOL, BOOL (^)(void), void (^)(NSURLSessionDataTask *), void (^)(NSData *, NSInteger, NSError *));
 static NSMutableArray *googleForms, *googleReplies;
-void SGLyricsTranslationSendRequest(NSURLRequest *request, BOOL retry, BOOL (^allowed)(void), void (^done)(NSData *, NSInteger, NSError *)) {
+void SGLyricsTranslationSendRequest(NSURLRequest *request, BOOL retry, BOOL (^allowed)(void), void (^started)(NSURLSessionDataTask *), void (^done)(NSData *, NSInteger, NSError *)) {
     if ([request.URL.host isEqual:@"translate.googleapis.com"]) {
         CHECK(NSThread.isMainThread && retry && allowed && allowed() && googleReplies.count);
         [googleForms addObject:[[NSString alloc] initWithData:request.HTTPBody encoding:NSUTF8StringEncoding]];
@@ -414,7 +414,7 @@ void SGLyricsTranslationSendRequest(NSURLRequest *request, BOOL retry, BOOL (^al
     CHECK([request.URL.host isEqual:@"www.bing.com"]);
     CHECK([request valueForHTTPHeaderField:@"Origin"] && [request valueForHTTPHeaderField:@"Referer"]);
     bingPosts++;
-    if (bingLive) { SGLyricsTranslationRealSendRequest(request, retry, allowed, done); return; }
+    if (bingLive) { SGLyricsTranslationRealSendRequest(request, retry, allowed, started, done); return; }
     CHECK([request.URL.absoluteString containsString:@"IG=abc%26def&IID=translator.1"]);
     CHECK(([request.URL.absoluteString containsString:[NSString stringWithFormat:@"&SFX=%lu&", (unsigned long)bingPosts]]));
     NSString *body = [[NSString alloc] initWithData:request.HTTPBody encoding:NSUTF8StringEncoding];

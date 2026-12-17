@@ -1847,6 +1847,11 @@
 "settings.lyricslook.adjust.value.custom" = "Personalizado";
 "settings.lyricslook.blur.title" = "Desenfoque";
 "settings.lyrics.rhymes.title" = "Resaltar rimas en inglés";
+"settings.lyrics.study.actions" = "Acciones del verso";
+"settings.lyrics.study.loading" = "Buscando palabras…";
+"settings.lyrics.study.setup" = "Configura un servicio en Letras › Traducción e IA para ver los significados y las notas de uso.";
+"settings.lyrics.study.subtitle" = "Muestra la pronunciación del verso actual. Mantén pulsado para ver el contexto. Si configuras la IA, se enviará cada verso para consultar los significados.";
+"settings.lyrics.study.title" = "Estudiar palabras";
 "settings.lyrics.rhymes.subtitle" = "Subraya las palabras que riman al final de versos cercanos";
 "settings.lyricslook.anchor" = "Posición de la línea activa";
 "settings.lyricslook.anchor.center" = "Centro";

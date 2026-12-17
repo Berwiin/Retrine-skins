@@ -9,7 +9,7 @@ typedef void (^SGLyricsTranslated)(NSArray<NSString *> *, NSString *);
 static inline void SGTranslationSend(SGTranslationTransport transport, NSURLRequest *request, BOOL retryServer,
                                      BOOL (^allowed)(void), SGTranslationReply done) {
     if (transport) transport(request, allowed, done);
-    else SGLyricsTranslationSendRequest(request, retryServer, allowed, done);
+    else SGLyricsTranslationSendRequest(request, retryServer, allowed, nil, done);
 }
 NSUInteger SGDeepLCredentialGeneration(void);
 void SGGoogleTranslateLyrics(NSString *, NSArray *, NSString *, SGTranslationTransport, SGLyricsTranslated);
