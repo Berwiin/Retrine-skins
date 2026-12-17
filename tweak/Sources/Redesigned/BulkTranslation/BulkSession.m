@@ -3,6 +3,7 @@
 #import "Shared/LyricsSources/RetryAfter.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LyricsTranslation/TranslationInventory.h"
+#import "Shared/LyricsTranslation/TranslationLanguage.h"
 
 static const NSTimeInterval kSpotifySpacingSeconds = 0.25, kTranslatorSpacingSeconds = 1;
 static const NSTimeInterval kMaxPauseSeconds = 120;
@@ -223,10 +224,16 @@ static BOOL quotaExhausted(NSInteger status, NSData *data) {
             if (!words.count) { self->_skipped++; [self advance]; return; }
             SGRAnalyzeLyricsLanguage(words, self.language, ^(BOOL foreign, NSString *detected) {
                 if (![self settingsCurrent]) return;
-                if (!SGRLyricsShouldTranslate(foreign) || !SGRLyricsTranslationAllowed(self.track.trackID, detected)) {
-                    self->_skipped++; [self advance]; return;
-                }
-                [self translate:words];
+                NSMutableArray *texts = [NSMutableArray arrayWithCapacity:words.count];
+                for (SGKaraokeLine *line in words) [texts addObject:[SGKaraokeLineText(line) copy]];
+                [SGTranslationLanguage analyze:texts target:self.language foreign:foreign detected:detected
+                                          done:^(BOOL mixedForeign, NSString *source) {
+                    if (![self settingsCurrent]) return;
+                    if (!SGRLyricsShouldTranslate(mixedForeign) || !SGRLyricsTranslationAllowed(self.track.trackID, source)) {
+                        self->_skipped++; [self advance]; return;
+                    }
+                    [self translate:words];
+                }];
             });
         });
     }];
