@@ -34,4 +34,7 @@ void HarnessEndLyricsWork(void) {
 #define dispatch_async HarnessLyricsAsync
 #define dispatch_time HarnessLyricsTime
 #define dispatch_after HarnessLyricsAfter
+#import "Redesigned/Kit/SGRTokens.h"
+NSNumber *SGHarnessReducedMotion;
+#define SGRReduceMotion() (SGHarnessReducedMotion ? SGHarnessReducedMotion.boolValue : SGRReduceMotion())
 #import "Redesigned/Lyrics/SGRKaraokeView.m"

@@ -24,7 +24,10 @@ static void readerCornerGestures(SGRKaraokeView *view) {
     __block CGPoint point;
     BOOL overlaps = extrasWait(^BOOL {
         for (UIView *row in [[view valueForKey:@"shown"] allValues]) {
-            CGRect hit = CGRectIntersection(corner, [row convertRect:row.bounds toView:nil]);
+            CALayer *presented = row.layer.presentationLayer;
+            CALayer *window = view.window.layer.presentationLayer;
+            if (!presented || !window) continue;
+            CGRect hit = CGRectIntersection(corner, [presented convertRect:presented.bounds toLayer:window]);
             if (CGRectIsEmpty(hit)) continue;
             line = row;
             point = CGPointMake(CGRectGetMidX(hit), CGRectGetMidY(hit));

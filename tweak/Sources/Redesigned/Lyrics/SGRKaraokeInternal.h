@@ -68,6 +68,8 @@ static const double kBreakCollapse = 0.5;
 @property (nonatomic, readonly) NSArray<UIView *> *lyricGlyphs;
 #endif
 @property (nonatomic, readonly) SGKaraokeLine *line;
+@property (nonatomic, readonly) CGRect lyricBounds;
+- (CGFloat)displayedBaseline:(CGFloat)baseline projecting:(CGRect)rect frame:(CGRect *)frame;
 // Laid against the right edge: a line written right to left, or a second voice's written left to
 // right. A backing row keeps to the edge of the line it hangs under, whatever script each is in.
 @property (nonatomic, readonly) BOOL right;
@@ -93,6 +95,8 @@ static const double kBreakCollapse = 0.5;
 - (double)nextMotionAt:(double)ms;
 - (CGFloat)backingShiftForReveal:(BOOL)revealed room:(CGFloat)room;
 - (void)setBackingRevealed:(BOOL)revealed room:(CGFloat)room;
+- (void)transitionFromRow:(SGRKaraokeLineView *)old displacement:(CGFloat)dy baselineChange:(CGFloat)change;
+- (void)finishRestyle;
 // Every word lit and left so, for lyrics with no timing: nothing is sung, so nothing is dim.
 - (void)showPlain;
 - (void)markMeaning:(NSArray<SGLyricsMeaning *> *)meanings;

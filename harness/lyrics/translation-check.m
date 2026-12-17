@@ -149,6 +149,7 @@ static void googleHolds(void) {
 #include "reader-check.inc"
 #include "timed-idle-check.inc"
 #include "progressive-backing-check.inc"
+#include "motion-check.inc"
 
 void SGHarnessRunTranslationCheck(UIWindow *window) {
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"progressiveBackingOnly"]) {
@@ -378,6 +379,7 @@ void SGHarnessRunTranslationCheck(UIWindow *window) {
         readerChecks(window);
         timedIdleChecks(window);
         progressiveBackingChecks(window);
+        motionChecks(window);
         printf("%d failed\n", sg_failed);
         fflush(stdout);
         exit(sg_failed);

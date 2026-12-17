@@ -520,6 +520,7 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
     NSArray<SGRKaraokeSweep *> *_sweeps;   // the line's words, then their pronunciation's where shown
     NSArray<SGRKaraokeWordView *> *_words;   // every word of both
     NSArray<SGRKaraokeWordView *> *_lyricWords;
+    NSArray<NSArray<UIView *> *> *_departing;
     UIImageView *_bubble;
     CAShapeLayer *_underline;
     UILabel *_translation, *_note;
@@ -628,6 +629,9 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     self.accessibilityTraits = UIAccessibilityTraitButton;
     BOOL backing = under != nil;
     SGRKaraokeLayout *layout = SGRKaraokeLayoutForLine(line, width, style, backing ? under.right : -1);
+    _lyricBounds = layout.lyricFrames.count
+        ? CGRectUnion(layout.lyricFrames.firstObject.CGRectValue, layout.lyricFrames.lastObject.CGRectValue)
+        : CGRectMake(0, 0, width, layout.height);
     _right = layout.right;
     _translationDim = style.translationDim;
     _translationLit = style.translationLit;
@@ -681,6 +685,101 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     self.layer.anchorPoint = CGPointMake(_right ? 1 : 0, 0.5);
     _blurs = blurred;
     return self;
+}
+
+static NSString *const kReflow = @"lyricReflow";
+static NSString *const kReveal = @"lyricReveal";
+
+static void restyleSpring(UIView *view, NSString *key, CGFloat from, CGFloat to) {
+    if (from == to) return;
+    BOOL move = key == kReflow;
+    CASpringAnimation *spring = [CASpringAnimation animationWithKeyPath:move ? @"position.y" : @"opacity"];
+    spring.additive = move;
+    spring.fromValue = @(from);
+    spring.toValue = @(to);
+    spring.stiffness = 225;
+    spring.damping = 26;
+    spring.duration = spring.settlingDuration;
+    [view.layer addAnimation:spring forKey:key];
+}
+
+- (CGFloat)displayedBaseline:(CGFloat)baseline projecting:(CGRect)rect frame:(CGRect *)frame {
+    CALayer *layer = self.layer.presentationLayer;
+    CGFloat pending = 0;
+    if (!layer) {
+        // A second publication can precede the first commit of the additive position spring.
+        layer = self.layer;
+        CABasicAnimation *move = (id)[layer animationForKey:kReflow];
+        pending = [move.fromValue doubleValue];
+    }
+    *frame = CGRectOffset([layer convertRect:rect toLayer:layer.superlayer], 0, pending);
+    return [layer convertPoint:CGPointMake(0, baseline) toLayer:layer.superlayer].y + pending;
+}
+
+- (void)removeDepartures {
+    for (NSArray *group in _departing) {
+        for (UIView *child in group) if (child.superview == self) [child removeFromSuperview];
+    }
+    _departing = nil;
+}
+
+- (void)finishRestyle {
+    [self.layer removeAnimationForKey:kReflow];
+    [self removeDepartures];
+    for (UIView *child in self.subviews) {
+        [child.layer removeAnimationForKey:kReflow];
+        [child.layer removeAnimationForKey:kReveal];
+    }
+}
+
+- (NSArray<NSArray<UIView *> *> *)restyleGroups {
+    NSArray *spoken = [_words subarrayWithRange:NSMakeRange(_lyricWords.count, _words.count - _lyricWords.count)];
+    return @[_translation ? @[_translation] : _departing[0] ?: @[],
+             spoken.count ? spoken : _departing[1] ?: @[], _note ? @[_note] : _departing[2] ?: @[]];
+}
+
+- (void)transitionFromRow:(SGRKaraokeLineView *)old displacement:(CGFloat)dy baselineChange:(CGFloat)change {
+    restyleSpring(self, kReflow, dy, 0);
+    NSArray *previous = old.restyleGroups;
+    NSArray *current = self.restyleGroups;
+    NSMutableArray *departures = [NSMutableArray array];
+    BOOL removing = NO;
+    [CATransaction begin];
+    __weak SGRKaraokeLineView *weakRow = self;
+    [CATransaction setCompletionBlock:^{ [weakRow removeDepartures]; }];
+    for (NSUInteger i = 0; i < current.count; ++i) {
+        NSArray<UIView *> *before = previous[i], *after = current[i];
+        [departures addObject:after.count ? @[] : before ?: @[]];
+        NSArray<UIView *> *children = after.count ? after : before;
+        for (NSUInteger j = 0; j < children.count; ++j) {
+            UIView *child = children[j];
+            UIView *source = j < before.count ? before[j] : nil;
+            CALayer *shown = source.layer.presentationLayer;
+            CGFloat y = source.center.y, alpha = source.alpha;
+            if (shown) {
+                y = shown.position.y;
+                alpha = shown.opacity;
+            } else if (source) {
+                CABasicAnimation *move = (id)[source.layer animationForKey:kReflow];
+                CABasicAnimation *fade = (id)[source.layer animationForKey:kReveal];
+                y += [move.fromValue doubleValue];
+                if (fade) alpha = [fade.fromValue doubleValue];
+            }
+            CGFloat lift = child.bounds.size.height / 2;
+            if (!after.count) {
+                removing = YES;
+                [child.layer removeAnimationForKey:kReflow];
+                [child.layer removeAnimationForKey:kReveal];
+                [self insertSubview:child atIndex:0];
+                child.center = CGPointMake(child.center.x, child.center.y + change - (child.alpha ? lift : 0));
+                child.alpha = 0;
+            }
+            restyleSpring(child, kReflow, source ? y + change - child.center.y : -lift, 0);
+            restyleSpring(child, kReveal, alpha, child.alpha);
+        }
+    }
+    if (removing) _departing = departures;
+    [CATransaction commit];
 }
 
 - (CGFloat)backingShiftForReveal:(BOOL)revealed room:(CGFloat)room {
