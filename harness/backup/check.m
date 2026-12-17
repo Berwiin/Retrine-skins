@@ -11,6 +11,7 @@ static void recordRestart(void) { restartCount++; }
 #undef NSTemporaryDirectory
 #import "../harness-fail.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Shared/ShaderPort/SGShaderPort.h"
 #import "flag-conversions.inc"
 #import "mod-state.inc"
 static id oldOverride;
@@ -508,6 +509,7 @@ static void runChecks(UIWindowScene *scene) {
         NSDictionary *switches = @{@"spotifyglass.speed.remember":@NO, @"spotifyglass.redesign.player.litDevice":@NO,
                                    SGRKeyNavbarHaptics:@NO, SGRKeyNavbarKeyboard:@YES, SGRKeyNavbarBlur:@34,
                                    SGRKeyNavbarStrength:@65, SGRKeyNavbarRange:@109,
+                                   SGKeyShaderPortHDR:@YES, SGKeyShaderPortAmbience:@YES,
                                    SGKeyDJQueue:@YES, SGKeyDJQueuePickButton:@NO, SGKeyDJQueueSetMode:@1};
         NSDictionary *sliders = @{@"spotifyglass.speed.savedRate":@1.75, @"spotifyglass.speed.savedPitch":@3,
                                   SGKeyDJQueueSession:@{@"currentUID":@"local-only"}};

@@ -62,7 +62,7 @@
 "clover.import.metal" = "Metal недоступен.";
 "clover.import.size" = "Выберите непустой читаемый файл размером до 8 МБ.";
 "clover.import.success" = "Импортировано";
-"clover.import.tabbar" = "Clover не отрисовывает шейдеры на панели вкладок.";
+"clover.import.tabbar" = "Панель вкладок поддерживает только встроенный шейдер.";
 "clover.import.unsupported" = "Неподдерживаемый файл. Для WGSL выберите весь ZIP-архив черновика, а не отдельный файл из него.";
 "clover.import.use" = "Использовать сейчас";
 
@@ -134,6 +134,8 @@
 "clover.settings.no_params" = "Сначала выберите шейдер с настраиваемыми параметрами.";
 "clover.settings.player" = "Шейдер плеера";
 "clover.settings.player_note" = "Рисует поверх фона плеера";
+"clover.settings.hdr" = "Блики HDR";
+"clover.settings.hdr.subtitle" = "Светлые участки шейдеров в реальном времени выглядят ярче на совместимых дисплеях";
 "clover.settings.power" = "Режим энергосбережения приостанавливает шейдеры.";
 "clover.settings.redesign" = "Включите «Обновлённый интерфейс» и перезапустите Spotify для работы шейдеров в приложении";
 "clover.settings.rescan" = "Пересканировать библиотеку";
@@ -3706,6 +3708,8 @@
 "settings.tabbar.drop" = "Перетащите вкладку сюда";
 "settings.tabbar.fade.subtitle" = "Страница затемняется к нижнему краю экрана за панелью вкладок и панелью воспроизведения";
 "settings.tabbar.fade.title" = "Затемнение под панелью";
+"settings.tabbar.shader.title" = "Шейдер панели вкладок";
+"settings.tabbar.shader.subtitle" = "Мягкое переливающееся свечение за панелью вкладок, даже если затемнение отключено";
 "settings.tabbar.blur" = "Размытие фона";
 "settings.tabbar.strength" = "Степень затемнения";
 "settings.tabbar.range" = "Высота над панелью";

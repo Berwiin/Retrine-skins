@@ -3,12 +3,14 @@
 #import "../now-playing/artwork.h"
 
 static NSInteger links, readers, drawableRequests;
-static BOOL covered, failEncoding;
+static BOOL covered, playerVisible, failEncoding, reducedMotion, reducedTransparency;
 extern BOOL harnessPlaying;
 BOOL SGRedesignedUI(void) { return YES; }
 void SGRNeedSpectrumReader(BOOL need) { readers += need ? 1 : -1; }
 CGRect SGRShaderCover(UIView *host) { return CGRectNull; }
-BOOL SGRShaderHostVisible(UIView *host) { return !covered; }
+BOOL SGRShaderHostVisible(UIView *host, SGShaderPortSpot spot) {
+    return !covered && !(spot == SGShaderPortSpotTabBar && playerVisible);
+}
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"fixture.visibility";
 AVPlayerItem *SGRShaderMotionItem(void) { return nil; }
 void SGPortOwnField(UIView *shader, UIView *field) {}
@@ -65,14 +67,32 @@ static SGPortLineRecord renderedLine;
     return (id)command;
 }
 @end
+@interface Power : NSObject
+@property BOOL lowPowerModeEnabled;
+@property NSProcessInfoThermalState thermalState;
+@end
+@implementation Power
++ (Power *)processInfo {
+    static Power *power;
+    if (!power) power = [Power new];
+    return power;
+}
+@end
+#define NSProcessInfo Power
+#define UIAccessibilityIsReduceMotionEnabled() reducedMotion
+#define UIAccessibilityIsReduceTransparencyEnabled() reducedTransparency
 #define SGPortRenderer OffscreenRenderer
 #define CADisplayLink FrameClock
 #import "Shared/ShaderPort/SGShaderPortEngine.m"
 #undef CADisplayLink
 #undef SGPortRenderer
+#undef UIAccessibilityIsReduceMotionEnabled
+#undef UIAccessibilityIsReduceTransparencyEnabled
+#undef NSProcessInfo
 
 @interface Screen : NSObject
 @property UISceneActivationState activationState;
+@property CGFloat currentEDRHeadroom, potentialEDRHeadroom;
 @end
 @implementation Screen
 - (id)windowScene { return self; }
@@ -275,6 +295,105 @@ static UIView *SGRPlayerField(void) { return nil; }
 }
 @end
 
+static void checkHDR(void) {
+    SGPortShader *shader = [SGPortShader new];
+    shader.spot = SGShaderPortSpotPlayer;
+    shader.source = @"#include <metal_stdlib>\nusing namespace metal;\n"
+        "vertex float4 port_vertex(uint i [[vertex_id]]) {return float4(float2((i<<1)&2u,i&2u)*2-1,0,1);}\n"
+        "fragment float4 port_fragment(float4 p [[position]]) {"
+        "return p.x < 1 ? float4(.5,0,0,.5) : float4(.5,.5,.5,1);}";
+    UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 8, 8)];
+    TestSurface *view = [[TestSurface alloc] initWithShader:shader];
+    view.frame = host.bounds;
+    [host addSubview:view];
+    view.display = [Screen new];
+    view.display.activationState = UISceneActivationStateForegroundActive;
+    view.display.potentialEDRHeadroom = 4;
+    view.display.currentEDRHeadroom = 3;
+    TestLayer *layer = (id)view.layer;
+    layer.render = YES;
+    HARNESS_AWAIT(layer.texture || shader.problem);
+    HARNESS_CHECK(!shader.problem && layer.texture.pixelFormat == MTLPixelFormatBGRA8Unorm && !layer.wantsExtendedDynamicRangeContent);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    NSInteger requests = drawableRequests;
+    NSUInteger frames = submissions;
+    Power.processInfo.thermalState = NSProcessInfoThermalStateSerious;
+    [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    drainMain();
+    reducedTransparency = YES;
+    [center postNotificationName:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    drainMain();
+    HARNESS_CHECK(!links && drawableRequests == requests && submissions == frames);
+    Power.processInfo.thermalState = NSProcessInfoThermalStateNominal;
+    reducedTransparency = NO;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setBool:YES forKey:SGKeyShaderPortHDR];
+    SGShaderPortChanged();
+    drainMain();
+    HARNESS_CHECK(layer.wantsExtendedDynamicRangeContent && layer.texture.pixelFormat == MTLPixelFormatRGBA16Float);
+    HARNESS_CHECK(CFEqual(CGColorSpaceGetName(layer.colorspace), kCGColorSpaceExtendedLinearSRGB));
+    __fp16 pixels[8];
+    [layer.texture getBytes:pixels bytesPerRow:sizeof(pixels) fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
+    HARNESS_CHECK(fabs(pixels[0]-1.5) < .01 && fabs(pixels[3]-.5) < .01 && fabs(pixels[4]-.216) < .005 && pixels[7] == 1);
+    for (NSString *name in @[UIScreenBrightnessDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
+                              UIAccessibilityReduceTransparencyStatusDidChangeNotification, NSProcessInfoPowerStateDidChangeNotification]) {
+        view.display.potentialEDRHeadroom = [name isEqual:UIScreenBrightnessDidChangeNotification] ? 1 : 4;
+        Power.processInfo.thermalState = [name isEqual:NSProcessInfoThermalStateDidChangeNotification] ? NSProcessInfoThermalStateSerious : NSProcessInfoThermalStateNominal;
+        reducedTransparency = [name isEqual:UIAccessibilityReduceTransparencyStatusDidChangeNotification];
+        Power.processInfo.lowPowerModeEnabled = [name isEqual:NSProcessInfoPowerStateDidChangeNotification];
+        [center postNotificationName:name object:nil];
+        drainMain();
+        HARNESS_CHECK(!layer.wantsExtendedDynamicRangeContent && layer.pixelFormat == MTLPixelFormatBGRA8Unorm);
+        view.display.potentialEDRHeadroom = 4;
+        Power.processInfo.thermalState = NSProcessInfoThermalStateNominal;
+        reducedTransparency = Power.processInfo.lowPowerModeEnabled = NO;
+        [center postNotificationName:name object:nil];
+        drainMain();
+        HARNESS_CHECK(layer.wantsExtendedDynamicRangeContent && layer.texture.pixelFormat == MTLPixelFormatRGBA16Float);
+    }
+    [defaults removeObjectForKey:SGKeyShaderPortHDR];
+    SGShaderPortChanged();
+    drainMain();
+    HARNESS_CHECK(!layer.wantsExtendedDynamicRangeContent && layer.texture.pixelFormat == MTLPixelFormatBGRA8Unorm);
+    [view removeFromSuperview];
+}
+
+static void checkAmbience(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0,0,200,80)];
+    SGShaderPortAttach(host, SGShaderPortSpotTabBar, NO);
+    HARNESS_CHECK(!host.subviews.count && !links);
+    [defaults setBool:YES forKey:SGKeyShaderPortAmbience];
+    TestSurface *view = [[TestSurface alloc] initWithShader:SGShaderPortTabAmbience()];
+    [host addSubview:view];
+    view.frame = host.bounds;
+    objc_setAssociatedObject(host, &kViewKey, view, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    view.display = [Screen new];
+    view.display.activationState = UISceneActivationStateForegroundActive;
+    HARNESS_AWAIT(links == 1 || view.shader.problem);
+    HARNESS_CHECK(!view.shader.problem && !view.hidden);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    for (int i = 0; i < 5; i++) {
+        BOOL *flags[] = {&playerVisible, &covered, &reducedMotion, &reducedTransparency, NULL};
+        NSString *name = @[SGRPlayerVisibilityDidChangeNotification, SGRPlayerVisibilityDidChangeNotification,
+            UIAccessibilityReduceMotionStatusDidChangeNotification, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+            NSProcessInfoPowerStateDidChangeNotification][i];
+        for (NSNumber *blocked in @[@YES, @NO]) {
+            if (flags[i]) *flags[i] = blocked.boolValue;
+            else Power.processInfo.lowPowerModeEnabled = blocked.boolValue;
+            [center postNotificationName:name object:nil];
+            HARNESS_CHECK(view.hidden == blocked.boolValue && links == !blocked.boolValue);
+        }
+    }
+    [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+    HARNESS_CHECK(!links);
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+    HARNESS_CHECK(links == 1);
+    [defaults removeObjectForKey:SGKeyShaderPortAmbience];
+    SGShaderPortAttach(host, SGShaderPortSpotTabBar, NO);
+    HARNESS_CHECK(!links && !readers && !host.subviews.count);
+}
+
 void checkSurfaces(void) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     SGShaderPortSetPick(SGShaderPortSpotPlayer, @"builtin:prism");
@@ -319,6 +438,8 @@ void checkSurfaces(void) {
     HARNESS_CHECK(!links && !readers && drawableRequests == before + 2);
     [view removeFromSuperview];
     SGShaderPortSetPick(SGShaderPortSpotPlayer, nil);
+    checkHDR();
+    checkAmbience();
 
     NSURL *here = [[NSURL fileURLWithPath:@(__FILE__)] URLByDeletingLastPathComponent];
     SGPortShader *line = SGShaderPortRead([here URLByAppendingPathComponent:@"fixtures/lyrics/line.metal"], SGShaderPortSpotLyrics);

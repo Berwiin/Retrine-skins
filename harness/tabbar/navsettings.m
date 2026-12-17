@@ -8,6 +8,13 @@
 #import "Core/SGPrefs.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Shared/Navigation/TabIcons.h"
+#import "Shared/ShaderPort/SGShaderPort.h"
+
+static __weak UIView *ambientHost;
+void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop) {
+    HARNESS_CHECK(spot == SGShaderPortSpotTabBar && !onTop);
+    ambientHost = host.window ? host : nil;
+}
 
 @class SGHarnessChrome;
 
@@ -78,6 +85,13 @@ static void adjustBackdrop(UITableView *table, UIView *preview, UIView *root) {
     CGFloat liveHeight = live.bounds.size.height, sampleHeight = sample.bounds.size.height;
     checkBackdrop(live, 0.5, 0);
     checkBackdrop(sample, 0.5, 0);
+    NSIndexPath *shaderPath = [NSIndexPath indexPathForRow:5 inSection:3];
+    UISwitch *shader = (id)[table.dataSource tableView:table cellForRowAtIndexPath:shaderPath].accessoryView;
+    HARNESS_CHECK(shader && !shader.on && !ambientHost);
+    shader.on = YES;
+    [shader sendActionsForControlEvents:UIControlEventValueChanged];
+    [root layoutIfNeeded];
+    HARNESS_CHECK(ambientHost && ambientHost.superview == live && !ambientHost.userInteractionEnabled);
     NSArray *keys = @[SGRKeyNavbarBlur, SGRKeyNavbarStrength, SGRKeyNavbarRange];
     NSArray *bad = @[@999, @(-10), @"bad"], *bounded = @[@100, @0, @88], *changes = @[@42, @70, @60];
     for (NSInteger i = 0; i < 3; i++) {
@@ -94,6 +108,18 @@ static void adjustBackdrop(UITableView *table, UIView *preview, UIView *root) {
     }
     [root layoutIfNeeded];
     [preview layoutIfNeeded];
+    HARNESS_CHECK(ambientHost && CGRectEqualToRect(ambientHost.frame, live.bounds));
+    HARNESS_CHECK([live.subviews.firstObject isKindOfClass:UIVisualEffectView.class]);
+    SGSetEnabled(SGRKeyNavbarFade, NO);
+    SGRRefreshBarFade();
+    [root layoutIfNeeded];
+    HARNESS_CHECK(ambientHost && live.subviews.count == 1 && live.layer.sublayers.firstObject.hidden);
+    SGSetEnabled(SGRKeyNavbarFade, YES);
+    SGRRefreshBarFade();
+    shader.on = NO;
+    [shader sendActionsForControlEvents:UIControlEventValueChanged];
+    [root layoutIfNeeded];
+    HARNESS_CHECK(!ambientHost);
     checkBackdrop(live, 0.7, 0.42);
     checkBackdrop(sample, 0.7, 0.42);
     HARNESS_CHECK(liveHeight - live.bounds.size.height == 28 && sampleHeight - sample.bounds.size.height == 28);

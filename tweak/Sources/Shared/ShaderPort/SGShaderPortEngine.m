@@ -141,6 +141,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     __weak id<SGPortLyricsHost> _page;
     __weak UIView *_canvas;
     CAMetalLayer *_backdrop;
+    BOOL _hdr, _extended, _edrUnavailable;
     BOOL _noDrawable, _reading;
     BOOL _ownsField, _inactive, _sceneInactive, _stillQueued, _needsStill, _waitingForPermit;
     SGKaraokeLine *_line;
@@ -154,6 +155,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 - (instancetype)initWithShader:(SGPortShader *)shader {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     _shader = shader;
+    _hdr = [NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortHDR];
     self.userInteractionEnabled = NO;
     self.opaque = NO;
     self.backgroundColor = UIColor.clearColor;
@@ -161,6 +163,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSString *name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
                              UIApplicationDidEnterBackgroundNotification, NSProcessInfoPowerStateDidChangeNotification,
+                             NSProcessInfoThermalStateDidChangeNotification, UIScreenBrightnessDidChangeNotification,
+                             UIAccessibilityReduceMotionStatusDidChangeNotification, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
                              UISceneDidActivateNotification, UISceneWillDeactivateNotification, UISceneDidEnterBackgroundNotification,
                              UIWindowDidBecomeVisibleNotification, UIWindowDidBecomeHiddenNotification,
                              SGRPlayerVisibilityDidChangeNotification, SGShaderPortPaletteReadyNotification,
@@ -248,6 +252,10 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         _sceneInactive = ![name isEqual:UISceneDidActivateNotification];
     }
     if ([name isEqual:SGShaderPortDidChangeNotification] && note.object && ![note.object isEqual:@(_shader.spot)]) return;
+    if ([name isEqual:SGShaderPortDidChangeNotification])
+        _hdr = [NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortHDR];
+    if (!_hdr && ([name isEqual:UIScreenBrightnessDidChangeNotification] || [name isEqual:NSProcessInfoThermalStateDidChangeNotification] ||
+        ([name isEqual:UIAccessibilityReduceTransparencyStatusDidChangeNotification] && _shader.spot != SGShaderPortSpotTabBar))) return;
     if ([name isEqual:SGShaderPortDidChangeNotification] || [name isEqual:SGShaderPortPaletteReadyNotification] ||
         [name isEqual:SGKaraokeLinesKeptNotification]) _needsStill = YES;
     [self updateMotion];
@@ -303,6 +311,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (void)stop {
     [self freeze];
+    if (_extended) [self setExtended:NO];
     _waitingForPermit = NO;
     SGPortOwnField(self, nil);
     _ownsField = NO;
@@ -329,19 +338,53 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (BOOL)eligible {
     UIWindow *window = self.window;
+    if (_shader.spot == SGShaderPortSpotTabBar &&
+        (UIAccessibilityIsReduceMotionEnabled() || UIAccessibilityIsReduceTransparencyEnabled())) return NO;
     return _renderer && !_shader.problem && window && !CGRectIsEmpty(self.bounds) &&
         !_inactive && !_sceneInactive && UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
         (!window.windowScene || window.windowScene.activationState == UISceneActivationStateForegroundActive) &&
         !NSProcessInfo.processInfo.lowPowerModeEnabled && shaderVisible(self.superview) &&
-        SGRShaderHostVisible(self.superview) && (_shader.spot != SGShaderPortSpotPlayer || !lyricsCoverPlayer(window));
+        SGRShaderHostVisible(self.superview, _shader.spot) && (_shader.spot != SGShaderPortSpotPlayer || !lyricsCoverPlayer(window));
+}
+
+static void configureOutput(CAMetalLayer *layer, BOOL extended) {
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(extended ? kCGColorSpaceExtendedLinearSRGB : kCGColorSpaceSRGB);
+    layer.pixelFormat = extended ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGRA8Unorm;
+    layer.colorspace = space;
+    layer.wantsExtendedDynamicRangeContent = extended;
+    CGColorSpaceRelease(space);
+}
+
+- (void)setExtended:(BOOL)extended {
+    if (extended == _extended) return;
+    if (extended && ![_renderer prepareEDR]) { _edrUnavailable = YES; return; }
+    if (!extended) [_renderer releaseEDR];
+    configureOutput((CAMetalLayer *)self.layer, extended);
+    if (_backdrop) configureOutput(_backdrop, extended);
+    _extended = extended;
+}
+
+- (void)updateHeadroom {
+    UIScreen *screen = self.window.screen;
+    BOOL safe = _hdr && !_edrUnavailable && !UIAccessibilityIsReduceTransparencyEnabled() &&
+        NSProcessInfo.processInfo.thermalState < NSProcessInfoThermalStateSerious;
+    // Current headroom can stay at one until the first EDR layer opts in.
+    CGFloat capacity = safe ? screen.potentialEDRHeadroom : 1;
+    [self setExtended:capacity > 1];
+    if (_extended) _renderer.headroom = MIN(capacity, MAX(1, screen.currentEDRHeadroom));
 }
 
 - (void)updateMotion {
     if (![self eligible]) { [self stop]; return; }
+    if (_hdr || _extended) {
+        float previous = _renderer.headroom;
+        [self updateHeadroom];
+        if (_renderer.headroom != previous) _needsStill = YES;
+    }
     if (self.hidden || _link) _needsStill = YES;
     self.hidden = NO;
     SPTPlayerState *state = SGPlayerState();
-    if (!state.isPlaying || state.isPaused) {
+    if (_shader.spot != SGShaderPortSpotTabBar && (!state.isPlaying || state.isPaused)) {
         [self freeze];
         if (_needsStill && !_stillQueued) {
             _stillQueued = YES;
@@ -420,6 +463,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         _backdrop = [CAMetalLayer layer];
         _backdrop.device = _renderer.device;
         _backdrop.pixelFormat = MTLPixelFormatBGRA8Unorm;
+        if (_extended) configureOutput(_backdrop, YES);
         _backdrop.framebufferOnly = !_renderer.feedback;
         _backdrop.opaque = NO;
     }
@@ -580,11 +624,12 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     if (link != _link) return;
     if (![self eligible]) { [self stop]; return; }
     SPTPlayerState *state = SGPlayerState();
-    if ((link != nil) != (state.isPlaying && !state.isPaused)) { [self updateMotion]; return; }
+    if ((link != nil) != (_shader.spot == SGShaderPortSpotTabBar || (state.isPlaying && !state.isPaused))) { [self updateMotion]; return; }
     CFTimeInterval now = CACurrentMediaTime();
     // Skip work rather than limiting the rate of the player's ProMotion transitions.
     if (link && now - _lastFrame < .92 / (_shader.fps ?: 60)) return;
     if (![_renderer beginFrame]) { _waitingForPermit = !link; return; }
+    if (_hdr) [self updateHeadroom];
     _waitingForPermit = NO;
     CAMetalLayer *metal = (CAMetalLayer *)self.layer;
     SGPortFrame frame = SGPortSnapshot(self.bounds.size, metal.contentsScale);
@@ -778,7 +823,9 @@ void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop) {
         objc_setAssociatedObject(host, &kSpotKey, @(spot), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(host, &kTopKey, @(onTop), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    SGPortShader *pick = SGShaderPortOn() ? SGShaderPortPick(spot) : nil;
+    SGPortShader *pick = spot == SGShaderPortSpotTabBar
+        ? ([NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortAmbience] && host.window ? SGShaderPortTabAmbience() : nil)
+        : (SGShaderPortOn() ? SGShaderPortPick(spot) : nil);
     if (pick.linePass != [host conformsToProtocol:@protocol(SGPortLyricsHost)]) pick = nil;
     SGShaderPortView *view = objc_getAssociatedObject(host, &kViewKey);
     if (view.shader != pick) {

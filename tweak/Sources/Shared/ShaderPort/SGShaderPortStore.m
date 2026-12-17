@@ -326,6 +326,16 @@ static SGPortShader *prism(SGShaderPortSpot spot) {
     return shader;
 }
 
+SGPortShader *SGShaderPortTabAmbience(void) {
+    static SGPortShader *ambient;
+    if (!ambient) {
+        ambient = prism(SGShaderPortSpotTabBar);
+        ambient.fps = 24;
+        ambient.scale = .5;
+    }
+    return ambient;
+}
+
 static NSArray<NSURL *> *contents(NSURL *folder) {
     NSError *error = nil;
     NSArray *items = [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil
@@ -361,7 +371,7 @@ static void scan(void) {
         return [a.name localizedStandardCompare:b.name];
     }];
     SGLog(@"shader port: %lu imported in %@", (unsigned long)library.count, dir);
-    sg_library = [@[prism(SGShaderPortSpotPlayer), prism(SGShaderPortSpotTabBar),
+    sg_library = [@[prism(SGShaderPortSpotPlayer), SGShaderPortTabAmbience(),
                     prism(SGShaderPortSpotLyrics), prism(SGShaderPortSpotLockScreen)] arrayByAddingObjectsFromArray:library];
 }
 

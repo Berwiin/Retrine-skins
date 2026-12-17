@@ -34,6 +34,9 @@ SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale);
 // Optional full-screen drawable behind the controls. Lines stay in their own stage.
 @property (nonatomic, strong) id<MTLTexture> backdrop;
 @property (nonatomic) CGRect stagePixels;
+@property (nonatomic) float headroom;
+- (BOOL)prepareEDR;
+- (void)releaseEDR;
 // Live surfaces reserve before preparing inputs. Cancel a reservation if skipping draw.
 - (BOOL)beginFrame;
 - (void)cancelFrame;

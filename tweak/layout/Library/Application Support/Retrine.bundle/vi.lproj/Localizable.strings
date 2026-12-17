@@ -39,7 +39,7 @@
 "clover.import.metal" = "Metal không khả dụng.";
 "clover.import.size" = "Chọn tệp không rỗng, có thể đọc được và dung lượng tối đa 8 MB.";
 "clover.import.success" = "Đã nhập";
-"clover.import.tabbar" = "Clover không vẽ shader trên thanh tab.";
+"clover.import.tabbar" = "Thanh tab chỉ hỗ trợ shader tích hợp sẵn.";
 "clover.import.unsupported" = "Tệp không được hỗ trợ. Với WGSL, hãy chọn toàn bộ tệp ZIP bản nháp thay vì một tệp riêng lẻ bên trong.";
 "clover.import.use" = "Dùng ngay";
 
@@ -111,6 +111,8 @@
 "clover.settings.no_params" = "Hãy chọn một shader có tham số điều chỉnh trước.";
 "clover.settings.player" = "Shader trình phát";
 "clover.settings.player_note" = "Vẽ đè lên nền trình phát";
+"clover.settings.hdr" = "Vùng sáng HDR";
+"clover.settings.hdr.subtitle" = "Tăng độ sáng cho các vùng sáng của shader theo thời gian thực trên màn hình được hỗ trợ";
 "clover.settings.power" = "Chế độ nguồn điện thấp sẽ tạm dừng shader.";
 "clover.settings.redesign" = "Bật Giao diện thiết kế lại và khởi động lại Spotify để dùng shader trong ứng dụng";
 "clover.settings.rescan" = "Quét lại thư viện";
@@ -3623,6 +3625,8 @@
 "settings.tabbar.drop" = "Thả tab vào đây";
 "settings.tabbar.fade.subtitle" = "Trang sẽ tối dần về phía cuối màn hình, phía sau thanh tab và thanh đang phát";
 "settings.tabbar.fade.title" = "Làm mờ dần dưới thanh";
+"settings.tabbar.shader.title" = "Shader thanh tab";
+"settings.tabbar.shader.subtitle" = "Hiển thị ánh sáng chuyển động nhẹ nhàng sau thanh tab, ngay cả khi tắt hiệu ứng mờ dần";
 "settings.tabbar.blur" = "Độ mờ nền";
 "settings.tabbar.strength" = "Độ đậm của lớp chuyển màu";
 "settings.tabbar.range" = "Chiều cao phía trên thanh";

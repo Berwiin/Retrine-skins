@@ -45,7 +45,7 @@ static SGPortShader *installFile(NSURL *url, NSString **problem) {
             *problem = shader.problem ?: SGL(@"clover.import.manifest", @"A manifest alone cannot run. Select a WGSL draft ZIP or a Workshop JSON containing generated Metal.");
             return nil;
         }
-        if (shader.spot == SGShaderPortSpotTabBar) { *problem = SGL(@"clover.import.tabbar", @"Clover does not draw tab bar shaders."); return nil; }
+        if (shader.spot == SGShaderPortSpotTabBar) { *problem = SGL(@"clover.import.tabbar", @"The tab bar only supports its built-in shader."); return nil; }
         if (!shader.lockStyle) {
             SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
             if (!renderer || renderer.problem) { *problem = renderer.problem ?: SGL(@"clover.import.metal", @"Metal is unavailable."); return nil; }

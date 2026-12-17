@@ -185,7 +185,8 @@ static const CGFloat kPreviewTitleShare = 0.45, kPreviewDetailShare = 0.3;   // 
 }
 
 - (void)refresh {
-    CGFloat intensity = UIAccessibilityIsReduceTransparencyEnabled() ? 0 : SGRBackdropValue(SGRKeyNavbarBlur) / 100.0;
+    BOOL fade = SGEnabled(SGRKeyNavbarFade);
+    CGFloat intensity = !fade || UIAccessibilityIsReduceTransparencyEnabled() ? 0 : SGRBackdropValue(SGRKeyNavbarBlur) / 100.0;
     if (intensity && !_blur) {
         _blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
         _blur.maskView = [SGRBlurMask new];
@@ -198,6 +199,7 @@ static const CGFloat kPreviewTitleShare = 0.45, kPreviewDetailShare = 0.3;   // 
     }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    _shade.hidden = !fade;
     SGRStyleBarFade(_shade);
     if (_blur) {
         UIView *view = _blur.maskView;
@@ -617,7 +619,11 @@ static BOOL tabSection(NSInteger section) {
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
     if (tabSection(section)) return [self group:section].count + 1;
     if (section == SGRNavbarSectionSymbols && SGBelowiOS26()) return 2;
+#if SG_CLOVER
+    if (section == SGRNavbarSectionFade) return 6;
+#else
     if (section == SGRNavbarSectionFade) return 5;
+#endif
     return section == SGRNavbarSectionLinks || section == SGRNavbarSectionActions ? 2 : 1;
 }
 
@@ -842,10 +848,20 @@ static BOOL tabSection(NSInteger section) {
                 cell.accessibilityTraits = UIAccessibilityTraitButton;
                 break;
             }
-            SGFillCell(cell, SGL(@"settings.tabbar.fade.title", @"Fade under the bar"),
-                       SGL(@"settings.tabbar.fade.subtitle", @"The page darkens toward the foot of the screen, behind the tab bar and the now playing bar"), nil, nil);
             UISwitch *toggle = [UISwitch new];
             toggle.onTintColor = SGGreen();
+#if SG_CLOVER
+            if (path.row == 5) {
+                SGFillCell(cell, SGL(@"settings.tabbar.shader.title", @"Tab bar shader"),
+                           SGL(@"settings.tabbar.shader.subtitle", @"Show a soft, animated glow behind the tab bar, even when the fade is off"), nil, nil);
+                toggle.on = SGRBarAmbienceEnabled();
+                [toggle addTarget:self action:@selector(shaderToggled:) forControlEvents:UIControlEventValueChanged];
+                cell.accessoryView = toggle;
+                break;
+            }
+#endif
+            SGFillCell(cell, SGL(@"settings.tabbar.fade.title", @"Fade under the bar"),
+                       SGL(@"settings.tabbar.fade.subtitle", @"The page darkens toward the foot of the screen, behind the tab bar and the now playing bar"), nil, nil);
             toggle.on = SGEnabled(SGRKeyNavbarFade);
             [toggle addTarget:self action:@selector(fadeToggled:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;
@@ -1050,6 +1066,13 @@ static BOOL tabSection(NSInteger section) {
     SGRRefreshTabBar();
     [self showChoices];
 }
+
+#if SG_CLOVER
+- (void)shaderToggled:(UISwitch *)toggle {
+    SGSetEnabled(SGKeyShaderPortAmbience, toggle.on);
+    SGRRefreshBarFade();
+}
+#endif
 
 - (void)fadeToggled:(UISwitch *)toggle {
     SGSetEnabled(SGRKeyNavbarFade, toggle.on);

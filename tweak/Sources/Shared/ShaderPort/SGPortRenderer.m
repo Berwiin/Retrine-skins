@@ -56,6 +56,8 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
 @implementation SGPortRenderer {
     id<MTLCommandQueue> _queue;
     id<MTLRenderPipelineState> _pipeline;
+    id<MTLRenderPipelineState> _edr;
+    id<MTLTexture> _scene, _sceneBackdrop;
     MTLStructType *_structure;
     NSMutableData *_uniforms;
     NSArray<SGPortShaderParam *> *_params;
@@ -658,8 +660,8 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     }
 }
 
-- (BOOL)encodeLines:(id<MTLCommandBuffer>)cmd target:(id<MTLTexture>)target {
-    id<MTLTexture> canvas = _backdrop ?: target;
+- (BOOL)encodeLines:(id<MTLCommandBuffer>)cmd target:(id<MTLTexture>)target backdrop:(id<MTLTexture>)backdrop {
+    id<MTLTexture> canvas = backdrop ?: target;
     NSUInteger w = canvas.width, h = canvas.height;
     if (_mapPass) {
         _map = [self reuse:_map width:(w+3)/4 height:(h+3)/4 format:MTLPixelFormatRGBA8Unorm];
@@ -688,7 +690,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         [encoder setFragmentTexture:_background atIndex:0];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     }
-    if (_backdrop) {
+    if (backdrop) {
         [encoder endEncoding];
         encoder = beginPass(cmd,target,NO);
         if (!encoder) return NO;
@@ -739,8 +741,65 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     return YES;
 }
 
+- (BOOL)prepareEDR {
+    if (_edr) return YES;
+    NSString *source =
+        @"#include <metal_stdlib>\nusing namespace metal;\n"
+        "vertex float4 fullscreen(uint i [[vertex_id]]) {return float4(float2((i<<1)&2u,i&2u)*2-1,0,1);}\n"
+        "fragment float4 expand(float4 p [[position]],texture2d<float,access::read> scene [[texture(0)]],"
+        "constant float &headroom [[buffer(0)]]) {\n"
+        "    float4 c = scene.read(uint2(p.xy));\n"
+        "    if (c.a == 0) return float4(0);\n"
+        "    float3 rgb = saturate(c.rgb / c.a);\n"
+        "    float3 linear = select(rgb / 12.92f, pow((rgb + 0.055f) / 1.055f, float3(2.4f)), rgb > 0.04045f);\n"
+        "    float peak = max(linear.r, max(linear.g, linear.b));\n"
+        "    float gain = mix(1.0f, headroom, smoothstep(0.5f, 1.0f, peak));\n"
+        "    return float4(linear * gain * c.a, c.a);\n"
+        "}\n";
+    NSError *error = nil;
+    id<MTLLibrary> library = [_device newLibraryWithSource:source options:nil error:&error];
+    if (library) {
+        MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
+        descriptor.vertexFunction = [library newFunctionWithName:@"fullscreen"];
+        descriptor.fragmentFunction = [library newFunctionWithName:@"expand"];
+        descriptor.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA16Float;
+        _edr = [_device newRenderPipelineStateWithDescriptor:descriptor error:&error];
+    }
+    if (!_edr) SGLog(@"shader port: EDR unavailable: %@", error);
+    return _edr != nil;
+}
+
+- (void)releaseEDR {
+    _edr = nil;
+    _scene = _sceneBackdrop = nil;
+    _headroom = 0;
+}
+
+- (BOOL)expand:(id<MTLCommandBuffer>)command scene:(id<MTLTexture>)scene into:(id<MTLTexture>)drawable {
+    id<MTLRenderCommandEncoder> encoder = beginPass(command, drawable, NO);
+    if (!encoder) return NO;
+    [encoder setRenderPipelineState:_edr];
+    [encoder setFragmentBytes:&_headroom length:sizeof(_headroom) atIndex:0];
+    [encoder setFragmentTexture:scene atIndex:0];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [encoder endEncoding];
+    return YES;
+}
+
 - (id<MTLCommandBuffer>)encode:(SGPortFrame)frame into:(id<MTLTexture>)target opaque:(BOOL)opaque {
     if (!target || !_pipeline || _problem) return nil;
+    id<MTLTexture> drawable = target, backdrop = _backdrop;
+    if (backdrop && backdrop.pixelFormat != target.pixelFormat) return nil;
+    // Keep package inputs and feedback in their original SDR space. Only presentation expands.
+    if (_edr) {
+        if (target.pixelFormat != MTLPixelFormatRGBA16Float) return nil;
+        target = _scene = [self reuse:_scene width:target.width height:target.height format:MTLPixelFormatBGRA8Unorm];
+        if (!target) return nil;
+        if (backdrop) {
+            backdrop = _sceneBackdrop = [self reuse:_sceneBackdrop width:backdrop.width height:backdrop.height format:MTLPixelFormatBGRA8Unorm];
+            if (!backdrop) return nil;
+        }
+    } else if (target.pixelFormat != MTLPixelFormatBGRA8Unorm) return nil;
     if (_hasSamples) {
         if (!_sound[_slot]) {
             MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float
@@ -751,7 +810,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         [_sound[_slot] replaceRegion:MTLRegionMake2D(0,0,256,2) mipmapLevel:0 withBytes:_samples bytesPerRow:sizeof(_samples[0])];
     }
     id<MTLCommandBuffer> command = [_queue commandBuffer];
-    id<MTLTexture> history = _backdrop ?: target;
+    id<MTLTexture> history = backdrop ?: target;
     if (_feedback) {
         id<MTLTexture> old = _previous;
         _previous = [self reuse:old width:history.width height:history.height format:history.pixelFormat];
@@ -771,7 +830,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         _state = _nextState;
         _nextState = old;
     }
-    if (_linePass ? ![self encodeLines:command target:target] : ![self encodePlayer:command target:target opaque:opaque pipeline:_pipeline]) return nil;
+    if (_linePass ? ![self encodeLines:command target:target backdrop:backdrop] : ![self encodePlayer:command target:target opaque:opaque pipeline:_pipeline]) return nil;
     // All reads precede this copy on the same queue, including when several frames are in flight.
     if (_feedback) {
         id<MTLBlitCommandEncoder> copy = [command blitCommandEncoder];
@@ -779,6 +838,8 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         [copy copyFromTexture:history toTexture:_previous];
         [copy endEncoding];
     }
+    if (_edr && (![self expand:command scene:target into:drawable] ||
+        (backdrop && ![self expand:command scene:backdrop into:_backdrop]))) return nil;
     return command;
 }
 

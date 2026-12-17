@@ -183,7 +183,7 @@
 "clover.import.metal" = "Metal을 사용할 수 없습니다.";
 "clover.import.size" = "읽을 수 있고 비어 있지 않은 8 MB 이하의 파일을 선택하세요.";
 "clover.import.success" = "가져오기 완료";
-"clover.import.tabbar" = "Clover는 탭 막대 셰이더를 그리지 않습니다.";
+"clover.import.tabbar" = "탭 막대에는 내장 셰이더만 사용할 수 있습니다.";
 "clover.import.unsupported" = "지원하지 않는 파일입니다. WGSL의 경우 내부 파일 하나가 아니라 드래프트 ZIP 전체를 선택하세요.";
 "clover.import.use" = "지금 사용";
 
@@ -255,6 +255,8 @@
 "clover.settings.no_params" = "먼저 조절할 수 있는 매개변수가 있는 셰이더를 선택하세요.";
 "clover.settings.player" = "플레이어 셰이더";
 "clover.settings.player_note" = "플레이어 배경 위에 그립니다";
+"clover.settings.hdr" = "HDR 하이라이트";
+"clover.settings.hdr.subtitle" = "지원되는 디스플레이에서 실시간 셰이더의 밝은 부분을 더 환하게 표시합니다";
 "clover.settings.power" = "저전력 모드에서는 셰이더가 일시 정지됩니다.";
 "clover.settings.redesign" = "앱 내 셰이더를 사용하려면 재설계 UI를 켜고 Spotify를 다시 시작하세요";
 "clover.settings.rescan" = "라이브러리 다시 스캔";
@@ -3532,6 +3534,8 @@
 "settings.tabbar.custom_off.footer" = "끄면 막대에 Spotify 고유 탭이 원래 순서대로 표시됩니다. 직접 구성한 목록은 다시 켤 때를 위해 유지됩니다.";
 "settings.tabbar.fade.subtitle" = "화면 하단으로 갈수록 탭 막대와 지금 재생 중 막대 뒤의 페이지가 어두워집니다";
 "settings.tabbar.fade.title" = "막대 아래 페이드 효과";
+"settings.tabbar.shader.title" = "탭 막대 셰이더";
+"settings.tabbar.shader.subtitle" = "페이드 효과를 꺼도 탭 막대 뒤에 은은하게 움직이는 빛을 표시합니다";
 "settings.tabbar.blur" = "배경 흐림 강도";
 "settings.tabbar.strength" = "페이드 강도";
 "settings.tabbar.range" = "막대 위로 퍼지는 높이";

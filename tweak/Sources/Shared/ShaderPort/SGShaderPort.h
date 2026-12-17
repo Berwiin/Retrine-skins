@@ -18,6 +18,8 @@
 #define SGKeyShaderPortTabBar @"spotifyglass.shaderport.tabbar"
 #define SGKeyShaderPortLyrics @"spotifyglass.shaderport.lyrics"
 #define SGKeyShaderPortLockScreen @"spotifyglass.shaderport.lockscreen"
+#define SGKeyShaderPortHDR @"spotifyglass.shaderport.hdr"
+#define SGKeyShaderPortAmbience @"spotifyglass.shaderport.ambience"
 
 typedef NS_ENUM(NSInteger, SGShaderPortSpot) {
     SGShaderPortSpotPlayer = 0,
@@ -80,6 +82,7 @@ void SGShaderPortChanged(void);
 @end
 
 BOOL SGShaderPortOn(void);
+SGPortShader *SGShaderPortTabAmbience(void);
 SGPortShader *SGShaderPortLockPick(void);
 void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier);
 

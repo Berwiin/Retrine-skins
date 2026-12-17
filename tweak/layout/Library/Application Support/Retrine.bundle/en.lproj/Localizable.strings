@@ -82,7 +82,7 @@
 "clover.import.metal" = "Metal is unavailable.";
 "clover.import.size" = "Choose a readable, non-empty file up to 8 MB.";
 "clover.import.success" = "Imported";
-"clover.import.tabbar" = "Clover does not draw tab bar shaders.";
+"clover.import.tabbar" = "The tab bar only supports its built-in shader.";
 "clover.import.unsupported" = "Unsupported file. For WGSL, select the entire draft ZIP rather than one file from inside it.";
 "clover.import.use" = "Use now";
 
@@ -144,6 +144,8 @@
 "clover.settings.enable" = "Enable Clover";
 "clover.settings.formats" = "WGSL draft ZIP, Workshop JSON or Metal source";
 "clover.settings.github" = "GitHub";
+"clover.settings.hdr" = "HDR highlights";
+"clover.settings.hdr.subtitle" = "Make bright areas of live shaders shine more on supported displays";
 "clover.settings.import" = "Import shader from Files";
 "clover.settings.info" = "Import a WGSL draft ZIP, Workshop JSON package or Metal file from Files. Clover compiles shaders on your device. They can react to the music, playback position and cover colors. Lock Screen videos are prepared while Spotify is active.";
 "clover.settings.issues" = "Issues: %lu";
@@ -3759,6 +3761,8 @@
 "settings.tabbar.reset_alert.message" = "Every tab of Spotify's comes back where Spotify put it, the tabs you added go, and no tab is split apart.";
 "settings.tabbar.reset_alert.title" = "Use Spotify's tabs";
 "settings.tabbar.reset_backdrop" = "Reset blur and fade";
+"settings.tabbar.shader.subtitle" = "Show a soft, animated glow behind the tab bar, even when the fade is off";
+"settings.tabbar.shader.title" = "Tab bar shader";
 "settings.tabbar.split.intro" = "Tabs switched on here sit apart from the others at the right end of the bar, the way the Music app sets Search apart. Hidden tabs stay hidden.";
 "settings.tabbar.split.status.default" = "With the others";
 "settings.tabbar.split.status.hidden" = "Hidden";

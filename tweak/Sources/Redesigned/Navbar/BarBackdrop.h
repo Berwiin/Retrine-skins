@@ -1,4 +1,15 @@
 #import "Navbar.h"
+#if SG_CLOVER
+#import "Shared/ShaderPort/SGShaderPort.h"
+#endif
+
+static inline BOOL SGRBarAmbienceEnabled(void) {
+#if SG_CLOVER
+    return [NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortAmbience];
+#else
+    return NO;
+#endif
+}
 
 static inline NSInteger SGRBackdropMaximum(NSString *key) {
     return [key isEqual:SGRKeyNavbarRange] ? 176 : 100;

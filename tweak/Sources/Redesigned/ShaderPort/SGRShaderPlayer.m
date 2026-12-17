@@ -71,7 +71,8 @@ CGRect SGRShaderCover(UIView *view) {
     return cover ? [view convertRect:cover.bounds fromView:cover] : CGRectNull;
 }
 
-BOOL SGRShaderHostVisible(UIView *host) {
+BOOL SGRShaderHostVisible(UIView *host, SGShaderPortSpot spot) {
+    if (spot == SGShaderPortSpotTabBar && SGRPlayerIsVisible()) return NO;
     return !SGRPlayerLandscapeCovers(host.window) && (host != SGRPlayerField() || SGRPlayerIsVisible());
 }
 

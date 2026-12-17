@@ -62,7 +62,7 @@
 "clover.import.metal" = "Metal 不可用。";
 "clover.import.size" = "请选择可读、非空且不超过 8 MB 的文件。";
 "clover.import.success" = "已导入";
-"clover.import.tabbar" = "Clover 不绘制标签栏着色器。";
+"clover.import.tabbar" = "标签栏仅支持内置着色器。";
 "clover.import.unsupported" = "不支持的文件。对于 WGSL，请选择整个草稿 ZIP，而不是其中单个文件。";
 "clover.import.use" = "立即使用";
 
@@ -134,6 +134,8 @@
 "clover.settings.no_params" = "请先选择带可调参数的着色器。";
 "clover.settings.player" = "播放器着色器";
 "clover.settings.player_note" = "绘制在播放器背景之上";
+"clover.settings.hdr" = "HDR 高光";
+"clover.settings.hdr.subtitle" = "在支持的显示屏上提升实时着色器高光区域的亮度";
 "clover.settings.power" = "低电量模式会暂停着色器。";
 "clover.settings.redesign" = "启用重新设计界面并重启 Spotify，以使用应用内着色器";
 "clover.settings.rescan" = "重新扫描库";
@@ -3701,6 +3703,8 @@
 "settings.tabbar.drop" = "将标签页拖到此处";
 "settings.tabbar.fade.subtitle" = "页面朝屏幕底部逐渐变暗，位于标签栏和正在播放栏后方";
 "settings.tabbar.fade.title" = "在标签栏下方渐隐";
+"settings.tabbar.shader.title" = "标签栏着色器";
+"settings.tabbar.shader.subtitle" = "在标签栏后方显示柔和流动的光晕，关闭渐隐效果后仍可显示";
 "settings.tabbar.blur" = "背景模糊强度";
 "settings.tabbar.strength" = "渐隐强度";
 "settings.tabbar.range" = "标签栏上方的渐隐高度";

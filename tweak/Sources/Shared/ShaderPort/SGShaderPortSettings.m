@@ -167,6 +167,12 @@ NSArray<SGModSection *> *SGShaderPortSections(void) {
     toggle.tileImage = SGCloverTile();
     toggle.info = SGL(@"clover.settings.info", @"Import a WGSL draft ZIP, Workshop JSON package or Metal file from Files. Clover compiles shaders on your device. They can react to the music, playback position and cover colors. Lock Screen videos are prepared while Spotify is active.");
 
+    SGModRow *hdr = SGOptionRow(SGL(@"clover.settings.hdr", @"HDR highlights"),
+        SGL(@"clover.settings.hdr.subtitle", @"Make bright areas of live shaders shine more on supported displays"), SGKeyShaderPortHDR);
+    hdr.symbol = @"sun.max.fill";
+    hdr.tint = UIColor.systemOrangeColor;
+    hdr.changed = ^(BOOL on) { SGShaderPortChanged(); };
+
     SGModRow *rescan = SGActionRow(SGL(@"clover.settings.rescan", @"Rescan library"), nil, ^{
         SGShaderPortReloadLibrary();
     });
@@ -196,7 +202,7 @@ NSArray<SGModSection *> *SGShaderPortSections(void) {
     SGModRow *version = SGStatRow(SGL(@"settings.mod.version.title", @"Version"), ^NSString *{ return SGCloverVersion; });
     version.symbol = @"info.circle";
     return @[
-        SGSection(nil, @[toggle]),
+        SGSection(nil, @[toggle, hdr]),
         SGSection(nil, rows),
         SGNotedSection(nil, @[import, rescan], SGL(@"clover.settings.power", @"Low Power Mode pauses shaders.")),
         SGSection(nil, @[version,
