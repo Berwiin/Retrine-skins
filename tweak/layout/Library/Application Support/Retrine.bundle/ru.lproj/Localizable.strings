@@ -168,6 +168,9 @@
 "liked.remove" = "Убрать из любимых треков";
 "liked.selected" = "Выбрано: %lu";
 "liked.all" = "Выбрать все";
+"liked.search" = "Название, исполнитель или альбом";
+"liked.search.loading" = "Поиск…";
+"liked.search.partial" = "Не удалось выполнить поиск по некоторым трекам.";
 "liked.none" = "Снять выделение";
 "liked.color" = "Цвет множественного выбора";
 "liked.follow" = "Акцентный цвет";
@@ -1443,6 +1446,8 @@
 "settings.library.playing_color.subtitle" = "Использовать цвет обложки текущей песни за шапкой Медиатеки";
 "settings.library.playing_color.title" = "Цвет играющей песни";
 "settings.library.liked.title" = "Обложка «Любимых треков»";
+"settings.library.liked.pull" = "Потяните вниз для поиска в «Любимых треках»";
+"settings.library.liked.pull_hint" = "Потяните список вниз в самом начале, чтобы искать по названию, исполнителю или альбому.";
 "settings.library.liked.default" = "По умолчанию";
 "settings.library.liked.light" = "Голубая";
 "settings.library.liked.cobalt" = "Кобальтовая";

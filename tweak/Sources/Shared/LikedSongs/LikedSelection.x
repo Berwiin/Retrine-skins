@@ -5,6 +5,7 @@
 #import "Shared/Navigation/Links.h"
 #import "Shared/Player/SongMenu.h"
 #import "LikedMarks.h"
+#import "LikedSearch.h"
 #import "ArtistControls.h"
 
 @interface SGLikedTracks : NSObject
@@ -68,6 +69,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 @property (nonatomic, weak) UIScrollView *list;
 @property (nonatomic, weak) UINavigationItem *navigation;
 @property (nonatomic, strong) SGArtistControls *controls;
+@property (nonatomic, strong) SGLikedSearch *search;
 @property (nonatomic) BOOL artistBindingPending;
 @property (nonatomic, strong) UIBarButtonItem *selectButton, *cancelButton, *actions;
 @property (nonatomic) BOOL supplementsBack;
@@ -143,6 +145,8 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 }
 
 - (void)install {
+    if (!self.choices && !self.search && [self.list isKindOfClass:UICollectionView.class])
+        self.search = [[SGLikedSearch alloc] initWithPage:self.page list:(id)self.list];
     if (!self.selectButton) {
         self.supplementsBack = self.navigation.leftItemsSupplementBackButton;
         self.selectButton = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"checkmark.circle"]
@@ -158,6 +162,8 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 }
 
 - (void)begin {
+    [self.search detach];
+    self.search = nil;
     self.choices = [[SGLikedMarks alloc] initWithList:self.list];
     self.marks = [NSHashTable weakObjectsHashTable];
     self.cancelButton = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:self action:@selector(cancel)];
@@ -233,6 +239,8 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     [self install];
 }
 - (void)uninstall {
+    [self.search detach];
+    self.search = nil;
     [self end];
     [self showButtons:@[]];
 }

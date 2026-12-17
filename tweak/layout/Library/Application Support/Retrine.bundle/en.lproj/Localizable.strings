@@ -229,6 +229,10 @@
 
 "liked.remove" = "Remove from Liked Songs";
 
+"liked.search" = "Title, artist or album";
+"liked.search.loading" = "Searching…";
+"liked.search.partial" = "Some songs couldn’t be searched.";
+
 "liked.selected" = "Selected: %lu";
 
 "liked.sort" = "Sort by";
@@ -1458,6 +1462,8 @@
 "settings.library.liked.default" = "Default";
 "settings.library.liked.light" = "Light Blue";
 "settings.library.liked.navy" = "Navy";
+"settings.library.liked.pull" = "Pull down to search Liked Songs";
+"settings.library.liked.pull_hint" = "Pull down at the top of the list to search by title, artist or album.";
 "settings.library.liked.title" = "Liked Songs artwork";
 "settings.library.menu.a11y" = "Sort and view";
 "settings.library.menu.change_view" = "Change view";

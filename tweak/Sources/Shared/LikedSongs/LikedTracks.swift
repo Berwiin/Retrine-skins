@@ -37,10 +37,34 @@ final class SGLikedTracks: NSObject {
         return url
     }
 
-    private static func playlistItems(_ model: Any) -> [Any]? {
-        guard let items = SGStoredField.child(model, "tracks") as? any RandomAccessCollection
-                ?? SGStoredField.child(model, "items") as? any RandomAccessCollection else { return nil }
-        return items.map { trackURL($0) }
+    private static func playlistItems(_ model: Any) -> (any RandomAccessCollection)? {
+        SGStoredField.child(model, "tracks") as? any RandomAccessCollection
+            ?? SGStoredField.child(model, "items") as? any RandomAccessCollection
+    }
+
+    private static func rows(_ owner: Any) -> [Any] {
+        if let sections = SGStoredField.child(owner, "sections") as? any RandomAccessCollection {
+            let items: [Any] = sections.flatMap { playlistItems($0)?.map { $0 as Any } ?? [] }
+            if items.contains(where: { trackURL($0) is URL }) { return items }
+        }
+        return playlistItems(owner)?.map { $0 as Any } ?? []
+    }
+
+    @MainActor @objc(searchMetadataIn:source:)
+    static func searchMetadata(in controller: NSObject, source: NSObject?) -> [String: [String]] {
+        var metadata = [String: [String]]()
+        for owner in [source, playlistModel(controller)].compactMap({ $0 }) {
+            for item in rows(owner) {
+                guard let url = trackURL(item) as? URL,
+                      let title = SGStoredField.child(item, "name") as? String
+                        ?? SGStoredField.child(item, "title") as? String else { continue }
+                let artists = SGStoredField.child(item, "artists") as? any RandomAccessCollection
+                let names = artists?.compactMap { SGStoredField.child($0, "name") as? String } ?? []
+                let album = SGStoredField.child(item, "albumName") as? String ?? ""
+                metadata[url.absoluteString] = [title, names.joined(separator: ", "), album]
+            }
+        }
+        return metadata
     }
 
     // FTP's SectionItemIdentifier carries the URL even for rows outside the metadata subscription window.
@@ -73,11 +97,8 @@ final class SGLikedTracks: NSObject {
             if urls.contains(where: { $0 is URL }) { return urls }
         }
         for owner in [source, playlistModel(controller)].compactMap({ $0 }) {
-            if let sections = SGStoredField.child(owner, "sections") as? any RandomAccessCollection {
-                let urls = sections.flatMap { playlistItems($0) ?? [] }
-                if urls.contains(where: { $0 is URL }) { return urls }
-            }
-            if let urls = playlistItems(owner), urls.contains(where: { $0 is URL }) { return urls }
+            let urls = rows(owner).map { trackURL($0) }
+            if urls.contains(where: { $0 is URL }) { return urls }
         }
         return nil
     }

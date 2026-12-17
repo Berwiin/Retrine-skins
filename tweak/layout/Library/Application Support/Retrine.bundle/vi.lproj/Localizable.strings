@@ -137,6 +137,9 @@
 "liked.remove" = "Xóa khỏi Bài hát đã thích";
 "liked.selected" = "Đã chọn: %lu";
 "liked.all" = "Chọn tất cả";
+"liked.search" = "Tên bài hát, nghệ sĩ hoặc album";
+"liked.search.loading" = "Đang tìm…";
+"liked.search.partial" = "Không thể tìm kiếm trong một số bài hát.";
 "liked.none" = "Bỏ chọn tất cả";
 "liked.color" = "Màu khi chọn nhiều bài";
 "liked.follow" = "Dùng màu nhấn";
@@ -1364,6 +1367,8 @@
 "settings.library.playing_color.subtitle" = "Dùng màu ảnh bìa bài đang phát phía sau phần đầu Thư viện";
 "settings.library.playing_color.title" = "Màu của bài đang phát";
 "settings.library.liked.title" = "Ảnh bìa Bài hát đã thích";
+"settings.library.liked.pull" = "Kéo xuống để tìm trong Bài hát đã thích";
+"settings.library.liked.pull_hint" = "Kéo xuống ở đầu danh sách để tìm theo tên bài hát, nghệ sĩ hoặc album.";
 "settings.library.liked.default" = "Mặc định";
 "settings.library.liked.light" = "Xanh da trời nhạt";
 "settings.library.liked.cobalt" = "Xanh coban";

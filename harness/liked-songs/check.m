@@ -7,6 +7,8 @@
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Core/SGTopController.h"
 #import "../harness-fail.h"
+#import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
+#import "LikedSelection.inc"
 
 @interface LikedFixture : NSObject
 - (instancetype)initWithURLs:(NSArray *)urls;
@@ -14,15 +16,38 @@
 @interface SectionFixture : NSObject
 - (instancetype)initWithURLs:(NSArray *)urls;
 @end
-@interface PlaylistPageFixture : NSObject
+@interface PlaylistPageFixture : UIViewController
 - (instancetype)initWithModel:(NSObject *)model urls:(NSArray *)urls;
 - (NSObject *)dataSourceFor:(UICollectionView *)list;
 @end
-@interface SGLikedTracks : NSObject
-+ (NSURL *)artistTrackIn:(id)binder row:(NSInteger)row;
+@interface SGLikedTracks (Playback)
 + (NSURL *)playbackContextIn:(id)binder shuffling:(BOOL *)shuffle;
-+ (NSArray *)artistRowsIn:(id)binder;
 @end
+
+@implementation SPTLikedSongsPlaylistValidator
++ (BOOL)isLikedSongsPlaylistWithUrl:(NSURL *)url formatListType:(NSString *)type {
+    return [url.absoluteString isEqual:@"spotify:collection:tracks"] && [type isEqual:@"liked"];
+}
+@end
+@implementation SGGlassNotice
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
+    HARNESS_FAIL(@"unexpected notice");
+}
+@end
+void SGShowQueueConfirmation(UIWindow *window, NSString *detail) { HARNESS_FAIL(@"unexpected queue"); }
+void SGQueueTrackURIs(NSArray *uris, void (^done)(BOOL)) { HARNESS_FAIL(@"unexpected queue"); }
+void SGPresentDark(UIViewController *page) { HARNESS_FAIL(@"unexpected sheet"); }
+BOOL SGRemoveLikedTracks(NSArray *urls, void (^done)(BOOL)) { HARNESS_FAIL(@"unexpected removal"); }
+SGArtistControls *SGArtistSearch(UITableView *table) { HARNESS_FAIL(@"unexpected Artist binding"); }
+static BOOL pullEnabled = YES;
+BOOL SGEnabled(NSString *key) { return [key isEqual:@"spotifyglass.likedSongs.pullSearch"] && pullEnabled; }
+static NSURL *opened;
+BOOL SGOpenSpotifyURI(NSURL *uri) { opened = uri; return YES; }
+static SGSpotifyMetadataReply pending;
+dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
+    pending = done;
+    return ^{ pending = nil; };
+}
 
 static NSInteger custom = -1;
 NSString *SGL(NSString *key, NSString *english) { return english; }
@@ -460,6 +485,167 @@ static void checkMark(void) {
     expect(mark.hidden && !mark.uri, @"non-track reuse hides mark");
 }
 
+@interface Pull : UIPanGestureRecognizer
+@property (nonatomic, weak) id receiver;
+@property (nonatomic) SEL action;
+@end
+@implementation Pull
+- (UIGestureRecognizerState)state { return UIGestureRecognizerStateEnded; }
+- (void)addTarget:(id)target action:(SEL)action { self.receiver = target; self.action = action; }
+- (void)removeTarget:(id)target action:(SEL)action {
+    if (target == self.receiver && action == self.action) self.receiver = nil;
+}
+@end
+
+@interface PullList : UICollectionView
+@property (nonatomic, strong) Pull *pull;
+@property (nonatomic) BOOL layingOut;
+@end
+@implementation PullList
+- (UIPanGestureRecognizer *)panGestureRecognizer { return self.pull ?: super.panGestureRecognizer; }
+- (void)layoutSubviews {
+    if (self.layingOut) HARNESS_FAIL(@"reentrant collection layout");
+    self.layingOut = YES;
+    [super layoutSubviews];
+    [(SGLikedSelection *)objc_getAssociatedObject(self, &selectionKey) refresh];
+    self.layingOut = NO;
+}
+- (void)setContentInset:(UIEdgeInsets)inset {
+    if (self.layingOut && !UIEdgeInsetsEqualToEdgeInsets(inset, self.contentInset)) HARNESS_FAIL(@"changed inset in layout");
+    [super setContentInset:inset];
+}
+- (void)setContentOffset:(CGPoint)point {
+    if (self.layingOut && !CGPointEqualToPoint(point, self.contentOffset)) HARNESS_FAIL(@"changed offset in layout");
+    [super setContentOffset:point];
+}
+- (void)setFrame:(CGRect)frame {
+    if (self.layingOut && !CGRectEqualToRect(frame, self.frame)) HARNESS_FAIL(@"changed frame in layout");
+    [super setFrame:frame];
+}
+@end
+
+static void waitFor(BOOL (^condition)(void), NSString *reason) {
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:3];
+    while (!condition() && deadline.timeIntervalSinceNow > 0)
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:deadline];
+    expect(condition(), reason);
+}
+
+static void waitDismissed(UIView *view) {
+    waitFor(^BOOL { return view && !view.window; }, @"search left the window");
+}
+
+static void checkPull(UIWindowScene *scene) {
+    NSArray *urls = @[[NSURL URLWithString:@"spotify:track:1111111111111111111111"],
+                      [NSURL URLWithString:@"spotify:track:2222222222222222222222"],
+                      [NSURL URLWithString:@"spotify:track:3333333333333333333333"]];
+    LikedFixture *model = [[LikedFixture alloc] initWithURLs:[urls subarrayWithRange:NSMakeRange(0, 2)]];
+    PlaylistPageFixture *page = [[PlaylistPageFixture alloc] initWithModel:model urls:urls];
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
+    window.traitOverrides.displayScale = 2;
+    window.rootViewController = [[UINavigationController alloc] initWithRootViewController:page];
+    [window makeKeyAndVisible];
+    [window layoutIfNeeded];
+    PullList *list = [[PullList alloc] initWithFrame:CGRectMake(0, 0, 390, 844) collectionViewLayout:[UICollectionViewFlowLayout new]];
+    list.accessibilityIdentifier = @"SPTFreeTierPlaylistTableView";
+    list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    list.contentInset = UIEdgeInsetsMake(207, 0, 100, 0);
+    list.pull = [Pull new];
+    [page.view addSubview:list];
+    CGRect hero = CGRectMake(0, 0, 390, 207);
+    UIView *header = [[UIView alloc] initWithFrame:hero];
+    [page.view addSubview:header];
+    NSObject *source __attribute__((objc_precise_lifetime)) = [page dataSourceFor:list];
+    expect(source != nil, @"FTP source");
+    attach(page, NO);
+    expect(list.window == window && list.pull.receiver, @"validated playlist attached in window");
+    UISearchTextField *(^pull)(CGFloat) = ^UISearchTextField *(CGFloat distance) {
+        list.contentOffset = CGPointMake(0, -207 - distance);
+        if (list.pull.receiver) [UIApplication.sharedApplication sendAction:list.pull.action to:list.pull.receiver from:list.pull forEvent:nil];
+        list.contentOffset = CGPointMake(0, -207);
+        return (id)SGFirstView(page.view, ^BOOL(UIView *v) { return [v isKindOfClass:UISearchTextField.class]; });
+    };
+    pullEnabled = NO;
+    expect(!pull(90), @"disabled");
+    pullEnabled = YES;
+    expect(!pull(40), @"short pull");
+    UISearchTextField *field = pull(75);
+    expect(field != nil, @"inline field exists");
+    expect(field.isFirstResponder, @"past threshold opens and focuses");
+    UITableView *table = (id)SGFirstView(page.view, ^BOOL(UIView *v) { return [v isKindOfClass:UITableView.class]; });
+    void (^type)(NSString *) = ^(NSString *text) {
+        field.text = text;
+        [field sendActionsForControlEvents:UIControlEventEditingChanged];
+    };
+    NSString *(^first)(void) = ^NSString *{
+        expect([table numberOfRowsInSection:0] == 1, @"one match");
+        return [table.dataSource tableView:table cellForRowAtIndexPath:row(0)].textLabel.text;
+    };
+    for (NSString *term in @[@"ZERO", @"cafe", @"REVE"]) {
+        type(term);
+        expect([first() isEqual:@"Zéro"], term);
+    }
+    [field setMarkedText:@"ㅎ" selectedRange:NSMakeRange(1, 0)];
+    NSString *composing = field.text;
+    [field sendActionsForControlEvents:UIControlEventEditingChanged];
+    expect(field.markedTextRange && [field.text isEqual:composing] && [first() isEqual:@"Zéro"], @"marked text does not replace committed results");
+    [field unmarkText];
+    type(@"한글");
+    expect([first() isEqual:@"새 노래"], @"Hangul credit");
+    [page.view layoutIfNeeded];
+    [list setNeedsLayout];
+    [list layoutIfNeeded];
+    expect(list.contentOffset.y == -207, [NSString stringWithFormat:@"layout offset %@", NSStringFromCGPoint(list.contentOffset)]);
+    type(@"");
+    waitDismissed(table);
+    expect(list.contentOffset.y == -207 && CGRectEqualToRect(header.frame, hero), @"clear restores header and offset");
+    expect([list numberOfItemsInSection:0] == 5 && !pending, @"clear restores all tracks and cancels missing metadata");
+    field = pull(80);
+    UIButton *cancel = (id)SGFirstView(field.superview, ^BOOL(UIView *v) { return [v.accessibilityLabel isEqual:@"Cancel"]; });
+    [cancel sendActionsForControlEvents:UIControlEventTouchUpInside];
+    waitDismissed(field);
+    expect(list.contentOffset.y == -207 && CGRectEqualToRect(header.frame, hero), @"cancel restores geometry");
+    UISearchBar *native = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 100, 300, 44)];
+    native.accessibilityIdentifier = @"PL.SearchViewController.SearchBar";
+    [header addSubview:native];
+    expect(pull(80) == native.searchTextField && native.searchTextField.isFirstResponder, @"prefer native search");
+    [native removeFromSuperview];
+    field = pull(80);
+    SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
+    [selection begin];
+    waitDismissed(field);
+    BOOL complete;
+    [selection.choices selectAll:[selection bulkTracks:&complete]];
+    [list setNeedsLayout];
+    [list layoutIfNeeded];
+    SGLikedMark *mark = (id)SGFirstView(list, ^BOOL(UIView *v) { return [v isKindOfClass:SGLikedMark.class]; });
+    expect(mark.selected, @"visible mark selected after filtering");
+    expect(!pull(80) && complete && [selection.selected.array isEqual:[urls valueForKey:@"absoluteString"]],
+           @"selection replaces search, blocks pulls and retains full select-all");
+    [selection cancel];
+    field = pull(80);
+    expect(field.isFirstResponder, @"exit selection re-enables search");
+    field.text = @"LUNE";
+    [field sendActionsForControlEvents:UIControlEventEditingChanged];
+    expect(pending != nil, @"metadata for identifier outside local window");
+    NSData *track = SGPBSerialize(@[SGPBString(2, @"Third"), SGPBBytes(3, SGPBSerialize(@[SGPBString(2, @"Luné")]))]);
+    NSData *payload = SGPBSerialize(@[SGPBString(1, @"type.googleapis.com/spotify.metadata.Track"), SGPBBytes(2, track)]);
+    NSData *entry = SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBVarint(1, 200)])),
+        SGPBString(2, @"spotify:track:3333333333333333333333"), SGPBBytes(3, payload)]);
+    pending(SGPBSerialize(@[SGPBBytes(2, SGPBSerialize(@[SGPBVarint(2, 10), SGPBBytes(3, entry)]))]), 200, nil);
+    pending = nil;
+    UITableView *loaded = (id)SGFirstView(page.view, ^BOOL(UIView *v) { return [v isKindOfClass:UITableView.class]; });
+    waitFor(^BOOL { return [loaded numberOfRowsInSection:0] == 1; }, @"late album match");
+    [loaded.delegate tableView:loaded didSelectRowAtIndexPath:row(0)];
+    expect([opened isEqual:urls[2]], @"open the matching track, not the same position in the original list");
+    waitDismissed(field);
+    field = pull(80);
+    detach(page);
+    waitDismissed(field);
+    expect(!pull(80), @"disappear cleans up");
+    window.hidden = YES;
+}
+
 @interface LikedScene : UIResponder <UIWindowSceneDelegate>
 @end
 @implementation LikedScene
@@ -469,6 +655,7 @@ static void checkMark(void) {
     checkArtistControls();
     checkPlaylist();
     checkSelection();
+    checkPull((UIWindowScene *)scene);
     checkMark();
     printf("Liked Songs: %d checks passed\n", checks);
     exit(0);

@@ -46,7 +46,7 @@ static char queueKey;
 }
 @end
 
-static NSString *normalized(NSString *text) {
+NSString *SGLikedNormalized(NSString *text) {
     if (![text isKindOfClass:NSString.class]) return @"";
     NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return [trimmed.precomposedStringWithCanonicalMapping stringByFoldingWithOptions:
@@ -54,20 +54,20 @@ static NSString *normalized(NSString *text) {
 }
 
 static NSString *nameOf(id<SGArtistTrack> item) {
-    NSString *name = [item respondsToSelector:@selector(name)] ? normalized(item.name) : @"";
-    if (!name.length && [item respondsToSelector:@selector(title)]) return normalized(item.title);
+    NSString *name = [item respondsToSelector:@selector(name)] ? SGLikedNormalized(item.name) : @"";
+    if (!name.length && [item respondsToSelector:@selector(title)]) return SGLikedNormalized(item.title);
     return name;
 }
 
 @implementation SGArtistList
 - (NSArray<id<SGArtistTrack>> *)displayed {
-    NSString *needle = normalized(self.query);
+    NSString *needle = SGLikedNormalized(self.query);
     if (!needle.length && self.order == SGArtistRecent) return self.source;
     NSMutableArray *tracks = [NSMutableArray array];
     NSMutableArray<NSArray *> *rows = [NSMutableArray array];
     for (id<SGArtistTrack> track in self.source) {
         NSString *title = nameOf(track);
-        NSString *album = [track respondsToSelector:@selector(albumName)] ? normalized(track.albumName) : @"";
+        NSString *album = [track respondsToSelector:@selector(albumName)] ? SGLikedNormalized(track.albumName) : @"";
         NSMutableArray *artists = [NSMutableArray array];
         for (id<SGArtistTrack> credit in track.artists) {
             NSString *name = nameOf(credit);

@@ -2,6 +2,8 @@
 
 @class UITableView;
 
+NSString *SGLikedNormalized(NSString *text);
+
 typedef NS_ENUM(NSInteger, SGArtistOrder) {
     SGArtistRecent, SGArtistTitle, SGArtistName, SGArtistAlbum
 };

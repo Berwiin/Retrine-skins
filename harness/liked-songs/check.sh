@@ -19,11 +19,16 @@ done
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/LikedMarks.m" -o "$OUT/LikedMarks.o"
 "${CC[@]}" -c "$SRC/Settings/SGPageStyle.m" -o "$OUT/SGPageStyle.o"
 "${CC[@]}" -c "$SRC/Redesigned/Kit/SGRAccentContext.m" -o "$OUT/SGRAccentContext.o"
-"${CC[@]}" -c "$HERE/check.m" -o "$OUT/check.o"
+sed '/^%hook/,$d' "$SRC/Shared/LikedSongs/LikedSelection.x" > "$OUT/LikedSelection.inc"
+"${CC[@]}" -c "$SRC/Core/SGViewTree.m" -o "$OUT/SGViewTree.o"
+"${CC[@]}" -c "$SRC/Shared/AdBlock/Protobuf.m" -o "$OUT/Protobuf.o"
+"${CC[@]}" -c "$SRC/Shared/LikedSongs/LikedSearch.m" -o "$OUT/LikedSearch.o"
+"${CC[@]}" -I"$OUT" -c "$HERE/check.m" -o "$OUT/check.o"
 xcrun swiftc -target "$TARGET" -sdk "$SDK" -Fsystem "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -warnings-as-errors -parse-as-library "$SRC/Shared/AlbumQueue/AlbumPage.swift" \
     "$SRC/Shared/LikedSongs/LikedTracks.swift" "$HERE/Fixture.swift" \
     "$OUT/ArtistList.o" "$OUT/ArtistControls.o" "$OUT/LikedMarks.o" "$OUT/SGPageStyle.o" "$OUT/SGRAccentContext.o" \
+    "$OUT/LikedSearch.o" "$OUT/Protobuf.o" "$OUT/SGViewTree.o" \
     "$OUT/check.o" -Xlinker -dead_strip -framework UIKit -framework QuartzCore \
     -framework CoreGraphics -o "$APP/Contents/MacOS/LikedSongs"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

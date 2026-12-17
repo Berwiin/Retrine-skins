@@ -19,7 +19,7 @@ private final class Coordinator {
 }
 
 @objc(PlaylistPageFixture)
-final class PlaylistPageFixture: NSObject {
+final class PlaylistPageFixture: UIViewController {
     private let cellProviderCoordinator: Coordinator
     private let playlistViewModel: NSObject
 
@@ -27,11 +27,21 @@ final class PlaylistPageFixture: NSObject {
     init(model: NSObject, urls: [URL]) {
         cellProviderCoordinator = Coordinator(urls)
         playlistViewModel = model
+        super.init(nibName: nil, bundle: nil)
     }
+    required init?(coder: NSCoder) { return nil }
 
     @MainActor @objc(dataSourceFor:)
     func dataSource(for list: UICollectionView) -> NSObject {
-        let source = UICollectionViewDiffableDataSource<Int, SectionItemIdentifier>(collectionView: list) { _, _, _ in nil }
+        list.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "row")
+        let source = UICollectionViewDiffableDataSource<Int, SectionItemIdentifier>(collectionView: list) { list, path, identifier in
+            let cell = list.dequeueReusableCell(withReuseIdentifier: "row", for: path)
+            if case .playlistTrack(let url, _) = identifier {
+                cell.accessibilityIdentifier = "Playlist.ItemCell"
+                cell.contentView.accessibilityIdentifier = "Components.UI.ContextMenuButton-" + url.absoluteString.split(separator: ":").last!
+            }
+            return cell
+        }
         var snapshot = NSDiffableDataSourceSnapshot<Int, SectionItemIdentifier>()
         snapshot.appendSections([0])
         snapshot.appendItems(cellProviderCoordinator.currentSections!.allIdentifiers)
@@ -41,8 +51,12 @@ final class PlaylistPageFixture: NSObject {
 }
 
 private struct Track {
+    struct Credit { let name: String }
     let url: URL
     let isRecommendation: Bool
+    var name = "Zéro"
+    var artists = [Credit(name: "Café")]
+    var albumName = "Rêve"
     let contextURL = URL(string: "spotify:artist:fixture")!
 }
 
@@ -56,12 +70,17 @@ private struct Model {
 
 @objc(LikedFixture)
 final class LikedFixture: NSObject {
+    @objc let playlistURL = URL(string: "spotify:collection:tracks")!
+    @objc let formatListType = "liked"
     private let model: Model?
     private let items: [Track]
 
     @objc(initWithURLs:)
     init(urls: [URL]) {
-        items = urls.map { Track(url: $0, isRecommendation: false) } +
+        items = urls.enumerated().map { i, url in
+            i == 0 ? Track(url: url, isRecommendation: false) :
+                Track(url: url, isRecommendation: false, name: "새 노래", artists: [.init(name: "한글".decomposedStringWithCanonicalMapping)], albumName: "밤")
+        } +
             [Track(url: URL(string: "spotify:track:9999999999999999999999")!, isRecommendation: true)]
         model = Model(tracks: Array(items.dropLast()))
     }
