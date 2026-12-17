@@ -168,7 +168,11 @@ static void readerChecks(UIWindow *window) {
             CGRect current = [candidate convertRect:candidate.bounds toView:view];
             if (CGRectGetMinY(previous) < 0 && CGRectGetMinY(current) >= 0 &&
                 CGRectGetMaxY(current) <= view.bounds.size.height) {
-                index = i; y = CGRectGetMinY(current); return YES;
+                // Put the viewport edge in the gap so the fully visible row is the first visible row.
+                scroll.contentOffset = CGPointMake(0, CGRectGetMaxY(prior.frame));
+                index = i;
+                y = CGRectGetMinY([candidate convertRect:candidate.bounds toView:view]);
+                return y >= 0 && y + CGRectGetHeight(current) <= view.bounds.size.height;
             }
         }
         return NO;

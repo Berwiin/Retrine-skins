@@ -708,14 +708,19 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     [self readPaletteAnimated:animated];
 }
 
-- (void)clearArtwork {
-    BOOL changed = _image != nil;
+- (void)retireArtwork {
     ++_generation;
+    [_fluidLayer retireArtwork];
     _image = nil;
     _identity = nil;
     _read = NO;
     _paletteColor = nil;
     _paletteCurrent = _deferredPalette = NO;
+}
+
+- (void)clearArtwork {
+    BOOL changed = _image != nil || _flow || _backdrop.contents || _color;
+    [self retireArtwork];
     _flow.moving = NO;
     _fluidLayer.moving = NO;
     [_flow removeFromSuperlayer];

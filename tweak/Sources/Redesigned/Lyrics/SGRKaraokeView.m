@@ -168,7 +168,7 @@ typedef struct {
     CGFloat _topsGap;
     CGFloat _stackEnd;            // where the last line's gap ends: the credit's place
     NSMutableDictionary<NSNumber *, SGRKaraokeLineView *> *_shown;   // the views there are, by line
-    CGFloat _focusTop;            // the top of the line the stack is arranged around
+    CGFloat _focusTop;            // the original lyric baseline less the resting font's ascent
     CGFloat _sightOffset, _sightFocus;   // what the views in sight were last chosen for
     NSUInteger _sightArrangement;
     NSUInteger _build;   // counts the songs and widths measured, so a measurement that is late is dropped
@@ -1659,6 +1659,11 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
     }
 }
 
+- (CGFloat)baselineOfLine:(UIView *)line at:(NSUInteger)index {
+    CGPoint baseline = CGPointMake(0, _style.lyricBaselines[index].doubleValue);
+    return [line convertPoint:baseline toView:_scroll].y;
+}
+
 - (NSNumber *)browseAnchorAt:(CGFloat *)viewportY {
     NSNumber *anchor = nil;
     *viewportY = CGFLOAT_MAX;
@@ -1666,10 +1671,9 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
         CGRect viewport = _scroll.bounds;
         for (NSNumber *key in _shown) {
             CGRect frame = _shown[key].frame;
-            CGFloat y = CGRectGetMinY(frame) - CGRectGetMinY(viewport);
-            if (y >= 0 && y < *viewportY && CGRectGetMaxY(frame) <= CGRectGetMaxY(viewport)) {
+            if (CGRectIntersectsRect(frame, viewport) && (!anchor || CGRectGetMinY(frame) < CGRectGetMinY(_shown[anchor].frame))) {
                 anchor = key;
-                *viewportY = y;
+                *viewportY = [self baselineOfLine:_shown[key] at:key.unsignedIntegerValue] - CGRectGetMinY(viewport);
             }
         }
     }
@@ -1678,7 +1682,11 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
 
 - (void)restoreAnchor:(NSUInteger)index viewportY:(CGFloat)y {
     UIView *line = [self viewForLine:index];
-    _scroll.contentOffset = CGPointMake(_scroll.contentOffset.x, CGRectGetMinY(line.frame) - y);
+    if (!line) return;
+    CGFloat offset = [self baselineOfLine:line at:index] - y;
+    UIEdgeInsets inset = _scroll.adjustedContentInset;
+    CGFloat end = _scroll.contentSize.height - _scroll.bounds.size.height + inset.bottom;
+    _scroll.contentOffset = CGPointMake(_scroll.contentOffset.x, MAX(-inset.top, MIN(end, offset)));
 }
 
 - (void)showStyle:(SGRKaraokeStyle *)style tops:(NSArray<NSNumber *> *)tops rooms:(NSArray<NSNumber *> *)rooms gap:(CGFloat)gap {
@@ -2702,7 +2710,10 @@ static char kTranslationCoverContext;
         [self syncReenteredSungRows];
         return;
     }
-    _focusTop = [self effectiveTopOfLine:(NSUInteger)MAX(_focus, 0)];
+    NSUInteger focus = (NSUInteger)MAX(_focus, 0);
+    _focusTop = [self effectiveTopOfLine:focus];
+    if (!_plain && _openBreak < 0 && focus < _tops.count)
+        _focusTop += _style.lyricBaselines[focus].doubleValue - _font.ascender;
     [self showLinesInSight];
     for (NSNumber *key in _shown) [self placeLine:_shown[key] at:key.integerValue animated:animated];
     [self placeBreak];

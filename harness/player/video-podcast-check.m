@@ -48,7 +48,11 @@ extern void vp_scrubLook(UISlider *slider, BOOL on);
 @interface _TtC20NowPlaying_ModesImpl19DurationElementUnit : UIViewController @end
 @implementation _TtC20NowPlaying_ModesImpl19DurationElementUnit @end
 @interface _TtCO17NowPlaying_ECMKit11ProgressBar6Slider : UISlider @end
-@implementation _TtCO17NowPlaying_ECMKit11ProgressBar6Slider @end
+@implementation _TtCO17NowPlaying_ECMKit11ProgressBar6Slider
+- (CGRect)thumbRectForBounds:(CGRect)bounds trackRect:(CGRect)track value:(float)value {
+    return CGRectMake(value * (bounds.size.width - 48), CGRectGetMidY(bounds) - 24, 48, 48);
+}
+@end
 @interface _TtCO17NowPlaying_ECMKit11ProgressBar9AudioView : UIView @end
 @implementation _TtCO17NowPlaying_ECMKit11ProgressBar9AudioView @end
 @interface SPTEncoreLabel : UIView @end
@@ -313,7 +317,12 @@ int main(void) {
         HARNESS_CHECK(CGAffineTransformIsIdentity(segmentWrapper.transform));
 
         vp_scrubLook(chapterSlider, YES);
-        HARNESS_CHECK(fabs(takeLabel.transform.ty - 10.3) <= 0.01);
+        CGRect track = [chapterSlider trackRectForBounds:chapterSlider.bounds];
+        CGRect thumb = [chapterSlider thumbRectForBounds:chapterSlider.bounds trackRect:track value:chapterSlider.value];
+        CGFloat bottom = CGRectGetMaxY([chapterSlider convertRect:CGRectUnion(track, thumb) toView:durationUnit.view]);
+        for (UIView *label in @[takeLabel, remainingLabel, segmentTitle])
+            HARNESS_CHECK(CGRectGetMinY([label convertRect:label.bounds toView:durationUnit.view]) >= bottom);
+        CGFloat scrubDrop = takeLabel.transform.ty;
         HARNESS_CHECK(fabs(remainingLabel.transform.ty - takeLabel.transform.ty) <= 0.01);
         HARNESS_CHECK(fabs(segmentTitle.transform.ty - takeLabel.transform.ty) <= 0.01);
 
@@ -342,14 +351,14 @@ int main(void) {
 
         // Deferred layout: scrub end clears scrub state while deferring label transform writes to duration host layout.
         vp_scrubLook(chapterSlider, YES);
-        HARNESS_CHECK(fabs(lateSegmentTitle.transform.ty - 10.3) <= 0.01);
+        HARNESS_CHECK(fabs(lateSegmentTitle.transform.ty - scrubDrop) <= 0.01);
         vp_deferLayout = YES;
         vp_lastDeferredView = nil;
         NSUInteger animBeforeDeferred = vp_animateCount;
         vp_scrubLook(chapterSlider, NO);
         HARNESS_CHECK(vp_animateCount == animBeforeDeferred);
         HARNESS_CHECK(vp_lastDeferredView == durationUnit.view);
-        HARNESS_CHECK(fabs(lateSegmentTitle.transform.ty - 10.3) <= 0.01);
+        HARNESS_CHECK(fabs(lateSegmentTitle.transform.ty - scrubDrop) <= 0.01);
         vp_deferLayout = NO;
         [durationUnit viewDidLayoutSubviews];
         HARNESS_CHECK(fabs(takeLabel.transform.ty - 7.3) <= 0.01);

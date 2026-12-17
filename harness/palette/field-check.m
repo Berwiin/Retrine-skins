@@ -4,6 +4,8 @@
 #import "Redesigned/Kit/SGRFlow.h"
 #import "Redesigned/Kit/SGRFluid.h"
 #import "Redesigned/Kit/SGRPalette.h"
+#import "Redesigned/Kit/SGRBridges.h"
+#import "Shared/Player/SGMusicSpectrum.h"
 #import "../harness-fail.h"
 
 UIColor *SGRAccentColor(void) { return UIColor.greenColor; }
@@ -13,10 +15,38 @@ CFTimeInterval SGPlayerRenderHoldEnds(void) { return renderHold; }
 void SGRObservePlayerTransition(id owner, void (^changed)(id)) { transitionChanged = changed; }
 UIColor *SGRFieldColorFor(UIColor *color) { return color; }
 
-// Only Fluid's visibility/ownership is exercised, not its renderer.
-@implementation SGRFluidLayer
-- (void)setArtwork:(UIImage *)image animated:(BOOL)animated {}
+static dispatch_block_t preparation;
+void SGRProbeScheduleFluid(UIImage *image, dispatch_block_t prepare) { preparation = prepare; }
+void SGMusicSpectrumAddReader(void) { HARNESS_FAIL(@"held field started audio analysis"); }
+void SGMusicSpectrumRemoveReader(void) {}
+uint64_t SGMusicSpectrumReadings(void) { return 0; }
+BOOL SGMusicSpectrumReading(uint64_t index, float levels[3]) { return NO; }
+
+@interface FieldPlayback : NSObject
+@property (nonatomic, copy) NSDictionary *metadata;
 @end
+@implementation FieldPlayback
+- (id)track { return self; }
+- (NSString *)URI { return @"current"; }
+@end
+static FieldPlayback *playback;
+static UIImage *previousCover;
+static UIColor *sg_spotifyColor;
+static NSString *sg_spotifyColorTrack;
+SPTPlayerState *SGPlayerState(void) { return (id)playback; }
+NSString *SGURIString(id uri) { return uri; }
+NSURL *SGAlbumCoverStillURL(NSString *album) {
+    return [album isEqual:@"custom"] ? [NSURL fileURLWithPath:@"/picked.jpg"] : nil;
+}
+NSString *SGLocalFileCoverInURL(NSString *url) { return [url isEqual:@"edited"] ? @"/edited.jpg" : nil; }
+UIImage *SGRNowPlayingArtwork(NSString **owner, NSString **identity) {
+    *owner = @"previous";
+    *identity = @"previous";
+    return previousCover;
+}
+static BOOL SGRPlayerPageOpen(void) { return YES; }
+static BOOL SGRPlayerTwoColumns(void) { return NO; }
+#include "artwork-source.inc"
 
 @interface SGRPalette ()
 @property (nonatomic, readwrite) UIColor *fieldColor;
@@ -160,6 +190,62 @@ static void checkDrift(void) {
 - (UIWindowScene *)windowScene { return nil; }
 @end
 
+static void finishPreparation(void) {
+    HARNESS_CHECK(preparation);
+    preparation();
+    preparation = nil;
+    __block BOOL drained = NO;
+    dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
+    while (!drained) [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:NSDate.distantFuture];
+}
+
+static void checkHandover(UIImage *first, UIImage *second, UIImage *third) {
+    playback = [FieldPlayback new];
+    previousCover = first;
+    SGRArtworkField *still = [[SGRArtworkField alloc] initWithFrame:CGRectMake(0, 0, 300, 500)];
+    still.showsBackdrop = YES;
+    for (NSDictionary *metadata in @[@{@"album_uri": @"custom"}, @{@"image_url": @"edited"},
+                                      @{@"image_url": @"https://example.org/cover.jpg"}, @{}]) {
+        [still setArtwork:first identity:@"previous" animated:NO];
+        deliver(takeReplies());
+        playback.metadata = metadata;
+        showArtwork(still, YES);
+        if (metadata.count)
+            check(showsBackdrop(still, first) && !still.paletteColor, "pending artwork keeps the previous rendered backdrop");
+        else
+            check(!showsBackdrop(still, first) && !still.resolvedColor, "no artwork source clears the rendered backdrop");
+    }
+    SGRFluidRenderer original = SGRFluidRendererChosen();
+    SGRSetFluidRenderer(SGRFluidRendererLight);
+    HarnessAttachedField *field = [[HarnessAttachedField alloc] initWithFrame:still.bounds];
+    field.attached = YES;
+    field.motionHeld = YES;
+    field.fluid = YES;
+    [field layoutIfNeeded];
+    [field setArtwork:first identity:@"A" animated:NO];
+    finishPreparation();
+    deliver(takeReplies());
+    SGRFluidLayer *layer = [field valueForKey:@"fluidLayer"];
+    CALayer *canvas = [layer valueForKey:@"canvas"];
+    CALayer *copy = canvas.sublayers.firstObject.sublayers.firstObject;
+    id frame = copy.contents;
+    HARNESS_CHECK(frame && !canvas.hidden && !layer.hidden);
+    [field setArtwork:second identity:@"B" animated:NO];
+    playback.metadata = @{@"album_uri": @"custom"};
+    showArtwork(field, YES);
+    finishPreparation();
+    deliver(takeReplies());
+    check(copy.contents == frame && !canvas.hidden && !layer.hidden && !field.paletteColor,
+          "retired Fluid preparation cannot publish B over rendered A while waiting for C");
+    [field setArtwork:third identity:@"C" animated:NO];
+    finishPreparation();
+    deliver(takeReplies());
+    check(copy.contents && copy.contents != frame && !layer.hidden && [layer valueForKey:@"presentedSource"] == third,
+          "valid Fluid replacement C supersedes the held frame");
+    [field clearArtwork];
+    SGRSetFluidRenderer(original);
+}
+
 static void checkSceneOnlyBackgroundAndMove(UIImage *image, UIImage *second) {
     active = YES;
     sg_resigned = NO;
@@ -296,7 +382,9 @@ static void checkResignWhileAccessorActive(UIImage *image, UIImage *second) {
 int main(void) {
     @autoreleasepool {
         pending = [NSMutableArray array];
-        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8)];
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+        format.scale = 1;
+        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8) format:format];
         UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
             [UIColor.blueColor setFill];
             UIRectFill(CGRectMake(0, 0, 8, 8));
@@ -403,8 +491,25 @@ int main(void) {
         deliver(takeReplies());
         deliver(late);
         check(showsBackdrop(still, latest) && accents == 1, "late field and accent replies cannot overwrite the last cover");
+        displayCover(still, image, @"in-flight", NO, nil, NO);
+        NSArray *stale = takeReplies();
+        displayCover(still, image, @"in-flight", YES, nil, YES);
+        NSUInteger waitingAccents = accents;
+        deliver(stale);
+        check(showsBackdrop(still, latest) && accents == waitingAccents,
+              "waiting for the next track keeps the rendered backdrop but rejects obsolete palette and accent replies");
+        displayCover(still, image, @"in-flight", YES, UIColor.blueColor, YES);
+        check(!showsBackdrop(still, latest) && [still.fieldColor isEqual:UIColor.blueColor],
+              "the next track's provisional color replaces the held backdrop");
+        displayCover(still, image, @"new", NO, nil, NO);
+        deliver(takeReplies());
+        check(showsBackdrop(still, image), "the new track's own cover supersedes its provisional color");
         checkResignWhileAccessorActive(image, latest);
         checkSceneOnlyBackgroundAndMove(image, latest);
+        checkHandover(image, latest, [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            [UIColor.greenColor setFill];
+            UIRectFill(CGRectMake(0, 0, 8, 8));
+        }]);
         checkDrift();
         printf("%d failed\n", failures);
         return failures ? 1 : 0;

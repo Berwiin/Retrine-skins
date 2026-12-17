@@ -94,6 +94,7 @@ UIColor *SGRFieldColorFor(UIColor *color) { return color; }
 - (UIColor *)baseColor { return nil; }
 @end
 @implementation SGRFluidLayer
+- (void)retireArtwork {}
 - (void)setArtwork:(UIImage *)image animated:(BOOL)animated {}
 @end
 

@@ -5,8 +5,13 @@ SRC=${SRC:-$(cd "$HERE/../../tweak/Sources" && pwd)}
 OUT=$(mktemp -d /tmp/retrine-progress-check.XXXXXXXX)
 trap 'rm -rf "$OUT"' EXIT
 SDK=$(xcrun --sdk macosx --show-sdk-path)
+sed -n -e '/^static const NSInteger kSeekNear =/,/^static CGFloat thumbCentre(/{ /^static CGFloat thumbCentre(/!p; }' \
+       -e '/^static BOOL seekHeld(/,/^}/p' -e '/^static void holdSeek(/,/^}/p' \
+       -e '/^static __weak UISlider \*sg_scrubSlider;/,/^static NSString \*sg_scrubTrack;/p' \
+       -e '/^static CGFloat sliderShare(/,/^}/p' -e '/^static BOOL holdScrubRelease(/,/^}/p' \
+       "$SRC/Redesigned/Player/PlayerControls.x" > "$OUT/seek-hold.inc"
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK" \
-    -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -I"$SRC/Redesigned/Player" \
+    -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$OUT" -I"$SRC" -I"$SRC/Redesigned/Player" \
     "$HERE/progress-check.m" -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -o "$OUT/progress"
 "$OUT/progress"
 

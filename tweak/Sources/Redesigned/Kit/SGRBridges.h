@@ -25,6 +25,8 @@ extern NSNotificationName const SGRNowPlayingArtworkDidChangeNotification;
 extern NSNotificationName const SGRNowPlayingArtworkWillResumeNotification;
 // The player scene, when attached, takes precedence over the bar's for artwork work.
 void SGRSetNowPlayingArtworkHost(UIView *host);
+// The source the Kit can fetch for this track, or nil for native-only delivery.
+NSString *SGRTrackArtworkSource(SPTPlayerTrack *track, NSURL **url);
 // A view read passes nil and must match a wanted Spotify digest. Only a delivery explicitly
 // requested for a track may pass its captured URI as evidence for a metadata-less source.
 void SGRSetNowPlayingArtwork(UIImage *image, NSString *trackURI, SGRArtworkQuality quality);

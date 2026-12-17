@@ -21,6 +21,49 @@
 #import "bar-colors.inc"
 #import "../harness-fail.h"
 
+static UIView *quality;
+UIView *SGAudioQualityShownBadge(UIView *host) { return quality; }
+static BOOL reduced;
+#define SGRReduceMotion() reduced
+#include "time-row.inc"
+#undef SGRReduceMotion
+
+@interface ScrubSlider : UISlider
+@end
+@implementation ScrubSlider
+- (CGRect)trackRectForBounds:(CGRect)bounds { return CGRectMake(0, 14, 300, 12); }
+- (CGRect)thumbRectForBounds:(CGRect)bounds trackRect:(CGRect)track value:(float)value {
+    return CGRectMake(value * 260, 0, 40, 40);
+}
+@end
+
+static void checkScrubGeometry(void) {
+    UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 300, 80)];
+    UISlider *slider = [[ScrubSlider alloc] initWithFrame:CGRectMake(0, 0, 300, 40)];
+    [host addSubview:slider];
+    quality = [[UIView alloc] initWithFrame:CGRectMake(120, 30, 60, 16)];
+    [host addSubview:quality];
+    UIView *elapsed = [[UIView alloc] initWithFrame:CGRectMake(0, 25, 45, 16)];
+    UIView *remaining = [[UIView alloc] initWithFrame:CGRectMake(255, 20, 45, 16)];
+    elapsed.accessibilityIdentifier = @"now-playing-time-take-label";
+    remaining.accessibilityIdentifier = @"now-playing-time-remaning-label";
+    [host addSubview:elapsed];
+    [host addSubview:remaining];
+    CGAffineTransform resting = timesDrop(host);
+    sg_scrubSlider = slider;
+    CGAffineTransform drop = timesDrop(host);
+    elapsed.transform = remaining.transform = drop;
+    HARNESS_CHECK(CGRectGetMinY(elapsed.frame) > 40 && CGRectGetMinY(remaining.frame) > 40);
+    slider.value = 1;
+    HARNESS_CHECK(CGAffineTransformEqualToTransform(timesDrop(host), drop));
+    reduced = YES;
+    HARNESS_CHECK(CGAffineTransformEqualToTransform(timesDrop(host), resting));
+    reduced = NO;
+    sg_scrubSlider = nil;
+    quality = nil;
+    puts("scrub geometry: both edges clear, stable on relayout, reduced motion stays at rest");
+}
+
 static int checked;
 static BOOL contrast;
 static UIColor *artColor;
@@ -44,6 +87,7 @@ static CGRect inkCrop;
 @interface SGRFluidLayer () <SGRInkSurface>
 @end
 @implementation SGRFluidLayer
+- (void)retireArtwork {}
 - (void)setArtwork:(UIImage *)image animated:(BOOL)animated {}
 - (CALayer<SGRInkSurface> *)sgr_inkSurface { return self; }
 - (BOOL)sgr_readInkInRect:(CGRect)rect completion:(void (^)(const uint8_t *))completion {
@@ -665,6 +709,7 @@ static void runField(UIWindow *window) {
     self.window.traitOverrides.displayScale = 3;
     self.window.rootViewController = [UIViewController new];
     [self.window makeKeyAndVisible];
+    checkScrubGeometry();
     runSolve();
     after(30, ^{ HARNESS_FAIL(@"backdrop ink checks did not finish"); });
     return YES;

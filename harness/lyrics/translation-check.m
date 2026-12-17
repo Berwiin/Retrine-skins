@@ -214,6 +214,13 @@ void SGHarnessRunTranslationCheck(UIWindow *window) {
     UIViewController *root = [UIViewController new];
     window.rootViewController = root;
     [window makeKeyAndVisible];
+    if (!extrasWait(^BOOL {
+        return window.windowScene && window.windowScene.activationState == UISceneActivationStateForegroundActive &&
+            UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+    })) {
+        check(NO, @"translation check requires a foreground Catalyst scene before the initial lyric tick");
+        exit(1);
+    }
     CGRect bounds = root.view.bounds;
     SGRKaraokeView *player = [[SGRKaraokeView alloc] initWithFrame:CGRectMake(0, 0, bounds.size.width, bounds.size.height / 2)];
     SGRKaraokeView *page = [[SGRKaraokeView alloc] initWithFrame:CGRectMake(0, bounds.size.height / 2, bounds.size.width, bounds.size.height / 2)];

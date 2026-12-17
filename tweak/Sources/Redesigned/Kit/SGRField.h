@@ -94,6 +94,8 @@ extern NSNotificationName const SGRFieldPaletteDidChangeNotification;
 // as the last call is a no-op, and a result that lands after a newer call is dropped. nil keeps
 // what the field shows.
 - (void)setArtwork:(UIImage *)image identity:(NSString *)identity animated:(BOOL)animated;
+// Invalidate outstanding reads without removing the rendered backdrop.
+- (void)retireArtwork;
 // Withdraw a revoked source immediately, including its rendered layers and outstanding palette.
 - (void)clearArtwork;
 

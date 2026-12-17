@@ -586,17 +586,21 @@ NSArray<NSNumber *> *SGRKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat
     }
     style.extras = extras;
     NSMutableArray<NSNumber *> *tops = [NSMutableArray arrayWithCapacity:lines.count + 1];
+    NSMutableArray<NSNumber *> *baselines = [NSMutableArray arrayWithCapacity:lines.count];
     NSMutableArray<NSNumber *> *rooms = progressive ? [NSMutableArray arrayWithCapacity:lines.count] : nil;
     CGFloat top = 0;
     for (SGKaraokeLine *line in lines) {
         [tops addObject:@(top)];
         SGRKaraokeLayout *layout = SGRKaraokeLayoutForLine(line, width, style, -1);
+        CGFloat origin = CGRectGetMinY(layout.lyricFrames.firstObject.CGRectValue);
+        [baselines addObject:@(origin + style.lyrics.ascender)];
         SGKaraokeLine *child = line.backing;
         CGFloat room = progressive && (child.end > child.start || child.start > 0) ? layout.backingRoom : 0;
         if (rooms) [rooms addObject:@(room)];
         top += layout.height - room + gap;
     }
     [tops addObject:@(top)];
+    style.lyricBaselines = baselines;
     *backingRooms = rooms;
     return tops;
 }

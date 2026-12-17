@@ -33,6 +33,7 @@ static char kFieldKey;
 static __weak SGRArtworkField *sg_field;
 // Spotify's color for the player, which can arrive before the plane has laid out once.
 static UIColor *sg_spotifyColor;
+static NSString *sg_spotifyColorTrack;
 
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"SGRPlayerVisibilityDidChangeNotification";
 static BOOL sg_disappeared, sg_wasVisible;
@@ -317,19 +318,34 @@ static void resumeCoverAccent(void) {
     if (sg_deferredCover && fieldAppIsActive()) followCover(sg_deferredCover, sg_followedCoverID);
 }
 
-static void showArtwork(SGRArtworkField *field, BOOL animated) {
-    NSString *owner = nil, *identity = nil;
-    UIImage *image = SGRNowPlayingArtwork(&owner, &identity);
-    NSString *playing = SGURIString(SGPlayerState().track.URI);
-    BOOL waitingForOwner = (SGRPlayerPageOpen() || SGRPlayerTwoColumns()) && playing && ![owner isEqualToString:playing];
-    if (waitingForOwner) {
+static void displayCover(SGRArtworkField *field, UIImage *image, NSString *identity, BOOL waiting, UIColor *color, BOOL animated) {
+    if (waiting) {
+        followCover(nil, nil);
+        if (!color) {
+            [field retireArtwork];
+            return;
+        }
         image = nil;
-        identity = nil;
     }
     if (image) [field setArtwork:image identity:identity animated:animated];
     else [field clearArtwork];
-    if (!waitingForOwner) [field setProvisionalColor:sg_spotifyColor];
-    followCover(image, identity);
+    [field setProvisionalColor:color];
+    if (!waiting) followCover(image, identity);
+}
+
+static void showArtwork(SGRArtworkField *field, BOOL animated) {
+    NSString *owner = nil, *identity = nil;
+    UIImage *image = SGRNowPlayingArtwork(&owner, &identity);
+    SPTPlayerTrack *track = SGPlayerState().track;
+    NSString *playing = SGURIString(track.URI);
+    UIColor *color = [playing isEqualToString:sg_spotifyColorTrack] ? sg_spotifyColor : nil;
+    BOOL waiting = playing && image && ![owner isEqualToString:playing] && (color || SGRPlayerPageOpen() || SGRPlayerTwoColumns());
+    if (!playing || (waiting && !SGRTrackArtworkSource(track, NULL))) {
+        waiting = NO;
+        image = nil;
+        identity = nil;
+    }
+    displayCover(field, image, identity, waiting, color, animated);
 }
 
 void SGRPlayerRefreshFieldArtwork(void) {
@@ -418,14 +434,15 @@ static SGRArtworkField *fieldIn(UIView *plane) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"redesign player: Spotify's color %@ (%@), state %@", color, [color class], [state class]); });
     if (![color isKindOfClass:UIColor.class]) return;
-    sg_spotifyColor = color;
-    NSString *owner = nil;
-    SGRNowPlayingArtwork(&owner, NULL);
+    if (![state respondsToSelector:@selector(track)]) return;
+    NSString *source = SGURIString(((SPTPlayerState *)state).track.URI);
     NSString *playing = SGURIString(SGPlayerState().track.URI);
-    if ((SGRPlayerPageOpen() || SGRPlayerTwoColumns()) && playing && ![owner isEqualToString:playing]) return;
+    if (![source isEqualToString:playing]) return;
+    sg_spotifyColor = color;
+    sg_spotifyColorTrack = [source copy];
     UIView *plane = ((UIViewController *)self).viewIfLoaded;
     SGRArtworkField *field = plane ? objc_getAssociatedObject(plane, &kFieldKey) : nil;
-    [field setProvisionalColor:color];
+    if (field) showArtwork(field, YES);
 }
 %end
 
@@ -468,9 +485,13 @@ static char kTrackMetadataKey;
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     SGRPlayerHoldField();
     NSString *track = SGURIString(state.track.URI);
-    if (track && ![track isEqualToString:_track]) {
+    if (track != _track && ![track isEqualToString:_track]) {
         _track = track;
-        if (sg_field && (SGRPlayerPageOpen() || SGRPlayerTwoColumns())) showArtwork(sg_field, YES);
+        if (![track isEqualToString:sg_spotifyColorTrack]) {
+            sg_spotifyColor = nil;
+            sg_spotifyColorTrack = nil;
+        }
+        if (sg_field && (!track || SGRPlayerPageOpen() || SGRPlayerTwoColumns())) showArtwork(sg_field, YES);
     }
 }
 

@@ -5,6 +5,7 @@
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "../harness-fail.h"
 #import <objc/runtime.h>
+#import <stdatomic.h>
 
 // Window geometry, not a desktop application. Mount delivers the same visibility notification
 // as UIKit; geometry in these flat fixtures is already expressed in window coordinates.
@@ -58,8 +59,12 @@ NSString *const SGPlayerTransitionEndedNotification = @"transition-ended";
 NSNotificationName const SGPlayerSpeedDidChangeNotification = @"speed-changed";
 @interface TrackerPlayback : NSObject
 @property double duration, playbackSpeed;
+@property double positionAsOfTimestamp;
+@property (nonatomic, strong) NSDate *timestamp;
+@property (nonatomic, copy) NSString *URI;
 @end
 @implementation TrackerPlayback
+- (id)track { return self; }
 @end
 static TrackerPlayback *playback;
 SPTPlayerState *SGPlayerState(void) { return (SPTPlayerState *)playback; }
@@ -79,6 +84,7 @@ static void settled(CGRect rect) {
 }
 @interface TrackerSlider : TrackerNode
 @property float value;
+@property float minimumValue, maximumValue;
 @property (getter=isTracking) BOOL tracking;
 - (CGRect)trackRectForBounds:(CGRect)bounds;
 @end
@@ -89,6 +95,34 @@ static void settled(CGRect rect) {
     self.value = value;
 }
 @end
+
+NSString *SGURIString(id uri) { return uri; }
+static BOOL deferLayout(UIView *view) { return NO; }
+#include "seek-hold.inc"
+
+static void checkRelease(void) {
+    playback = [TrackerPlayback new];
+    playback.duration = 200;
+    playback.URI = @"song";
+    TrackerSlider *slider = [TrackerSlider new];
+    slider.minimumValue = 10;
+    slider.maximumValue = 110;
+    slider.value = 85;
+    sg_scrubSlider = (UISlider *)slider;
+    sg_scrubTrack = playback.URI;
+    HARNESS_CHECK(holdScrubRelease((UISlider *)slider));
+    playback.timestamp = NSDate.distantPast;
+    playback.positionAsOfTimestamp = 150;
+    HARNESS_CHECK(seekHeld());
+    playback.timestamp = NSDate.distantFuture;
+    playback.positionAsOfTimestamp = 20;
+    HARNESS_CHECK(seekHeld());
+    playback.positionAsOfTimestamp = 150;
+    HARNESS_CHECK(!seekHeld());
+    playback.URI = @"next";
+    HARNESS_CHECK(!holdScrubRelease((UISlider *)slider));
+    puts("drag release: rejects stale timestamps and old positions, acknowledges the scaled target, rejects changed track");
+}
 
 @interface NowPlaying_ElementsImpl_TestWeakWrapper : NSObject
 @property (nonatomic) TrackerSlider *slider;
@@ -608,6 +642,7 @@ int main(void) { @autoreleasepool { @try {
     HARNESS_CHECK(m.isPaused && t.isPaused && empty.isPaused);
     checkBindingAndRange(bar);
     checkLyricsOwnerForClass(TrackerLink.class);
+    checkRelease();
     puts("progress: native/redesigned shared lyrics clock hold (main + off-main), covered mini 20/0/20 Hz, detached/mounted times 0/20 Hz, unknown 20 Hz; first reveal and requested pause passed");
     return 0;
 } @catch (NSException *e) { HARNESS_FAIL(@"%@", e); } } }

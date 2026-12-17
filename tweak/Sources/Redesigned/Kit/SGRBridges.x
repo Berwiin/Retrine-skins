@@ -95,7 +95,7 @@ static NSString *choiceKey(NSString *album, NSString *token) {
 // The picture a track names, largest first, and where it can be fetched from. A local file's cover the
 // user picked (Shared/LocalFiles) is a file of its own, named afresh for every new one, so its name is
 // the picture.
-static NSString *pictureOf(SPTPlayerTrack *track, NSURL **url) {
+NSString *SGRTrackArtworkSource(SPTPlayerTrack *track, NSURL **url) {
     NSString *album = SGTrackAlbumURI(track);
     NSURL *custom = SGAlbumCoverStillURL(album);
     if (custom) {
@@ -243,7 +243,7 @@ static void followPlayer(BOOL force) {
     NSString *album = SGTrackAlbumURI(track);
     SGAlbumCoverBindHost(sg_barCover, uri, album);
     NSURL *url = nil;
-    NSString *key = pictureOf(track, &url) ?: [@"track:" stringByAppendingString:uri];
+    NSString *key = SGRTrackArtworkSource(track, &url) ?: [@"track:" stringByAppendingString:uri];
     NSSet *keys = [NSSet setWithArray:SGAlbumCoverMetadataKeys(track.metadata)];
     [SGRExtraCovers() barImage:sg_barCover track:uri album:album keys:keys];
     if (!force && [wanted.track isEqual:uri] && (wanted.album == album || [wanted.album isEqual:album]) &&

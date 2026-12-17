@@ -506,7 +506,7 @@ static void updateSeek(SPTPlayerState *state) {
         return;
     }
     // A queued report keeps its anchor even if main resumes after playback has passed the target.
-    // Reject reports from before this tap. Sing's positionAsOfTimestamp hook already applies the same
+    // Reject reports from before this seek. Sing's positionAsOfTimestamp hook already applies the same
     // lead correction karaoke uses; subtracting it again here would count it twice.
     NSDate *timestamp = state.timestamp;
     if (!timestamp || timestamp.timeIntervalSinceReferenceDate < sg_seekBeganAt) return;
@@ -562,6 +562,15 @@ static BOOL listensToSlider(UISlider *slider) {
     return listens;
 }
 
+static void holdSeek(UISlider *slider, SPTPlayerState *state, NSInteger ms) {
+    sg_seekSlider = slider;
+    sg_seekTarget = ms;
+    sg_seekTrack = [SGURIString(state.track.URI) copy];
+    sg_seekHeldUntil = CACurrentMediaTime() + kSeekHold;
+    sg_seekBeganAt = CFAbsoluteTimeGetCurrent();
+    SGRProgressRailChanged(slider, YES);
+}
+
 static void seekTo(UISlider *slider, CGFloat share) {
     SPTPlayerState *state = SGPlayerState();
     if (!state || state.duration <= 0 || isnan(share)) return;
@@ -578,13 +587,8 @@ static void seekTo(UISlider *slider, CGFloat share) {
     // The value-changed target reads this exact seek, even within the last playback pixel.
     objc_setAssociatedObject(slider, &kStepKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [slider setValue:slider.minimumValue + share * (slider.maximumValue - slider.minimumValue) animated:NO];
-    sg_seekSlider = slider;
-    sg_seekTarget = ms;
-    NSString *track = [SGURIString(state.track.URI) copy];
-    sg_seekTrack = track;
-    sg_seekHeldUntil = CACurrentMediaTime() + kSeekHold;
-    sg_seekBeganAt = CFAbsoluteTimeGetCurrent();
-    SGRProgressRailChanged(slider, YES);
+    holdSeek(slider, state, ms);
+    NSString *track = sg_seekTrack;
     uint64_t generation = atomic_load(&sg_seekGeneration);
     sg_sendingSeekEvents = YES;
     [slider sendActionsForControlEvents:UIControlEventTouchDown];
@@ -693,7 +697,6 @@ static void watchSlider(UIView *host) {
 // white and step down with it, and all of it goes back when the finger lifts. The track grows through the slider's
 // own track rect, about its middle, so the thumb and the place a tap seeks to stay where they were; only a real drag
 // does it, never the drag a tap to seek plays to the slider (seekTo sends events, it does not track).
-static const CGFloat kScrubTimeDrop = 3;
 // The Music app keeps its time row clear of the bar: the times, and the audio quality badge between them, stand this
 // much lower than Spotify lays them out, by a translation of theirs, so Spotify's layout stays underneath.
 // 6, measured against the Music app's player at 3x: the digits stood 2 pt lower than its own at 8. Against it again over
@@ -702,6 +705,7 @@ static const CGFloat kTimesDrop = 7.3;
 static const NSUInteger kScrubUnitReach = 6;
 static char kScrubTakeKey, kScrubTakeLabelKey, kScrubRemainingKey, kScrubRemainingLabelKey, kScrubSegmentTitleKey, kScrubColorKey;
 static __weak UISlider *sg_scrubSlider;
+static NSString *sg_scrubTrack;
 
 // The view a few levels up the slider that holds the times: the ordinary duration unit's or the AI DJ's.
 static UIView *timesAround(UISlider *slider) {
@@ -733,9 +737,26 @@ static void brighten(UIView *view, BOOL on, BOOL animated) {
         animations:^{ label.textColor = to; } completion:nil];
 }
 
-// The times' translation: lowered at rest, a little more while a finger scrubs (not under Reduce Motion).
-static CGAffineTransform timesDrop(BOOL scrubbing) {
-    return CGAffineTransformMakeTranslation(0, kTimesDrop + (scrubbing && !SGRReduceMotion() ? kScrubTimeDrop : 0));
+// Reserve the thumb's whole travel so the row doesn't bob as it crosses either time.
+static CGAffineTransform timesDrop(UIView *host) {
+    UISlider *slider = sg_scrubSlider;
+    CGFloat drop = kTimesDrop;
+    if (slider && [slider isDescendantOfView:host] && !SGRReduceMotion()) {
+        CGRect bounds = slider.bounds, track = [slider trackRectForBounds:bounds];
+        CGRect thumb = [slider thumbRectForBounds:bounds trackRect:track value:slider.value];
+        CGFloat bottom = [slider convertPoint:CGPointMake(0, MAX(CGRectGetMaxY(track), CGRectGetMaxY(thumb))) toView:host].y;
+        UIView *badge = SGAudioQualityShownBadge(host);
+        CGFloat clearance = badge ? MAX(0, CGRectGetMinY(badge.frame) - CGRectGetMaxY([slider convertRect:track toView:host])) : 0;
+        drop += CGRectGetHeight(track) / 2;
+        for (UIView *time in @[SGRFindByIdentifier(host, @"now-playing-time-take-label", &kScrubTakeKey) ?: NSNull.null,
+                               SGRFindByIdentifier(host, @"now-playing-time-remaning-label", &kScrubRemainingKey) ?: NSNull.null,
+                               SGRFindByIdentifier(host, @"now-playing-segment-title-label", &kScrubSegmentTitleKey) ?: NSNull.null]) {
+            if (![time isKindOfClass:UIView.class] || time.hidden || CGRectIsEmpty(time.bounds)) continue;
+            CGFloat top = CGRectGetMinY([time convertRect:time.bounds toView:host]) - time.transform.ty;
+            drop = MAX(drop, bottom + clearance - top);
+        }
+    }
+    return CGAffineTransformMakeTranslation(0, drop);
 }
 
 #pragma mark - the bar's colors
@@ -930,6 +951,14 @@ static BOOL tailAppActive(SGRBarRail *rail) {
 static CGFloat sliderShare(UISlider *slider) {
     CGFloat range = slider.maximumValue - slider.minimumValue;
     return range > 0 ? (slider.value - slider.minimumValue) / range : 0;
+}
+
+static BOOL holdScrubRelease(UISlider *slider) {
+    SPTPlayerState *state = SGPlayerState();
+    if (slider != sg_scrubSlider || slider.maximumValue <= slider.minimumValue || state.duration <= 0 ||
+        ![sg_scrubTrack isEqualToString:SGURIString(state.track.URI)]) return NO;
+    holdSeek(slider, state, (NSInteger)(sliderShare(slider) * state.duration * 1000));
+    return YES;
 }
 
 static BOOL reversedRail(UISlider *slider) {
@@ -1398,15 +1427,15 @@ static void scrubLook(UISlider *slider, BOOL on) {
     UIView *take = SGRFindByIdentifier(unit, @"now-playing-time-take-label", &kScrubTakeKey);
     UIView *remaining = SGRFindByIdentifier(unit, @"now-playing-time-remaning-label", &kScrubRemainingKey);
     UIView *segmentTitle = SGRFindByIdentifier(unit, @"now-playing-segment-title-label", &kScrubSegmentTitleKey);
-    CGAffineTransform drop = timesDrop(on);
+    UIView *host = unit;
+    for (UIView *v = unit; v; v = v.superview) {
+        if (objc_getAssociatedObject(v, &kDurationHostKey)) { host = v; break; }
+    }
+    CGAffineTransform drop = timesDrop(host);
     BOOL takeNeeds = take && !CGAffineTransformEqualToTransform(take.transform, drop);
     BOOL remainingNeeds = remaining && !CGAffineTransformEqualToTransform(remaining.transform, drop);
     BOOL segmentNeeds = segmentTitle && !CGAffineTransformEqualToTransform(segmentTitle.transform, drop);
     if (takeNeeds || remainingNeeds || segmentNeeds) {
-        UIView *host = unit;
-        for (UIView *v = unit; v; v = v.superview) {
-            if (objc_getAssociatedObject(v, &kDurationHostKey)) { host = v; break; }
-        }
         if (!deferLayout(host)) {
             SGRAnimate(SGRMotionPress, ^{
                 if (takeNeeds) take.transform = drop;
@@ -1583,6 +1612,7 @@ static void silenceConfiguredTrack(UISlider *slider, BOOL minimum) {
     CGFloat rest = [slider maximumTrackImageForState:UIControlStateNormal].size.height ?: track.size.height;
     BOOL tracking = %orig;
     if (tracking) {
+        sg_scrubTrack = [SGURIString(SGPlayerState().track.URI) copy];
         sg_scrubHeight = SGRPlayerBarDragHeight(rest);
         sg_scrubMiddle = CGRectGetMidY(track) - CGRectGetMidY(bounds);
         SGRProgressRailChanged(slider, YES);
@@ -1602,9 +1632,13 @@ static void silenceConfiguredTrack(UISlider *slider, BOOL minimum) {
 
 - (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     objc_setAssociatedObject(self, &kStepKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UISlider *slider = (UISlider *)self;
+    BOOL sending = sg_sendingSeekEvents;
+    if (holdScrubRelease(slider)) sg_sendingSeekEvents = YES;
     %orig;
-    scrubLook((UISlider *)self, NO);
-    SGRProgressRailChanged((UISlider *)self, NO);
+    sg_sendingSeekEvents = sending;
+    scrubLook(slider, NO);
+    SGRProgressRailChanged(slider, slider == sg_seekSlider && seekHeld());
 }
 
 - (void)cancelTrackingWithEvent:(UIEvent *)event {
@@ -1770,14 +1804,13 @@ static void durationLaidOut(UIViewController *unit) {
     monospaced(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
     keepScrubLook(host);
     // The times (and a podcast chapter title between them) lowered, by a scrub's step more while one goes on here.
-    UISlider *scrubbed = sg_scrubSlider;
-    CGAffineTransform drop = timesDrop(scrubbed && [scrubbed isDescendantOfView:host]);
+    placeBadge(host);
+    CGAffineTransform drop = timesDrop(host);
     for (UIView *time in @[SGRFindByIdentifier(host, @"now-playing-time-take-label", &kTakeTimeKey) ?: NSNull.null,
                            SGRFindByIdentifier(host, @"now-playing-time-remaning-label", &kRemainingTimeKey) ?: NSNull.null,
                            SGRFindByIdentifier(host, @"now-playing-segment-title-label", &kSegmentTitleKey) ?: NSNull.null]) {
         if ([time isKindOfClass:UIView.class] && !CGAffineTransformEqualToTransform(time.transform, drop)) time.transform = drop;
     }
-    placeBadge(host);
     // Whether Spotify's font has digits of one width shows in the descriptor's feature settings.
     if (!taken) return;
     static dispatch_once_t once;
@@ -1807,8 +1840,7 @@ static void durationLaidOut(UIViewController *unit) {
         if (elapsed) {
             placeBadge(view);
         } else {
-            UISlider *scrubbed = sg_scrubSlider;
-            CGAffineTransform drop = timesDrop(scrubbed && [scrubbed isDescendantOfView:view]);
+            CGAffineTransform drop = timesDrop(view);
             if (!CGAffineTransformEqualToTransform(time.transform, drop)) time.transform = drop;
         }
         return;

@@ -102,6 +102,7 @@ static inline void watchSlider(UIView *host) {}
 static inline UILabel *monospaced(UIView *host, NSString *identifier, const void *key) { return nil; }
 static inline void keepScrubLook(UIView *host) {}
 static inline void placeBadge(UIView *host) {}
+static inline UIView *SGAudioQualityShownBadge(UIView *host) { return nil; }
 #define SGLog(...) ((void)0)
 @interface UIView (VPLayoutWindow)
 - (UIWindow *)vpLayoutWindow;
