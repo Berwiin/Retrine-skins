@@ -432,6 +432,16 @@
 "settings.album.play_counts.your_plays" = "Tus reproducciones";
 "settings.album.preview.a11y" = "Vista previa de un álbum";
 "settings.album.queue.add" = "Añadir a la cola";
+"album.queue.add_failed" = "Spotify no ha podido añadir el álbum a la cola.";
+"album.queue.busy" = "Ya se está añadiendo un álbum a la cola.";
+"album.queue.incomplete" = "Spotify no ha devuelto el álbum completo.";
+"album.queue.invalid" = "Este no es un álbum de Spotify.";
+"album.queue.load_failed" = "Spotify no ha podido cargar el álbum. Inténtalo de nuevo.";
+"album.queue.no_result" = "Spotify no ha devuelto el resultado de la operación en la cola.";
+"album.queue.not_ready" = "La cola de Spotify aún no está lista.";
+"album.queue.prepare_failed" = "Spotify no ha podido preparar el álbum.";
+"album.queue.timeout" = "Spotify ha tardado demasiado en cargar el álbum. Inténtalo de nuevo.";
+"album.queue.unconfirmed" = "Spotify no ha confirmado que el álbum se haya añadido a la cola. Comprueba la cola antes de volver a intentarlo.";
 "settings.album.queue.added" = "Añadido a la cola";
 "settings.album.queue.notice.hint" = "Toca dos veces para cerrar.";
 "settings.album.queue.one_song" = "1 canción";

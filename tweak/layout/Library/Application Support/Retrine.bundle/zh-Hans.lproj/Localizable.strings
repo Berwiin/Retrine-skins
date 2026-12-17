@@ -432,6 +432,16 @@
 "settings.album.play_counts.your_plays" = "你的播放次数";
 "settings.album.preview.a11y" = "专辑预览";
 "settings.album.queue.add" = "添加到播放队列";
+"album.queue.add_failed" = "Spotify 无法将专辑加入播放队列。";
+"album.queue.busy" = "已有一张专辑正在加入播放队列。";
+"album.queue.incomplete" = "Spotify 未返回完整的专辑曲目列表。";
+"album.queue.invalid" = "这不是 Spotify 专辑。";
+"album.queue.load_failed" = "Spotify 无法加载专辑。请重试。";
+"album.queue.no_result" = "Spotify 未返回加入播放队列的结果。";
+"album.queue.not_ready" = "Spotify 播放队列尚未就绪。";
+"album.queue.prepare_failed" = "Spotify 无法准备专辑。";
+"album.queue.timeout" = "Spotify 加载专辑超时。请重试。";
+"album.queue.unconfirmed" = "Spotify 未确认专辑是否已加入播放队列。请先检查播放队列，再重试。";
 "settings.album.queue.added" = "已加入播放队列";
 "settings.album.queue.notice.hint" = "轻点两下即可关闭。";
 "settings.album.queue.one_song" = "1 首歌曲";

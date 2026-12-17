@@ -1,5 +1,25 @@
 /* Retrine's English, written by scripts/check-strings.py --sync from SGL(...) and SAPL(...) source calls. Historical license and Pixie lookup keys remain stable. */
 
+"album.queue.add_failed" = "Spotify could not add the album to the queue.";
+
+"album.queue.busy" = "An album is already being added to the queue.";
+
+"album.queue.incomplete" = "Spotify did not return a complete album.";
+
+"album.queue.invalid" = "This is not a Spotify album.";
+
+"album.queue.load_failed" = "Spotify could not load the album. Try again.";
+
+"album.queue.no_result" = "Spotify did not return a queue result.";
+
+"album.queue.not_ready" = "Spotify's queue is not ready.";
+
+"album.queue.prepare_failed" = "Spotify could not prepare the album.";
+
+"album.queue.timeout" = "Spotify took too long to load the album. Try again.";
+
+"album.queue.unconfirmed" = "Spotify did not confirm the album was queued. Check the queue before trying again.";
+
 "bulk.all_saved" = "All songs already have a saved translation in this language.";
 
 "bulk.auth" = "The translator refused access. Check your API key or account.";

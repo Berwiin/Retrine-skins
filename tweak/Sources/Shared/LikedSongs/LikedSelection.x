@@ -1,6 +1,6 @@
 #import "Core/SGCore.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
-#import "Shared/AlbumQueue/AlbumQueueNotice.h"
+#import "Shared/GlassNotice/SGGlassNotice.h"
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Player/SongMenu.h"
@@ -215,7 +215,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 }
 
 - (void)failed {
-    [SGAlbumQueueNotice showIn:self.page.viewIfLoaded.window title:SGL(@"liked.failed", @"Couldn’t update the selected songs.")
+    [SGGlassNotice showIn:self.page.viewIfLoaded.window title:SGL(@"liked.failed", @"Couldn’t update the selected songs.")
                        detail:nil symbol:@"exclamationmark.circle"];
 }
 
@@ -233,7 +233,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     SGQueueTrackURIs(tracks, ^(BOOL queued) {
         NSString *message = queued ? SGL(@"settings.album.queue.added", @"Added to Queue") :
             SGL(@"liked.queue_failed", @"Couldn’t confirm the selection was queued. Check the queue before trying again.");
-        [SGAlbumQueueNotice showIn:window title:message detail:nil symbol:queued ? @"text.line.last.and.arrowtriangle.forward" : @"exclamationmark.circle"];
+        [SGGlassNotice showIn:window title:message detail:nil symbol:queued ? @"text.line.last.and.arrowtriangle.forward" : @"exclamationmark.circle"];
     });
 }
 

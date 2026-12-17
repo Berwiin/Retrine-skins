@@ -354,6 +354,16 @@
 "settings.album.play_counts.your_plays" = "Lượt phát của bạn";
 "settings.album.preview.a11y" = "Xem trước album";
 "settings.album.queue.add" = "Thêm vào hàng chờ";
+"album.queue.add_failed" = "Spotify không thể thêm album vào hàng chờ.";
+"album.queue.busy" = "Một album đang được thêm vào hàng chờ.";
+"album.queue.incomplete" = "Spotify không trả về đầy đủ các bài hát trong album.";
+"album.queue.invalid" = "Đây không phải là album trên Spotify.";
+"album.queue.load_failed" = "Spotify không thể tải album. Hãy thử lại.";
+"album.queue.no_result" = "Spotify không trả về kết quả thêm vào hàng chờ.";
+"album.queue.not_ready" = "Hàng chờ của Spotify chưa sẵn sàng.";
+"album.queue.prepare_failed" = "Spotify không thể chuẩn bị album.";
+"album.queue.timeout" = "Spotify mất quá nhiều thời gian để tải album. Hãy thử lại.";
+"album.queue.unconfirmed" = "Spotify chưa xác nhận album đã được thêm vào hàng chờ. Hãy kiểm tra hàng chờ trước khi thử lại.";
 "settings.album.queue.added" = "Đã thêm vào hàng chờ";
 "settings.album.queue.notice.hint" = "Chạm hai lần để đóng.";
 "settings.album.queue.one_song" = "1 bài hát";

@@ -432,6 +432,16 @@
 "settings.album.play_counts.your_plays" = "Ваши прослушивания";
 "settings.album.preview.a11y" = "Предпросмотр альбома";
 "settings.album.queue.add" = "Добавить в очередь";
+"album.queue.add_failed" = "Spotify не удалось добавить альбом в очередь.";
+"album.queue.busy" = "Альбом уже добавляется в очередь.";
+"album.queue.incomplete" = "Spotify вернул неполный список треков альбома.";
+"album.queue.invalid" = "Это не альбом Spotify.";
+"album.queue.load_failed" = "Spotify не удалось загрузить альбом. Попробуйте ещё раз.";
+"album.queue.no_result" = "Spotify не сообщил результат добавления в очередь.";
+"album.queue.not_ready" = "Очередь Spotify ещё не готова.";
+"album.queue.prepare_failed" = "Spotify не удалось подготовить альбом.";
+"album.queue.timeout" = "Загрузка альбома в Spotify заняла слишком много времени. Попробуйте ещё раз.";
+"album.queue.unconfirmed" = "Spotify не подтвердил добавление альбома в очередь. Проверьте очередь, прежде чем повторить попытку.";
 "settings.album.queue.added" = "Добавлено в очередь";
 "settings.album.queue.notice.hint" = "Коснитесь дважды, чтобы закрыть.";
 "settings.album.queue.one_song" = "1 песня";
