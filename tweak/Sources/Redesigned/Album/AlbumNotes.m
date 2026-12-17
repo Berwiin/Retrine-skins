@@ -4,6 +4,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Album.h"
 #import "AlbumNotes.h"
+#import "SGREditorial.h"
 #import "AlbumSpotifyCounts.h"
 
 static const CGFloat kSide = 20, kVertical = 12;
@@ -14,28 +15,6 @@ SGRAlbumNotesPlace SGRAlbumNotesWhere(void) {
     NSInteger place = SGInt(SGRKeyAlbumNotesPlace, SGRAlbumNotesUnderTracks);
     return place >= SGRAlbumNotesUnderPlay && place <= SGRAlbumNotesOff ? place : SGRAlbumNotesUnderTracks;
 }
-
-@interface SGRAlbumNoteSheet : UIViewController
-@property (nonatomic, copy) NSString *text;
-@end
-@implementation SGRAlbumNoteSheet
-- (void)loadView {
-    UITextView *text = [UITextView new];
-    text.editable = NO;
-    text.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-    text.adjustsFontForContentSizeCategory = YES;
-    text.textColor = UIColor.labelColor;
-    text.backgroundColor = UIColor.systemBackgroundColor;
-    text.textContainerInset = UIEdgeInsetsMake(20, 16, 24, 16);
-    text.text = self.text;
-    self.view = text;
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.title = SGL(@"settings.album.notes.title", @"Album notes");
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
-        target:self action:@selector(close)];
-}
-- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
-@end
 
 @implementation SGRAlbumNoteView {
     UILabel *_label;
@@ -53,15 +32,7 @@ SGRAlbumNotesPlace SGRAlbumNotesWhere(void) {
     NSString *summary = _notes[@"short"], *full = _notes[@"standard"];
     BOOL more = full.length && ![full isEqual:summary];
     UIFont *font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline compatibleWithTraitCollection:self.traitCollection];
-    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:summary ?: @""
-        attributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: SGRSecondary()}];
-    if (more) {
-        NSString *suffix = [@"\u00a0" stringByAppendingString:SGL(@"menu.more", @"More")];
-        [text appendAttributedString:[[NSAttributedString alloc] initWithString:suffix attributes:@{
-            NSFontAttributeName: [UIFont systemFontOfSize:font.pointSize weight:UIFontWeightSemibold],
-            NSForegroundColorAttributeName: SGRPrimary()}]];
-    }
-    _label.attributedText = text;
+    _label.attributedText = SGREditorialPreview(summary, font, more, NO);
     self.userInteractionEnabled = more;
     self.accessibilityLabel = summary;
     self.accessibilityTraits = more ? UIAccessibilityTraitButton : UIAccessibilityTraitStaticText;
@@ -75,7 +46,8 @@ SGRAlbumNotesPlace SGRAlbumNotesWhere(void) {
 }
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
-    if (_notes && ![previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory])
+    if (_notes && (![previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory] ||
+                   previous.accessibilityContrast != self.traitCollection.accessibilityContrast))
         [self updateText];
 }
 - (CGFloat)heightForWidth:(CGFloat)width {
@@ -91,14 +63,7 @@ SGRAlbumNotesPlace SGRAlbumNotesWhere(void) {
 }
 - (void)openNote {
     if (!self.userInteractionEnabled || ![_notes[@"standard"] length]) return;
-    SGRAlbumNoteSheet *sheet = [SGRAlbumNoteSheet new];
-    sheet.text = _notes[@"standard"];
-    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:sheet];
-    navigation.modalPresentationStyle = UIModalPresentationPageSheet;
-    navigation.sheetPresentationController.detents = @[UISheetPresentationControllerDetent.mediumDetent,
-                                                       UISheetPresentationControllerDetent.largeDetent];
-    SGPresentDark(navigation);
-    [SGTopController() presentViewController:navigation animated:YES completion:nil];
+    SGRPresentEditorial(SGL(@"settings.album.notes.title", @"Album notes"), _notes[@"standard"]);
 }
 @end
 

@@ -549,6 +549,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
 @implementation SGRMirrorButton {
     UIView *_flatCircle;
     UIImageView *_glyph;
+    UIImageView *_sparkle;
     __weak UIImageView *_watchedGlyph;
     // Spotify's own image, as it was taken: what the copy is compared against, since a copy re-rendered as
     // a template is no longer the same object.
@@ -588,6 +589,19 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     for (NSNotificationName name in @[UISceneDidEnterBackgroundNotification, UISceneWillEnterForegroundNotification, UISceneDidActivateNotification])
         [center addObserver:self selector:@selector(sgr_downloadSceneChanged:) name:name object:nil];
     return self;
+}
+
+- (void)sgr_materialChanged:(NSNotification *)note {
+    [self setFlat:self.followsHeaderMaterial && SGFlag(SGRKeyFlatHeaderButtons, NO)];
+}
+
+- (void)setFollowsHeaderMaterial:(BOOL)follow {
+    if (_followsHeaderMaterial == follow) return;
+    _followsHeaderMaterial = follow;
+    if (follow) [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_materialChanged:)
+        name:SGRHeaderButtonsDidChangeNotification object:nil];
+    else [NSNotificationCenter.defaultCenter removeObserver:self name:SGRHeaderButtonsDidChangeNotification object:nil];
+    [self sgr_materialChanged:nil];
 }
 
 - (void)setFlat:(BOOL)flat {
@@ -636,15 +650,17 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     if (_downloadPaused) [self sgr_updateDownloadTimer];
     CGFloat reach = self.sgr_glassReach;
     BOOL pending = self.readState && _stateShown < 0;
-    CGFloat side = self.muted ? MIN(bounds.size.width, bounds.size.height) : SGRGlassCircleSize;
+    CGFloat side = MIN(bounds.size.width, bounds.size.height);
+    CGFloat shift = self.sgr_glassReachesLeft ? -reach / 2 : reach / 2;
+    CGPoint middle = CGPointMake(CGRectGetMidX(bounds) + shift, CGRectGetMidY(bounds));
     if (_flatCircle) {
-        _flatCircle.hidden = pending;
+        _flatCircle.hidden = pending || reach < 0;
         if (pending) return;
         UIColor *fill = SGRFlatControlFill();
         if (![_flatCircle.backgroundColor isEqual:fill]) _flatCircle.backgroundColor = fill;
-        _flatCircle.bounds = CGRectMake(0, 0, side, side);
+        _flatCircle.bounds = CGRectMake(0, 0, side + MAX(0, reach), side);
         _flatCircle.layer.cornerRadius = side / 2;
-        _flatCircle.center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
+        _flatCircle.center = middle;
     } else if (pending || reach < 0) {
         UIView *glass = objc_getAssociatedObject(self, &kMirrorGlassKey);
         SGGlassDetachTouch(glass);
@@ -653,8 +669,6 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     } else {
         UIView *glass = self.muted ? SGRGlassMutedInside(self, &kMirrorGlassKey, CGSizeMake(side, side))
                                     : SGRGlassCapsuleInside(self, &kMirrorGlassKey, CGSizeMake(side + reach, side), NO);
-        CGFloat shift = self.sgr_glassReachesLeft ? -reach / 2 : reach / 2;
-        CGPoint middle = CGPointMake(CGRectGetMidX(bounds) + shift, CGRectGetMidY(bounds));
         if (!CGPointEqualToPoint(glass.center, middle)) glass.center = middle;
     }
     // By bounds and center, not frame: a press scales the glyph itself while the button is paired.
@@ -914,6 +928,8 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
 
 - (void)feedFrom:(UIView *)source {
     if (_source != source || !source) {
+        _sparkle.hidden = YES;
+        _watchedGlyph = nil;
         _stateShown = -1;
         self.accessibilityValue = nil;
         self.accessibilityTraits &= ~UIAccessibilityTraitSelected;
@@ -967,9 +983,34 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     // and found without keeps Spotify's colors, which are then all that tells on from off.
     BOOL hasDot = NO;
     BOOL on = self.onGlyphColor && indicatorOn(source, &hasDot);
+    BOOL shuffle = self.onGlyphColor && [source.accessibilityIdentifier isEqual:@"Components.UI.ShuffleButton"];
+    BOOL useLiveShuffle = NO;
+    if (shuffle) {
+        NSString *value = source.accessibilityValue;
+        NSDictionary *words = SGRSpotifyControlWords();
+        BOOL smart = value && [words[@"ShuffleButtonOnSmartShuffle"] containsObject:value];
+        // Encore's dot distinguishes off from on, but is identical in both on states.
+        if (smart || (value && [words[@"ShuffleButtonOn"] containsObject:value])) {
+            hasDot = on = YES;
+        } else if (value && [words[@"ShuffleButtonOff"] containsObject:value]) {
+            hasDot = YES;
+            on = NO;
+        }
+        if (smart && !_sparkle) {
+            _sparkle = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"sparkle"]];
+            _sparkle.contentMode = UIViewContentModeScaleAspectFit;
+            _sparkle.frame = CGRectMake(-3, -5, 11, 11);
+            [_glyph addSubview:_sparkle];
+        }
+        _sparkle.hidden = !smart;
+        self.accessibilityValue = value;
+        // The picker and player can change the artwork without changing the dot. Keep the native mark
+        // when the current localization doesn't identify Smart Shuffle.
+        useLiveShuffle = on && !smart && glyph.image;
+    }
     UIColor *ownColor = !self.onGlyphColor ? self.glyphColor
                       : hasDot ? (on ? self.onGlyphColor : self.glyphColor ?: SGRPrimary()) : nil;
-    if ((hasDot || !glyph) && self.fallbackGlyph) {
+    if (!useLiveShuffle && (hasDot || !glyph) && self.fallbackGlyph) {
         _takenGlyph = nil;
         if (_glyph.image != self.fallbackGlyph) _glyph.image = self.fallbackGlyph;
     } else if (glyph.image && (_takenGlyph != glyph.image || (ownColor != nil) != (_glyph.image.renderingMode == UIImageRenderingModeAlwaysTemplate))) {
@@ -994,7 +1035,12 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
         __weak SGRMirrorButton *weakSelf = self;
         __weak UIView *weakSource = source;
         SGRObserveImage(glyph, ^(UIImageView *view) {
-            if (weakSource && weakSelf.source == weakSource) [weakSelf feedFrom:weakSource];
+            if (!weakSource || weakSelf.source != weakSource) return;
+            [weakSelf feedFrom:weakSource];
+            // Encore can write the dot and accessibility value after setImage: in the same update.
+            if (shuffle) dispatch_async(dispatch_get_main_queue(), ^{
+                if (weakSource && weakSelf.source == weakSource) [weakSelf feedFrom:weakSource];
+            });
         });
     }
 }
@@ -1038,6 +1084,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     if ([self.source.accessibilityIdentifier hasPrefix:SGAlbumQueueButtonPrefix]) SGAlbumQueueMarkSource(self.source);
     if (self.sgr_pinnedPage) claimPinnedMore(self);
     SGRActivate(self.source);
+    if ([self.source.accessibilityIdentifier isEqual:@"Components.UI.ShuffleButton"]) [self feedFrom:self.source];
     // The word is watched where Spotify writes it, but a button that rebuilds its content on the state it
     // just took writes the new word into a label the watch has never seen. So a tap, and only a tap, asks
     // the button again a moment later, which also moves the watch onto whatever label it ended up with. The

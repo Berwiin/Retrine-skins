@@ -38,6 +38,7 @@
 #import "Playlist.h"
 #import "Redesigned/Library/SGRLikedArtwork.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
+#import "Redesigned/Album/SGREditorial.h"
 #import <objc/message.h>
 
 // A header whose cover square is smaller than this is one mid collapse or mid load, not one to measure
@@ -593,15 +594,131 @@ static NSString *artistTitle(UIView *block) {
 // What the playlist's header shows: the name and the description from the page's model, the creator and the
 // length from Spotify's concealed labels. Save and download each keep their own button when both exist.
 // One's own playlists and Liked Songs keep their existing row with download alone.
+@interface SGRPlaylistDescription : UIControl
+@property(nonatomic, copy) NSString *body;
+@property(nonatomic, strong) NSAttributedString *preview;
+@property(nonatomic) CGFloat width;
+@property(nonatomic, strong) UIFont *font;
+@property(nonatomic) UIAccessibilityContrast contrast;
+@end
+
+@implementation SGRPlaylistDescription
+- (void)open {
+    SGRPresentEditorial(SGL(@"settings.playlist.description", @"Description"), self.body);
+}
+- (BOOL)accessibilityActivate {
+    [self open];
+    return YES;
+}
+- (void)update:(NSString *)body width:(CGFloat)width font:(UIFont *)font {
+    if (width == _width && [_body isEqual:body] && [_font isEqual:font] &&
+        _contrast == self.traitCollection.accessibilityContrast) return;
+    _width = width;
+    _body = [body copy];
+    _font = font;
+    _contrast = self.traitCollection.accessibilityContrast;
+    // Cover Beside can switch fonts after this pass; its unlimited lines must keep natural font metrics.
+    BOOL compact = self.traitCollection.userInterfaceIdiom != UIUserInterfaceIdiomPad;
+    _preview = SGREditorialPreview(body, font, NO, compact);
+    UILabel *measure = [UILabel new];
+    measure.attributedText = _preview;
+    CGSize limit = CGSizeMake(width, CGFLOAT_MAX);
+    measure.numberOfLines = 2;
+    CGFloat height = [measure sizeThatFits:limit].height;
+    measure.numberOfLines = 0;
+    self.hidden = [measure sizeThatFits:limit].height <= height;
+    if (self.hidden) return;
+    NSUInteger low = 0, high = body.length;
+    while (low < high) {
+        NSUInteger mid = low + (high - low) / 2;
+        NSRange cluster = [body rangeOfComposedCharacterSequenceAtIndex:mid];
+        NSString *prefix = [body substringToIndex:NSMaxRange(cluster)];
+        measure.attributedText = SGREditorialPreview([prefix stringByAppendingString:@"…"], font, YES, compact);
+        if ([measure sizeThatFits:limit].height <= height) low = NSMaxRange(cluster);
+        else high = cluster.location;
+    }
+    NSString *shortText = [[body substringToIndex:low] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    _preview = SGREditorialPreview([shortText stringByAppendingString:@"…"], font, YES, compact);
+    self.accessibilityLabel = _preview.string;
+}
+@end
+
+@interface SGRPlaylistHeaderInfo : SGRHeaderInfo
+@property(nonatomic, weak) UILabel *descriptionLabel;
+@property(nonatomic, strong) SGRPlaylistDescription *descriptionTarget;
+@end
+
+@implementation SGRPlaylistHeaderInfo
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    // Bind before Cover Beside switches every label to unlimited lines, even if metadata is still loading.
+    _descriptionLabel = (id)SGFirstView(self, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UILabel.class] && ((UILabel *)view).numberOfLines == 2 &&
+            !(view.accessibilityTraits & UIAccessibilityTraitHeader);
+    });
+    _descriptionLabel.userInteractionEnabled = NO;
+    _descriptionTarget = [SGRPlaylistDescription new];
+    _descriptionTarget.hidden = YES;
+    _descriptionTarget.accessibilityTraits = UIAccessibilityTraitButton;
+    [_descriptionTarget addTarget:_descriptionTarget action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_descriptionTarget];
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    UILabel *label = _descriptionLabel;
+    if (_descriptionTarget.hidden) return;
+    CGRect frame = label.frame;
+    CGFloat height = MIN(CGRectGetHeight(self.bounds), MAX(44, CGRectGetHeight(frame)));
+    frame.origin.y = MAX(CGRectGetMinY(self.bounds), MIN(CGRectGetMidY(frame) - height / 2, CGRectGetMaxY(self.bounds) - height));
+    frame.size.height = height;
+    _descriptionTarget.frame = frame;
+    if (self.sgr_coverBeside && self.accessibilityElements.lastObject == label) {
+        NSMutableArray *order = [self.accessibilityElements mutableCopy];
+        order[order.count - 1] = _descriptionTarget;
+        self.accessibilityElements = order;
+    }
+}
+@end
+
+static void showDetails(SGRPlaylistHeaderInfo *info, NSString *title, NSString *name, NSString *length, NSString *body, CGFloat width) {
+    SGRPlaylistDescription *target = info.descriptionTarget;
+    UILabel *label = info.descriptionLabel;
+    if (!body.length || width <= 0) {
+        target.body = nil;
+        target.hidden = YES;
+        target.isAccessibilityElement = NO;
+        [info showTitle:title creator:name length:length about:nil];
+        return;
+    }
+    [target update:body width:width font:label.font];
+    [info showTitle:title creator:name length:length about:target.preview.string];
+    if (![target.preview isEqual:label.attributedText]) label.attributedText = target.preview;
+    target.isAccessibilityElement = !target.hidden;
+    label.isAccessibilityElement = target.hidden;
+}
+
+static void concealHeaderPlay(UIView *play) {
+    SGRConcealView(play);
+    // Play shares its host with a hidden Encore.Button.Primary. Only the foreground slot owns both.
+    for (UIView *slot = play; slot.superview; slot = slot.superview) {
+        if (SGClassEndsWith(slot.superview.class, @"HeaderForegroundView")) {
+            slot.userInteractionEnabled = NO;
+            break;
+        }
+    }
+}
+
 static BOOL sg_creatorLine, sg_creatorPicture, sg_description;
-static BOOL showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id model) {
+static BOOL showPlaylist(SGRPlaylistHeaderInfo *info, UIView *block, UIView *root, id model) {
     BOOL artistPage = isCollectionArtist(root);
     BOOL liked = !artistPage && [modelString(model, @"formatListType") isEqualToString:@"liked-songs"];
     NSString *title = modelString(model, @"playlistName") ?: (artistPage ? artistTitle(block) : firstText(block, nil, 2));
     BOOL line = artistPage || sg_creatorLine;
     NSString *name = line && !liked ? creatorIn(block) : nil, *length = line ? lengthIn(block) : nil;
-    [info showTitle:title creator:name length:length
-              about:!liked && (artistPage || sg_description) ? plainText(modelString(model, @"playlistDescription")) : nil];
+    NSString *body = !liked && (artistPage || sg_description) ? plainText(modelString(model, @"playlistDescription")) : nil;
+    if (artistPage) [info showTitle:title creator:name length:length about:body];
+    else showDetails(info, title, name, length, body, root.bounds.size.width - 2 * 20);
 
     BOOL own = modelFlag(model, @"isOwnedBySelf", YES) || liked;
     UIView *shuffle = SGRFindByIdentifier(block, @"Components.UI.ShuffleButton", &kShuffleKey);
@@ -621,8 +738,7 @@ static BOOL showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id mo
     [info showShuffle:shuffle play:play trailing:independent ? save : save ?: download
      trailingFallback:[UIImage systemImageNamed:independent || save ? @"plus" : @"arrow.down"]
             playColor:SGRPlaylistFieldColor(info)];
-    // Only what the button draws goes: a concealed layer still sends the actions the capsule fires.
-    SGRConcealView(play);
+    concealHeaderPlay(play);
 
     // Whoever made the playlist, opened from the line that names them. Spotify's own button carries the
     // facepile and the name and takes the tap to a profile -- or, for a playlist several people are on, to
@@ -639,7 +755,8 @@ static BOOL showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id mo
     SGRMirrorButton *pinned = SGRPinnedMore(page, &kPinnedMoreKey, more);
     pinned.menuLayoutKey = artistPage ? nil : SGRKeyPlaylistMenuLayout;
     pinned.menuURI = artistPage || liked ? nil : playlistURI(page, root, model, more);
-    SGRPinnedDownload(page, &kPinnedDownloadKey, independent ? download : nil);
+    pinned.followsHeaderMaterial = !artistPage;
+    SGRPinnedDownload(page, &kPinnedDownloadKey, independent ? download : nil).followsHeaderMaterial = !artistPage;
     SGRLayoutCompactTitle(page, info, title, nil);
     bindBarPlay(page);
     SGRPlaylistTakeSort(page, SGRFindByIdentifier(root, @"Components.Header.UI.Toolbar.Button", &kSortKey));
@@ -683,9 +800,9 @@ static void reapplyOnPass(UIView *view, const void *key, UIView *block, UIView *
 static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewController *headerVC, CGRect *stacked, BOOL *liked) {
     // One per page, kept on the header's root: if Spotify ever hands over another block, the same view moves
     // into it rather than a second one being drawn beside the first.
-    SGRHeaderInfo *info = objc_getAssociatedObject(headerRoot, &kInfoKey);
+    SGRPlaylistHeaderInfo *info = objc_getAssociatedObject(headerRoot, &kInfoKey);
     if (!info) {
-        info = [[SGRHeaderInfo alloc] initWithFrame:CGRectZero];
+        info = [[SGRPlaylistHeaderInfo alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(headerRoot, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (!info.sgr_coverBeside && info.superview != block) {
@@ -723,12 +840,65 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
 
 // Find on this page and Sort sit above the cover, shown as the page is pulled down. They stay Spotify's own
 // controls, so the tap opens Spotify's find page; only the gray box becomes glass.
-static void glassUp(UIView *box, const void *key) {
+@interface SGRFindPill : NSObject
+@property(nonatomic, weak) UIView *box;
+@property(nonatomic, strong) UIView *fieldHost;
+@end
+@implementation SGRFindPill
+- (instancetype)initWithBox:(UIView *)box {
+    if ((self = [super init])) {
+        _box = box;
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh:)
+            name:SGRHeaderButtonsDidChangeNotification object:nil];
+    }
+    return self;
+}
+- (void)refresh:(NSNotification *)note {
+    static char glassKey;
+    UIView *box = self.box;
     CGSize size = box.bounds.size;
-    if (size.width < 1 || size.height < 1) return;
-    if (box.backgroundColor != UIColor.clearColor) box.backgroundColor = UIColor.clearColor;
-    if (box.layer.cornerRadius != size.height / 2) box.layer.cornerRadius = size.height / 2;
-    SGRGlassCapsuleInside(box, key, size, NO);
+    BOOL flat = SGFlag(SGRKeyFlatHeaderButtons, NO);
+    if (!flat && (size.width < 1 || size.height < 1)) return;
+    UIColor *fill = flat ? SGRFlatControlFill() : UIColor.clearColor;
+    if (![box.backgroundColor isEqual:fill]) box.backgroundColor = fill;
+    CGFloat radius = MIN(size.width, size.height) / 2;
+    if (box.layer.cornerRadius != radius) box.layer.cornerRadius = radius;
+    if (flat) {
+        UIView *host = _fieldHost ?: box;
+        UIView *glass = objc_getAssociatedObject(host, &glassKey);
+        SGGlassDetachTouch(glass);
+        [glass removeFromSuperview];
+        objc_setAssociatedObject(host, &glassKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [_fieldHost removeFromSuperview];
+        _fieldHost = nil;
+    } else if ([box isKindOfClass:UITextField.class]) {
+        // Interactive glass on the field itself competes with Encore's editing gesture.
+        if (!_fieldHost) {
+            _fieldHost = [UIView new];
+            _fieldHost.userInteractionEnabled = NO;
+            _fieldHost.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        }
+        if (box.subviews.firstObject != _fieldHost) [box insertSubview:_fieldHost atIndex:0];
+        if (!CGRectEqualToRect(_fieldHost.frame, box.bounds)) _fieldHost.frame = box.bounds;
+        SGRGlassCapsuleInside(_fieldHost, &glassKey, size, NO);
+    } else {
+        UIView *glass = SGRGlassCapsuleInside(box, &glassKey, size, NO);
+        UIControl *button = (id)SGFirstView(box, ^BOOL(UIView *view) {
+            return [view isKindOfClass:UIControl.class];
+        });
+        if (button) SGRGlassBacks(glass, button);
+    }
+}
+@end
+
+static void glassUp(UIView *box, const void *key) {
+    if (!box) return;
+    SGRFindPill *pill = objc_getAssociatedObject(box, key);
+    if (!pill) {
+        pill = [[SGRFindPill alloc] initWithBox:box];
+        objc_setAssociatedObject(box, key, pill, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [pill refresh:nil];
 }
 
 CGFloat SGRPlaylistRestingOffset(UIScrollView *list) {
@@ -742,11 +912,12 @@ CGFloat SGRPlaylistRestingOffset(UIScrollView *list) {
     return reserved - full;
 }
 
-static UIView *applyToolbar(UIView *headerRoot) {
+static UIView *applyToolbar(UIView *headerRoot, UIScrollView *scroll) {
     static char kFieldKey, kSortBoxKey, kFieldGlassKey, kSortGlassKey;
     UIView *toolbar = SGRFindByIdentifier(headerRoot, @"Components.Header.UI.Toolbar.Content", &kToolbarKey);
-    if (!toolbar) return nil;
     UIView *field = SGRFindByIdentifier(toolbar, @"Components.Header.UI.Toolbar.SearchField", &kFieldKey);
+    SGRPlaylistBindFind(scroll, field);
+    if (!toolbar) return nil;
     glassUp(field, &kFieldGlassKey);
     glassUp(SGRFindByIdentifier(toolbar, @"Components.Header.UI.Toolbar.ButtonContainer", &kSortBoxKey), &kSortGlassKey);
     static BOOL logged;
@@ -904,7 +1075,6 @@ static void applyHeader(UIView *layout) {
     }
 
     UIView *plane = applyBackground(layout);
-    UIView *toolbar = applyToolbar(headerRoot);
     applyScrims(headerRoot);
     CGRect stacked;
     BOOL liked;
@@ -915,6 +1085,7 @@ static void applyHeader(UIView *layout) {
             ([v.accessibilityIdentifier isEqualToString:SGRPlaylistListIdentifier] ||
              [v.accessibilityIdentifier isEqualToString:SGRCollectionArtistListIdentifier]);
     });
+    UIView *toolbar = applyToolbar(headerRoot, scroll);
     BOOL tabletCover = cover && plane && layout.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad;
 
     // How far the page is pulled down past the top: the plane grows by that much and the block moves with it,
@@ -1016,7 +1187,7 @@ static UIView *layoutIn(UIView *root) {
     UIView *button = (UIView *)self;
     if (![button.accessibilityIdentifier isEqualToString:@"header-play-button"]) return;
     if (SGRPlaylistHeaderOf(button)) {
-        if (!button.layer.hidden) SGRConcealView(button);
+        concealHeaderPlay(button);
         return;
     }
     // Element can populate the custom view after insertion.

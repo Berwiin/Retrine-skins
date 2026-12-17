@@ -91,6 +91,7 @@ static inline UIImage *SGRCutOutMask(UIView *view, CGRect shape, UIImageView *gl
 // than scrolling with its header, so it is left where it is, concealed, and this stands in for it.
 @interface SGRMirrorButton : UIControl
 - (void)setFlat:(BOOL)flat;
+@property (nonatomic) BOOL followsHeaderMaterial;
 // A full-size charcoal circle with secondary ink, beside the artist's white Play.
 @property (nonatomic) BOOL muted;
 // A button of the page's own rather than a stand-in for one of Spotify's (the artist's Info): `symbol` drawn in the

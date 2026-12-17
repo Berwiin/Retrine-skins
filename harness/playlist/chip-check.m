@@ -4,7 +4,50 @@
 
 NSString *const SGRPlaylistListIdentifier = @"Playlist.List";
 UIView *SGRPlaylistPageOf(UIView *view) { return view.superview; }
-CGFloat SGRPlaylistRestingOffset(UIScrollView *list) { return -list.adjustedContentInset.top; }
+CGFloat SGRPlaylistRestingOffset(UIScrollView *list) {
+    if (list.contentInset.top == 640) return -506;
+    if (list.contentInset.top == 303) return -231;
+    if (list.contentInset.top == 572) return -445;
+    return -list.adjustedContentInset.top;
+}
+BOOL SGRActivate(UIView *source) { return [source accessibilityActivate]; }
+
+@interface FindButton : UIView
+@property(nonatomic) BOOL opened;
+@end
+@implementation FindButton
+- (BOOL)accessibilityActivate { self.opened = YES; return YES; }
+@end
+
+@interface EncoreFindField : UITextField
+@property(nonatomic) NSUInteger editingRequests;
+@end
+@implementation EncoreFindField
+- (BOOL)accessibilityActivate { HARNESS_FAIL(@"Encore editing must not be followed by fallback activation"); }
+- (BOOL)becomeFirstResponder {
+    self.editingRequests++;
+    return NO;
+}
+@end
+
+@interface Drag : UIPanGestureRecognizer
+@property(nonatomic, weak) id listener;
+@property(nonatomic) SEL callback;
+@property(nonatomic) UIGestureRecognizerState phase;
+@end
+@implementation Drag
+- (void)addTarget:(id)target action:(SEL)action { self.listener = target; self.callback = action; }
+- (UIGestureRecognizerState)state { return self.phase; }
+- (void)send:(UIGestureRecognizerState)phase {
+    self.phase = phase;
+    [UIApplication.sharedApplication sendAction:self.callback to:self.listener from:self forEvent:nil];
+}
+@end
+
+@interface MarkedField : UITextField @end
+@implementation MarkedField
+- (UITextRange *)markedTextRange { return (id)self; }
+@end
 
 @interface HeaderContent : UIViewController @end
 @implementation HeaderContent
@@ -28,9 +71,17 @@ CGFloat SGRPlaylistRestingOffset(UIScrollView *list) { return -list.adjustedCont
 }
 @end
 
-@interface InsetList : UIScrollView @end
+@interface InsetList : UIScrollView
+@property(nonatomic, strong) Drag *drag;
+@end
 @implementation InsetList
-- (UIEdgeInsets)adjustedContentInset { return UIEdgeInsetsMake(687, 0, 0, 0); }
+- (UIPanGestureRecognizer *)panGestureRecognizer { return self.drag ?: super.panGestureRecognizer; }
+- (UIEdgeInsets)adjustedContentInset {
+    return self.contentInset.top == 640 ? UIEdgeInsetsMake(687, 0, 0, 0) : self.contentInset;
+}
+- (void)setContentOffset:(CGPoint)offset animated:(BOOL)animated {
+    [super setContentOffset:offset animated:NO];
+}
 @end
 
 __attribute__((objc_runtime_name("_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController")))
@@ -41,8 +92,9 @@ __attribute__((objc_runtime_name("_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTP
 }
 @end
 
-static void checkFindRelease(void) {
+static void checkFindRelease(UIView *page, dispatch_block_t done) {
     PlaylistController *controller = [PlaylistController new];
+    [page addSubview:controller.view];
     InsetList *list = [InsetList new];
     [controller.view addSubview:list];
     PlaylistHeader *header = [PlaylistHeader new];
@@ -50,12 +102,79 @@ static void checkFindRelease(void) {
     [controller.view addSubview:header.view];
     list.accessibilityIdentifier = SGRPlaylistListIdentifier;
     list.contentInset = UIEdgeInsetsMake(640, 0, 0, 0);
+    Drag *drag = [Drag new];
+    [controller.view addGestureRecognizer:drag];
+    list.drag = drag;
+    FindButton *field = [FindButton new];
+    [header.view addSubview:field];
+    SGRPlaylistBindFind(list, field);
+    void (^release)(CGFloat, CGFloat, CGFloat, UIGestureRecognizerState) =
+    ^(CGFloat start, CGFloat peak, CGFloat stop, UIGestureRecognizerState state) {
+        list.contentOffset = CGPointMake(0, start);
+        [drag send:UIGestureRecognizerStateBegan];
+        list.contentOffset = CGPointMake(0, peak);
+        [drag send:UIGestureRecognizerStateChanged];
+        list.contentOffset = CGPointMake(0, stop);
+        [drag send:state];
+        HARNESS_CHECK(fabs(list.contentOffset.y - stop) < 0.5);
+    };
+    release(-506, -585, -570, UIGestureRecognizerStateEnded);
+    release(-470, -630, -630, UIGestureRecognizerStateEnded);
+    release(-506, -600, -600, UIGestureRecognizerStateCancelled);
+    release(-506, -600, -600, UIGestureRecognizerStateFailed);
+    UIView *search = [UIView new];
+    search.accessibilityIdentifier = @"PL.SearchViewController.SearchBar";
+    [page addSubview:search];
+    release(-506, -630, -630, UIGestureRecognizerStateEnded);
+    [search removeFromSuperview];
+    MarkedField *marked = [MarkedField new];
+    marked.text = @"한";
+    [page addSubview:marked];
+    release(-506, -630, -630, UIGestureRecognizerStateEnded);
+    HARNESS_CHECK([marked.text isEqual:@"한"]);
+    [marked removeFromSuperview];
     const struct { CGFloat proposed, stop; } steps[] = {{-604, -604}, {-544, -544}, {-650, -640}};
     for (size_t i = 0; i < sizeof steps / sizeof steps[0]; i++) {
         CGPoint target = CGPointMake(0, steps[i].proposed);
         [controller scrollViewWillEndDragging:list withVelocity:CGPointZero targetContentOffset:&target];
         HARNESS_CHECK(target.y == steps[i].stop);
     }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        HARNESS_CHECK(!field.opened);
+        release(-506, -520, -586, UIGestureRecognizerStateEnded);
+        HARNESS_CHECK(!field.opened);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            HARNESS_CHECK(field.opened && list.contentOffset.y == -586);
+            field.opened = NO;
+            release(-506, -630, -540, UIGestureRecognizerStateEnded);
+            EncoreFindField *native = [[EncoreFindField alloc] initWithFrame:CGRectMake(0,0,275,36)];
+            native.accessibilityIdentifier = @"Components.Header.UI.Toolbar.SearchField";
+            [header.view addSubview:native];
+            SGRPlaylistBindFind(list, native);
+            list.contentInset = UIEdgeInsetsMake(303, 0, 0, 0);
+            release(-231, -343.3, -285, UIGestureRecognizerStateEnded);
+            [drag send:UIGestureRecognizerStateEnded];
+            HARNESS_CHECK(!native.editingRequests);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                HARNESS_CHECK(!field.opened && native.editingRequests == 1 && list.contentOffset.y == -285);
+                list.contentInset = UIEdgeInsetsMake(572, 0, 0, 0);
+                release(-445, -603.3, -572, UIGestureRecognizerStateEnded);
+                [page addSubview:marked];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    HARNESS_CHECK(native.editingRequests == 1 && [marked.text isEqual:@"한"]);
+                    [marked removeFromSuperview];
+                    release(-445, -603.3, -572, UIGestureRecognizerStateEnded);
+                    native.enabled = NO;
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        HARNESS_CHECK(native.editingRequests == 1);
+                        [controller.view removeFromSuperview];
+                        puts("PASS Find: deferred editing, rebound, cancellation, IME, rebinding and native snap");
+                        done();
+                    });
+                });
+            });
+        });
+    });
 }
 
 static void checkNestedToolbar(UIView *page) {
@@ -200,7 +319,7 @@ static void check(Class listClass, Class rowClass) {
 @implementation ChipPage
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    checkFindRelease();
+    self.traitOverrides.displayScale = 3;
     checkMix(LegacyList.class, MixPage.class, YES);
     checkFreeToolbar(LegacyList.class);
     check(LegacyList.class, MockDefaultToolbarElement.class);
@@ -214,8 +333,10 @@ static void check(Class listClass, Class rowClass) {
     check(PlaylistList.class, UIView.class);
 #endif
     checkNestedToolbar(self.view);
-    puts("Playlist chip row: passed");
-    exit(0);
+    checkFindRelease(self.view, ^{
+        puts("Playlist chip row: passed");
+        exit(0);
+    });
 }
 @end
 

@@ -595,7 +595,7 @@ static NSString *trailingLabel(UIView *root) {
     while (stack.count) {
         UIView *v = stack.lastObject;
         [stack removeLastObject];
-        if ([NSStringFromClass(v.class) isEqualToString:@"SGRHeaderInfo"]) {
+        if ([v isKindOfClass:SGRHeaderInfo.class]) {
             UIView *trailing = nil;
             for (UIView *sub in v.subviews) {
                 if ([NSStringFromClass(sub.class) isEqualToString:@"SGRMirrorButton"]) trailing = sub;
@@ -613,7 +613,7 @@ static NSString *creatorPictureState(UIView *root) {
     while (stack.count) {
         UIView *v = stack.lastObject;
         [stack removeLastObject];
-        if ([NSStringFromClass(v.class) isEqualToString:@"SGRHeaderInfo"]) {
+        if ([v isKindOfClass:SGRHeaderInfo.class]) {
             UIImageView *picture = nil;
             UILabel *name = nil;
             for (UIView *sub in v.subviews) {
@@ -689,7 +689,7 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
         NSMutableArray *stack = [NSMutableArray arrayWithObject:page.view];
         while (stack.count) {
             UIView *v = stack.lastObject; [stack removeLastObject];
-            if ([NSStringFromClass(v.class) isEqualToString:@"SGRHeaderInfo"]) infos++;
+            if ([v isKindOfClass:SGRHeaderInfo.class]) infos++;
             [stack addObjectsFromArray:v.subviews];
         }
         NSLog(@"[harness] liked: after loading, %lu redesign blocks on the page", (unsigned long)infos);
@@ -1060,6 +1060,13 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
 
     // the header
     UIViewController *headerVC = [SPTFreeTierPlaylistEncoreHeaderViewController new];
+    MockViewModel *lateModel = nil;
+    NSString *initialDescription = nil;
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"tablet-entry"]) {
+        lateModel = ((SPTFreeTierPlaylistEncoreHeaderViewController *)headerVC).headerController.defaultHeaderViewModel;
+        initialDescription = lateModel.playlistDescription;
+        lateModel.playlistDescription = nil;
+    }
     [page addChildViewController:headerVC];
     UIView *header = headerVC.view;
     header.frame = CGRectMake(0, -134, W, 639.33);
@@ -1178,7 +1185,7 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
             BOOL line = ![args containsObject:@"no-line"], picture = line && ![args containsObject:@"no-picture"];
             NSMutableSet *visible = [NSMutableSet set];
             SGForEachView(page.view, ^(UIView *view) {
-                if (![NSStringFromClass(view.superview.class) isEqualToString:@"SGRHeaderInfo"] ||
+                if (![view.superview isKindOfClass:SGRHeaderInfo.class] ||
                     ![view isKindOfClass:UILabel.class] || view.hidden) return;
                 UILabel *label = (UILabel *)view;
                 [visible addObject:label.text ?: @""];
@@ -1323,6 +1330,36 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
                 UIView *hero = besideFind(header, @"SGRPlaylistHero");
                 HARNESS_CHECK(info.sgr_coverBeside && hero);
                 [info layoutIfNeeded];
+                if (entry) {
+                    HARNESS_CHECK(!lateModel.playlistDescription);
+                    NSString *fits = [@"Playlist " stringByPaddingToLength:260 withString:@"editorial " startingAtIndex:0];
+                    NSString *overflow = [fits stringByPaddingToLength:1200 withString:@"longer text " startingAtIndex:0];
+                    for (NSString *body in @[fits, overflow, initialDescription]) {
+                        lateModel.playlistDescription = body;
+                        [layout setNeedsLayout];
+                        [layout layoutIfNeeded];
+                        [info layoutIfNeeded];
+                        HARNESS_CHECK(info.sgr_coverBeside);
+                        UILabel *label = besideDescription(info);
+                        HARNESS_CHECK([label isKindOfClass:UILabel.class] && label.numberOfLines == 0);
+                        NSAttributedString *text = label.attributedText;
+                        NSParagraphStyle *style = [text attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:NULL];
+                        HARNESS_CHECK(style.lineSpacing > 0 && [text attribute:NSShadowAttributeName atIndex:0 effectiveRange:NULL]);
+                        if (body == fits) {
+                            HARNESS_CHECK([label.text isEqual:fits] && label.bounds.size.height > 2 * label.font.lineHeight);
+                            HARNESS_CHECK(label.isAccessibilityElement && !label.userInteractionEnabled);
+                        } else if (body == overflow) {
+                            HARNESS_CHECK([label.text containsString:@"…"] && !label.userInteractionEnabled && !label.isAccessibilityElement);
+                            UIView *more = info.accessibilityElements.lastObject;
+                            HARNESS_CHECK([more isKindOfClass:NSClassFromString(@"SGRPlaylistDescription")] &&
+                                          more.isAccessibilityElement && (more.accessibilityTraits & UIAccessibilityTraitButton));
+                            HARNESS_CHECK(more.superview == info && more.bounds.size.height >= 44 &&
+                                          CGRectContainsRect(more.frame, label.frame) && CGRectContainsRect(info.bounds, more.frame));
+                            CGPoint corner = CGPointMake(CGRectGetMaxX(label.frame)-1, CGRectGetMaxY(label.frame)-1);
+                            HARNESS_CHECK([info hitTest:corner withEvent:nil] == more);
+                        }
+                    }
+                }
                 CGRect art = [hero convertRect:hero.bounds toView:header];
                 CGRect text = [info convertRect:info.bounds toView:header];
                 HARNESS_CHECK(((UIImageView *)[hero valueForKey:@"picture"]).image && !CGRectIsEmpty(art));
@@ -1408,7 +1445,7 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
                     SGSetEnabled(SGRKeyCoverBeside, YES);
                 }
             }
-            NSLog(@"[harness] PASS playlist landscape entry, portrait and rotation back to landscape");
+            NSLog(@"[harness] PASS playlist landscape entry, portrait and rotation back to landscape; late Cover Beside description, multiline, overflow and More");
             exit(0);
         });
         return YES;
@@ -1525,6 +1562,11 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
                 UINavigationBar *bar = page.navigationController.navigationBar;
                 UILabel *name = [info valueForKey:@"title"];
                 CGFloat distance = [name convertPoint:CGPointZero toView:root].y - CGRectGetMaxY(compact.frame);
+                CGFloat reserved = info.reservedTopInset;
+                place(-96);
+                HARNESS_CHECK(name.alpha == 1 && compact.alpha == 0 && !info.layer.mask);
+                place(0);
+                HARNESS_CHECK(info.reservedTopInset == reserved && compact == info.compactTitle && !info.layer.mask);
                 place(distance - 22);
                 HARNESS_CHECK(fabs(compact.alpha - 0.5) < 0.01 && fabs(name.alpha - 0.5) < 0.01);
                 page.navigationItem.title = name.text;
@@ -1620,7 +1662,7 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
         // The creator line: a tap on the name, nowhere else.
         UIView *info = nil;
         for (UIView *v = block; v; v = nil) {
-            for (UIView *sub in v.subviews) if ([NSStringFromClass(sub.class) isEqualToString:@"SGRHeaderInfo"]) info = sub;
+            for (UIView *sub in v.subviews) if ([sub isKindOfClass:SGRHeaderInfo.class]) info = sub;
         }
         UIView *name = nil;
         for (UIView *sub in info.subviews) {

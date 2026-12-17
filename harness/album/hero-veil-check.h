@@ -16,7 +16,7 @@ static UIView *veilFind(UIView *root, NSString *className) {
     while (queue.count) {
         UIView *v = queue.firstObject;
         [queue removeObjectAtIndex:0];
-        if ([NSStringFromClass(v.class) isEqualToString:className]) return v;
+        if ([v isKindOfClass:NSClassFromString(className)]) return v;
         [queue addObjectsFromArray:v.subviews];
     }
     return nil;

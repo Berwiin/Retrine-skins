@@ -1764,7 +1764,8 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     [info showShuffle:show ? gear : shuffle play:show ? follow : play trailing:show ? (bell.hidden ? nil : bell) : add
      trailingFallback:[UIImage systemImageNamed:@"plus"]
             playColor:SGRAlbumFieldColor(header)];
-    SGRPinnedDownload(page, &kPinnedDownloadKey, download);
+    pinned.followsHeaderMaterial = !show;
+    SGRPinnedDownload(page, &kPinnedDownloadKey, download).followsHeaderMaterial = !show;
     SGRLayoutCompactTitle(page, info, albumURI ? *album : nil, nil);
     // Only what the two floating buttons draw goes: a concealed layer still sends the actions the row fires.
     if (play) SGRConcealView(wrapperFor(play, page));

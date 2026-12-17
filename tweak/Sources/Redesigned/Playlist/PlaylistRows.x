@@ -34,7 +34,7 @@
 // Under the text rather than the whole row, as the Music app draws it; the trailing end clears the page margin.
 static const CGFloat kHairline = 0.5, kHairlineGap = 12;
 
-static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kSubtitleKey, kLineKey, kToolbarKey;
+static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kSubtitleKey, kLineKey, kToolbarKey, kTitleKey;
 
 // Whether the curation pills close up (SGRKeyPlaylistHideCuration), read at launch.
 static BOOL sg_hideCuration;
@@ -111,10 +111,10 @@ static void applyHairline(UIView *row, CGFloat leading, BOOL rtl) {
     CALayer *line = objc_getAssociatedObject(row, &kLineKey);
     if (!line) {
         line = [CALayer layer];
-        line.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
         line.zPosition = 1;
         objc_setAssociatedObject(row, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    line.backgroundColor = SGRHairline().CGColor;
     if (line.superlayer != row.layer) [row.layer addSublayer:line];
     CGRect bounds = row.bounds;
     CGFloat width = MAX(0, bounds.size.width - leading - SGRSideMargin);
@@ -139,8 +139,63 @@ static UIView *rowIn(UIView *cell) {
     return SGRFindByIdentifier(cell, @"Encore.ListRow", &kRowKey) ?: SGRFindByIdentifier(cell, @"Track.Row", &kTrackRowKey);
 }
 
+@interface SGRPlaylistTextFit : NSObject
+@property(nonatomic, weak) UILabel *label;
+@property(nonatomic) CGRect original, fitted;
+@end
+@implementation SGRPlaylistTextFit
+@end
+
+static char kTitleFit, kSubtitleFit;
+
+static void restoreFit(UIView *cell, const void *key) {
+    SGRPlaylistTextFit *fit = objc_getAssociatedObject(cell, key);
+    if (!fit) return;
+    if (CGRectEqualToRect(fit.label.frame, fit.fitted)) fit.label.frame = fit.original;
+    objc_setAssociatedObject(cell, key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void fitLine(UIView *cell, const void *key, UIView *row, UIView *line, CGFloat leading, CGFloat end, BOOL rtl) {
+    UILabel *label = (id)SGFirstView(line, ^BOOL(UIView *v) {
+        if (![v isKindOfClass:UILabel.class]) return NO;
+        for (UIView *p = v; p && p != row; p = p.superview)
+            if ([p.accessibilityIdentifier isEqual:@"Components.UI.ExplicitIcon"] ||
+                [p.accessibilityIdentifier isEqual:@"Components.UI.19andOverIcon"]) return NO;
+        return YES;
+    });
+    if (!label || !CGAffineTransformIsIdentity(label.transform)) return;
+    if (label.numberOfLines == 1 && label.lineBreakMode != NSLineBreakByTruncatingTail)
+        label.lineBreakMode = NSLineBreakByTruncatingTail;
+    if (key == &kSubtitleFit && ![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
+    CGRect box = [label convertRect:label.bounds toView:row];
+    CGFloat width = row.bounds.size.width;
+    CGFloat start = rtl ? width - CGRectGetMaxX(box) : CGRectGetMinX(box);
+    CGFloat stop = start + box.size.width;
+    for (NSString *identifier in @[@"Components.UI.ExplicitIcon", @"Components.UI.19andOverIcon", @"Components.UI.PlayIndicator"]) {
+        UIView *mark = SGRFindByIdentifier(row, identifier, NULL);
+        if (!mark || !SGRVisibleThroughRow(mark, row)) continue;
+        CGRect badge = [mark convertRect:mark.bounds toView:row];
+        if (CGRectGetMaxY(badge) <= CGRectGetMinY(box) || CGRectGetMinY(badge) >= CGRectGetMaxY(box)) continue;
+        CGFloat edge = rtl ? width - CGRectGetMaxX(badge) : CGRectGetMinX(badge);
+        if (edge < (start + stop) / 2) leading = MAX(leading, edge + badge.size.width + SGRGrid / 2);
+        else end = MIN(end, edge - SGRGrid / 2);
+    }
+    CGFloat from = MAX(start, leading), to = MIN(stop, end);
+    if ((from == start && to == stop) || to <= from) return;
+    box.origin.x = rtl ? width - to : from;
+    box.size.width = to - from;
+    SGRPlaylistTextFit *fit = [SGRPlaylistTextFit new];
+    fit.label = label;
+    fit.original = label.frame;
+    label.frame = [row convertRect:box toView:label.superview];
+    fit.fitted = label.frame;
+    objc_setAssociatedObject(cell, key, fit, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 // YES when the cell holds a track row.
 static BOOL applyRow(UIView *cell) {
+    restoreFit(cell, &kTitleFit);
+    restoreFit(cell, &kSubtitleFit);
     clearSurface(cell);
     UIView *row = rowIn(cell);
     // The Music app's highlight under the finger (SGRPress.h), on the rows only: not the pills or a heading.
@@ -163,19 +218,24 @@ static BOOL applyRow(UIView *cell) {
     }
 
     UIView *subtitle = SGRFindByIdentifier(row, @"Track.Row.Content.Subtitle", &kSubtitleKey);
-    SGForEachView(subtitle, ^(UIView *v) {
-        if (![v isKindOfClass:UILabel.class]) return;
-        UILabel *label = (UILabel *)v;
-        if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
-    });
+    UIView *title = SGRFindByIdentifier(row, @"Track.Row.Content.Title", &kTitleKey);
+    UIView *menu = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", NULL);
+    CGFloat end = row.bounds.size.width - SGRSideMargin;
+    if (menu && SGRVisibleThroughRow(menu, row)) {
+        CGRect frame = [menu convertRect:menu.bounds toView:row];
+        end = (rtl ? row.bounds.size.width - CGRectGetMaxX(frame) : CGRectGetMinX(frame)) - SGRGrid;
+    }
+    if (!art) leading = SGRSideMargin;
+    fitLine(cell, &kTitleFit, row, title, leading, end, rtl);
+    fitLine(cell, &kSubtitleFit, row, subtitle, leading, end, rtl);
 
     applyHairline(row, leading, rtl);
     return YES;
 }
 
 static void updateBars(UIView *cell, UIView *row) {
-    static char titleKey, labelKey, barsKey;
-    UIView *title = SGRFindByIdentifier(row, @"Track.Row.Content.Title", &titleKey);
+    static char labelKey, barsKey;
+    UIView *title = SGRFindByIdentifier(row, @"Track.Row.Content.Title", &kTitleKey);
     if (!title) row = nil;
     if ([SGRExtraCovers() watch:cell]) {
         UIView *art = SGRFindByIdentifier(row, @"Encore.ImageView", &kArtKey) ?: artHolderIn(row);
@@ -239,6 +299,8 @@ static void updateBars(UIView *cell, UIView *row) {
     SGRBarsRowMoved((UIView *)self);
 }
 - (void)prepareForReuse {
+    restoreFit((UIView *)self, &kTitleFit);
+    restoreFit((UIView *)self, &kSubtitleFit);
     SGRFieldForgetTrack((UIView *)self);
     [SGRExtraCovers() forget:(UIView *)self];
     SGRForgetBarsRow((UIView *)self, SGRBarsPlaylist);
@@ -264,6 +326,76 @@ static void updateBars(UIView *cell, UIView *row) {
 %end
 
 #pragma mark - Spotify's chip row
+
+#import "Redesigned/Kit/SGRRestyle.h"
+
+static char kFindPull;
+static const CGFloat kFindStartTolerance = 8, kFindPullDistance = 80;
+
+@interface SGRFindPull : NSObject
+@property(nonatomic, weak) UIScrollView *list;
+@property(nonatomic, weak) UIView *field;
+@property(nonatomic) CGFloat start, maximumPull;
+@property(nonatomic) BOOL armed;
+@end
+
+static BOOL findAvailable(UIScrollView *list) {
+    UIWindow *window = list.window;
+    return window && !SGFirstView(window, ^BOOL(UIView *view) {
+        if ([view.accessibilityIdentifier isEqual:@"PL.SearchViewController.SearchBar"]) return YES;
+        return [view conformsToProtocol:@protocol(UITextInput)] &&
+            (view.isFirstResponder || [(id<UITextInput>)view markedTextRange] != nil);
+    });
+}
+
+@implementation SGRFindPull
+- (void)pan:(UIPanGestureRecognizer *)pan {
+    // FTP moves the list's recognizer onto a plain ancestor so header drags scroll too.
+    UIScrollView *list = _list;
+    if (pan.state == UIGestureRecognizerStateBegan) {
+        CGFloat rest = SGRPlaylistRestingOffset(list);
+        _start = list.contentOffset.y;
+        _armed = _field && isfinite(rest) && _start <= rest + kFindStartTolerance &&
+            _start >= -list.adjustedContentInset.top - kFindStartTolerance && findAvailable(list);
+        _start = MIN(_start, rest);
+        _maximumPull = 0;
+        return;
+    }
+    if (!_armed) return;
+    _maximumPull = MAX(_maximumPull, _start - list.contentOffset.y);
+    if (pan.state == UIGestureRecognizerStateChanged) return;
+    _armed = NO;
+    if (pan.state != UIGestureRecognizerStateEnded || _maximumPull < kFindPullDistance) return;
+    UIView *field = _field;
+    UIWindow *window = list.window;
+    if (!window || field.window != window || !findAvailable(list)) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *owner = (id)SGRPlaylistPageOf(list).nextResponder;
+        if (self.field != field || list.window != window || field.window != window ||
+            ![owner isKindOfClass:UIViewController.class] || owner.presentedViewController ||
+            owner.transitionCoordinator || !findAvailable(list)) return;
+        // Encore can decline toolbar editing while handing focus to FTPSearchViewController.
+        if ([field isKindOfClass:UITextField.class]) {
+            if (((UITextField *)field).enabled) [field becomeFirstResponder];
+        } else SGRActivate(field);
+    });
+}
+@end
+
+void SGRPlaylistBindFind(UIScrollView *list, UIView *field) {
+    if (![list.accessibilityIdentifier isEqual:SGRPlaylistListIdentifier]) return;
+    SGRFindPull *pull = objc_getAssociatedObject(list, &kFindPull);
+    if (!pull && field) {
+        pull = [SGRFindPull new];
+        pull.list = list;
+        objc_setAssociatedObject(list, &kFindPull, pull, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [list.panGestureRecognizer addTarget:pull action:@selector(pan:)];
+    }
+    if (pull.field != field) {
+        pull.armed = NO;
+        pull.field = field;
+    }
+}
 
 @protocol SGRPlaylistHeaderContent <NSObject>
 @property(nonatomic, readonly) CGPoint snapOffset;
@@ -391,6 +523,8 @@ static void installChipRow(void) {
     SGRBarsRowMoved((UIView *)self);
 }
 - (void)prepareForReuse {
+    restoreFit((UIView *)self, &kTitleFit);
+    restoreFit((UIView *)self, &kSubtitleFit);
     SGRFieldForgetTrack((UIView *)self);
     [SGRExtraCovers() forget:(UIView *)self];
     SGRForgetBarsRow((UIView *)self, SGRBarsPlaylist);

@@ -27,6 +27,7 @@ CREDIT_VIEW(_TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI34
 
 static void checkTruncatedBadge(UICollectionViewCell *cell, UIView *row, UILabel *title, UIView *badge) {
     title.text = @"Sympathy is a knife featuring a very long list of guest artists";
+    title.lineBreakMode = NSLineBreakByClipping;
     UIView *owner = title.superview;
     CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
     fade.duration = 1;
@@ -37,6 +38,8 @@ static void checkTruncatedBadge(UICollectionViewCell *cell, UIView *row, UILabel
     UIImageView *picture = nil;
     for (UIView *v in row.subviews) if ([v isKindOfClass:UIImageView.class]) picture = (id)v;
     HARNESS_CHECK(picture.image && badge.alpha == 0);
+    HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingTail);
+    HARNESS_CHECK(CGColorEqualToColor(hairlineIn(row).backgroundColor, SGRHairline().CGColor));
     title.bounds = owner.bounds;
     title.center = CGPointMake(CGRectGetMidX(owner.bounds), CGRectGetMidY(owner.bounds));
     [owner setNeedsLayout];
@@ -58,7 +61,29 @@ static void checkTruncatedBadge(UICollectionViewCell *cell, UIView *row, UILabel
     HARNESS_CHECK(title.bounds.size.width > width);
 }
 
+#import "detail-style-check.h"
+static void checkDetailStyle(UIWindow *window) {
+    SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, 390, 300)];
+    info.traitOverrides.displayScale = 3;
+    checkActions(info);
+    SGRAlbumNoteView *note = [SGRAlbumNoteView new];
+    note.traitOverrides.displayScale = 3;
+    note.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryLarge;
+    [window addSubview:note];
+    [note updateTraitsIfNeeded];
+    note.notes = @{@"short":@"An editorial paragraph.\nA second line.", @"standard":@"Full note"};
+    checkEditorial(note.subviews.firstObject);
+    HARNESS_CHECK(note.userInteractionEnabled && note.accessibilityHint.length && (note.accessibilityTraits & UIAccessibilityTraitButton));
+    CGFloat original = [note heightForWidth:200];
+    note.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityExtraExtraExtraLarge;
+    [note updateTraitsIfNeeded];
+    HARNESS_CHECK([note.traitCollection.preferredContentSizeCategory isEqual:UIContentSizeCategoryAccessibilityExtraExtraExtraLarge]);
+    HARNESS_CHECK([note heightForWidth:200] > original);
+    [note removeFromSuperview];
+}
+
 static void verifyLoadedCredit(UICollectionViewCell *cell) {
+    checkDetailStyle(cell.window);
     UIView *row = cell.contentView.subviews.firstObject.subviews.firstObject;
     [cell layoutIfNeeded];
     [byIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title") removeFromSuperview];

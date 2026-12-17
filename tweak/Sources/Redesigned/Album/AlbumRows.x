@@ -1336,10 +1336,11 @@ static void centreSignal(SGROrdinal *number, UIView *row, UIView *indicator) {
     CGFloat scale = row.window.screen.scale ?: UIScreen.mainScreen.scale;
     CGRect signal = [indicator convertRect:indicator.bounds toView:row];
     CGFloat dx = round((CGRectGetMidX(number.frame) - CGRectGetMidX(signal)) * scale) / scale;
-    if (dx == 0) return;
+    CGFloat dy = round((CGRectGetMidY(number.frame) - CGRectGetMidY(signal)) * scale) / scale;
+    if (dx == 0 && dy == 0) return;
     number.signal = indicator;
     number.signalBefore = indicator.transform;
-    number.signalShift = CGAffineTransformTranslate(indicator.transform, dx, 0);
+    number.signalShift = CGAffineTransformTranslate(indicator.transform, dx, dy);
     indicator.transform = number.signalShift;
 }
 
@@ -1371,9 +1372,13 @@ static void applyRow(UIView *cell, UIView *page) {
     SGForEachView(subtitle, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)v;
+        if (label.numberOfLines == 1 && label.lineBreakMode != NSLineBreakByTruncatingTail)
+            label.lineBreakMode = NSLineBreakByTruncatingTail;
         if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     });
     UILabel *title = titleOf(row);
+    if (title.numberOfLines == 1 && title.lineBreakMode != NSLineBreakByTruncatingTail)
+        title.lineBreakMode = NSLineBreakByTruncatingTail;
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     NSArray<UIView *> *line = sg_trackNumbers ? lineOf(row, container ?: subtitle) : nil;
     SGRGutter gutter = gutterOf(page, row, title, rtl);

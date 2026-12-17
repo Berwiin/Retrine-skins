@@ -38,3 +38,4 @@ for legacy in 0 1; do
     codesign -f -s - "$APP" >/dev/null 2>&1
     "$APP/Contents/MacOS/playlist-chip"
 done
+HARNESS_BUILD_DIR="$OUT/detail" sh "$HERE/rows-check.sh" catalyst
