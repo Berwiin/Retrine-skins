@@ -22,6 +22,70 @@ planner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(planner)
 
 
+def setUpModule():
+    env = patch.dict(os.environ, VITRINE_BUILD_LEASE_BIN=os.devnull, VITRINE_BUILD_LEASE_HELD="0")
+    env.start()
+    unittest.addModuleCleanup(env.stop)
+
+
+class BuildLease(unittest.TestCase):
+    def test_slots_for_selected_harnesses(self):
+        with patch.dict(os.environ, OPT_IN="1", OPT_OUT="0"):
+            for entry, slots in [
+                ({"simulator": True}, 2), ({"simulator": "OPT_IN"}, 2), ({"simulator": "OPT_OUT"}, 1),
+                ({"kind": "simulator"}, 2), ({"tier": "sim"}, 2), ({"kind": "catalyst"}, 1),
+            ]:
+                with self.subTest(entry=entry):
+                    self.assertEqual(planner.build_lease_slots([{}, entry]), slots)
+        self.assertEqual(planner.build_lease_slots([{}, {}, {}]), 2)
+
+    def test_wraps_entire_selection_with_original_cli(self):
+        with TemporaryDirectory() as home:
+            lease = Path(home) / ".local/bin/vitrine-build-lease"
+            lease.parent.mkdir(parents=True)
+            lease.touch(mode=0o700)
+            for held, names, slots, summary in [
+                ("0", "DJ queue,dj-queue,Flag catalog", "1", "DJ queue +1"),
+                ("0", "Tab organizer backup", "2", "Tab organizer backup"),
+                ("1", "DJ queue,Flag catalog,Fluid clips", "2", "DJ queue +2"),
+            ]:
+                argv = ["run", "--shard", "1/2", "--fail-fast", "-j3", "--names", names]
+                with self.subTest(names=names), patch.dict(os.environ, HOME=home,
+                                                           VITRINE_BUILD_LEASE_BIN=str(lease) if held == "1" else "",
+                                                           VITRINE_BUILD_LEASE_HELD=held), \
+                        patch.object(planner, "run_harness", side_effect=AssertionError("unleased harness")), \
+                        patch.object(os, "execve", side_effect=SystemExit) as execute, self.assertRaises(SystemExit):
+                    planner.main(argv)
+                command = execute.call_args.args[1]
+                self.assertEqual(command[:4], [str(lease), "run", "--slots", slots])
+                self.assertEqual(command[command.index("--name") + 1], "harness-plan:" + summary)
+                if held == "1":
+                    self.assertGreater(float(command[command.index("--timeout") + 1]), 0)
+                else:
+                    self.assertNotIn("--timeout", command)
+                self.assertEqual(command[command.index("--") + 1:], [sys.executable, planner.__file__, *argv])
+
+    def test_held_slots_and_missing_binary_respect_jobs(self):
+        entries = [dict(name=n, dir=n, run=n, weight=1) for n in ("A", "B")]
+        with TemporaryDirectory() as home:
+            for held, flags, parallel in [("0", [], True), ("1", [], False), ("1", ["--jobs", "2"], True),
+                                          ("2", [], True)]:
+                lease = sys.executable if held != "0" else str(Path(home) / "missing")
+                modes = set()
+
+                def run(command, **kwargs):
+                    modes.add(kwargs.get("output") is not None)
+                    return 0
+
+                with self.subTest(held=held, flags=flags), patch.object(planner, "HARNESSES", entries), \
+                        patch.dict(os.environ, HOME=home, GITHUB_STEP_SUMMARY="", VITRINE_BUILD_LEASE_BIN=lease,
+                                   VITRINE_BUILD_LEASE_HELD=held), patch.object(planner, "DEFAULT_JOBS", 2), \
+                        patch.object(os, "execve", side_effect=AssertionError("unexpected lease")), \
+                        patch.object(planner, "run_harness", run), redirect_stdout(io.StringIO()):
+                    self.assertEqual(planner.main(["run", *flags, "--names", "A,B"]), 0)
+                    self.assertEqual(modes, {parallel})
+
+
 class CrashDiagnostics(unittest.TestCase):
     def test_late_report_watch_is_bounded_and_only_for_possible_crashes(self):
         for name, status, publish, expect_report in [

@@ -1443,6 +1443,7 @@ def check_preference_lock_coverage():
 
 
 DEFAULT_JOBS = min(os.cpu_count() or 1, 4)
+LEASE_UPGRADE_TIMEOUT_SECONDS = 1
 
 
 def is_simulator_harness(harness):
@@ -2160,10 +2161,19 @@ def _run_parallel_host_harnesses(harnesses, reports, jobs, *, fail_fast=False):
     return results_by_name
 
 
+def build_lease_slots(chosen):
+    if len(chosen) > 2 or any(
+        is_simulator_harness(h) or h.get("kind") in ("sim", "simulator") or h.get("tier") in ("sim", "simulator")
+        for h in chosen
+    ):
+        return 2
+    return 1
+
+
 def cmd_run(args):
     jobs = getattr(args, "jobs", 1)
     fail_fast = getattr(args, "fail_fast", False)
-    if jobs < 1:
+    if jobs is not None and jobs < 1:
         print("error: --jobs must be at least 1", file=sys.stderr)
         return 2
 
@@ -2187,10 +2197,29 @@ def cmd_run(args):
 
     try:
         check_preference_lock_coverage()
+        held = int(os.environ.get("VITRINE_BUILD_LEASE_HELD") or 0)
+        slots = build_lease_slots(chosen)
+        wrapped = os.environ.pop("HARNESS_PLAN_LEASE_REQUESTED", None)
+        if held < slots and hasattr(args, "run_argv"):
+            if wrapped:
+                raise ValueError(f"build lease requires {slots} slots, got {held}")
+            lease = Path(os.environ.get("VITRINE_BUILD_LEASE_BIN") or "~/.local/bin/vitrine-build-lease").expanduser()
+            if lease.is_file() and os.access(lease, os.X_OK):
+                summary = chosen[0]["name"]
+                if len(chosen) > 1:
+                    summary += f" +{len(chosen) - 1}"
+                command = [str(lease), "run", "--slots", str(slots), "--name", f"harness-plan:{summary}"]
+                if held == 1:
+                    # An upgrade can wait on another upgrader or an exclusive waiter blocked by our parent.
+                    command.extend(["--timeout", str(LEASE_UPGRADE_TIMEOUT_SECONDS)])
+                os.execve(lease, [*command, "--", sys.executable, __file__, *args.run_argv],
+                          dict(os.environ, HARNESS_PLAN_LEASE_REQUESTED=str(slots)))
     except (OSError, ValueError) as error:
         print("error: %s" % error, file=sys.stderr)
         return 2
 
+    if jobs is None:
+        jobs = 1 if held == 1 else DEFAULT_JOBS
     label = args.shard or "local"
     reports = Path.home() / "Library/Logs/DiagnosticReports"
     results_by_name = {}
@@ -2287,9 +2316,9 @@ def main(argv=None):
     run_parser.add_argument("--shard", metavar="SPEC", help="shard label such as 1/5")
     run_parser.add_argument("--fail-fast", action="store_true", help="cancel remaining harnesses on first failure")
     run_parser.add_argument("--names", nargs="+", metavar="NAME", help="harness names or directory ids")
-    run_parser.add_argument("-j", "--jobs", type=int, default=DEFAULT_JOBS, metavar="N",
-                            help="parallel host harnesses (default: %d; 1 for sequential)" % DEFAULT_JOBS)
-    run_parser.set_defaults(func=cmd_run)
+    run_parser.add_argument("-j", "--jobs", type=int, metavar="N",
+                            help="parallel host harnesses (default: %d; 1 under a single-slot lease)" % DEFAULT_JOBS)
+    run_parser.set_defaults(func=cmd_run, run_argv=sys.argv[1:] if argv is None else argv)
 
     explain_parser = sub.add_parser("explain", help="show which harnesses each path selects")
     explain_parser.add_argument("paths", nargs="+")
