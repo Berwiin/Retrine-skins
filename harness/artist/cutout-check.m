@@ -29,7 +29,7 @@
 // The accent hook (SGRAccent.x): the check's own accent, which it changes.
 static UIColor *sgh_accent;
 UIColor *SGRAccentColor(void) { return sgh_accent; }
-BOOL SGMotionAppleMusicOn(void) { return YES; }
+SGModRow *SGArtistSourcesRow(void) { return SGPageRow(@"Artist photo", ^UIViewController *{ return nil; }); }
 // Shared/AlbumQueue: the album's ⋯ records its album; no menu here.
 void SGAlbumQueueMarkSource(UIView *view) {}
 // Shared/Player/SGLastTrack.m, which brings the player: the card's placeholder art, a square of the color.

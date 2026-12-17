@@ -291,6 +291,7 @@ static NSArray<NSArray *> *musicList(void) {
 @end
 
 #import "hidden-releases-check.h"
+#import "discography-check.h"
 
 @implementation SGRListSource
 - (NSInteger)collectionView:(UICollectionView *)view numberOfItemsInSection:(NSInteger)section {
@@ -728,6 +729,8 @@ static void verifyTitle(UIView *root, BOOL rtl) {
     UIViewController *root = [MockArtistPageController new];
     root.view.backgroundColor = [UIColor colorWithRed:0.07 green:0.07 blue:0.07 alpha:1];
     BOOL checkHiddenReleases = [NSProcessInfo.processInfo.arguments containsObject:@"verify-hidden-releases"];
+    BOOL discography = [NSProcessInfo.processInfo.arguments containsObject:@"verify-discography"];
+    if (discography) ((MockArtistPageController *)root).fixtureURI = [NSURL URLWithString:@"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"];
     UINavigationController *navigation = nil;
     if (checkHiddenReleases) {
         // Wonder saved hidden from an earlier session, and the page opens before Spotify names its artist: neither
@@ -784,7 +787,7 @@ static void verifyTitle(UIView *root, BOOL rtl) {
     UILabel *followWord = label(follow, CGRectMake(16, 8, 40, 16), late ? @"" : @"Follow", 11, UIColor.whiteColor, @"Encore.Label");
     if (late) follow.accessibilityLabel = nil;
     [(UIControl *)follow addTarget:self action:@selector(toggleFollow:) forControlEvents:UIControlEventTouchUpInside];
-    glyph(box(row, MockButton.class, CGRectMake(148, 0, 48, 48), checkHiddenReleases ? @"Components.UI.ContextMenuButton" : @"Components.UI.ContextMenuButton-7n2wHs1TKAczGzO7Dd2rGr"), @"ellipsis", 12);
+    glyph(box(row, MockButton.class, CGRectMake(148, 0, 48, 48), checkHiddenReleases || discography ? @"Components.UI.ContextMenuButton" : @"Components.UI.ContextMenuButton-7n2wHs1TKAczGzO7Dd2rGr"), @"ellipsis", 12);
     glyph(box(row, MockButton.class, CGRectMake(278, 0, 48, 48), @"Components.UI.ShuffleButton"), @"shuffle", 12);
     UIView *play = box(row, _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView.class, CGRectMake(334, 0, 48, 48), @"header-play-button");
     UIControl *condensed = (UIControl *)box(play, MockButton.class, play.bounds, nil);
@@ -840,6 +843,13 @@ static void verifyTitle(UIView *root, BOOL rtl) {
         list.frame = frame;
     }
     [listView addSubview:list];
+    if (discography) {
+        [list removeFromSuperview];
+        list = scrollList(listView, 64);
+        list.frame = listView.bounds;
+        list.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+        self.source.items = hiddenReleasesMusicList();
+    }
     if (checkListeners) {
         // Match Element_List's real data-source boundary, including UIKit's
         // retained-cell reconfiguration (which does not call prepareForReuse).
@@ -914,6 +924,10 @@ static void verifyTitle(UIView *root, BOOL rtl) {
         return YES;
     }
 
+    if (discography) {
+        verifyDiscography(list, self.source, header);
+        return YES;
+    }
     if ([NSProcessInfo.processInfo.arguments containsObject:@"verify-sections"]) {
         HarnessWhen(@"artist page ready", ^BOOL {
             return [veilFind(page, @"SGRArtistHero") valueForKey:@"fieldColor"] &&

@@ -635,6 +635,10 @@
 "settings.artistblock.pick.featured.format" = "%@（参与）";
 "settings.artistblock.title" = "已屏蔽的艺人";
 
+"settings.artwork.artist.apple" = "艺人在 Apple Music 上的照片";
+"settings.artwork.artist.note" = "按顺序查找照片。如果没有可用的替代照片，则保留 Spotify 的照片。动态艺人图片可在“艺人”中单独设置。";
+"settings.artwork.artist.spotify" = "艺人在 Spotify 上的照片";
+"settings.artwork.artist.title" = "艺人照片";
 "settings.artwork.source.applemusic.detail" = "专辑的动态封面";
 "settings.artwork.source.canvas.detail" = "曲目自带的循环视频";
 "settings.artwork.source.canvas.name" = "Spotify Canvas";

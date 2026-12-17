@@ -25,7 +25,7 @@ def main():
         device = stack.enter_context(simulator("create", "Artist hidden releases check",
                                               "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro", runtime))
         run("xcrun", "simctl", "install", device, str(workspace / "ArtistHarness.app"))
-        for mode in ("sections", "play", "hidden-releases"):
+        for mode in ("sections", "play", "hidden-releases", "discography"):
             result = subprocess.run([
                 "xcrun", "simctl", "launch", "--console", "--terminate-running-process", device, "com.vojta.artistharness",
                 f"verify-{mode}", "-AppleLanguages", "(en)",

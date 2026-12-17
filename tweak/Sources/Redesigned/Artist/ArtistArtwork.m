@@ -18,6 +18,8 @@ void SGRArtistCollectTitles(UIView *root, NSMutableArray<NSString *> *releases, 
         plays = [NSRegularExpression regularExpressionWithPattern:@"^\\s*\\p{Nd}+(?:[,.٫٬’'\\p{Zs}]\\p{Nd}+)*\\s*$" options:0 error:nil];
     });
     SGForEachView(root, ^(UIView *row) {
+        if ([row conformsToProtocol:@protocol(SGRArtistReleaseTitles)])
+            [releases addObjectsFromArray:[(id<SGRArtistReleaseTitles>)row sgr_releaseTitles]];
         if (![row.accessibilityIdentifier isEqual:@"Components.UI.RetrievalRowElementUI_Loaded"]) return;
         NSString *subtitle = SGRFirstLabelText(SGRFindByIdentifier(row, @"RetrievalRowElementUI.Subtitle.Label", NULL));
         if (!subtitle.length) return;

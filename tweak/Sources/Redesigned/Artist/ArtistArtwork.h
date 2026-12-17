@@ -1,5 +1,9 @@
 #import <UIKit/UIKit.h>
 
+@protocol SGRArtistReleaseTitles
+- (NSArray<NSString *> *)sgr_releaseTitles;
+@end
+
 // Collect mounted tracks and releases separately; the catalog checks different relationships.
 void SGRArtistCollectTitles(UIView *root, NSMutableArray<NSString *> *releases, NSMutableArray<NSString *> *tracks);
 // The title a release row under `row` shows, nil for none.

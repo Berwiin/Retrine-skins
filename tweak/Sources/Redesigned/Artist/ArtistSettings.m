@@ -234,9 +234,9 @@ static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names
     card.state = ^id<NSObject> {
         NSMutableDictionary *state = [NSMutableDictionary dictionary];
         state[SGRKeyArtistLogo] = @(SGEnabled(SGRKeyArtistLogo));
-        // As ArtistHeader.x asks: the switch, and Apple Music among the animated artwork's sources.
-        state[SGRKeyArtistMotion] = @(SGEnabled(SGRKeyArtistMotion) && SGMotionAppleMusicOn());
-        state[SGRKeyArtistApplePhoto] = @(SGHidden(SGRKeyArtistApplePhoto));
+        NSArray *sources = SGArtistSourceOrder();
+        state[SGRKeyArtistMotion] = @(SGEnabled(SGRKeyArtistMotion));
+        state[SGRKeyArtistApplePhoto] = @([sources.firstObject isEqual:SGArtworkApple]);
         state[SGRKeyArtistHideVideos] = @(SGEnabled(SGRKeyArtistHideVideos));
         state[SGRKeyArtistHideTabs] = @(SGEnabled(SGRKeyArtistHideTabs));
         state[SGRKeyArtistHidePick] = @(SGHidden(SGRKeyArtistHidePick));
@@ -279,7 +279,6 @@ UIViewController *SGRArtistSettingsPage(void) {
     NSArray<SGModRow *> *appleMusic = @[
         SGSwitchRow(SGL(@"settings.artist.logos.title", @"Use Apple Music logos"), SGL(@"settings.artist.logos.subtitle", @"Touch and hold an artist’s name or logo to choose your own."), SGRKeyArtistLogo),
         SGSwitchRow(SGL(@"settings.artist.motion.title", @"Animated artist artwork"), nil, SGRKeyArtistMotion),
-        SGOptionRow(SGL(@"settings.artist.apple_photo.title", @"Apple Music artist photo"), nil, SGRKeyArtistApplePhoto),
     ];
     NSArray<SGModRow *> *hide = @[
         SGSwitchRow(SGL(@"settings.artist.hide.videos.title", @"Videos"), SGL(@"settings.artist.hide.videos.subtitle", @"In the Music list, and in the Video tab"), SGRKeyArtistHideVideos),
@@ -299,6 +298,7 @@ UIViewController *SGRArtistSettingsPage(void) {
     accentPlay.visible = ^BOOL { return SGFlag(SGRKeyArtistRoundPlay, NO) && SGFlag(SGRKeyArtistCutOutPlay, NO); };
     NSArray<SGModRow *> *play = @[roundPlay, cutOut, accentPlay];
     NSArray<SGModRow *> *header = @[
+        SGSearchIdentified(SGArtistSourcesRow(), SGKeyArtistPhotoSources),
         SGOptionRow(SGL(@"settings.artist.adaptive_photo.title", @"Picture-aware photo"),
             SGL(@"settings.artist.adaptive_photo.subtitle", @"Picks the page colour from the photo, leaving faces out"), SGRKeyArtistAdaptivePhoto),
         SGOptionRow(SGL(@"settings.artist.listeners_in_about.title", @"Monthly listeners in About"),
@@ -306,6 +306,7 @@ UIViewController *SGRArtistSettingsPage(void) {
     ];
     // The card names what it shows by the rows' own titles, by their keys.
     NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionary];
+    names[SGRKeyArtistApplePhoto] = SGL(@"settings.artist.apple_photo.title", @"Apple Music artist photo");
     for (NSArray<SGModRow *> *rows in @[appleMusic, play, hide]) for (SGModRow *row in rows) names[row.key] = row.title;
     SGModRow *hiddenReleases = SGPageRow(SGL(@"settings.artist.hidden_releases.title", @"Hidden releases"),
                                          ^UIViewController *{ return [SGRHiddenReleasesPage new]; });

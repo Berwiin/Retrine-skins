@@ -359,6 +359,38 @@ static void checkMovingCustomTab(NSDictionary *entry, NSString *main, NSString *
     HARNESS_CHECK(!lostEntry && savedBothMoves);
 }
 
+static void checkSourceBackups(NSUserDefaults *store, NSString *suite) {
+    NSString *album = @"spotifyglass.motion.sources", *artist = @"spotifyglass.motion.artistSources";
+    NSDictionary *choices = @{album:@[@"canvas"], artist:@[@"applemusic", @"spotify"]};
+    NSData *json = [NSJSONSerialization dataWithJSONObject:exportSettings(choices) options:0 error:nil];
+    importSettings([NSJSONSerialization JSONObjectWithData:json options:0 error:nil], store, @{});
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:choices]);
+    for (id bad in @[@[@"canvas"], @[@"spotify", @"spotify"], @[@1], @"applemusic"]) {
+        importSettings(@{artist:bad}, store, [store persistentDomainForName:suite]);
+        HARNESS_CHECK([[store objectForKey:artist] isEqual:choices[artist]] && !exportSettings(@{artist:bad})[artist]);
+    }
+    NSDictionary *old = @{album:@[], @"spotifyglass.redesign.artist.applePhoto":@YES};
+    importSettings(old, store, [store persistentDomainForName:suite]);
+    HARNESS_CHECK([[store objectForKey:artist] isEqual:choices[artist]] &&
+                  [[store objectForKey:@"spotifyglass.redesign.artist.motion"] isEqual:@NO]);
+    HARNESS_CHECK([exportSettings(old) isEqual:[store persistentDomainForName:suite]]);
+    NSDictionary *optOut = @{album:@[@"applemusic"], SGRKeyArtistApplePhoto:@NO, SGRKeyArtistMotion:@NO};
+    importSettings(optOut, store, [store persistentDomainForName:suite]);
+    HARNESS_CHECK([[store arrayForKey:artist] isEqual:@[@"spotify"]] && ![store boolForKey:SGRKeyArtistMotion]);
+    NSDictionary *motionOnly = exportSettings(@{album:@[@"applemusic"], SGRKeyArtistMotion:@YES});
+    importSettings(motionOnly, store, [store persistentDomainForName:suite]);
+    HARNESS_CHECK([[store arrayForKey:artist] isEqual:@[@"spotify"]] && [store boolForKey:SGRKeyArtistMotion]);
+    importSettings(@{album:@[@"canvas"], SGRKeyArtistMotion:@YES}, store, [store persistentDomainForName:suite]);
+    HARNESS_CHECK([[store arrayForKey:artist] isEqual:@[@"spotify"]] && [[store objectForKey:SGRKeyArtistMotion] isEqual:@NO]);
+    NSDictionary *secondary = @{artist:@[@"spotify", @"applemusic"], album:@[], SGRKeyArtistMotion:@YES};
+    importSettings(exportSettings(secondary), store, [store persistentDomainForName:suite]);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:secondary]);
+    importSettings(@{artist:@[], album:@[@"applemusic"]}, store, [store persistentDomainForName:suite]);
+    HARNESS_CHECK([[store objectForKey:artist] isEqual:@[]]);
+    [store removePersistentDomainForName:suite];
+    puts("backup: independent photo priorities and motion round-trip, malformed orders rejected, legacy opt-outs preserved");
+}
+
 static void checkCoverBackups(NSUserDefaults *store, NSString *suite) {
     NSDictionary *migrated = @{SGRKeyFullBleedCovers:@YES, SGRKeyFullCoverMigrated:@YES, SGRKeyPlaylistFullCover:@NO};
     [store removePersistentDomainForName:suite];
@@ -522,6 +554,7 @@ static void runChecks(UIWindowScene *scene) {
         HARNESS_CHECK(([SGRReadNavbarGroups(store, @[@"Library"]) isEqual:@[@[home, own, @{@"id":@"Library", @"title":@"Library"}], @[search]]]));
         checkPresetBackups(store, suite);
         checkHiddenReleaseBackups(store, suite);
+        checkSourceBackups(store, suite);
         checkCoverBackups(store, suite);
         checkSongBackups(store, suite);
         checkAppearanceBackups(store, suite);

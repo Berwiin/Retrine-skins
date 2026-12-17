@@ -635,6 +635,10 @@
 "settings.artistblock.pick.featured.format" = "%@ (приглашённый)";
 "settings.artistblock.title" = "Заблокированные исполнители";
 
+"settings.artwork.artist.apple" = "Фото исполнителя в Apple Music";
+"settings.artwork.artist.note" = "Поиск фото идёт по порядку. Если замены нет, остаётся фото из Spotify. Анимированное фото исполнителя настраивается отдельно в разделе «Исполнители».";
+"settings.artwork.artist.spotify" = "Фото исполнителя в Spotify";
+"settings.artwork.artist.title" = "Фото исполнителя";
 "settings.artwork.source.applemusic.detail" = "Анимированная обложка альбома";
 "settings.artwork.source.canvas.detail" = "Зацикленное видео самого трека";
 "settings.artwork.source.canvas.name" = "Spotify Canvas";

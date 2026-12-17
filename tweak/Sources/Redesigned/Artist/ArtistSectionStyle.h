@@ -116,15 +116,23 @@ static BOOL latestRelease(UIView *row) {
     return second && first.font.pointSize < second.font.pointSize;
 }
 
+static BOOL latestElement(UIView *view) {
+    NSString *name = view.accessibilityIdentifier;
+    return ([name isEqual:loadedRowID] && latestRelease(view)) ||
+           [name isEqual:@"Components.UI.AlbumReleaseCard"] ||
+           ([name isEqual:@"Album.Row.Artist.Content"] && itemIdentifier(view, @"Album.Row.Artist.Content.Pretitle"));
+}
+
+static UIView *sectionCard(UICollectionViewCell *cell) {
+    return itemView(cell.contentView, ^BOOL(UIView *view) {
+        NSString *name = view.accessibilityIdentifier;
+        return [name isEqual:pickID] || [name isEqual:countdownID] || latestElement(view);
+    });
+}
+
 static void styleSection(UICollectionViewCell *cell, BOOL visible) {
     SGRArtistSectionStyle *style = objc_getAssociatedObject(cell, &sectionStyleKey);
-    UIView *element = visible ? itemView(cell.contentView, ^BOOL(UIView *view) {
-        NSString *name = view.accessibilityIdentifier;
-        return [name isEqual:pickID] || [name isEqual:countdownID] ||
-               ([name isEqual:loadedRowID] && latestRelease(view)) ||
-               [name isEqual:@"Components.UI.AlbumReleaseCard"] ||
-               ([name isEqual:@"Album.Row.Artist.Content"] && itemIdentifier(view, @"Album.Row.Artist.Content.Pretitle"));
-    }) : nil;
+    UIView *element = visible ? sectionCard(cell) : nil;
     if (style && (!element || element != style.element)) {
         restoreSection(style);
         [cardCells removeObject:cell];

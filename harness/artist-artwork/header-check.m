@@ -7,14 +7,13 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGMotionCatalog.h"
 
-static BOOL photoOn = YES, motionOn = YES;
+static BOOL motionOn = YES;
+static BOOL requestedPhoto, requestedMotion;
 static NSUInteger scanVisits;
 static NSMutableArray *pending, *requestedTitles;
 static char kMoreKey;
-BOOL SGHidden(NSString *key) { return photoOn; }
 BOOL SGEnabled(NSString *key) { return motionOn; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
-BOOL SGMotionAppleMusicOn(void) { return YES; }
 CGFloat SGMotionPixels(void) { return 720; }
 BOOL SGRReduceMotion(void) { return NO; }
 void SGRArtistSetArtwork(UIView *view, UIImage *image) {}
@@ -55,6 +54,8 @@ BOOL SGMotionArtistHasMatch(NSString *pageID, NSString *artist) {
 void SGMotionArtistArtwork(NSString *pageID, NSString *name, NSArray *titles, BOOL tracks, CGFloat pixels, BOOL photo, BOOL motion,
                           void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
     if (tracks) CHECK(([titles containsObject:@"Billie Jean"] && [titles containsObject:@"Beat It"]));
+    requestedPhoto = photo;
+    requestedMotion = motion;
     [pending addObject:[done copy]];
     [requestedTitles addObject:[titles copy]];
 }
@@ -70,14 +71,16 @@ void SGMotionArtistArtwork(NSString *pageID, NSString *name, NSArray *titles, BO
 @public
     UIImageView *_picture, *_artwork;
     UIImage *_applePhoto;
+    NSArray *_artistSources;
+    BOOL _artistMotion;
     NSString *_artistIdentity;
     SGRArtistArtworkRequest *_request;
     HeaderMotionBoundary *_motion;
 }
 - (void)updateAppleArtwork:(UIView *)header name:(NSString *)name;
+- (void)takeArtwork:(UIImageView *)source late:(BOOL)late;
 @end
 @interface SGRArtistHero (ImageBoundary)
-- (void)takeArtwork:(UIImageView *)source late:(BOOL)late;
 - (void)sgr_showPhoto:(UIImage *)image;
 @end
 
@@ -87,7 +90,6 @@ void SGMotionArtistArtwork(NSString *pageID, NSString *name, NSArray *titles, BO
 #import "../../tweak/Sources/Redesigned/Artist/ArtistHeader.x"
 
 @implementation SGRArtistHero (ImageBoundary)
-- (void)takeArtwork:(UIImageView *)source late:(BOOL)late { _picture.image = _applePhoto ?: source.image; }
 - (void)sgr_showPhoto:(UIImage *)image { _picture.image = image; }
 @end
 
@@ -115,6 +117,9 @@ static UIImage *picture(UIColor *color) {
 int main(void) {
     @autoreleasepool {
         pending = [NSMutableArray array];
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        NSDictionary *artistFirst = @{SGKeyArtistPhotoSources:@[@"applemusic", @"spotify"], SGKeyMotionSources:@[@"canvas"]};
+        [defaults setVolatileDomain:artistFirst forName:NSArgumentDomain];
         requestedTitles = [NSMutableArray array];
         UIView *page = [UIView new], *header = [UIView new], *more = [UIView new];
         [page addSubview:header]; [header addSubview:more];
@@ -147,14 +152,16 @@ int main(void) {
         for (NSUInteger layout = 0; layout < 100; layout++) [hero updateAppleArtwork:header name:@"Michael Jackson"];
         CHECK(scanVisits == 0 && pending.count == 1);
 
-        photoOn = motionOn = NO;
+        [defaults setVolatileDomain:@{SGKeyArtistPhotoSources:@[@"spotify"], SGKeyMotionSources:@[@"applemusic"]} forName:NSArgumentDomain];
+        motionOn = NO;
         [popular removeFromSuperview];
         row(page, @"After Hours", nil);
         row(page, @"Starboy", nil);
         more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-second";
         for (NSUInteger layout = 0; layout < 100; layout++) [hero updateAppleArtwork:header name:@"Another Artist"];
         CHECK(scanVisits == 0 && pending.count == 1);
-        photoOn = motionOn = YES;
+        [defaults setVolatileDomain:artistFirst forName:NSArgumentDomain];
+        motionOn = YES;
         [hero updateAppleArtwork:header name:@"Another Artist"];
         CHECK(scanVisits > 0 && pending.count == 2);
         CHECK(hero->_picture.image == hero->_artwork.image && hero->_motion.file == nil);
@@ -184,6 +191,42 @@ int main(void) {
         CHECK(scanVisits == 0 && pending.count == 6);
         ((void (^)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome))pending[5])(apple, clip, SGMotionArtistArtworkFinished);
         CHECK(hero->_picture.image == apple && [hero->_motion.file isEqual:clip]);
+        [defaults setVolatileDomain:@{SGRKeyArtistApplePhoto:@NO, SGKeyMotionSources:@[@"applemusic"]} forName:NSArgumentDomain];
+        id savedOrder = [defaults objectForKey:SGKeyArtistPhotoSources];
+        [defaults removeObjectForKey:SGKeyArtistPhotoSources];
+        hero->_artwork.image = nil;
+        motionOn = NO;
+        more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-cold";
+        [hero updateAppleArtwork:header name:@"Cold artist"];
+        CHECK(pending.count == 6 && !hero->_picture.image);
+        motionOn = YES;
+        [hero updateAppleArtwork:header name:@"Cold artist"];
+        CHECK(pending.count == 7 && !requestedPhoto && requestedMotion);
+        ((void (^)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome))pending[6])(nil, clip, SGMotionArtistArtworkFinished);
+        CHECK(!hero->_picture.image && [hero->_motion.file isEqual:clip]);
+        motionOn = NO;
+        [defaults setVolatileDomain:@{SGKeyArtistPhotoSources:@[@"spotify", @"applemusic"], SGKeyMotionSources:@[]} forName:NSArgumentDomain];
+        [hero updateAppleArtwork:header name:@"Cold artist"];
+        CHECK(pending.count == 8 && requestedPhoto && !requestedMotion);
+        ((void (^)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome))pending[7])(apple, nil, SGMotionArtistArtworkFinished);
+        CHECK(hero->_picture.image == apple);
+        UIImage *spotify = picture(UIColor.blueColor);
+        hero->_artwork.image = spotify;
+        [hero takeArtwork:hero->_artwork late:YES];
+        CHECK(hero->_picture.image == spotify);
+        more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-ready";
+        [hero updateAppleArtwork:header name:@"Ready artist"];
+        CHECK(pending.count == 8 && hero->_picture.image == spotify);
+        [defaults setVolatileDomain:artistFirst forName:NSArgumentDomain];
+        [hero updateAppleArtwork:header name:@"Ready artist"];
+        CHECK(pending.count == 9 && requestedPhoto && !requestedMotion && hero->_picture.image == spotify);
+        ((void (^)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome))pending[8])(apple, nil, SGMotionArtistArtworkFinished);
+        [hero takeArtwork:hero->_artwork late:YES];
+        CHECK(hero->_picture.image == apple);
+        [defaults removeVolatileDomainForName:NSArgumentDomain];
+        if (savedOrder) [defaults setObject:savedOrder forKey:SGKeyArtistPhotoSources];
+        else [defaults removeObjectForKey:SGKeyArtistPhotoSources];
+        puts("artist header: cold legacy opt-out, motion only, Apple fallback, late Spotify precedence and Apple first passed");
         puts("artist header: zero release rows, two Popular tracks; result delivered on identity restore without another scan");
         puts("artist header: rows collected in flight trigger NeedsEvidence retry without another layout; off and finished do zero release traversal");
     }

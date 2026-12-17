@@ -635,6 +635,10 @@
 "settings.artistblock.pick.featured.format" = "%@ (invitado)";
 "settings.artistblock.title" = "Artistas bloqueados";
 
+"settings.artwork.artist.apple" = "La foto del artista en Apple Music";
+"settings.artwork.artist.note" = "Las fotos se buscan en orden. Si no hay otra disponible, se conserva la foto de Spotify. La portada animada del artista se configura por separado en Artistas.";
+"settings.artwork.artist.spotify" = "La foto del artista en Spotify";
+"settings.artwork.artist.title" = "Foto del artista";
 "settings.artwork.source.applemusic.detail" = "La portada animada del álbum";
 "settings.artwork.source.canvas.detail" = "El vídeo en bucle propio de la pista";
 "settings.artwork.source.canvas.name" = "Spotify Canvas";

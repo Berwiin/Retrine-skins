@@ -657,6 +657,10 @@
 "settings.artistblock.pick.featured.format" = "%@ (featured)";
 "settings.artistblock.title" = "Blocked Artists";
 
+"settings.artwork.artist.apple" = "The artist’s Apple Music photo";
+"settings.artwork.artist.note" = "Photos are tried in order. Spotify’s photo stays in place if no replacement is available. Animated artist artwork is controlled separately in Artists.";
+"settings.artwork.artist.spotify" = "The artist’s Spotify photo";
+"settings.artwork.artist.title" = "Artist photo";
 "settings.artwork.source.applemusic.detail" = "The album's animated cover";
 "settings.artwork.source.canvas.detail" = "The track's own looping video";
 "settings.artwork.source.canvas.name" = "Spotify Canvas";

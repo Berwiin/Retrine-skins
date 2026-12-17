@@ -264,6 +264,8 @@ static BOOL adaptivePhotoOn(void) {
     UIView *_stage;
     CAGradientLayer *_titleShade;
     UIImage *_applePhoto;
+    NSArray *_artistSources;
+    BOOL _artistMotion;
     NSString *_artistIdentity;
     SGRArtistArtworkRequest *_request;
     SGRArtistMotionView *_motion;
@@ -383,13 +385,14 @@ static BOOL adaptivePhotoOn(void) {
     __weak SGRArtistHero *weakSelf = self;
     SGRObserveImage(source, ^(UIImageView *view) { [weakSelf takeArtwork:view late:YES]; });
 }
+#endif
 
 // `late` is a photo that arrived after the header had laid out -- the artist opened for the first time,
 // whose picture is still being fetched while the page is already on screen (issue #52). The log line says
 // once that the watch, and not one of the header's passes, is what filled the hero.
 - (void)takeArtwork:(UIImageView *)source late:(BOOL)late {
     if (_artwork && source != _artwork) return;
-    UIImage *image = _applePhoto ?: source.image;
+    UIImage *image = [_artistSources.firstObject isEqual:SGArtworkApple] ? _applePhoto ?: source.image : source.image ?: _applePhoto;
     if (!image || _picture.image == image) return;
     [self sgr_showPhoto:image];
     static BOOL logged;
@@ -399,6 +402,7 @@ static BOOL adaptivePhotoOn(void) {
     }
 }
 
+#ifndef SG_ARTIST_HEADER_ARTWORK_TEST
 - (void)sgr_showPhoto:(UIImage *)image {
     if (_applePhoto && image != _picture.image && _picture.image && !_motion.visiblePoster && self.window &&
         SGRArtistField(self).sgr_readyForPageZoom && !SGRReduceMotion()) {
@@ -443,8 +447,19 @@ static BOOL adaptivePhotoOn(void) {
 
 #endif
 - (void)updateAppleArtwork:(UIView *)header name:(NSString *)name {
-    BOOL photo = SGHidden(SGRKeyArtistApplePhoto);
-    BOOL motion = SGEnabled(SGRKeyArtistMotion) && SGMotionAppleMusicOn();
+    NSArray *sources = SGArtistSourceOrder();
+    BOOL apple = [sources containsObject:SGArtworkApple];
+    BOOL photo = apple && ([sources.firstObject isEqual:SGArtworkApple] || !_artwork.image);
+    BOOL motion = SGEnabled(SGRKeyArtistMotion);
+    if (_artistSources && (![_artistSources isEqual:sources] || _artistMotion != motion)) {
+        _request = [SGRArtistArtworkRequest new];
+        _applePhoto = nil;
+        [_motion showFile:nil];
+        SGRArtistField(self).awaitingArtwork = NO;
+        [self sgr_showPhoto:_artwork.image];
+    }
+    _artistSources = sources;
+    _artistMotion = motion;
     if (!photo && !motion) return;
     UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
     NSString *identifier = more.accessibilityIdentifier;
@@ -464,8 +479,8 @@ static BOOL adaptivePhotoOn(void) {
     NSString *gateKey = [NSString stringWithFormat:@"%@-%@", name, identity ?: @"missing-identity"];
     if (SGLogFirst(&logged, gateKey))
         SGLog(@"artist artwork: %@: identity=%@ photoSetting=%d motionSetting=%d AppleMusicSource=%d LowPowerOrHeat=%d ReduceMotion=%d autoplay=%d LowDataDownloads=%@",
-            name, identity ?: @"missing; refuse", SGHidden(SGRKeyArtistApplePhoto), SGEnabled(SGRKeyArtistMotion),
-            SGMotionAppleMusicOn(), SGRMotionHeldForPowerOrHeat(), SGRReduceMotion(),
+            name, identity ?: @"missing; refuse", photo, SGEnabled(SGRKeyArtistMotion),
+            apple, SGRMotionHeldForPowerOrHeat(), SGRReduceMotion(),
             UIAccessibilityIsVideoAutoplayEnabled(), SGFlag(SGKeyMotionLowData, NO) ? @"allowed" : @"blocked on constrained networks");
     __weak SGRArtistHero *weakSelf = self;
     void (^apply)(UIImage *, NSURL *) = ^(UIImage *photo, NSURL *file) {

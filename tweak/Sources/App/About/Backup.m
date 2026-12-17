@@ -4,6 +4,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGDataRoot.h"
 #import "Shared/AdBlock/AdBlock.h"
+#import "Shared/AnimatedArtwork/SGArtworkSources.h"
 #import "Shared/AudioEffects/AudioEffectsPresets.h"
 #import "Shared/SponsorBlock/SponsorBlock.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -63,6 +64,13 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered);
 
 // Resolve the source's pending migration before crossing installs. Rollback state stays local.
 static NSDictionary *coverChoices(NSDictionary *source) {
+    id clips = source[SGKeyMotionSources], photo = source[SGRKeyArtistApplePhoto];
+    if (!source[SGKeyArtistPhotoSources] && (clips || photo) &&
+        (!clips || importable(SGKeyMotionSources, clips, nil)) && (!photo || [photo isKindOfClass:NSNumber.class])) {
+        NSMutableDictionary *choices = [source mutableCopy];
+        [choices addEntriesFromDictionary:SGArtistLegacyChoices(clips, [photo boolValue])];
+        source = choices;
+    }
     id legacy = source[SGRKeyFullBleedCovers];
     if (![legacy isKindOfClass:NSNumber.class] || [source[SGRKeyFullCoverMigrated] isEqual:@YES]) return source;
     NSMutableDictionary *choices = [source mutableCopy];
@@ -285,7 +293,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "redesign.playlist.fullCover redesign.search.resultColor redesign.search.spotifyCodes redesign.tabbar.accent" componentsSeparatedByString:@" "]];
         strings = [NSSet setWithArray:[@"font.family font.library lyrics.pip.font lyrics.openai.model lyrics.claude.model lyrics.gemini.model lyrics.gemini.thinking lyrics.translationPrompt planLabel.text redesign.home.topPicksFrom dsp.eq.gains dsp.compander.gains dsp.geq.nodes "
             "dsp.geq.headphone redesign.lyricsStyle visualizer.shader visualizer.shuffle.home" componentsSeparatedByString:@" "]];
-        stringLists = [NSSet setWithArray:@[@"motion.sources", @"lyricsProviders", @"lyrics.knownProviders", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split"]];
+        stringLists = [NSSet setWithArray:@[@"motion.sources", @"motion.artistSources", @"lyricsProviders", @"lyrics.knownProviders", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split"]];
         numberLists = [NSSet setWithArray:@[@"accent.recent", @"redesign.accent.recent", @"redesign.lyrics.autoTranslationOrder"]];
     });
     if (SGIsMenuLayoutKey(key)) return NSDictionary.class;
@@ -401,6 +409,8 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
         for (id artist in value)
             if (![artist isKindOfClass:NSDictionary.class] || ![artist[@"uri"] isKindOfClass:NSString.class] ||
                 ![artist[@"name"] isKindOfClass:NSString.class]) return NO;
+    } else if ([key isEqual:SGKeyArtistPhotoSources] || [key isEqual:SGKeyMotionSources]) {
+        if (![value isEqual:SGArtworkOrder(value, [key isEqual:SGKeyMotionSources] ? SGArtworkCanvas : SGArtworkSpotify)]) return NO;
     } else if ([key isEqual:SGRKeyArtistHiddenReleases]) {
         if (!SGRArtistHiddenReleasesValid(value)) return NO;
     } else if ([key hasSuffix:@".navbar.layout"] || [key isEqual:@"spotifyglass.redesign.navbar.apart"]) {

@@ -675,6 +675,10 @@
 "settings.songblock.empty" = "차단한 곡 없음";
 "settings.songblock.footer" = "플레이어의 ⋯ 메뉴에서 곡을 차단하세요. 차단한 곡은 어디서 재생되든 건너뜁니다. 쓸어넘겨 차단을 해제하세요. 무한 건너뛰기를 방지하기 위해 10초 안에 5곡을 건너뛰면 차단된 트랙도 그대로 재생합니다.";
 
+"settings.artwork.artist.apple" = "Apple Music의 아티스트 사진";
+"settings.artwork.artist.note" = "위에서부터 차례로 사진을 찾습니다. 대체할 사진이 없으면 Spotify 사진을 그대로 표시합니다. 움직이는 아티스트 아트워크는 ‘아티스트’에서 따로 설정할 수 있습니다.";
+"settings.artwork.artist.spotify" = "Spotify의 아티스트 사진";
+"settings.artwork.artist.title" = "아티스트 사진";
 "settings.artwork.source.applemusic.detail" = "앨범의 움직이는 커버";
 "settings.artwork.source.canvas.detail" = "트랙 자체의 반복 동영상";
 "settings.artwork.source.canvas.name" = "Spotify Canvas";

@@ -557,6 +557,10 @@
 "settings.artistblock.pick.featured.format" = "%@ (góp mặt)";
 "settings.artistblock.title" = "Nghệ sĩ bị chặn";
 
+"settings.artwork.artist.apple" = "Ảnh nghệ sĩ trên Apple Music";
+"settings.artwork.artist.note" = "Ảnh được tìm theo thứ tự. Nếu không có ảnh thay thế, ảnh của Spotify sẽ được giữ lại. Bạn có thể cài đặt riêng ảnh nghệ sĩ động trong mục Nghệ sĩ.";
+"settings.artwork.artist.spotify" = "Ảnh nghệ sĩ trên Spotify";
+"settings.artwork.artist.title" = "Ảnh nghệ sĩ";
 "settings.artwork.source.applemusic.detail" = "Ảnh bìa động của album";
 "settings.artwork.source.canvas.detail" = "Video lặp lại riêng của bài hát";
 "settings.artwork.source.canvas.name" = "Spotify Canvas";
