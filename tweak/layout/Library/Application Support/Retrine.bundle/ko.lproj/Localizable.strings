@@ -2960,6 +2960,12 @@
 "settings.player.audio_quality.footer" = "바로 적용됩니다. 배지를 탭하면 샘플레이트와 곡을 어디서 가져왔는지 볼 수 있습니다. 무손실 파일이 켜져 있어도 내 파일이 아니라 Spotify가 스트리밍하는 음질을 표시합니다.";
 "settings.player.audio_quality.subtitle" = "Spotify가 재생 중인 곡의 음질을 진행 막대 아래에 표시합니다";
 "settings.player.audio_quality.title" = "오디오 품질";
+"settings.player.queue_toast.title" = "대기열 추가 알림";
+"settings.player.queue_toast.compact" = "작게";
+"settings.player.queue_toast.duration" = "표시 시간";
+"settings.player.queue_toast.seconds" = "%ld초";
+"settings.player.queue_toast.swipe" = "아래로 쓸어내려 닫기";
+"settings.player.queue_toast.footer" = "다음에 대기열에 추가할 때부터 적용돼요. 다른 알림은 그대로 표시돼요.";
 "settings.player.background.a11y" = "배경";
 "settings.player.background.animated" = "움직임";
 "settings.player.background.black" = "완전한 검정";

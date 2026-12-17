@@ -231,9 +231,10 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     NSArray *tracks = self.selected.array;
     [self cancel];
     SGQueueTrackURIs(tracks, ^(BOOL queued) {
-        NSString *message = queued ? SGL(@"settings.album.queue.added", @"Added to Queue") :
-            SGL(@"liked.queue_failed", @"Couldn’t confirm the selection was queued. Check the queue before trying again.");
-        [SGGlassNotice showIn:window title:message detail:nil symbol:queued ? @"text.line.last.and.arrowtriangle.forward" : @"exclamationmark.circle"];
+        if (queued) SGShowQueueConfirmation(window, nil);
+        else [SGGlassNotice showIn:window
+            title:SGL(@"liked.queue_failed", @"Couldn’t confirm the selection was queued. Check the queue before trying again.")
+            detail:nil symbol:@"exclamationmark.circle"];
     });
 }
 

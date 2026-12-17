@@ -3074,6 +3074,12 @@
 "settings.player.audio_quality.footer" = "Применяется сразу. Нажмите на значок, чтобы увидеть частоту дискретизации и источник звука. При включённых файлах Lossless значок всё равно показывает поток Spotify, а не ваш файл.";
 "settings.player.audio_quality.subtitle" = "Качество воспроизведения песни в Spotify под шкалой прогресса";
 "settings.player.audio_quality.title" = "Качество звука";
+"settings.player.queue_toast.title" = "Уведомление «Добавлено в очередь»";
+"settings.player.queue_toast.compact" = "Компактное";
+"settings.player.queue_toast.duration" = "Время показа";
+"settings.player.queue_toast.seconds" = "%ld с";
+"settings.player.queue_toast.swipe" = "Смахнуть вниз, чтобы закрыть";
+"settings.player.queue_toast.footer" = "Настройки применятся при следующем добавлении в очередь. Остальные уведомления не изменятся.";
 
 "settings.player.background.a11y" = "Фон";
 "settings.player.background.animated" = "Анимированный";

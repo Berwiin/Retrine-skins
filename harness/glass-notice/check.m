@@ -1,7 +1,20 @@
 #import "Shared/GlassNotice/SGGlassNotice.h"
+#import "Shared/Player/QueueToast.h"
+#import <UIKit/UIGestureRecognizerSubclass.h>
 #import "../harness-wait.h"
 
 static BOOL still, solid;
+static NSDictionary *prefs;
+static NSTimeInterval delay;
+NSInteger SGInt(NSString *key, NSInteger fallback) { return prefs[key] ? [prefs[key] integerValue] : fallback; }
+BOOL SGFlag(NSString *key, BOOL fallback) { return prefs[key] ? [prefs[key] boolValue] : fallback; }
+
+@implementation SGGlassNotice (NoticeClock)
+- (void)performSelector:(SEL)selector withObject:(id)object afterDelay:(NSTimeInterval)interval inModes:(NSArray *)modes {
+    if (selector == NSSelectorFromString(@"dismiss")) delay = interval;
+    [super performSelector:selector withObject:object afterDelay:interval inModes:modes];
+}
+@end
 BOOL HarnessReduceMotion(void) { return still; }
 BOOL HarnessReduceTransparency(void) { return solid; }
 BOOL SGRedesignAvailable(void) { return NSClassFromString(@"UIGlassEffect") != Nil; }
@@ -69,7 +82,35 @@ static void checkText(SGGlassNotice *notice, BOOL rtl) {
     HARNESS_CHECK([label sizeThatFits:CGSizeMake(text.size.width, CGFLOAT_MAX)].height <= text.size.height);
 }
 
+static void checkSuccess(PhoneWindow *window) {
+    prefs = @{SGKeyStock: @YES};
+    SGShowQueueConfirmation(window, @"2 songs");
+    SGGlassNotice *stock = (SGGlassNotice *)find(window, SGGlassNotice.class);
+    HARNESS_CHECK(stock && !stock.userInteractionEnabled && delay == 2.5);
+    CGSize size = stock.bounds.size;
+    prefs = @{SGKeyQueueToastStyle: @1, SGKeyQueueToastSeconds: @3, SGKeyQueueToastSwipe: @YES};
+    SGShowQueueConfirmation(window, @"2 songs");
+    SGGlassNotice *compact = (SGGlassNotice *)find(window, SGGlassNotice.class);
+    HARNESS_CHECK(compact.bounds.size.width < size.width && compact.bounds.size.height < size.height);
+    HARNESS_CHECK(compact.userInteractionEnabled && delay == 3);
+    UISwipeGestureRecognizer *down = (UISwipeGestureRecognizer *)compact.gestureRecognizers.firstObject;
+    HARNESS_CHECK(down.direction == UISwipeGestureRecognizerDirectionDown);
+    [NSObject cancelPreviousPerformRequestsWithTarget:compact selector:NSSelectorFromString(@"dismiss") object:nil];
+    down.state = UIGestureRecognizerStateRecognized;
+    HarnessWhen(@"queue swipe", ^BOOL{ return !compact.superview; }, ^{
+        prefs = @{SGKeyQueueToastSeconds: @1};
+        SGShowQueueConfirmation(window, nil);
+        SGGlassNotice *liked = (SGGlassNotice *)find(window, SGGlassNotice.class);
+        HARNESS_CHECK(liked && !liked.userInteractionEnabled && delay == 1);
+        HarnessWhen(@"liked queue confirmation expires", ^BOOL{ return !liked.superview; }, ^{
+            puts("Glass notice: stock, errors, queue suppression, compact, swipe and duration passed");
+            exit(0);
+        });
+    });
+}
+
 static void checkNotice(PhoneWindow *window) {
+    prefs = @{SGKeyQueueToastStyle: @2, SGKeyQueueToastSeconds: @1, SGKeyQueueToastSwipe: @YES};
     SGAlbumQueueRow *row = [[SGAlbumQueueRow alloc] initWithFrame:CGRectZero];
     row.menu = window.rootViewController;
     row.uri = @"spotify:album:4eLPsYPBmXABThSJ821sqY";
@@ -79,6 +120,10 @@ static void checkNotice(PhoneWindow *window) {
     UIImageView *symbol = (UIImageView *)find(failure, UIImageView.class);
     HARNESS_CHECK([title.text isEqual:@"Spotify 대기열이 아직 준비되지 않았어요."]);
     HARNESS_CHECK([symbol.image isEqual:[UIImage systemImageNamed:@"exclamationmark.circle"]]);
+    HARNESS_CHECK(!failure.userInteractionEnabled && delay == 4);
+    SGShowQueueConfirmation(window, nil);
+    SGShowQueueConfirmation(window, @"2 songs");
+    HARNESS_CHECK(find(window, SGGlassNotice.class) == failure);
     printf("Album queue failure: %s (exclamationmark.circle)\n", title.text.UTF8String);
 
     NSString *english = @"Couldn’t confirm the selection was queued. Check the queue before trying again.";
@@ -117,7 +162,7 @@ static void checkNotice(PhoneWindow *window) {
                 HARNESS_CHECK(!surface.effect && [surface.backgroundColor isEqual:UIColor.blackColor]);
                 HarnessWhen(@"automatic dismissal", ^BOOL{ return !last.superview; }, ^{
                     puts("Glass notice: presentation, layout, RTL, passthrough, replacement, motion, contrast, transparency and dismissal passed");
-                    exit(0);
+                    checkSuccess(window);
                 });
             });
         });

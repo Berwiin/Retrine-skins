@@ -1,15 +1,22 @@
 #import "SGGlassNotice.h"
 #import "Core/SGGlass.h"
 #import "Core/SGLocalize.h"
+#import "Shared/Player/QueueToast.h"
 
 @implementation SGGlassNotice {
     UIVisualEffectView *_glass;
     UIStackView *_content;
     NSString *_symbol;
     BOOL _leaving;
+    BOOL _compact;
 }
 
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
+    [self showIn:window title:title detail:detail symbol:symbol compact:NO swipe:NO seconds:0];
+}
+
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol
+       compact:(BOOL)compact swipe:(BOOL)swipe seconds:(NSInteger)seconds {
     if (!window) return;
     NSString *message = detail.length ? [NSString stringWithFormat:@"%@, %@", title, detail] : title;
     SGGlassNotice *notice;
@@ -20,19 +27,26 @@
         }
     }
     if (notice) [NSObject cancelPreviousPerformRequestsWithTarget:notice selector:@selector(dismiss) object:nil];
-    if (!notice || notice->_leaving || ![notice.accessibilityLabel isEqual:message] || ![notice->_symbol isEqual:symbol]) {
+    if (!notice || notice->_leaving || notice->_compact != compact || notice.userInteractionEnabled != swipe ||
+        ![notice.accessibilityLabel isEqual:message] || ![notice->_symbol isEqual:symbol]) {
         [notice removeFromSuperview];
         notice = [self new];
+        notice->_compact = compact;
+        notice.userInteractionEnabled = swipe;
+        if (swipe) {
+            UISwipeGestureRecognizer *down = [[UISwipeGestureRecognizer alloc] initWithTarget:notice action:@selector(dismiss)];
+            down.direction = UISwipeGestureRecognizerDirectionDown;
+            [notice addGestureRecognizer:down];
+        }
         notice.accessibilityLabel = message;
         [notice presentIn:window title:title detail:detail symbol:symbol];
         UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, message);
     }
-    NSTimeInterval readingTime = detail.length ? 2.5 : 4;
+    NSTimeInterval readingTime = seconds ?: (detail.length ? 2.5 : 4);
     [notice performSelector:@selector(dismiss) withObject:nil afterDelay:readingTime inModes:@[NSRunLoopCommonModes]];
 }
 
 - (void)presentIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
-    self.userInteractionEnabled = NO;
     self.isAccessibilityElement = YES;
     self.accessibilityHint = SGL(@"settings.album.queue.notice.hint", @"Double-tap to dismiss.");
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
@@ -73,16 +87,18 @@
     _content.translatesAutoresizingMaskIntoConstraints = NO;
     [self addSubview:_content];
     UILayoutGuide *safe = window.safeAreaLayoutGuide;
+    CGFloat horizontal = _compact ? 12 : 20;
+    CGFloat vertical = _compact ? 6 : 13;
     [NSLayoutConstraint activateConstraints:@[
         [self.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
         [self.centerYAnchor constraintEqualToAnchor:safe.centerYAnchor],
         [self.widthAnchor constraintLessThanOrEqualToAnchor:safe.widthAnchor constant:-32],
         [self.widthAnchor constraintLessThanOrEqualToConstant:380],
         [self.heightAnchor constraintLessThanOrEqualToAnchor:safe.heightAnchor],
-        [_content.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:20],
-        [_content.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-20],
-        [_content.topAnchor constraintEqualToAnchor:self.topAnchor constant:13],
-        [_content.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-13],
+        [_content.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:horizontal],
+        [_content.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-horizontal],
+        [_content.topAnchor constraintEqualToAnchor:self.topAnchor constant:vertical],
+        [_content.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-vertical],
         [icon.widthAnchor constraintEqualToConstant:24],
         [icon.heightAnchor constraintEqualToConstant:24],
     ]];
@@ -130,13 +146,21 @@
 
 - (void)dismiss {
     if (_leaving) return;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(dismiss) object:nil];
     _leaving = YES;
     [self animateShown:NO effect:nil fill:UIColor.clearColor];
 }
 
 - (BOOL)accessibilityActivate {
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(dismiss) object:nil];
     [self dismiss];
     return YES;
 }
 @end
+
+void SGShowQueueConfirmation(UIWindow *window, NSString *detail) {
+    SGQueueToastStyle style = SGInt(SGKeyQueueToastStyle, SGQueueToastDefault);
+    if (style == SGQueueToastHidden) return;
+    [SGGlassNotice showIn:window title:SGL(@"settings.album.queue.added", @"Added to Queue")
+                   detail:detail symbol:@"text.line.last.and.arrowtriangle.forward"
+                  compact:style == SGQueueToastCompact swipe:SGFlag(SGKeyQueueToastSwipe, NO) seconds:SGQueueToastSeconds()];
+}

@@ -3071,6 +3071,12 @@
 "settings.player.audio_quality.footer" = "Se aplica al instante. Toca la insignia para ver la frecuencia de muestreo y de dónde viene la canción. Con Archivos sin pérdida activado, sigue mostrando lo que transmite Spotify, no tu archivo.";
 "settings.player.audio_quality.subtitle" = "La calidad con la que Spotify reproduce la canción, bajo la barra de progreso";
 "settings.player.audio_quality.title" = "Calidad de audio";
+"settings.player.queue_toast.title" = "Aviso de «Añadido a la cola»";
+"settings.player.queue_toast.compact" = "Compacto";
+"settings.player.queue_toast.duration" = "Duración del aviso";
+"settings.player.queue_toast.seconds" = "%ld s";
+"settings.player.queue_toast.swipe" = "Deslizar hacia abajo para cerrar";
+"settings.player.queue_toast.footer" = "Se aplica la próxima vez que añadas algo a la cola. Los demás avisos no cambian.";
 "settings.player.background.a11y" = "Fondo";
 "settings.player.background.animated" = "Animado";
 "settings.player.background.black" = "Negro puro";

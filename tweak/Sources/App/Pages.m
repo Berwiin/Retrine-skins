@@ -14,6 +14,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsMeanings/Meanings.h"
 #import "Shared/Player/PlayerSettings.h"
+#import "Shared/Player/QueueToast.h"
 #import "Shared/Player/SongMenu.h"
 #import "Shared/Player/AudioQuality.h"
 #import "Shared/Player/SpeedPitch.h"
@@ -273,6 +274,26 @@ UIViewController *SGPlaybackSettingsPage(void) {
     ] footer:nil];
 }
 
+static SGModSection *queueToastSection(void) {
+    NSString *heading = SGL(@"settings.player.queue_toast.title", @"“Added to Queue” notification");
+    NSString *standard = SGL(@"menu.default", @"Default");
+    NSArray *styles = @[standard, SGL(@"settings.player.queue_toast.compact", @"Compact"), SGL(@"common.off", @"Off")];
+    SGModRow *style = SGChoiceRow(heading, nil, SGKeyQueueToastStyle, styles, SGQueueToastDefault);
+    SGSearchKeywords(style, [styles componentsJoinedByString:@" "]);
+    NSMutableArray *times = [NSMutableArray arrayWithObject:standard];
+    for (NSInteger seconds = 1; seconds <= SGQueueToastMaxSeconds; seconds++) {
+        [times addObject:[NSString stringWithFormat:SGL(@"settings.player.queue_toast.seconds", @"%ld s"), (long)seconds]];
+    }
+    SGModRow *duration = SGChoiceRow(SGL(@"settings.player.queue_toast.duration", @"Display duration"), nil, SGKeyQueueToastSeconds, times, 0);
+    SGModRow *swipe = SGOptionRow(SGL(@"settings.player.queue_toast.swipe", @"Swipe down to dismiss"), nil, SGKeyQueueToastSwipe);
+    SGSearchIdentified(style, SGKeyQueueToastStyle);
+    SGSearchIdentified(duration, SGKeyQueueToastSeconds);
+    SGSearchKeywords(duration, heading);
+    SGSearchKeywords(swipe, heading);
+    return SGNotedSection(nil, @[style, duration, swipe],
+        SGL(@"settings.player.queue_toast.footer", @"Applies to the next queue confirmation. Other notifications stay unchanged."));
+}
+
 UIViewController *SGPlayerSettingsPage(void) {
     BOOL native = !SGRedesignedUIStored();
     SGModRow *remember = SGSwitchRow(SGL(@"settings.player.remember_speed.title", @"Remember Speed & Pitch"),
@@ -291,6 +312,7 @@ UIViewController *SGPlayerSettingsPage(void) {
         ])];
         [sections addObjectsFromArray:SGNativePlayerScreenSections()];
     }
+    [sections addObject:queueToastSection()];
     // Switch to video is the same chip of Spotify's player under either look: a row here, and in the redesign one of the
     // Buttons chips with its Shuffle and Repeat (the native look's are in its Hide on the player section, with their own keys).
     if (!native) [sections addObject:SGRPlayerButtonsSection()];

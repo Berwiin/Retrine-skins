@@ -122,7 +122,7 @@ static BOOL hasNativeQueueRow(UITableView *table) {
             [SGGlassNotice showIn:window title:error detail:nil symbol:@"exclamationmark.circle"];
         } else {
             NSString *songs = count == 1 ? SGL(@"settings.album.queue.one_song", @"1 song") : [NSString stringWithFormat:SGL(@"settings.album.queue.songs_format", @"%lu songs"), (unsigned long)count];
-            [SGGlassNotice showIn:window title:SGL(@"settings.album.queue.added", @"Added to Queue") detail:songs symbol:@"text.line.last.and.arrowtriangle.forward"];
+            SGShowQueueConfirmation(window, songs);
         }
     });
 }

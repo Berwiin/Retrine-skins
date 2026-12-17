@@ -4,3 +4,5 @@
 @interface SGGlassNotice : UIView
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol;
 @end
+
+void SGShowQueueConfirmation(UIWindow *window, NSString *detail);

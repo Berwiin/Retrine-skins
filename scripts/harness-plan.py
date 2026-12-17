@@ -252,6 +252,8 @@ HARNESSES = [
      "run": "sh harness/player/floating-pills-check.sh"},
     {"name": "Queue history", "dir": "queue-history",
      "run": "sh harness/queue-history/check.sh"},
+    {"name": "Queue toast", "dir": "queue-toast",
+     "run": "sh harness/queue-toast/check.sh"},
     {"name": "Queue playing bars", "dir": "player",
      "run": "sh harness/player/queue-check.sh"},
     {"name": "Page playing bars", "dir": "album", "theos": True, "weight": 16, "simulator": True,
