@@ -735,12 +735,14 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
     static char shareKey, glassKey;
     UIButton *share = objc_getAssociatedObject(page, &shareKey);
     if (!share) {
-        share = [UIButton buttonWithType:UIButtonTypeSystem];
+        share = [UIButton buttonWithType:UIButtonTypeCustom];
         __weak UIButton *weakShare = share;
         [share addAction:[UIAction actionWithHandler:^(UIAction *action) { shareArtist(weakPage, weakShare); }]
             forControlEvents:UIControlEventPrimaryActionTriggered];
         share.accessibilityLabel = SGL(@"settings.player.hide.share.title", @"Share");
-        [share setImage:[UIImage systemImageNamed:@"square.and.arrow.up"] forState:UIControlStateNormal];
+        UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
+        UIImage *image = [UIImage systemImageNamed:@"square.and.arrow.up" withConfiguration:symbol];
+        [share setImage:[image imageWithAlignmentRectInsets:UIEdgeInsetsZero] forState:UIControlStateNormal];
         share.tintColor = SGRPrimary();
         [page insertSubview:share belowSubview:pinned];
         objc_setAssociatedObject(page, &shareKey, share, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

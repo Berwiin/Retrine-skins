@@ -3,6 +3,22 @@
 
 #import "../album/motion-player-double.h"
 #import "Shared/Haptics/Haptics.h"
+#import "Redesigned/Home/Home.h"
+
+CFTimeInterval SGRHomeProbeBegin(void) { return 0; }
+void SGRHomeProbeEnd(SGRHomeProbe probe, CFTimeInterval began) {}
+void SGRHomeContentChanged(UIView *view) {}
+NSString *SGRHomeShelfIdentity(UIView *shelf) { return nil; }
+void SGRHomeNoteShelf(NSString *identity) {}
+BOOL SGRHomeShelfHidden(NSString *identity) { return NO; }
+BOOL SGRHomeInTopPicks(UIView *view) { return NO; }
+NSString *SGRHomeTopPicksFrom(void) { return nil; }
+void SGRHomeMeasureAgain(UIView *view) {}
+
+BOOL fixtureReduceTransparency, fixtureContrast;
+#define UIAccessibilityIsReduceTransparencyEnabled() (fixtureReduceTransparency || UIAccessibilityIsReduceTransparencyEnabled())
+#define UIAccessibilityDarkerSystemColorsEnabled() (fixtureContrast || UIAccessibilityDarkerSystemColorsEnabled())
+#import "Redesigned/Kit/SGRTokens.m"
 
 void SGPlayFeedback(SGFeedback feedback) {}
 NSURL *artistHarnessRoute;

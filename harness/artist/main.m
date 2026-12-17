@@ -423,6 +423,8 @@ static UIView *filledWith(UIView *root, UIColor *color) {
     return nil;
 }
 
+#import "sections-check.h"
+
 // `verify-play`: the row as the Music app sets an artist's, [Info] [Play] [Follow], as the two settings have Play, and
 // the top bar's [Share] [⋯]. -spotifyglass.redesign.artist.roundPlay YES: a 72pt circle centered on the page with its
 // glyph alone in its middle and its word what VoiceOver reads, Info and Follow 48pt either side of it, 20pt off and
@@ -448,6 +450,11 @@ static void verifyPlay(UIView *root) {
     HARNESS_CHECK(CGSizeEqualToSize(share.bounds.size, CGSizeMake(44, 44)) && CGSizeEqualToSize(pinned.bounds.size, CGSizeMake(44, 44)));
     HARNESS_CHECK(fabs(CGRectGetMidY(share.frame) - CGRectGetMidY(pinned.frame)) < 0.5 &&
                   fabs(CGRectGetMinX(pinned.frame) - CGRectGetMaxX(share.frame) - 8) < 0.5);
+    [share layoutIfNeeded];
+    CGRect icon = share.imageView.frame;
+    if (!share.currentImage.isSymbolImage || icon.size.height < 18 || icon.size.height > 28 ||
+        fabs(CGRectGetMidX(icon) - 22) > 1 || fabs(CGRectGetMidY(icon) - 22) > 1)
+        HARNESS_FAIL(@"Share glyph %@ in %@", share.currentImage, NSStringFromCGRect(icon));
     [share sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
     UIViewController *presenter = root.window.rootViewController;
     HARNESS_AWAIT(presenter.presentedViewController.viewIfLoaded.window);
@@ -651,6 +658,7 @@ static void verifyTitle(UIView *root, BOOL rtl) {
     }
 
     UIView *page = box(root.view, _TtC32CreativeWorkPlatform_TemplateKit12TemplateView.class, CGRectMake(0, 0, W, H), @"creator-page");
+    page.traitOverrides.displayScale = 3;
     // The fixture combines PCFF's scrolling owner and its mirrored content host in one view.
     UIScrollView *scroll = (UIScrollView *)box(page, UIScrollView.class, page.bounds, @"PCFFTabLayoutViewController.overlayScrollView");
     scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
@@ -821,6 +829,13 @@ static void verifyTitle(UIView *root, BOOL rtl) {
         return YES;
     }
 
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"verify-sections"]) {
+        HarnessWhen(@"artist page ready", ^BOOL {
+            return [veilFind(page, @"SGRArtistHero") valueForKey:@"fieldColor"] &&
+                UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+        }, ^{ verifySections(page); });
+        return YES;
+    }
     if (checkHiddenReleases) {
         HarnessWhen(@"artist header and Music list ready", ^BOOL {
             return veilFind(root.view, @"SGRHeaderInfo").window != nil && list.visibleCells.count == self.source.items.count;

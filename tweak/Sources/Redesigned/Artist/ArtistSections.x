@@ -72,6 +72,11 @@ BOOL SGRArtistListenersInAbout(void) {
     return listenersInAbout && !hidden[SGRArtistCellAbout];
 }
 
+static NSString *const pickID = @"Components.UI.PinnedItemUI";
+static NSString *const countdownID = @"Components.UI.UpcomingReleaseRow";
+static NSString *const headingID = @"Components.UI.SectionHeadingHome";
+static NSString *const loadedRowID = @"Components.UI.RetrievalRowElementUI_Loaded";
+
 static SGRArtistCell kindOf(UIView *content, CGFloat height) {
     __block SGRArtistCell kind = SGRArtistCellOther;
     SGForEachView(content, ^(UIView *v) {
@@ -80,10 +85,10 @@ static SGRArtistCell kindOf(UIView *content, CGFloat height) {
         if ([identifier isEqualToString:@"Components.UI.MusicVideoShelfHeader"] ||
             [identifier isEqualToString:@"Music-Videos.Video-Card-Carousel"] ||
             [identifier isEqualToString:@"WatchFeedCarouselEntryPointElement"]) kind = SGRArtistCellVideos;
-        else if ([identifier isEqualToString:@"Components.UI.PinnedItemUI"]) kind = SGRArtistCellPick;
-        else if ([identifier isEqualToString:@"Components.UI.UpcomingReleaseRow"]) kind = SGRArtistCellCountdown;
+        else if ([identifier isEqualToString:pickID]) kind = SGRArtistCellPick;
+        else if ([identifier isEqualToString:countdownID]) kind = SGRArtistCellCountdown;
         else if ([identifier hasPrefix:@"Components.UI.CreatorBiographyCard"]) kind = SGRArtistCellAbout;
-        else if ([identifier isEqualToString:@"Components.UI.SectionHeadingHome"]) kind = SGRArtistCellHeading;
+        else if ([identifier isEqualToString:headingID]) kind = SGRArtistCellHeading;
     });
     if (kind == SGRArtistCellOther && height <= 16.5 && content.subviews.count <= 1) {
         __block BOOL empty = YES;
@@ -280,8 +285,10 @@ static UIView *itemIdentifier(UIView *view, NSString *identifier) {
     return itemView(view, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqual:identifier]; });
 }
 
+#import "ArtistSectionStyle.h"
+
 static NSString *visiblePopularURI(UIView *cell, UIView **listRow, UIView **art, UIView **wrapper, UIView **rank) {
-    UIView *loaded = itemIdentifier(cell, @"Components.UI.RetrievalRowElementUI_Loaded");
+    UIView *loaded = itemIdentifier(cell, loadedRowID);
     UIView *row = itemView(loaded, ^BOOL(UIView *v) {
         return [v.accessibilityIdentifier isEqual:@"Encore.ListRow"] || [NSStringFromClass(v.class) hasSuffix:@"ListRow"];
     });
@@ -548,6 +555,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         SGRClearCellPaint(cell);
         clearLikedBadge(cell);
     } else SGRForgetBarsRow(cell, SGRBarsArtist);
+    styleSection(cell, onPage && !settled);
 }
 
 - (void)didMoveToWindow {
@@ -555,6 +563,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     SGRBarsRowMoved((UIView *)self);
 }
 - (void)prepareForReuse {
+    styleSection((UICollectionViewCell *)self, NO);
     [SGRExtraCovers() forget:(UIView *)self];
     SGRForgetBarsRow((UIView *)self, SGRBarsArtist);
     %orig;
@@ -571,6 +580,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     listenersInAbout = SGFlag(SGRKeyArtistListenersInAbout, NO);
     releasesController = NSClassFromString(@"CreatorPages_ReleasesPageImpl.ReleasesViewController");
     releaseLists = [NSHashTable weakObjectsHashTable];
+    observeSectionColors();
     [NSNotificationCenter.defaultCenter addObserverForName:SGRArtistHiddenReleasesDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
         refitReleaseLists(nil);
     }];
