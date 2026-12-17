@@ -30,8 +30,10 @@
 #import "Redesigned/Kit/SGRPress.h"
 #import "Settings/SGMarquee.h"
 #import "NowPlayingBar.h"
+#import "BarSwipe.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/BarVisualState.h"
 #import "Redesigned/Navbar/TabBarLegacy.h"
 #import "Redesigned/Navbar/TabBarGeometry.h"
 #import "Redesigned/Kit/SGRAccent.h"
@@ -61,6 +63,7 @@ static __weak UIView *sg_card;
 static CGRect sg_stripFrame;
 static __weak UIView *sg_cardGlass;
 static __weak UIView *sg_cardArtwork;
+static SGRBarSwipe *sg_swipe;
 // The view a music video plays in, masked to the cover's shape in its middle with these corners (maskVideoCover).
 static __weak UIView *sg_videoCover;
 static CGFloat sg_videoRadius;
@@ -103,6 +106,7 @@ static void pressCard(BOOL pressed, BOOL animated) {
 
 // The card at rest at once, pressed or springing back: the player grows from the card at rest.
 static void settleCard(void) {
+    [sg_swipe reset];
     UIView *host = sg_container.viewIfLoaded;
     if (!host || (!sg_cardPressed && ![host.layer animationForKey:@"sublayerTransform"])) return;
     pressCard(NO, NO);
@@ -202,7 +206,7 @@ static UIView *stripIn(UIView *root) {
 }
 
 static BOOL eachOutsideStrip(UIView *view, UIView *root, BOOL (^visit)(UIView *)) {
-    if (view != root && isStrip(view)) return NO;
+    if (view != root && (view == sg_swipe.preview || isStrip(view))) return NO;
     if (visit(view)) return YES;
     for (UIView *child in view.subviews) if (eachOutsideStrip(child, root, visit)) return YES;
     return NO;
@@ -1138,7 +1142,10 @@ static void ensureBarActivityObserver(void) {
                 BOOL active = [note.name isEqual:UIApplicationDidBecomeActiveNotification];
                 sg_barInactive = !active;
                 if (active) reconcileNowPlayingBarForScene(nil);
-                else [sg_durationFollower suspend];
+                else {
+                    [sg_durationFollower suspend];
+                    [sg_swipe reset];
+                }
                 for (SGRBarText *text in [sg_barTexts allObjects]) [text updateScrolling];
             }];
         }
@@ -1484,11 +1491,23 @@ static void placeTexts(UIView *bar) {
 // layout leaves alone. Outside a Jam only: its strip has no room in the row. Above the bar the card takes the
 // expanded glass row's edges (SGRTabBarGlassRow) the same way, as the Music app's mini player stands as wide as its
 // tab bar, and Spotify's own edges where there is no row (a regular width) or its edges cannot be set (right to left).
-static void placeInline(UIViewController *container, SGRBarButtons layout, UIView *strip) {
+CGFloat SGRNowPlayingInlineHeight(UIWindow *window) {
+    UIView *view = sg_container.viewIfLoaded;
+    UIView *bar = sg_container.childViewControllers.firstObject.viewIfLoaded;
+    if (!window || view.window != window || !bar || bar.superview != view || sg_capsule || !barIsActiveForView(view)) return 0;
+    UIView *strip = stripIn(bar);
+    BOOL jam = strip && !strip.hidden && strip.alpha >= 0.01 && strip.window && strip.bounds.size.height >= 1;
+    if (jam) return 0;
+    CGFloat left, right;
+    if (!bar.translatesAutoresizingMaskIntoConstraints &&
+        (view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft || !spotifyEdges(bar, &left, &right))) return 0;
+    return bar.bounds.size.height;
+}
+
+static void placeInline(UIViewController *container, SGRBarButtons layout) {
     UIView *view = container.view;
     UIView *bar = container.childViewControllers.firstObject.viewIfLoaded;
-    BOOL jam = strip && !strip.hidden && strip.alpha >= 0.01 && strip.window && strip.bounds.size.height >= 1;
-    CGRect slot = !bar || bar.superview != view || jam ? CGRectNull : SGRTabBarInlineSlot(view.superview, bar.bounds.size.height);
+    CGRect slot = SGRTabBarInlineSlot(view.superview, bar.bounds.size.height);
     // Where the view stands untransformed, in the slot's coordinates.
     CGPoint origin = CGPointMake(view.center.x - view.bounds.size.width / 2, view.center.y - view.bounds.size.height / 2);
     if (!edgesTo(bar, slot, origin)) {
@@ -1521,7 +1540,7 @@ void SGRNowPlayingBarFollowTabBar(void) {
     UIViewController *container = sg_container;
     if (!container.isViewLoaded) return;
     UIView *bar = container.childViewControllers.firstObject.viewIfLoaded;
-    placeInline(container, bar ? buttonRow(bar) : (SGRBarButtons){0}, bar ? stripIn(bar) : nil);
+    placeInline(container, bar ? buttonRow(bar) : (SGRBarButtons){0});
     [container.view setNeedsLayout];
     [container.view layoutIfNeeded];
 }
@@ -1590,7 +1609,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     SGRBarButtons layout = buttonRow(bar);
     placeNextButton(bar, layout);
     placeCapsuleButtons(bar, layout, capsule);
-    placeInline(container, layout, strip);
+    placeInline(container, layout);
 
     // A Jam's autoresizing host can have its new width before its constrained card has it.
     if (card.superview != bar && [card isDescendantOfView:bar]) [card.superview layoutIfNeeded];
@@ -1606,7 +1625,7 @@ static void styleNowPlayingBar(UIViewController *container) {
         if (stripAbove) frame.origin.y += cut;
     }
     frame.size.height = MIN(frame.size.height, 80);
-    if (frame.size.height < 30 || frame.size.width < 100) return;
+    if (frame.size.height < 30 || frame.size.width < SGRBarMinimumWidthPt) return;
 
     BOOL legacy = SGBelowiOS26();
     BOOL compact = legacy && !capsule && sg_inline;
@@ -1625,6 +1644,9 @@ static void styleNowPlayingBar(UIViewController *container) {
         if (duration) sg_progress = nil;
         else placeUnnamedProgress(card, legacy);
     }
+    Class pagerClass = NSClassFromString(@"_TtC18NowPlaying_BarImpl25InformationCollectionView");
+    UIScrollView *pager = (id)SGFirstView(card, ^BOOL(UIView *v) { return [v isKindOfClass:pagerClass]; });
+    [sg_swipe followPager:pager artwork:sg_cardArtwork];
 
     BOOL made = objc_getAssociatedObject(container.view, &kGlassKey) != nil;
     UIView *glass = SGGlassFor(container.view, &kGlassKey);
@@ -1756,6 +1778,7 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    sg_swipe = [SGRBarSwipe new];
     Class duration = NSClassFromString(@"NowPlaying_BarImpl.DurationViewController");
     if (SGBelowiOS26() && duration) {
         %init(SGRLegacyDuration, _TtC18NowPlaying_BarImpl22DurationViewController = duration);

@@ -161,13 +161,7 @@ static void runStockObservation(UIWindow *window) {
     });
 }
 
-static void runOrganizer(UIWindow *window) {
-    SGSetEnabled(SGRKeyNavbar, YES);
-    SGSetEnabled(SGRKeyNavbarSymbols, YES);
-    SGSetEnabled(SGRKeyNavbarHideLabels, NO);
-    UIViewController *owner = [UIViewController new];
-    window.rootViewController = owner;
-    [window makeKeyAndVisible];
+static void checkOrganizer(UIViewController *owner) {
     UIStackView *row = makeLaunchRow(owner);
     UIView *home = row.arrangedSubviews[0], *search = row.arrangedSubviews[1];
     UILabel *raw = (UILabel *)search.subviews.lastObject;
@@ -273,6 +267,23 @@ static void runOrganizer(UIWindow *window) {
     HARNESS_CHECK([UIImagePNGRepresentation(bar.items.firstObject.image) isEqual:automatic] && [SGRNavbarSplit().lastObject[@"hidden"] boolValue]);
     puts("[harness] PASS composed organizer");
     exit(0);
+}
+
+static void runOrganizer(UIWindow *window) {
+    SGSetEnabled(SGRKeyNavbar, YES);
+    SGSetEnabled(SGRKeyNavbarSymbols, YES);
+    SGSetEnabled(SGRKeyNavbarHideLabels, NO);
+    UIViewController *owner = [UIViewController new];
+    window.rootViewController = owner;
+    [window makeKeyAndVisible];
+    UIViewController *content = [_TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController new];
+    [owner addChildViewController:content];
+    content.view.frame = CGRectMake(0, 350, owner.view.bounds.size.width, 56);
+    [owner.view addSubview:content.view];
+    [content didMoveToParentViewController:owner];
+    HarnessWhen(@"organizer card ready", ^BOOL {
+        return SGRNowPlayingInlineHeight(window) > 0;
+    }, ^{ checkOrganizer(owner); });
 }
 
 static void checkReentrantLayout(UIStackView *row, UITabBar *bar) {

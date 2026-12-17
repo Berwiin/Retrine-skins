@@ -164,10 +164,12 @@ void SGRRetireBarStandIn(UIView *snapshot) {
 }
 
 void SGRDropTabStandIn(UIView *snapshot) {
-    snapshot.alpha = 0;
-    if (!SGBelowiOS26() || !snapshot) return;
-    snapshot.hidden = YES;
+    if (!snapshot) return;
+    // A second snapshot pass can return from the same animator after the morph has taken ownership.
     objc_setAssociatedObject(snapshot,&kDropped,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    snapshot.alpha = 0;
+    if (!SGBelowiOS26()) return;
+    snapshot.hidden = YES;
     SGRRetireBarStandIn(snapshot);
 }
 

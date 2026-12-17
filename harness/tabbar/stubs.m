@@ -2,6 +2,8 @@
 // tab bar's composition (Navbar.x) and Mod Settings. Spotify's order of tabs stays as the mock has it.
 #import <UIKit/UIKit.h>
 #import "Shared/Fonts/Fonts.h"
+#import "Shared/Haptics/Haptics.h"
+#import "Shared/Player/SGLastTrack.h"
 
 SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
 
@@ -96,5 +98,10 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cach
 }
 void SGRPlayerShowLyricsOnOpen(void) {}
 void SGRPlayerShowQueue(UIView *from, BOOL fromBar) {}
-// Shared/Player/PlayerEvents.x, which TabBarMinimize.x listens to.
+// Shared/Player/PlayerEvents.x
 NSString *const SGPlayerTransitionNotification = @"spotifyglass.playerTransition";
+NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
+void SGPlayFeedback(SGFeedback feedback) {}
+void SGPrepareFeedback(SGFeedback feedback) {}
+SGShownTrack *SGShownTrackUpcoming(SPTPlayerTrack *track) { return nil; }
+void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *)) { done(nil); }

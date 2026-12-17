@@ -5,6 +5,9 @@
 #import <objc/runtime.h>
 #import "../harness-fail.h"
 #import "../harness-wait.h"
+#import "../reduce-motion-fixture.h"
+#import "Shared/Player/PlayerEvents.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "touch.h"
 #import "Core/SGGlass.h"
 #import "Core/SGUIMode.h"
@@ -1405,10 +1408,69 @@ static void settled(SGHarnessChrome *chrome, dispatch_block_t then) {
     }, then);
 }
 
+static void transitionEvent(NSUInteger generation, BOOL open, BOOL ended) {
+    NSString *name = ended ? SGPlayerTransitionEndedNotification : SGPlayerTransitionNotification;
+    [NSNotificationCenter.defaultCenter postNotificationName:name object:nil
+        userInfo:@{@"generation": @(generation), @"open": @(open)}];
+}
+
+static void checkPlayerRestore(SGHarnessChrome *chrome) {
+    UIWindow *window = chrome.view.window;
+    UITabBar *bar = systemBarIn(chrome.tabs.bar);
+    NSUInteger full = bar.items.count;
+    HARNESS_CHECK(full > 1);
+    harnessMotion = reduceMotion;
+    SGRSetTabBarMinimized(YES, YES);
+    [chrome.view layoutIfNeeded];
+    HARNESS_CHECK(SGRTabBarMinimized() && !hasSpring(chrome.npb.layer));
+    CGRect inlineCard = SGRNowPlayingCardFrameIn(window, NULL);
+    transitionEvent(1, YES, NO);
+    chrome.tabs.bar.hidden = YES;
+    SGRNowPlayingBarFollowTabBar();
+    HARNESS_CHECK(CGRectEqualToRect(inlineCard, SGRNowPlayingCardFrameIn(window, NULL)));
+    chrome.tabs.bar.hidden = NO;
+    transitionEvent(1, NO, YES);
+    HARNESS_CHECK(SGRTabBarMinimized() && CGRectEqualToRect(inlineCard, SGRNowPlayingCardFrameIn(window, NULL)));
+    transitionEvent(2, YES, NO);
+    transitionEvent(3, NO, NO);
+    transitionEvent(2, YES, YES);
+    transitionEvent(3, NO, YES);
+    HARNESS_CHECK(SGRTabBarMinimized() && CGRectEqualToRect(inlineCard, SGRNowPlayingCardFrameIn(window, NULL)));
+    transitionEvent(4, YES, NO);
+    [chrome.tabs setSelectedViewController:chrome.tabs.childViewControllers.firstObject];
+    transitionEvent(4, NO, YES);
+    HARNESS_CHECK(!SGRTabBarMinimized() && bar.items.count == full);
+    expectEdges(chrome, @"after a tab change during an opening");
+    SGRSetTabBarMinimized(YES, NO);
+    transitionEvent(5, YES, NO);
+    transitionEvent(5, YES, YES);
+    transitionEvent(6, NO, NO);
+    transitionEvent(6, NO, YES);
+    HARNESS_CHECK(!SGRTabBarMinimized() && bar.items.count == full);
+    SGRSetTabBarMinimized(YES, NO);
+    transitionEvent(7, YES, NO);
+    UIView *strip = [[_TtGC7SwiftUI14_UIHostingViewV19Jam_AttachmentsImpl13JamHatElement_ alloc]
+        initWithFrame:CGRectMake(0, 0, 250, 44)];
+    UIView *glass = nil;
+    [SGRNowPlayingCardSource(&glass) addSubview:strip];
+    transitionEvent(7, NO, YES);
+    HARNESS_CHECK(!SGRTabBarMinimized() && bar.items.count == full);
+    [strip removeFromSuperview];
+    harnessMotion = useHostMotion;
+    puts("PASS inline cancel, reverse, reduced motion, tab change, committed open and strip change");
+}
+
 static void runEdges(SGHarnessChrome *chrome) {
     expectEdges(chrome, @"at rest");
+    NSArray *args = SGHarnessTabArguments();
+    if ([args containsObject:@"none"] && ![args containsObject:@"regular"] && ![args containsObject:@"rtl"] &&
+        ![args containsObject:@"one"] && ![args containsObject:@"three"]) checkPlayerRestore(chrome);
+    NSUInteger tabs = systemBarIn(chrome.tabs.bar).items.count;
     SGRSetTabBarMinimized(YES, NO);
     [chrome.view layoutIfNeeded];
+    if (sgJam || [args containsObject:@"rtl"]) {
+        HARNESS_CHECK(!SGRTabBarMinimized() && systemBarIn(chrome.tabs.bar).items.count == tabs);
+    }
     expectEdges(chrome, @"minimized, cut");
     SGRSetTabBarMinimized(NO, NO);
     [chrome.view layoutIfNeeded];

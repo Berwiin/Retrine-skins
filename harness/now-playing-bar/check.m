@@ -156,6 +156,7 @@ static void shoot(UIView *view, CGRect rect, NSString *name) {
 }
 
 #include "capsule-check.inc"
+#include "interaction-check.inc"
 
 static void expect(NSString *name, UIView *page, NSString *title, NSString *artists) {
     placeText(page);
@@ -1116,6 +1117,8 @@ static void runDisabled(void) {
     checkMarqueeFonts();
     checkPagedMarquee(NO);
     checkPagedMarquee(YES);
+    checkBarTransitions();
+    checkSwipes();
     checkNextButton();
     checkConnectButton();
     checkArtworkShape();
