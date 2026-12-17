@@ -1387,6 +1387,21 @@ static NSString *stripInlineAttachments(NSString *text) {
     return clean;
 }
 
+static NSString *barTrackTitle(SPTPlayerTrack *track, NSString *title, SGRBarArtists mode, NSString *__strong *artists) {
+    id value = track.URI;
+    NSString *uri = [value isKindOfClass:NSURL.class] ? ((NSURL *)value).absoluteString : [value description];
+    NSString *trackID = [uri hasPrefix:@"spotify:track:"] ? [uri substringFromIndex:@"spotify:track:".length] : nil;
+    if (!trackID && ![uri hasPrefix:@"spotify:local:"]) return title;
+    NSString *artist = track.artistName, *translated = nil;
+    if (sg_showTitles) title = SGRShownTitle(trackID, title, artist, &translated);
+    if (mode == SGRBarArtistsMain && track == sg_knownState.track && artist.length &&
+        ([*artists isEqualToString:artist] || [*artists hasPrefix:[artist stringByAppendingString:@", "]]))
+        *artists = translated.length ? translated : artist;
+    else if (translated.length && ![translated isEqualToString:artist] && [*artists isEqualToString:artist])
+        *artists = translated;
+    return title;
+}
+
 static void placeText(UIView *page) {
     ensureBarActivityObserver();
     if (!barIsActiveForView(page)) {
@@ -1430,20 +1445,7 @@ static void placeText(UIView *page) {
     if (known) {
         title = known;
         artists = line.length > known.length ? [line substringFromIndex:known.length + kBullet.length] : shown;
-        if (track) {
-            id uri = track.URI;
-            NSString *text = [uri isKindOfClass:NSURL.class] ? ((NSURL *)uri).absoluteString : [uri description];
-            NSString *trackID = [text hasPrefix:@"spotify:track:"] ? [text substringFromIndex:@"spotify:track:".length] : nil;
-            if (trackID || [text hasPrefix:@"spotify:local:"]) {
-                NSString *artist = track.artistName, *translated = nil;
-                if (sg_showTitles) title = SGRShownTitle(trackID, known, artist, &translated);
-                if (mode == SGRBarArtistsMain && track == sg_knownState.track && artist.length &&
-                    ([artists isEqualToString:artist] || [artists hasPrefix:[artist stringByAppendingString:@", "]]))
-                    artists = translated.length ? translated : artist;
-                else if (translated.length && ![translated isEqualToString:artist] && [artists isEqualToString:artist])
-                    artists = translated;
-            }
-        }
+        if (track) title = barTrackTitle(track, known, mode, &artists);
     } else if (artists) {
         title = [line substringToIndex:line.length - artists.length - kBullet.length];
     } else {
@@ -1504,14 +1506,20 @@ UIView *SGRBarPreviewText(SPTPlayerTrack *track, UIScrollView *pager, CGFloat pa
         return [view isKindOfClass:SGRBarText.class] && CGRectContainsPoint([view convertRect:view.bounds toView:pager],
             CGPointMake(pageX + pager.bounds.size.width / 2, CGRectGetMidY(pager.bounds)));
     });
-    NSString *title = source.title.text ?: track.trackTitle;
+    NSString *title = track.trackTitle;
     if (!title.length) return nil;
+    SGRBarArtists mode = SGInt(SGRKeyBarArtists, SGRBarArtistsAll);
+    NSString *artist = track.artistName, *artists = artist;
+    title = barTrackTitle(track, title, mode, &artists);
+    if (mode == SGRBarArtistsNone) artists = @"";
+    else if ([source.title.text isEqual:title] && artist.length &&
+             [source.artists.text hasPrefix:[artist stringByAppendingString:@", "]]) artists = source.artists.text;
     SGRBarText *text = [SGRBarText new];
     text.titleFamily = source.titleFamily;
     text.artistsFamily = source.artistsFamily;
     [text applyFonts];
     text.title.text = title;
-    text.artists.text = source.artists.text ?: (SGInt(SGRKeyBarArtists, SGRBarArtistsAll) == SGRBarArtistsNone ? @"" : track.artistName);
+    text.artists.text = artists ?: @"";
     text.inRow = sg_inline != nil;
     text.artistInRow = SGHidden(SGRKeyBarInlineArtist);
     return text;
