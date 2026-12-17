@@ -184,7 +184,7 @@ static NSString *artistReleaseKey(NSString *title) {
     return plain(key);
 }
 
-NSDictionary *SGMotionArtistMatch(NSArray *records, NSString *artist, NSArray<NSString *> *titles) {
+static NSDictionary *artistMatch(NSArray *records, NSString *artist, NSArray<NSString *> *titles, NSDictionary *songsByID) {
     NSMutableSet *evidence = [NSMutableSet set];
     for (NSString *title in titles) {
         NSString *key = artistReleaseKey(title);
@@ -195,24 +195,26 @@ NSDictionary *SGMotionArtistMatch(NSArray *records, NSString *artist, NSArray<NS
     for (id record in records) {
         id name = dig(record, @"attributes/name");
         if (![name isKindOfClass:NSString.class] || ![artistNameKey(name) isEqual:artistNameKey(artist)]) continue;
-        id albums = dig(record, @"relationships/albums/data");
-        if (![albums isKindOfClass:NSArray.class]) continue;
+        id items = songsByID ? songsByID[dig(record, @"id")] : dig(record, @"relationships/albums/data");
+        if (![items isKindOfClass:NSArray.class]) continue;
         NSMutableSet *overlap = [NSMutableSet set];
-        for (id album in albums) {
-            NSString *key = artistReleaseKey(dig(album, @"attributes/name"));
-            if ([evidence containsObject:key]) [overlap addObject:key];
-        }
         NSMutableArray *sample = [NSMutableArray array];
-        for (id album in albums) {
-            id title = dig(album, @"attributes/name");
+        for (id item in items) {
+            id title = dig(item, @"attributes/name");
+            NSString *key = artistReleaseKey(title);
+            if ([evidence containsObject:key]) [overlap addObject:key];
             if ([title isKindOfClass:NSString.class] && sample.count < 4) [sample addObject:title];
         }
-        SGLog(@"catalog artist %@: candidate id=%@ name=%@ releases=%lu overlap=%lu first=%@",
-            artist, dig(record, @"id"), name, (unsigned long)[albums count], (unsigned long)overlap.count,
+        SGLog(@"catalog artist %@: candidate id=%@ name=%@ %@=%lu overlap=%lu first=%@",
+            artist, dig(record, @"id"), name, songsByID ? @"top-songs" : @"releases", (unsigned long)[items count], (unsigned long)overlap.count,
             [sample componentsJoinedByString:@" | "]);
         if (overlap.count < 2) continue;
         if (match) return nil;
         match = record;
     }
     return match;
+}
+
+NSDictionary *SGMotionArtistMatch(NSArray *records, NSString *artist, NSArray<NSString *> *titles) {
+    return artistMatch(records, artist, titles, nil);
 }

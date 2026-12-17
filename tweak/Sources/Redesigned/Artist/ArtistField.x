@@ -38,7 +38,11 @@ UIColor *SGRArtistFieldColor(UIView *view) {
 }
 
 void SGRArtistSetArtwork(UIView *view, UIImage *image) {
-    if (image) [SGRPageFieldOn(view, &kFieldKey) setArtwork:image identity:nil animated:YES];
+    UIView *page = SGRArtistPageOf(view);
+    if (!page) return;
+    SGRArtworkField *field = SGRPageFieldOn(page, &kFieldKey) ?: SGRPageFieldIn(page, &kFieldKey, @"artist");
+    if (image) [field setArtwork:image identity:nil animated:YES];
+    else [field clearArtwork];
 }
 
 // The colour the picture-aware photo picked (ArtistHeader.x), in place of the palette's; nil gives the palette's back.

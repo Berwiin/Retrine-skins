@@ -92,9 +92,17 @@ BOOL SGRObserveImage(UIImageView *view, void (^changed)(UIImageView *view)) {
 
 // Apple Music's artist artwork: the request's completion, answered by the harness.
 static void (^appleDone)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome);
+extern void (^ArtistPosterReply)(UIImage *);
+static BOOL requestedPhoto, requestedMotion;
 void SGMotionArtistArtwork(NSString *name, NSArray *titles, CGFloat pixels, BOOL photo, BOOL motion,
                           void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
     appleDone = done;
+    requestedPhoto = photo;
+    requestedMotion = motion;
+}
+void SGMotionArtistTrackArtwork(NSString *name, NSArray *tracks, CGFloat pixels, BOOL photo, BOOL motion,
+                               void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
+    HARNESS_FAIL(@"dated photo fixture rows were treated as popular tracks");
 }
 
 #import "../harness-wait.h"
@@ -820,9 +828,10 @@ int main(int argc, char *argv[]) {
             NSLog(@"[harness] PASS stale completion: the replaced photo's read and colour never reached the page");
             return 0;
         }
-        if ([mode isEqualToString:@"source"]) {
+        if ([mode isEqualToString:@"source"] || [mode isEqualToString:@"motion"]) {
             UIImage *spotify = noFacePhoto(), *apple = largeFacePhoto();
-            UIColor *appleColour = SGRPhotoPageColor(readingOf(apple), paletteColour(apple));
+            BOOL motionOnly = [mode isEqualToString:@"motion"];
+            UIColor *appleColour = motionOnly ? nil : SGRPhotoPageColor(readingOf(apple), paletteColour(apple));
             NSUInteger passes = visionPasses;
             NSMutableArray<UIColor *> *shown = [NSMutableArray array];
             [NSNotificationCenter.defaultCenter addObserverForName:SGRFieldColorDidChangeNotification object:nil queue:nil
@@ -846,6 +855,25 @@ int main(int argc, char *argv[]) {
             }
             [p.hero updateAppleArtwork:header name:@"Fixture Artist"];
             if (!appleDone) HARNESS_FAIL(@"source: Apple Music's photo was never asked for");
+            if (motionOnly) {
+                HARNESS_CHECK(requestedMotion && !requestedPhoto);
+                UIImage *frame = darkPhoto();
+                UIColor *movieColor = paletteColour(frame);
+                appleDone(nil, [NSURL fileURLWithPath:@"/fixture/motion.mp4"], SGMotionArtistArtworkFinished);
+                SGRHeaderClip *clip = [p.hero valueForKeyPath:@"motion.clip"];
+                [clip showOpeningFrame:frame];
+                HARNESS_CHECK(ArtistPosterReply);
+                ArtistPosterReply(frame);
+                HARNESS_AWAIT(fieldOf(p).paletteColor && sameColour(fieldOf(p).fieldColor, movieColor));
+                HARNESS_CHECK(sameColour([p.hero valueForKey:@"fieldColor"], movieColor));
+                HARNESS_CHECK(pictureOf(p).image == spotify && !visionPasses);
+                more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-next";
+                [p.hero updateAppleArtwork:header name:@"Next Artist"];
+                UIColor *base = paletteColour(spotify);
+                HARNESS_AWAIT(fieldOf(p).paletteColor && sameColour(fieldOf(p).fieldColor, base));
+                NSLog(@"[harness] PASS motion only: late frame colors the page without adaptive reads, then resets");
+                return 0;
+            }
             // Apple Music's photo lands, and before its read is in the page is another artist's: back to Spotify's photo.
             appleDone(apple, nil, SGMotionArtistArtworkFinished);
             HARNESS_CHECK(pictureOf(p).image == apple);
@@ -860,6 +888,27 @@ int main(int argc, char *argv[]) {
             // Spotify's photo read once though shown twice; Apple's read before the harness asked (its own read).
             if (visionPasses != passes + 1) HARNESS_FAIL(@"source: %lu Vision passes for Spotify's photo shown twice", (unsigned long)(visionPasses - passes));
             NSLog(@"[harness] PASS source change: Apple Music's photo replaced mid read by Spotify's; only Spotify's reached the page");
+            HARNESS_CHECK(requestedPhoto && requestedMotion);
+            appleDone(apple, nil, SGMotionArtistArtworkPartial);
+            HARNESS_AWAIT(settled(p));
+            checkColour(p, apple, @"static hero");
+            HARNESS_CHECK(sameColour([p.hero valueForKey:@"fieldColor"], appleColour));
+            UIImage *poster = darkPhoto();
+            appleDone(apple, [NSURL fileURLWithPath:@"/fixture/hero.mp4"], SGMotionArtistArtworkFinished);
+            HARNESS_CHECK(ArtistPosterReply);
+            ArtistPosterReply(poster);
+            checkColour(p, apple, @"video pending");
+            SGRHeaderClip *clip = [p.hero valueForKeyPath:@"motion.clip"];
+            [clip showOpeningFrame:poster];
+            HARNESS_AWAIT(settled(p));
+            checkColour(p, poster, @"video hero");
+            HARNESS_CHECK(sameColour([p.hero valueForKey:@"fieldColor"], fieldOf(p).fieldColor));
+            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-third";
+            [p.hero updateAppleArtwork:header name:@"Next Artist"];
+            ArtistPosterReply(poster);
+            HARNESS_AWAIT(settled(p));
+            checkColour(p, spotify, @"video reset");
+            NSLog(@"[harness] PASS static hero, visible motion poster, veil color and navigation reset");
             return 0;
         }
 #endif

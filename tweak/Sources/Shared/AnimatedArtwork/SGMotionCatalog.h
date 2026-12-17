@@ -34,5 +34,8 @@ typedef NS_ENUM(NSUInteger, SGMotionArtistArtworkOutcome) {
 // The terminal callback always includes all available assets.
 void SGMotionArtistArtwork(NSString *artist, NSArray<NSString *> *titles, CGFloat pixels,
                           BOOL photo, BOOL motion, void (^done)(UIImage *photo, NSURL *file, SGMotionArtistArtworkOutcome outcome));
+// Popular tracks must match two distinct songs in just one namesake's top songs.
+void SGMotionArtistTrackArtwork(NSString *artist, NSArray<NSString *> *tracks, CGFloat pixels,
+                               BOOL photo, BOOL motion, void (^done)(UIImage *photo, NSURL *file, SGMotionArtistArtworkOutcome outcome));
 // New release rows may re-evaluate a NeedsEvidence result. Metadata failures are
 // not cached: a new page can retry them. Finished includes failed asset attempts.

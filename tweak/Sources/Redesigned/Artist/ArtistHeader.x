@@ -289,6 +289,8 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     [_stage addSubview:_picture];
     _request = [SGRArtistArtworkRequest new];
     _motion = [[SGRArtistMotionView alloc] initWithFrame:_stage.bounds];
+    __weak SGRArtistHero *weakSelf = self;
+    _motion.posterChanged = ^{ [weakSelf sgr_updateArtworkColor]; };
     [_stage addSubview:_motion];
     if (SGRHeroScrollVeilOn()) {
         _veil = [[SGRHeroVeil alloc] initWithHero:self];
@@ -313,7 +315,12 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
 }
 
 - (void)sgr_fieldColorDidChange {
-    if (self.superview) self.fieldColor = SGRArtistFieldColor(self);
+    if (!self.superview) return;
+    UIColor *color = SGRArtistFieldColor(self);
+    if ([_fieldColor isEqual:color]) return;
+    self.fieldColor = color;
+    SGRArtistHeaderReference *reference = objc_getAssociatedObject(SGRArtistPageOf(self), &kPageHeaderKey);
+    [reference.header setNeedsLayout];
 }
 
 - (void)setFieldColor:(UIColor *)color {
@@ -388,10 +395,14 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     }
 }
 
-// The photo shown, the page's field taking its colour from it, and read while the photo is picture-aware.
 - (void)sgr_showPhoto:(UIImage *)image {
     _picture.image = image;
-    if (image) SGRArtistSetArtwork(self, image);
+    [self sgr_updateArtworkColor];
+}
+
+- (void)sgr_updateArtworkColor {
+    UIImage *image = _motion.visiblePoster ?: _picture.image;
+    SGRArtistSetArtwork(self, image);
     if (_adaptive) [self sgr_readPhoto:image];
 }
 
@@ -405,7 +416,7 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     __weak SGRArtistHero *weakSelf = self;
     SGRPhotoRead(image, ^(SGRPhotoReading *read) {
         SGRArtistHero *hero = weakSelf;
-        if (!hero || hero->_picture.image != image) return;
+        if (!hero || hero->_photoImage != image) return;
         hero->_photoReading = read;
         [hero sgr_showPhotoColor];
     });
@@ -429,8 +440,8 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     if (![_artistIdentity isEqual:identity]) {
         _artistIdentity = [identity copy];
         _applePhoto = nil;
-        [_motion showFile:nil];
         [self sgr_showPhoto:_artwork.image];
+        [_motion showFile:nil];
     }
     static NSMutableSet<NSString *> *logged;
     NSString *gateKey = [NSString stringWithFormat:@"%@-%@", name, identity ?: @"missing-identity"];
@@ -448,11 +459,12 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
         [hero->_motion showFile:file];
     };
     [_request applyPendingResultForIdentity:identity apply:apply];
-    if (![_request needsReleaseEvidenceForIdentity:identity]) return;
+    if (![_request needsEvidenceForIdentity:identity]) return;
     UIView *page = SGRArtistPageOf(header);
-    NSArray<NSString *> *titles = SGRArtistReleaseTitles(page);
+    NSMutableArray *titles = [NSMutableArray array], *tracks = [NSMutableArray array];
+    SGRArtistCollectTitles(page, titles, tracks);
     __weak UIView *weakHeader = header, *weakPage = page;
-    [_request updateIdentity:identity name:name titles:titles photo:photo
+    [_request updateIdentity:identity name:name titles:titles tracks:tracks photo:photo
         motion:motion currentIdentity:^NSString *{
             if (!weakHeader || SGRArtistPageOf(weakHeader) != weakPage) return nil;
             NSString *live = SGRFindByIdentifier(weakHeader, @"Components.UI.ContextMenuButton*", &kMoreKey).accessibilityIdentifier;
@@ -769,7 +781,8 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
     if (!header) return;
     UIView *container = containerOf(header);
     UIView *title = SGRFindByIdentifier(header, @"Encore.AdaptiveTitle", &kTitleKey);
-    [(SGRArtistHero *)objc_getAssociatedObject(container, &kHeroKey) updateAppleArtwork:header name:SGRFirstLabelText(title)];
+    NSString *name = SGRFirstLabelText(title) ?: SGRFirstLabelText(keepBar(header));
+    [(SGRArtistHero *)objc_getAssociatedObject(container, &kHeroKey) updateAppleArtwork:header name:name];
 }
 %end
 

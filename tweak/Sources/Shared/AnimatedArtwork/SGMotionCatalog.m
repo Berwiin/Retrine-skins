@@ -352,10 +352,6 @@ static void searchInStorefront(NSString *storefront, NSString *type, NSString *t
     askCatalog(address, [NSString stringWithFormat:@"results/%@/data", type], renew, done);
 }
 
-static void search(NSString *type, NSString *term, NSString *extend, BOOL renew, void (^done)(NSArray *found, BOOL answered)) {
-    searchInStorefront(@"us", type, term, extend, renew, done);
-}
-
 // Runs `look` once per key and launch. `look` calls `answer` exactly once; `keep` is NO for a failure
 // worth asking again.
 static void lookUpWithStatus(NSString *key, void (^done)(id value, BOOL definitive), void (^look)(void (^answer)(id value, BOOL keep))) {

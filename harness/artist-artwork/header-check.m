@@ -52,6 +52,12 @@ void SGMotionArtistArtwork(NSString *name, NSArray *titles, CGFloat pixels, BOOL
     [pending addObject:[done copy]];
     [requestedTitles addObject:[titles copy]];
 }
+void SGMotionArtistTrackArtwork(NSString *name, NSArray *tracks, CGFloat pixels, BOOL photo, BOOL motion,
+                               void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
+    CHECK(([tracks containsObject:@"Billie Jean"] && [tracks containsObject:@"Beat It"]));
+    [pending addObject:[done copy]];
+    [requestedTitles addObject:[tracks copy]];
+}
 @interface HeaderMotionBoundary : NSObject
 @property (nonatomic, strong) NSURL *file;
 - (void)showFile:(NSURL *)file;
@@ -84,7 +90,7 @@ void SGMotionArtistArtwork(NSString *name, NSArray *titles, CGFloat pixels, BOOL
 - (void)sgr_showPhoto:(UIImage *)image { _picture.image = image; }
 @end
 
-static void release(UIView *page, NSString *title) {
+static void row(UIView *page, NSString *title, NSString *plays) {
     UIView *row = [UIView new];
     row.accessibilityIdentifier = @"Components.UI.RetrievalRowElementUI_Loaded";
     [page addSubview:row];
@@ -92,7 +98,12 @@ static void release(UIView *page, NSString *title) {
     name.accessibilityIdentifier = @"EncoreConsumerMobile.View.Granular.Title";
     name.text = title;
     subtitle.accessibilityIdentifier = @"RetrievalRowElementUI.Subtitle.Label";
-    subtitle.text = @"앨범 • 2020";
+    subtitle.text = plays ?: @"앨범 • 2020";
+    if (plays) {
+        UIView *indicator = [UIView new];
+        indicator.accessibilityIdentifier = @"Components.UI.PlayIndicator";
+        [row addSubview:indicator];
+    }
     [row addSubview:name];
     [row addSubview:subtitle];
 }
@@ -114,26 +125,31 @@ int main(void) {
         hero->_artwork = [UIImageView new];
         hero->_artwork.image = picture(UIColor.greenColor);
         hero->_motion = [HeaderMotionBoundary new];
-        release(page, @"After Hours");
-        [hero updateAppleArtwork:header name:@"The Weeknd"];
+        UIView *popular = [UIView new];
+        [page addSubview:popular];
+        row(popular, @"Billie Jean", @"3,433,745,138");
+        [hero updateAppleArtwork:header name:@"Michael Jackson"];
         CHECK(scanVisits > 0 && pending.count == 0);
-        release(page, @"Starboy");
-        [hero updateAppleArtwork:header name:@"The Weeknd"];
+        row(popular, @"Beat It", @"1,000,000");
+        [hero updateAppleArtwork:header name:@"Michael Jackson"];
         CHECK(pending.count == 1);
         scanVisits = 0;
         UIImage *apple = picture(UIColor.redColor);
         NSURL *clip = [NSURL fileURLWithPath:@"/fixture/header.mp4"];
         more.accessibilityIdentifier = @"Components.UI.ContextMenuButton";
-        [hero updateAppleArtwork:header name:@"The Weeknd"];
+        [hero updateAppleArtwork:header name:@"Michael Jackson"];
         ((void (^)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome))pending[0])(apple, clip, SGMotionArtistArtworkFinished);
         CHECK(hero->_picture.image == hero->_artwork.image && hero->_motion.file == nil);
         more.accessibilityIdentifier = identity;
-        [hero updateAppleArtwork:header name:@"The Weeknd"];
+        [hero updateAppleArtwork:header name:@"Michael Jackson"];
         CHECK(hero->_picture.image == apple && [hero->_motion.file isEqual:clip]);
-        for (NSUInteger layout = 0; layout < 100; layout++) [hero updateAppleArtwork:header name:@"The Weeknd"];
+        for (NSUInteger layout = 0; layout < 100; layout++) [hero updateAppleArtwork:header name:@"Michael Jackson"];
         CHECK(scanVisits == 0 && pending.count == 1);
 
         photoOn = motionOn = NO;
+        [popular removeFromSuperview];
+        row(page, @"After Hours", nil);
+        row(page, @"Starboy", nil);
         more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-second";
         for (NSUInteger layout = 0; layout < 100; layout++) [hero updateAppleArtwork:header name:@"Another Artist"];
         CHECK(scanVisits == 0 && pending.count == 1);
@@ -141,7 +157,7 @@ int main(void) {
         [hero updateAppleArtwork:header name:@"Another Artist"];
         CHECK(scanVisits > 0 && pending.count == 2);
         CHECK(hero->_picture.image == hero->_artwork.image && hero->_motion.file == nil);
-        release(page, @"Dawn FM");
+        row(page, @"Dawn FM", nil);
         [hero updateAppleArtwork:header name:@"Another Artist"];
         CHECK(pending.count == 2); // evidence collected without a parallel request
         ((void (^)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome))pending[1])(nil, nil, SGMotionArtistArtworkNeedsEvidence);
@@ -161,7 +177,7 @@ int main(void) {
         [hero updateAppleArtwork:header name:@"Fourth Artist"];
         CHECK(hero->_picture.image == hero->_artwork.image && hero->_motion.file == nil);
         CHECK(pending.count == 5); // retained third-artist art must not land on the fourth page
-        puts("artist header: result during missing identity delivered on restore without a new request or scan");
+        puts("artist header: zero release rows, two Popular tracks; result delivered on identity restore without another scan");
         puts("artist header: rows collected in flight trigger NeedsEvidence retry without another layout; off and finished do zero release traversal");
     }
     return 0;
