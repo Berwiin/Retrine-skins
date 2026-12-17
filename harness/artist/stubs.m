@@ -28,4 +28,5 @@ BOOL SGOpenSpotifyURI(NSURL *uri) { artistHarnessRoute = uri; return YES; }
 void SGAlbumQueueMarkSource(UIView *view) {}
 // Album/AlbumField.x: the page is in no navigation controller here.
 void SGRClearPageNavigationBar(UIView *view) {}
+UIView *SGRPlaylistPageOf(UIView *view) { return nil; }
 BOOL SGMotionAppleMusicOn(void) { return YES; }

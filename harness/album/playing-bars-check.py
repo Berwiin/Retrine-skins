@@ -49,6 +49,13 @@ def main():
                 if page != "artist":
                     run("python3", "harness/sim-launch.py", "--timeout", "60", device,
                         f"com.vojta.{page}harness", "verify-ink")
+                if page == "playlist":
+                    run("python3", "harness/sim-launch.py", "--timeout", "60", device,
+                        "com.vojta.playlistharness", "liked", "check-clip")
+                    for direction in ((), ("rtl",)):
+                        run("python3", "harness/sim-launch.py", "--timeout", "60", device,
+                            "com.vojta.playlistharness", "verify-detail", "other", *direction,
+                            "-spotifyglass.redesign.playlist.fullCover", "YES")
                 cases = [()] if page != "album" else [
                     ("ordinal-layout",), ("ordinal-layout", "rtl"),
                     ("ordinal-layout", "bars-batch", "-spotifyglass.redesign.album.trackNumbers", "YES"),

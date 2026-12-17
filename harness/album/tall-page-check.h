@@ -1,4 +1,5 @@
 #import "Redesigned/Kit/SGRStretchHero.h"
+#import "detail-transition.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 #import "Core/SGPrefs.h"
 #import <objc/runtime.h>
@@ -20,6 +21,12 @@
 @end
 @implementation FixtureShowController
 - (NSURL *)spt_pageURI { return [NSURL URLWithString:@"spotify:show:1234567890"]; }
+@end
+
+@interface FixtureAlbumController : UIViewController
+@end
+@implementation FixtureAlbumController
+- (NSURL *)spt_pageURI { return [NSURL URLWithString:fixtureURI]; }
 @end
 
 static UIImage *bottomBandedStaticCover(void) {
@@ -415,6 +422,9 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
 
     if (window) {
         AlbumPageFixture f = makeAlbumPageFixture(bottomBandedStaticCover());
+        __attribute__((objc_precise_lifetime)) FixtureAlbumController *owner = [FixtureAlbumController new];
+        owner.view = f.page;
+        f.page.traitOverrides.displayScale = 3;
         [window addSubview:f.page];
         layoutAlbumFixture(f); layoutAlbumFixture(f);
         SGRHeaderInfo *info = nil;
@@ -450,6 +460,8 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
                       play.frame.origin.y == basePlay && f.firstRow.frame.origin.y == baseRow);
 
         // 3. Controls hit-testing and scroll (+200 -> 0) stay responsive and restore cleanly.
+        HARNESS_CHECK(info.compactTitle);
+        checkDetailTransition(f.page, info, nil, ^(CGFloat d) { f.scroll.contentOffset = CGPointMake(0, d); });
         CGPoint playInPage = [f.page convertPoint:CGPointMake(CGRectGetMidX(play.bounds), CGRectGetMidY(play.bounds)) fromView:play];
         UIView *hitAtRest = [f.page hitTest:playInPage withEvent:nil];
         HARNESS_CHECK(hitAtRest && [hitAtRest isDescendantOfView:play]);
@@ -732,6 +744,10 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         __attribute__((objc_precise_lifetime)) FixtureShowController *showOwner = [FixtureShowController new];
         showOwner.view = show.page;
         layoutAlbumFixture(show); layoutAlbumFixture(show);
+        SGRHeaderInfo *showInfo = nil;
+        SGRStretchHero *showHero = nil;
+        findHeaderOverlays(show.header, &showInfo, &showHero);
+        HARNESS_CHECK(showInfo.showActions && !showInfo.compactTitle);
         HARNESS_CHECK(fabs(show.header.bounds.size.height - 474) <= 0.5 && fabs(show.firstRow.frame.origin.y - 504) <= 0.5);
     }
 

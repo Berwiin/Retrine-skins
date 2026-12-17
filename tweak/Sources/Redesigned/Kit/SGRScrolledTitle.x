@@ -96,11 +96,9 @@ static void applyTitle(UIView *title) {
         }
         return;
     }
-    if (!sg_showTitles && isContentPage(navigation.topViewController)) concealTitle(title);
-    else {
-        restoreTitle(title);
-        if (!SGBelowiOS26()) SGRLayoutNavigationTitle(navigation, title);
-    }
+    BOOL owned = !SGBelowiOS26() && SGRLayoutNavigationTitle(navigation, title);
+    if (owned || (!sg_showTitles && isContentPage(navigation.topViewController))) concealTitle(title);
+    else restoreTitle(title);
 }
 
 %hook _UINavigationBarTitleControl
@@ -128,6 +126,7 @@ static void applyTitle(UIView *title) {
             BOOL shown = SGEnabled(SGRKeyPageTitleWhenScrolled);
             if (shown == sg_showTitles) return;
             sg_showTitles = shown;
+            SGRRefreshPinnedTitles();
             for (UIView *title in sg_titles) {
                 applyTitle(title);
                 [title setNeedsLayout];

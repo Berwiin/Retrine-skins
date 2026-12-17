@@ -53,6 +53,15 @@ static void verifyUnoccludedMidScroll(UIView *stack, UIView *container, UIView *
                      label, collapseY, NSStringFromCGRect(heroInStack), NSStringFromCGRect(subjectInStack));
 }
 
+static void verifyArtistTitleHandoff(SGRHeaderInfo *info, UIView *subject, BOOL collapsed) {
+    UILabel *title = [info valueForKey:@"title"];
+    UILabel *compact = info.compactTitle;
+    HARNESS_CHECK(info.alpha == 1 && compact.window && [compact.text isEqual:title.text]);
+    HARNESS_CHECK(subject.alpha == (collapsed ? 0 : 1) && compact.alpha == (collapsed ? 1 : 0));
+    if (subject != title) HARNESS_CHECK(title.alpha == 0);
+    HARNESS_CHECK(!CGRectIsEmpty(SGRVisibleRectInWindow(collapsed ? compact : subject)));
+}
+
 static void verifyLogoHero(UIView *header, SGRHeaderInfo *info, UIScrollView *scroll) {
     UIView *container = logoContainerOf(header);
     UIView *element = header.superview;
@@ -116,12 +125,14 @@ static void verifyLogoHero(UIView *header, SGRHeaderInfo *info, UIScrollView *sc
         }
         scroll.contentOffset = CGPointMake(0, nativeH - 100);
         place(width, nativeH, nativeH - 100);
-        HARNESS_CHECK(CGAffineTransformIsIdentity(tabs.transform) && fabs(CGRectGetMinY(tabs.frame) - nativeH) < 0.5 && info.alpha == 0);
+        HARNESS_CHECK(CGAffineTransformIsIdentity(tabs.transform) && fabs(CGRectGetMinY(tabs.frame) - nativeH) < 0.5);
+        verifyArtistTitleHandoff(info, titleLabel, YES);
         scroll.contentOffset = CGPointZero;
         place(width, nativeH, 0);
         [info layoutIfNeeded];
         HARNESS_CHECK(CGRectEqualToRect(hero.frame, restHero) && CGRectEqualToRect(info.frame, restInfo) &&
-                      CGRectEqualToRect(tabs.frame, restTabs) && fabs(tabs.transform.ty - expectedExtra) < 0.5 && info.alpha == 1);
+                      CGRectEqualToRect(tabs.frame, restTabs) && fabs(tabs.transform.ty - expectedExtra) < 0.5);
+        verifyArtistTitleHandoff(info, titleLabel, NO);
     }
 
     // Pull past the top stretches the hero without altering its resting height.
@@ -382,14 +393,16 @@ static void verifyLogos(MockArtistPageController *root, UIView *header, UIScroll
     element.frame = CGRectMake(0, 332, rest.size.width, 100);
     header.frame = element.bounds;
     [header setNeedsLayout]; [header layoutIfNeeded];
-    HARNESS_CHECK(CGAffineTransformIsIdentity(tabs.transform) && fabs(CGRectGetMinY(tabs.frame) - 432) < 0.5 && info.alpha == 0);
+    HARNESS_CHECK(CGAffineTransformIsIdentity(tabs.transform) && fabs(CGRectGetMinY(tabs.frame) - 432) < 0.5);
+    verifyArtistTitleHandoff(info, picture, YES);
     scroll.contentOffset = CGPointZero;
     element.frame = container.bounds;
     header.frame = element.bounds;
     [header setNeedsLayout]; [header layoutIfNeeded];
     [info layoutIfNeeded];
     HARNESS_CHECK(CGRectEqualToRect(hero.frame, logoRestHero) && CGRectEqualToRect(info.frame, logoRestInfo) &&
-                  CGRectEqualToRect(tabs.frame, logoRestTabs) && fabs(tabs.transform.ty - tallShift) < 0.5 && info.alpha == 1);
+                  CGRectEqualToRect(tabs.frame, logoRestTabs) && fabs(tabs.transform.ty - tallShift) < 0.5);
+    verifyArtistTitleHandoff(info, picture, NO);
 
     container.frame = CGRectMake(rest.origin.x, rest.origin.y, rest.size.width, 432 - 60);
     element.frame = container.bounds;

@@ -47,8 +47,7 @@ static const CGFloat kMinHero = 120;
 static const CGFloat kTopOverscanMax = 36;
 // On wide/landscape windows, cap artwork height to a share of the page so name, actions and list stay reachable.
 static const CGFloat kMaxHeroPageShare = 0.60;
-// The collapsed ImageHeaderView, Spotify's navigation bar; the text fades out over the last kFade before it.
-static const CGFloat kBar = 100, kFade = 150;
+static const CGFloat kBar = 100;
 
 static char kInfoKey, kHeroKey, kContainerHeightKey, kRowWatchedKey, kSizeKey, kTabsShiftKey, kHeaderShiftKey;
 static char kTitleKey, kMetaKey, kShuffleKey, kPlayKey, kFollowKey, kArtworkKey, kBarKey, kMoreKey, kMoreButtonKey;
@@ -265,6 +264,7 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
 {
     __weak UIImageView *_artwork;
     UIView *_stage;
+    CAGradientLayer *_titleShade;
     UIImage *_applePhoto;
     NSString *_artistIdentity;
     SGRArtistArtworkRequest *_request;
@@ -283,6 +283,9 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
 
     _stage = [[UIView alloc] initWithFrame:self.restBounds];
     [self.content addSubview:_stage];
+    _titleShade = [CAGradientLayer layer];
+    _titleShade.zPosition = 2;
+    [self.content.layer addSublayer:_titleShade];
     _picture = [[UIImageView alloc] initWithFrame:_stage.bounds];
     _picture.contentMode = UIViewContentModeScaleAspectFill;
     _picture.clipsToBounds = YES;
@@ -362,6 +365,10 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     [CATransaction setDisableActions:YES];
     [_veil artWillLayOut];
     _stage.frame = bounds;
+    // A height-fitted square has only its lower quarter behind the name; keep detail in that band.
+    static const CGFloat fittedShade = 0.32;
+    SGRHeroTitleScrim(_titleShade, media, SGRHeaderInfoTitleRise, UIColor.blackColor,
+                      _fitHeight ? fittedShade : SGRHeroTitleShade);
     _picture.frame = media;
     _motion.frame = media;
     [_veil artDidLayOut];
@@ -644,11 +651,8 @@ static void applyHeader(UIView *header, BOOL full) {
         applyContent(header, container, info, name, listeners, fieldColor);
     }
 
-    // Collapsing, the text would pass over Spotify's bar with the name in it: it goes over the last kFade of
-    // the collapse, from the header's own height, which this pass runs on every step of. More stays: it is
-    // outside the header and has nothing to pass over.
-    CGFloat alpha = MAX(0, MIN(1, (header.bounds.size.height - kBar) / kFade));
-    if (fabs(info.alpha - alpha) > 0.01 || ((alpha == 0 || alpha == 1) && info.alpha != alpha)) info.alpha = alpha;
+    SGRLayoutCompactTitle(page, info, name, bar);
+    info.alpha = info.compactTitle ? 1 : SGRHeroVeilRamp((size.height - kBar) / SGRGlassCircleSize);
 
     // HeaderContainer keeps its native full height while ElementView/ImageHeaderView collapses toward kBar.
     // Only content below the dissolve needs additional space before the tabs.
@@ -689,8 +693,8 @@ static void applyHeader(UIView *header, BOOL full) {
     SGRArtistHero *hero = objc_getAssociatedObject(container, &kHeroKey);
     // The container scrolls with the page's scroll view, the hero and the info with it.
     SGRHeroVeil *veil = hero.veil;
+    [info clipUnderTopBarFollowing:list onPage:page];
     if (veil) {
-        [info clipUnderTopBarFollowing:list];
         [veil followScroll:list];
         [veil update];
     }
@@ -750,6 +754,7 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
     share.hidden = !named;
     BOOL rtl = page.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     share.frame = CGRectOffset(pinned.frame, (rtl ? 1 : -1) * (pinned.bounds.size.width + SGRGrid), 0);
+    SGRSetPinnedShare(page, share);
     if (!share.hidden) SGRGlassInside(share, &glassKey, pinned.bounds.size.width);
 
     // The buttons arrive after the header has laid out, in a row that keeps its size and so lays nothing out

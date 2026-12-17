@@ -12,6 +12,7 @@
 #import "../shared/bars-player.h"
 #import "../album/motion-visibility.h"
 #import "../album/hero-veil-check.h"
+#import "../album/detail-transition.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Artist/Artist.h"
 #import "Core/SGDataRoot.h"
@@ -425,6 +426,89 @@ static UIView *filledWith(UIView *root, UIColor *color) {
 
 #import "sections-check.h"
 
+static void checkArtistNavigation(UIViewController *host, BOOL rtl) {
+    UIViewController *artist = [UIViewController new];
+    NSString *name = @"Taylor Swift";
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:artist];
+    nav.traitOverrides.displayScale = 3;
+    UISemanticContentAttribute direction = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+    artist.view.semanticContentAttribute = nav.navigationBar.semanticContentAttribute = direction;
+    artist.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Return" style:UIBarButtonItemStylePlain target:nil action:nil];
+    [host addChildViewController:nav];
+    nav.view.frame = host.view.bounds;
+    [host.view addSubview:nav.view];
+    [nav didMoveToParentViewController:host];
+    [nav.view layoutIfNeeded];
+    UIView *page = artist.view;
+    static char moreKey;
+    UIButton *source = [UIButton new];
+    SGRMirrorButton *more = SGRPinnedMore(page, &moreKey, source);
+    UIButton *share = [UIButton new];
+    share.frame = CGRectOffset(more.frame, rtl ? 52 : -52, 0);
+    [page addSubview:share];
+    SGRSetPinnedShare(page, share);
+    UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:page.bounds];
+    scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [page insertSubview:scroll atIndex:0];
+    SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, page.bounds.size.width, 480)];
+    [scroll addSubview:info];
+    [info showTitle:name creator:nil length:nil about:nil];
+    [info layoutIfNeeded];
+    UIView *bar = box(page, MockHeaderForegroundView.class, CGRectMake(0, 0, 390, 128), nil);
+    UIView *wrapper = box(bar, UIView.class, CGRectMake(80, -64, 230, 64), nil);
+    UILabel *local = label(wrapper, wrapper.bounds, name, 17, UIColor.whiteColor, nil);
+    SGRLayoutCompactTitle(page, info, name, bar);
+    [info clipUnderTopBarFollowing:scroll onPage:page];
+    UILabel *compact = info.compactTitle;
+    UILabel *hero = [info valueForKey:@"title"];
+    HARNESS_CHECK(compact.superview == page && compact.alpha == 0 && local.alpha == 0);
+    CGFloat distance = [hero convertPoint:CGPointZero toView:page].y - CGRectGetMaxY(compact.frame);
+    scroll.contentOffset = CGPointMake(0, distance - 22);
+    HARNESS_CHECK(fabs(hero.alpha - 0.5) < 0.001 && fabs(compact.alpha - 0.5) < 0.001 && local.alpha == 0);
+    HARNESS_CHECK(fabs(CGRectGetMidX(compact.frame) - CGRectGetMidX(page.bounds)) < 0.5);
+    artist.navigationItem.title = name;
+    [nav.navigationBar layoutIfNeeded];
+    UIView *control = veilFind(nav.navigationBar, @"_UINavigationBarTitleControl");
+    HARNESS_CHECK(control.window && control.layer.mask && control.accessibilityElementsHidden && !control.userInteractionEnabled);
+    HARNESS_CHECK(info.compactTitle == compact && fabs(compact.alpha - 0.5) < 0.001);
+    wrapper.frame = CGRectMake(80, 50, 230, 64);
+    scroll.contentOffset = CGPointMake(0, distance + 20);
+    HARNESS_CHECK(compact.alpha == 1 && !CGRectIsEmpty(SGRVisibleRectInWindow(compact)) && local.alpha == 0);
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    NSNumber *old = [prefs objectForKey:SGRKeyPageTitleWhenScrolled];
+    [prefs setBool:NO forKey:SGRKeyPageTitleWhenScrolled];
+    HARNESS_AWAIT(compact.alpha == 0 && hero.alpha == 1);
+    HARNESS_CHECK(control.layer.mask && local.alpha == 0);
+    if (old) [prefs setObject:old forKey:SGRKeyPageTitleWhenScrolled];
+    else [prefs removeObjectForKey:SGRKeyPageTitleWhenScrolled];
+    HARNESS_AWAIT(compact.alpha == 1 && hero.alpha == 0);
+    HARNESS_CHECK(control.layer.mask && local.alpha == 0);
+    NSString *longTitle = @"A very long artist name which must be fitted and truncated between the pinned controls";
+    local.text = longTitle;
+    SGRLayoutCompactTitle(page, info, longTitle, bar);
+    UIView *back = veilFind(nav.navigationBar, @"_UIButtonBarButton");
+    HARNESS_CHECK(back.window && compact.bounds.size.width > 0 && compact.lineBreakMode == NSLineBreakByTruncatingTail);
+    CGRect leading = [back convertRect:back.bounds toView:page];
+    HARNESS_CHECK(rtl ? CGRectGetMaxX(compact.frame) < CGRectGetMinX(leading) && CGRectGetMinX(compact.frame) > CGRectGetMaxX(share.frame)
+                      : CGRectGetMinX(compact.frame) > CGRectGetMaxX(leading) && CGRectGetMaxX(compact.frame) < CGRectGetMinX(share.frame));
+    [share removeFromSuperview];
+    static char downloadKey;
+    SGRMirrorButton *download = SGRPinnedDownload(page, &downloadKey, source);
+    SGRLayoutCompactTitle(page, info, longTitle, nil);
+    HARNESS_CHECK(!download.hidden && compact.bounds.size.width > 0);
+    HARNESS_CHECK(rtl ? CGRectGetMinX(compact.frame) > CGRectGetMaxX(download.frame)
+                      : CGRectGetMaxX(compact.frame) < CGRectGetMinX(download.frame));
+    scroll.contentOffset = CGPointZero;
+    HARNESS_CHECK(compact.alpha == 0 && hero.alpha == 1 && local.alpha == 0);
+    SGRLayoutCompactTitle(page, info, nil, bar);
+    [nav.navigationBar layoutIfNeeded];
+    HARNESS_CHECK(!compact.superview && !control.layer.mask && !control.accessibilityElementsHidden);
+    [nav willMoveToParentViewController:nil];
+    [nav.view removeFromSuperview];
+    [nav removeFromParentViewController];
+    NSLog(@"[harness] PASS artist navigation %@: absent and late native title, live toggle, clearance and release", rtl ? @"RTL" : @"LTR");
+}
+
 // `verify-play`: the row as the Music app sets an artist's, [Info] [Play] [Follow], as the two settings have Play, and
 // the top bar's [Share] [⋯]. -spotifyglass.redesign.artist.roundPlay YES: a 72pt circle centered on the page with its
 // glyph alone in its middle and its word what VoiceOver reads, Info and Follow 48pt either side of it, 20pt off and
@@ -833,7 +917,17 @@ static void verifyTitle(UIView *root, BOOL rtl) {
         HarnessWhen(@"artist page ready", ^BOOL {
             return [veilFind(page, @"SGRArtistHero") valueForKey:@"fieldColor"] &&
                 UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-        }, ^{ verifySections(page); });
+        }, ^{
+            bar.hidden = NO;
+            HARNESS_CHECK([(SGRHeaderInfo *)veilFind(page, @"SGRHeaderInfo") compactTitle]);
+            checkDetailTransition(page, (id)veilFind(page, @"SGRHeaderInfo"), barName, ^(CGFloat d) {
+                scroll.contentOffset = CGPointMake(0, d);
+            });
+            checkPhotoDissolve(veilFind(page, @"SGRArtistHero"));
+            checkArtistNavigation(root, NO);
+            checkArtistNavigation(root, YES);
+            verifySections(page);
+        });
         return YES;
     }
     if (checkHiddenReleases) {

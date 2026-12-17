@@ -2,8 +2,6 @@
 #import "SGRStretchHero.h"
 #import <objc/runtime.h>
 
-const CGFloat SGRStretchHeroDissolve = 0.46;
-static const CGFloat kScrimHeight = 140, kScrimAlpha = 0.28;
 static void *kListContext = &kListContext;
 static char kIndicator;
 
@@ -75,8 +73,7 @@ UIScrollView *SGRStretchHeroScrollAbove(UIView *view) {
 @implementation SGRStretchHero {
     __weak UIScrollView *_list;
     SGRPageIndicator *_indicator;
-    CALayer *_mask, *_opaque;
-    CAGradientLayer *_fade;
+    CAGradientLayer *_mask;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -88,18 +85,8 @@ UIScrollView *SGRStretchHeroScrollAbove(UIView *view) {
     [self addSubview:_content];
     _scrim = [CAGradientLayer layer];
     _scrim.zPosition = 1;
-    _scrim.colors = @[(id)[UIColor colorWithWhite:0 alpha:kScrimAlpha].CGColor,
-                     (id)UIColor.clearColor.CGColor];
     [self.layer addSublayer:_scrim];
-    _mask = [CALayer layer];
-    _opaque = [CALayer layer];
-    _opaque.backgroundColor = UIColor.blackColor.CGColor;
-    [_mask addSublayer:_opaque];
-    _fade = [CAGradientLayer layer];
-    _fade.colors = @[(id)UIColor.blackColor.CGColor, (id)[UIColor colorWithWhite:0 alpha:0.28].CGColor,
-                     (id)UIColor.clearColor.CGColor];
-    _fade.locations = @[@0, @0.62, @1];
-    [_mask addSublayer:_fade];
+    _mask = [CAGradientLayer layer];
     _stretchesContent = YES;
     _dissolves = YES;
     _content.layer.mask = _mask;
@@ -160,10 +147,8 @@ static void detach(SGRStretchHero *hero, UIScrollView *list, SGRPageIndicator *i
     _content.center = CGPointMake(CGRectGetMidX(rest), _stretchesContent ? self.bounds.size.height / 2
                                                                        : self.stretch + _restHeight / 2);
     _content.transform = CGAffineTransformMakeScale(scale, scale);
-    _scrim.frame = CGRectMake(0, 0, rest.size.width, MIN(kScrimHeight, self.bounds.size.height));
-    _mask.frame = rest;
-    _opaque.frame = CGRectMake(0, 0, rest.size.width, _restHeight - fade);
-    _fade.frame = CGRectMake(0, _restHeight - fade, rest.size.width, fade);
+    SGRHeroTopScrim(_scrim, self.bounds);
+    if (_dissolves) SGRHeroDissolve(_mask, rest, fade);
     [CATransaction commit];
 }
 

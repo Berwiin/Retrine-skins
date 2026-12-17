@@ -61,7 +61,7 @@ const CGFloat SGRHeaderInfoTitleRise = 56;
 - (CGFloat)contentHeightForWidth:(CGFloat)width {
     return self.tag > 0 ? (CGFloat)self.tag : 132;
 }
-- (void)clipUnderTopBarFollowing:(UIScrollView *)scroll {}
+- (void)clipUnderTopBarFollowing:(UIScrollView *)scroll onPage:(UIView *)page {}
 @end
 
 // Play's hold to shuffle (ArtistShuffleHold.h): never pressed here.
@@ -134,6 +134,8 @@ UIImageView *SGRHeaderArtworkIn(UIView *root) {
 BOOL SGRObserveLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
 void SGRBlankView(UIView *view) {}
 SGRMirrorButton *SGRPinnedMore(UIView *page, const void *key, UIView *more) { return nil; }
+void SGRSetPinnedShare(UIView *page, UIButton *share) {}
+void SGRLayoutCompactTitle(UIView *page, SGRHeaderInfo *info, NSString *name, UIView *bar) {}
 // Album/AlbumField.x: the page is in no navigation controller here.
 void SGRClearPageNavigationBar(UIView *view) {}
 

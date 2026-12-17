@@ -40,9 +40,6 @@
 #import "Redesigned/Album/SGRCoverBeside.h"
 #import <objc/message.h>
 
-// How much of the cover's height the dissolve into the field covers, and the scrim over the top of it that
-// keeps the status bar and the back button legible on a bright picture.
-static const CGFloat kDissolve = 0.46, kTopScrim = 140, kTopScrimAlpha = 0.28;
 // A header whose cover square is smaller than this is one mid collapse or mid load, not one to measure
 // the hero from.
 static const CGFloat kMinHero = 120;
@@ -156,6 +153,7 @@ static void bindBarPlay(UIView *page) {
 // again is a no-op; nothing while the switch is off.
 - (void)openFrom:(UIView *)layout;
 @property (nonatomic) BOOL squareOnly;
+@property (nonatomic) CGFloat restHeight;
 @property (nonatomic) CGRect besideFrame;
 // The scroll veil over the picture (Kit/SGRHeroVeil.h); nil while it is off. The plane already stretches the hero
 // with a pull, so the veil adds no zoom. Over Spotify's own square (squareOnly) it blurs and dims that square's
@@ -164,7 +162,7 @@ static void bindBarPlay(UIView *page) {
 @end
 
 @implementation SGRPlaylistHero {
-    CAGradientLayer *_scrim, *_dissolve;   // the dissolve is the layer's mask
+    CAGradientLayer *_scrim, *_titleShade, *_dissolve;
     __weak UIImageView *_cover;
     CGFloat _coverWidth;
     CGSize _coverPageSize;
@@ -191,12 +189,12 @@ static void bindBarPlay(UIView *page) {
     // Above the picture's own layer whatever else is added to the view later.
     _scrim = [CAGradientLayer layer];
     _scrim.zPosition = 1;
-    _scrim.colors = @[(id)[UIColor colorWithWhite:0 alpha:kTopScrimAlpha].CGColor, (id)UIColor.clearColor.CGColor];
     [self.layer addSublayer:_scrim];
+    _titleShade = [CAGradientLayer layer];
+    _titleShade.zPosition = 2;
+    [self.layer addSublayer:_titleShade];
 
     _dissolve = [CAGradientLayer layer];
-    _dissolve.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor,
-                         (id)[UIColor colorWithWhite:0 alpha:0.28].CGColor, (id)UIColor.clearColor.CGColor];
     self.layer.mask = _dissolve;
     if (SGRHeroScrollVeilOn()) {
         _veil = [[SGRHeroVeil alloc] initWithHero:self];
@@ -288,12 +286,11 @@ static void bindBarPlay(UIView *page) {
     [_veil artWillLayOut];
     _surface.frame = bounds;
     _picture.frame = _surface.bounds;
-    _scrim.frame = CGRectMake(0, 0, bounds.size.width, MIN(kTopScrim, bounds.size.height));
-    CGFloat height = MAX(1, bounds.size.height), fade = round(height * kDissolve);
-    _dissolve.frame = bounds;
-    _dissolve.locations = @[@0, @((height - fade) / height), @((height - fade * 0.38) / height), @1];
+    SGRHeroTopScrim(_scrim, bounds);
+    SGRHeroDissolve(_dissolve, bounds, round(_restHeight * SGRStretchHeroDissolve));
     self.layer.mask = CGRectIsEmpty(_besideFrame) ? _dissolve : nil;
     _scrim.hidden = _squareOnly || !CGRectIsEmpty(_besideFrame);
+    SGRHeroTitleScrim(_titleShade, bounds, SGRHeaderInfoTitleRise, UIColor.blackColor, _scrim.hidden ? 0 : SGRHeroTitleShade);
     [_veil artDidLayOut];
     [CATransaction commit];
 }
@@ -473,7 +470,8 @@ static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *bloc
         // even before the stacked header is tall enough to size a drawn hero.
         if (height < kMinHero && !squareOnly) return;
         // Reach into the block so the title sits on the bottom of the dissolve.
-        frame = CGRectMake(0, 0, plane.bounds.size.width, MAX(kMinHero, round(height + reach)) + stretch);
+        hero.restHeight = MAX(kMinHero, round(height + reach));
+        frame = CGRectMake(0, 0, plane.bounds.size.width, hero.restHeight + stretch);
     }
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
 
@@ -642,6 +640,7 @@ static BOOL showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id mo
     pinned.menuLayoutKey = artistPage ? nil : SGRKeyPlaylistMenuLayout;
     pinned.menuURI = artistPage || liked ? nil : playlistURI(page, root, model, more);
     SGRPinnedDownload(page, &kPinnedDownloadKey, independent ? download : nil);
+    SGRLayoutCompactTitle(page, info, title, nil);
     bindBarPlay(page);
     SGRPlaylistTakeSort(page, SGRFindByIdentifier(root, @"Components.Header.UI.Toolbar.Button", &kSortKey));
 
@@ -977,7 +976,9 @@ static void applyHeader(UIView *layout) {
     SGRPlaylistHero *hero = objc_getAssociatedObject(plane, &kHeroKey);
     [hero setNeedsLayout];
     layout.accessibilityElements = hero && info.sgr_coverBeside ? @[hero, info] : nil;
-    [info clipUnderTopBarFollowing:scroll];
+    CGFloat restOffset = SGRPlaylistRestingOffset(scroll);
+    info.reservedTopInset = isfinite(restOffset) ? restOffset + scroll.adjustedContentInset.top : 0;
+    [info clipUnderTopBarFollowing:scroll onPage:page];
     SGRHeroVeil *veil = hero.veil;
     if (veil) {
         [veil followScroll:scroll];

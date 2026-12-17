@@ -441,6 +441,73 @@ static void invalidatePinnedTitle(UIView *page) {
     [state.layoutHost setNeedsLayout];
 }
 
+// The bar can outlive its page. Keep the handoff on the page and restore a reused label.
+@interface SGRDetailTitle : NSObject
+@property (nonatomic, weak) UIView *local, *navigation, *share;
+@property (nonatomic, weak) SGRHeaderInfo *info;
+@property (nonatomic, weak) UILabel *compact;
+@property (nonatomic) CGFloat progress;
+@end
+
+static char kDetailKey, kOriginalAlphaKey, kControlOwnerKey, kOriginalAccessibilityKey;
+static NSHashTable<SGRDetailTitle *> *sg_detailTitles;
+
+static void revealTitle(UIView *title, CGFloat alpha) {
+    if (!title) return;
+    if (!objc_getAssociatedObject(title, &kOriginalAlphaKey)) {
+        objc_setAssociatedObject(title, &kOriginalAlphaKey, @(title.alpha), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(title, &kOriginalAccessibilityKey, @(title.accessibilityElementsHidden), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    title.accessibilityElementsHidden = alpha == 0;
+    if (title.alpha != alpha) [UIView performWithoutAnimation:^{ title.alpha = alpha; }];
+}
+
+static void releaseTitle(UIView *title) {
+    NSNumber *original = objc_getAssociatedObject(title, &kOriginalAlphaKey);
+    if (!original) return;
+    title.alpha = original.doubleValue;
+    title.accessibilityElementsHidden = [objc_getAssociatedObject(title, &kOriginalAccessibilityKey) boolValue];
+    objc_setAssociatedObject(title, &kOriginalAccessibilityKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(title, &kOriginalAlphaKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+@implementation SGRDetailTitle
+- (void)update {
+    CGFloat alpha = !_compact && SGEnabled(SGRKeyPageTitleWhenScrolled) ? _progress : 0;
+    revealTitle(_navigation, alpha);
+    revealTitle(_local, alpha);
+}
+@end
+
+void SGRRefreshPinnedTitles(void) {
+    for (SGRDetailTitle *state in sg_detailTitles) {
+        if (state.info) [state.info clipUnderTopBar];
+        else [state update];
+    }
+}
+
+static SGRDetailTitle *detailTitle(UIView *page) {
+    SGRDetailTitle *state = objc_getAssociatedObject(page, &kDetailKey);
+    if (!state && page) {
+        state = [SGRDetailTitle new];
+        objc_setAssociatedObject(page, &kDetailKey, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!sg_detailTitles) sg_detailTitles = [NSHashTable weakObjectsHashTable];
+        [sg_detailTitles addObject:state];
+        invalidatePinnedTitle(page);
+    }
+    return state;
+}
+
+void SGRSetPinnedTitleProgress(UIView *page, CGFloat progress) {
+    SGRDetailTitle *state = detailTitle(page);
+    state.progress = progress;
+    [state update];
+}
+
+void SGRSetPinnedShare(UIView *page, UIButton *share) {
+    detailTitle(page).share = share;
+}
+
 static void claimPinnedMore(SGRMirrorButton *button);
 static NSHashTable *sg_mirrorBackgroundedScenes;
 
@@ -1033,15 +1100,27 @@ static UINavigationBar *shownBarOver(UIView *page) {
     return nil;
 }
 
+static CGFloat pinnedTop(UIView *page, UINavigationBar *bar) {
+    if (bar) return [page convertPoint:CGPointZero fromView:bar].y;
+    UIWindow *window = page.window;
+    if (!window) return page.safeAreaInsets.top;
+    return MAX(0, [page convertPoint:CGPointMake(0, window.safeAreaInsets.top) fromView:nil].y);
+}
+
 static void fitPinnedTitle(UIView *page, UIView *title, UILabel *text) {
     UIView *bar = title.superview;
+    SGRDetailTitle *detail = objc_getAssociatedObject(page, &kDetailKey);
+    BOOL owned = title == detail.compact;
+    UINavigationBar *navigationBar = owned ? shownBarOver(page) : nil;
     // A button arriving or leaving can be the only change. Don't measure from our own shortened frame.
     NSArray<NSValue *> *saved = objc_getAssociatedObject(title, &kFittedFrameKey);
     CGRect original = saved && CGRectEqualToRect(title.frame, saved.lastObject.CGRectValue)
         ? saved.firstObject.CGRectValue : title.frame;
+    if (owned) original = CGRectMake(CGRectGetMinX(page.bounds), pinnedTop(page, navigationBar),
+                                     page.bounds.size.width, SGRGlassCircleSize);
     CGRect frame = original;
     BOOL rtl = laidOutRightToLeft(page);
-    CGFloat start = CGRectGetMinX(frame), end = CGRectGetMaxX(frame);
+    __block CGFloat start = CGRectGetMinX(frame), end = CGRectGetMaxX(frame);
     if (page) {
         CGRect safe = SGRHeaderBounds(page);
         if (!CGRectEqualToRect(safe, page.bounds)) {
@@ -1050,13 +1129,26 @@ static void fitPinnedTitle(UIView *page, UIView *title, UILabel *text) {
             end = MIN(end, CGRectGetMaxX(span));
         }
     }
+    if (owned) {
+        CGFloat back = kCornerSide + SGRGlassCircleSize + SGRGrid;
+        if (rtl) end -= back;
+        else start += back;
+        Class buttonClass = NSClassFromString(@"_UIButtonBarButton");
+        if (navigationBar) SGForEachView(navigationBar, ^(UIView *button) {
+            if (![button isKindOfClass:buttonClass] || CGRectIsEmpty(SGRVisibleRectInWindow(button))) return;
+            CGRect buttonFrame = SGFrameIn(button, page);
+            if (CGRectGetMidX(buttonFrame) < CGRectGetMidX(frame)) start = MAX(start, CGRectGetMaxX(buttonFrame) + SGRGrid);
+            else end = MIN(end, CGRectGetMinX(buttonFrame) - SGRGrid);
+        });
+    }
     for (UIView *button in page.subviews) {
-        if (![button isKindOfClass:SGRMirrorButton.class] || button.hidden) continue;
+        if (button.hidden || (button != detail.share && ![button isKindOfClass:SGRMirrorButton.class])) continue;
         CGRect corner = SGFrameIn(button, bar);
         if (rtl) start = MAX(start, CGRectGetMaxX(corner) + SGRGrid);
         else end = MIN(end, CGRectGetMinX(corner) - SGRGrid);
     }
-    if (end > start && (start > CGRectGetMinX(frame) || end < CGRectGetMaxX(frame))) {
+    if (owned && end <= start) frame.size.width = 0;
+    else if (end > start && (start > CGRectGetMinX(frame) || end < CGRectGetMaxX(frame))) {
         CGFloat width = end - start;
         // Keep a short title centered on the bar, not on the gap between unequal buttons.
         CGFloat centered = 2 * MIN(CGRectGetMidX(frame) - start, end - CGRectGetMidX(frame));
@@ -1078,6 +1170,7 @@ static void fitPinnedTitle(UIView *page, UIView *title, UILabel *text) {
             if (!CGRectEqualToRect(line, text.frame)) text.frame = line;
         }
     }
+    if (owned) return;
     if (CGRectEqualToRect(original, title.frame)) {
         if (saved) objc_setAssociatedObject(title, &kFittedFrameKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     } else if (!saved || !CGRectEqualToRect(saved.firstObject.CGRectValue, original) ||
@@ -1090,18 +1183,88 @@ static void fitPinnedTitle(UIView *page, UIView *title, UILabel *text) {
 void SGRLayoutPinnedTitle(UIView *page, UIView *title, UILabel *text) {
     pinnedTitleOn(page).layoutHost = title.superview;
     fitPinnedTitle(page, title, text);
+    SGRDetailTitle *state = objc_getAssociatedObject(page, &kDetailKey);
+    state.local = title;
+    [state update];
 }
 
-void SGRLayoutNavigationTitle(UINavigationController *navigation, UIView *control) {
+void SGRDetachCompactTitle(UIView *page, SGRHeaderInfo *info) {
+    SGRDetailTitle *state = objc_getAssociatedObject(page, &kDetailKey);
+    if (state.info != info) return;
+    [state.compact removeFromSuperview];
+    state.compact = nil;
+    state.info = nil;
+    info.compactTitle = nil;
+    invalidatePinnedTitle(page);
+}
+
+void SGRLayoutCompactTitle(UIView *page, SGRHeaderInfo *info, NSString *name, UIView *bar) {
+    SGRDetailTitle *state = detailTitle(page);
+    BOOL owns = !SGBelowiOS26() && name.length && !info.showActions && [info isDescendantOfView:page];
+    if (state.compact && (!owns || state.info != info)) SGRDetachCompactTitle(page, state.info);
+    if (owns) {
+        UILabel *label = state.compact;
+        if (!label) {
+            label = [UILabel new];
+            label.textAlignment = NSTextAlignmentCenter;
+            label.lineBreakMode = NSLineBreakByTruncatingTail;
+            label.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+            label.textColor = SGRPrimary();
+            label.userInteractionEnabled = NO;
+            label.accessibilityTraits = UIAccessibilityTraitHeader;
+            label.isAccessibilityElement = NO;
+            label.accessibilityElementsHidden = YES;
+            label.alpha = 0;
+            label.layer.zPosition = 1;
+            // Keep the trailing run of pinned buttons together above the page's loading veil.
+            [page insertSubview:label atIndex:0];
+            state.compact = label;
+            state.info = info;
+            info.compactTitle = label;
+            invalidatePinnedTitle(page);
+        }
+        if (![label.text isEqual:name]) label.text = name;
+        fitPinnedTitle(page, label, label);
+    }
+    if (!bar) return;
+    UILabel *text = (id)state.local;
+    if (![text isDescendantOfView:bar] || ![text.text isEqual:name]) {
+        releaseTitle(text);
+        text = name.length ? (id)SGFirstView(bar, ^BOOL(UIView *v) {
+            return [v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqual:name];
+        }) : nil;
+        state.local = text;
+    }
+    if (text && !owns) fitPinnedTitle(page, text, text);
+    [state update];
+}
+
+BOOL SGRLayoutNavigationTitle(UINavigationController *navigation, UIView *control) {
     UIViewController *owner = navigation.topViewController;
-    if (!owner || ![control isDescendantOfView:navigation.navigationBar]) return;
+    if (!owner || ![control isDescendantOfView:navigation.navigationBar]) return NO;
     SGRPinnedTitle *state = pinnedTitleOn(owner);
     state.layoutHost = control;
     UIView *page = state.page;
     if (![page isDescendantOfView:owner.viewIfLoaded]) page = nil;
     // The forwarding wrapper lays its label out after the title control's pass.
     UILabel *text = (id)SGFirstView(control, ^BOOL(UIView *v) { return [v isKindOfClass:UILabel.class]; });
-    if (!text || (!page && !objc_getAssociatedObject(text, &kFittedFrameKey))) return;
+    SGRDetailTitle *detail = objc_getAssociatedObject(page, &kDetailKey);
+    UILabel *compact = [detail.info isDescendantOfView:page] ? detail.compact : nil;
+    if (!text || compact) detail = nil;
+    SGRDetailTitle *previous = objc_getAssociatedObject(control, &kControlOwnerKey);
+    if (previous != detail) {
+        if (previous.navigation == control) previous.navigation = nil;
+        releaseTitle(control);
+        objc_setAssociatedObject(control, &kControlOwnerKey, detail, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (compact) {
+        fitPinnedTitle(page, compact, compact);
+        return YES;
+    }
+    if (!text) return NO;
+    detail.navigation = control;
+    [detail update];
+    if (!page && !objc_getAssociatedObject(text, &kFittedFrameKey)) return NO;
     UIView *wrapper = text.superview;
     if (wrapper != control) {
         __weak UILabel *weakText = text;
@@ -1118,10 +1281,11 @@ void SGRLayoutNavigationTitle(UINavigationController *navigation, UIView *contro
         });
         if (watched) {
             [wrapper setNeedsLayout];
-            return;
+            return NO;
         }
     }
     fitPinnedTitle(page, text, text);
+    return NO;
 }
 
 static void placePinned(UIView *page, SGRMirrorButton *button, CGFloat along, UIView *source) {
@@ -1129,14 +1293,10 @@ static void placePinned(UIView *page, SGRMirrorButton *button, CGFloat along, UI
     BOOL changed = button.hidden != (source == nil);
     if (changed) button.hidden = source == nil;
     if (button.superview != page) return;
-    UIWindow *window = page.window;
-    UIView *space = window ?: page;
     CGFloat side = SGRGlassCircleSize;
     CGFloat x = SGRHeaderX(SGRHeaderBounds(page), !laidOutRightToLeft(page), kCornerSide + along, side);
     UINavigationBar *bar = shownBarOver(page);
-    CGFloat y = space.safeAreaInsets.top;
-    if (bar) y = [page convertPoint:CGPointZero fromView:bar].y;
-    else if (window) y = MAX(0, [page convertPoint:CGPointMake(0, y) fromView:nil].y);
+    CGFloat y = pinnedTop(page, bar);
     CGRect frame = CGRectMake(x, y, side, side);
     BOOL moved = !CGRectIsEmpty(frame) && !CGRectEqualToRect(button.frame, frame);
     if (moved) button.frame = frame;

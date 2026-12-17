@@ -4,6 +4,7 @@
 
 // Shared/AlbumQueue/AlbumQueueMenu.x: the ⋯ menu's album queue is a part of a native menu, not of the page.
 void SGAlbumQueueMarkSource(UIView *view) {}
+UIView *SGRArtistPageOf(UIView *view) { return nil; }
 
 // SGPageStyle.m: the cover viewer is presented over whatever is on top of the harness's window.
 UIViewController *SGTopController(void) {

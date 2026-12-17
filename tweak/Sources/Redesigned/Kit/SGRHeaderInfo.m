@@ -2,6 +2,7 @@
 // for its bottom to sit SGRHeaderInfoBottom above the view's.
 #import "Core/SGCore.h"
 #import "SGRHeaderInfo.h"
+#import "SGRHeroVeil.h"
 #import "SGRActionRow.h"
 #import "SGRRestyle.h"
 #import "SGRTokens.h"
@@ -267,6 +268,8 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     CAGradientLayer *_barClip;
     BOOL _clipsUnderBar;
     __weak UIScrollView *_clipScroll;
+    __weak UIView *_clipPage;
+    CGFloat _collapsed;
     BOOL _beside, _besideFonts;
     // Laid out once at a size: until then every pass runs outside any animation (-layoutSubviews).
     BOOL _laidOut;
@@ -575,8 +578,8 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     [self sgr_logoActions];
     if (show) _logo.hidden = NO;
     void (^fade)(void) = ^{
-        self->_logo.alpha = show ? 1 : 0;
-        self->_title.alpha = show ? 0 : 1;
+        self->_logo.alpha = show ? 1 - self->_collapsed : 0;
+        self->_title.alpha = show ? 0 : 1 - self->_collapsed;
     };
     void (^faded)(BOOL) = ^(BOOL finished) {
         if (self->_showingLogo) return;
@@ -925,15 +928,15 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     return _roundPlay ? kRoundRow : SGRActionHeight;
 }
 
-- (void)clipUnderTopBarFollowing:(UIScrollView *)scroll {
+- (void)clipUnderTopBarFollowing:(UIScrollView *)scroll onPage:(UIView *)page {
+    _clipPage = page;
     if (scroll != _clipScroll) {
         [_clipScroll removeObserver:self forKeyPath:@"contentOffset" context:kClipScrollContext];
         _clipScroll = scroll;
         [scroll addObserver:self forKeyPath:@"contentOffset" options:0 context:kClipScrollContext];
     }
     _clipsUnderBar = scroll != nil;
-    if (_clipsUnderBar) [self clipUnderTopBar];
-    else if (_barClip && self.layer.mask == _barClip) self.layer.mask = nil;
+    [self clipUnderTopBar];
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
@@ -948,10 +951,35 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     CALayer *mask = self.layer.mask;
     if (mask && mask != _barClip) return;
     UIWindow *window = self.window;
-    CGFloat line = [self convertPoint:CGPointMake(0, window.safeAreaInsets.top + kTopBar) fromView:nil].y;
-    BOOL under = window && line - _contentTop >= kUnderBar;
+    UILabel *compact = _compactTitle;
+    CGFloat bottom = compact ? [compact convertPoint:CGPointMake(0, CGRectGetMaxY(compact.bounds)) toView:nil].y
+                             : window.safeAreaInsets.top + kTopBar;
+    CGFloat line = [self convertPoint:CGPointMake(0, bottom) fromView:nil].y;
+    BOOL active = window && _clipsUnderBar && _laidOut;
+    CGFloat remaining = _contentTop - line;
+    BOOL enabled = !compact || SGEnabled(SGRKeyPageTitleWhenScrolled);
+    BOOL under = active && (enabled ? -remaining >= kUnderBar : remaining < kBarFade);
+    CGFloat collapsed = 0;
+    if (active && enabled) {
+        CGFloat scrolled = _clipScroll.contentOffset.y + _clipScroll.adjustedContentInset.top - _reservedTopInset;
+        // A short header has less than a bar's height to travel before its title reaches the clip.
+        CGFloat span = compact ? MIN(kTopBar, remaining + scrolled) : kTopBar;
+        if (!compact || scrolled > 0) collapsed = remaining <= 0 ? 1 : SGRHeroVeilRamp(1 - remaining / span);
+    }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    if (_collapsed != collapsed || (compact && compact.alpha != collapsed)) {
+        _collapsed = collapsed;
+        [UIView performWithoutAnimation:^{
+            self->_title.alpha = self->_showingLogo ? 0 : 1 - collapsed;
+            self->_logo.alpha = self->_showingLogo ? 1 - collapsed : 0;
+            compact.alpha = collapsed;
+            compact.accessibilityElementsHidden = collapsed == 0;
+            compact.isAccessibilityElement = collapsed > 0;
+            self->_titleTarget.userInteractionEnabled = collapsed < 1;
+        }];
+    }
+    SGRSetPinnedTitleProgress(_clipPage, collapsed);
     if (!under) {
         if (mask) self.layer.mask = nil;
     } else {
@@ -1029,6 +1057,8 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
+    UIView *page = _compactTitle.superview;
+    if (page && ![self isDescendantOfView:page]) SGRDetachCompactTitle(page, self);
     if (_titleOwnerMoved) _titleOwnerMoved();
 }
 - (void)didMoveToSuperview {

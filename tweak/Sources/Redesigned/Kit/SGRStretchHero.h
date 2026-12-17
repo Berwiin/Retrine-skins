@@ -2,7 +2,7 @@
 // Rest-sized artwork is zoomed as one surface, so pulling never changes a bitmap renderer's inputs.
 #import <UIKit/UIKit.h>
 
-extern const CGFloat SGRStretchHeroDissolve;
+#import "SGRHeroVeil.h"
 // PCFF's container mirrors the overlay's offsets without using its own adjusted top inset.
 // Follow the scrolling owner, not that mirrored container.
 UIScrollView *SGRStretchHeroScrollAbove(UIView *view);
