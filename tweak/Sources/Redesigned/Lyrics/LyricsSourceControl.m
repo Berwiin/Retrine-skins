@@ -123,7 +123,6 @@ static UIButton *toolButton(NSString *title, NSString *symbol, UIActionHandler h
     if ([note.object isEqual:_track]) [self refresh];
 }
 
-// Import edits invalidate both linked files and local name matches, but not the source picker's offers.
 - (void)refreshImport {
     _imported = nil;
     [self refresh];

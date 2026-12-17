@@ -11,6 +11,8 @@
 #import "LyricsSources.h"
 #import "LyricsCache.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LocalFiles/LocalFiles.h"
+#import "Shared/LocalFiles/LocalLyrics.h"
 
 NSNotificationName const SGLyricsSourceChosenNotification = @"spotifyglass.lyricsSourceChosen";
 NSNotificationName const SGLyricsOffersDidChangeNotification = @"spotifyglass.lyricsOffersDidChange";
@@ -25,7 +27,7 @@ static SGLyricsRecency sg_askOrder = {.limit = 10}, sg_choiceOrder = {.limit = 2
 // A result with lines, else NSNull. A source unasked for want of a name, or whose request may have failed, has
 // none, and is asked again the next time the menu opens, as is one switched on since.
 @property (nonatomic, strong) NSMutableDictionary<NSString *, id> *answers;
-@property (nonatomic, strong) NSMutableSet<NSString *> *asking;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, SGLyricsQuery *> *asking;
 @end
 
 @implementation SGLyricsOfferAsk
@@ -63,57 +65,79 @@ static NSDictionary<NSString *, SGLyricsResult *> *offersIn(SGLyricsOfferAsk *as
     return offers;
 }
 
-// Asks every source in the order without an answer kept and not being asked already.
-static void askMissing(SGLyricsOfferAsk *ask) {
+static void offersChanged(NSString *trackID) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsOffersDidChangeNotification object:trackID];
+    });
+}
+
+static void askMissing(SGLyricsOfferAsk *ask, NSArray<NSString *> *sources) {
     NSString *trackID = ask.trackID;
     NSMutableDictionary<NSString *, SGLyricsQuery *> *queries = [NSMutableDictionary dictionary];
     NSMutableArray<NSString *> *keys = [NSMutableArray array];
-    for (NSString *key in SGLyricsOrder()) {
-        if (ask.answers[key] || [ask.asking containsObject:key]) continue;
+    for (NSString *key in sources) {
+        if (ask.answers[key] || ask.asking[key]) continue;
         // A query each, so what one source learns does not change what the next is asked.
         SGLyricsQuery *query = SGLyricsQueryFor(trackID);
         query.userInitiated = YES;
-        if (SGLyricsProviderFor(key).needsName && !(query.title.length && query.artist.length)) continue;
+        if (![key isEqual:SGImportedLRCKey] && SGLyricsProviderFor(key).needsName && !(query.title.length && query.artist.length)) continue;
         queries[key] = query;
         [keys addObject:key];
     }
     if (!keys.count) return;
     SGLog(@"lyrics: asking %@ at once for %@, for the player's ⋯", [keys componentsJoinedByString:@", "], trackID);
-    [ask.asking addObjectsFromArray:keys];
+    [ask.asking addEntriesFromDictionary:queries];
     for (NSString *key in keys) {
         SGLyricsProvider *provider = SGLyricsProviderFor(key);
         SGLyricsQuery *query = queries[key];
         SGLyricsInvoke(provider, query, ^BOOL { return sg_asks[trackID] == ask; }, ^(SGLyricsResult *result, BOOL failed) {
+            if (ask.asking[key] != query) return;
             if (result.karaokeLines.count && !result.provider) result.provider = provider.name;
             // As in the walk: nothing, while a request failed, may be a busy server rather than no lyrics.
             SGLog(@"lyrics: %@ offers %lu lines for %@%@", key, (unsigned long)result.karaokeLines.count, trackID,
                   failed ? @", a request failed on the way; not kept" : @"");
             if (!failed) ask.answers[key] = result.karaokeLines.count ? result : NSNull.null;
-            [ask.asking removeObject:key];
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsOffersDidChangeNotification object:trackID];
-            });
+            [ask.asking removeObjectForKey:key];
+            offersChanged(trackID);
         });
+    }
+}
+
+static void refreshImportedOffers(NSArray<NSString *> *uris) {
+    BOOL enabled = [SGLyricsOrder() containsObject:SGImportedLRCKey];
+    for (SGLyricsOfferAsk *ask in sg_asks.allValues) {
+        NSString *track = ask.trackID;
+        // Local keys (including edited ones) can match by name even when no URI was linked.
+        if (!SGLocalFileIs(track) && ![uris containsObject:[@"spotify:track:" stringByAppendingString:track]]) continue;
+        [ask.answers removeObjectForKey:SGImportedLRCKey];
+        [ask.asking removeObjectForKey:SGImportedLRCKey];
+        if (enabled) askMissing(ask, @[SGImportedLRCKey]);
+        if (!enabled || ask.asking[SGImportedLRCKey]) offersChanged(track);
     }
 }
 
 // The track's ask, made if new, with every source missing an answer asked.
 void SGLyricsAskOffers(NSString *trackID) {
-    if (!sg_asks) sg_asks = [NSMutableDictionary dictionary];
+    if (!sg_asks) {
+        sg_asks = [NSMutableDictionary dictionary];
+        [NSNotificationCenter.defaultCenter addObserverForName:SGImportedLRCDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            refreshImportedOffers(note.object);
+        }];
+    }
     SGLyricsOfferAsk *ask = SGLyricsCacheGet(sg_asks, &sg_askOrder, trackID);
     if (!ask) {
         ask = [SGLyricsOfferAsk new];
         SGLyricsCachePut(sg_asks, &sg_askOrder, trackID, ask);
         ask.trackID = trackID;
         ask.answers = [NSMutableDictionary dictionary];
-        ask.asking = [NSMutableSet set];
+        ask.asking = [NSMutableDictionary dictionary];
     }
-    askMissing(ask);
+    askMissing(ask, SGLyricsOrder());
 }
 
 NSDictionary<NSString *, SGLyricsResult *> *SGLyricsOffersSoFar(NSString *trackID, NSArray<NSString *> **asking) {
     SGLyricsOfferAsk *ask = trackID ? SGLyricsCacheGet(sg_asks, &sg_askOrder, trackID) : nil;
-    if (asking) *asking = ask.asking.allObjects ?: @[];
+    if (asking) *asking = ask.asking.allKeys ?: @[];
     return ask ? offersIn(ask) : @{};
 }
 

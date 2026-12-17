@@ -313,7 +313,8 @@ void SGAlsongGetID(NSString *identifier, void (^done)(SGLyricsResult *)) {
     if (sg_alsongGetIDHandler) { sg_alsongGetIDHandler(identifier, done); return; }
     done(nil);
 }
-NSString *const SGImportedLRCKey = @"importedlrc";
+NSString *const SGImportedLRCKey = @"importedLRC";
+NSNotificationName const SGImportedLRCDidChangeNotification = @"harness.importedLRC";
 @implementation SGSource
 + (instancetype)sourceWithKey:(NSString *)key name:(NSString *)name detail:(NSString *)detail {
     SGSource *source = [self new];
@@ -377,7 +378,7 @@ static SPTPlayerState *sg_fixtureState;
 SPTPlayerState *SGPlayerState(void) { return sg_fixtureState; }
 NSNotificationName const SGLocalFileEditsDidChangeNotification = @"harness.localFileEdits";
 static BOOL sg_testLocalFile;
-BOOL SGLocalFileIs(NSString *track) { return sg_testLocalFile; }
+BOOL SGLocalFileIs(NSString *track) { return sg_testLocalFile || [track hasPrefix:@"spotify:local:"]; }
 NSString *SGLocalFileLyricsKey(NSString *track) { return [track hasPrefix:@"spotify:local:"] ? track : nil; }
 static NSString *needsPlayerMetadata;
 NSDictionary *SGLocalFileInfo(NSString *track) {
@@ -3605,6 +3606,75 @@ static void checkWalkSelection(void) {
     SGSetEnabled(SGKeyLyricsPreferWordTiming, NO);
     SGLyricsSetOrder(@[@"musixmatch"]);
     puts("walk selection: 40-track eviction, failed/empty picks, Spotify restoration and imported timing passed");
+}
+
+static void checkImportedOffers(void) {
+    NSString *track = fixtureTrackID(), *other = fixtureTrackID();
+    NSArray *uris = @[[@"spotify:track:" stringByAppendingString:track]];
+    SGLyricsProvider *file = SGLyricsProviderFor(SGImportedLRCKey), *remote = SGLyricsProviderFor(@"musixmatch");
+    SGLyricsAsk savedFile = file.ask, savedRemote = remote.ask;
+    NSArray *order = SGLyricsOrder();
+    SGLyricsSetOrder(@[SGImportedLRCKey, @"musixmatch"]);
+    __block SGLyricsResult *sheet = madeUpLyrics(@"Original", SGKaraokeTimingLine);
+    file.ask = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) { done(sheet); };
+    remote.ask = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) {
+        done(madeUpLyrics(@"Remote", SGKaraokeTimingWords));
+    };
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    SGLyricsAskOffers(other);
+    SGLyricsAskOffers(track);
+    drainReplies();
+    CHECK([SGLyricsOffersSoFar(track, NULL)[SGImportedLRCKey].provider isEqual:@"Original"]);
+    __block NSString *displayed;
+    id observer = [center addObserverForName:SGLyricsOffersDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if ([note.object isEqual:track]) displayed = SGLyricsOffersSoFar(track, NULL)[SGImportedLRCKey].provider;
+    }];
+    sheet = madeUpLyrics(@"Replacement", SGKaraokeTimingLine);
+    [center postNotificationName:SGImportedLRCDidChangeNotification object:uris];
+    drainReplies();
+    SGLyricsAskOffers(track);
+    SGLyricsChooseSource(track, SGImportedLRCKey);
+    CHECK([SGKaraokeLineText(SGKaraokeLinesForTrack(track).firstObject) isEqual:@"Replacement"]);
+    CHECK([displayed isEqual:@"Replacement"]);
+    CHECK([SGLyricsOffersSoFar(other, NULL)[SGImportedLRCKey].provider isEqual:@"Original"]);
+
+    sheet = nil;
+    importsChanged(uris);
+    [center postNotificationName:SGImportedLRCDidChangeNotification object:uris];
+    drainReplies();
+    CHECK(!displayed && !SGLyricsChosenSource(track));
+    CHECK([SGLyricsOffersSoFar(track, NULL)[@"musixmatch"].provider isEqual:@"Remote"]);
+    sheet = madeUpLyrics(@"New import", SGKaraokeTimingLine);
+    [center postNotificationName:SGImportedLRCDidChangeNotification object:uris];
+    drainReplies();
+    CHECK([displayed isEqual:@"New import"]);
+    [center removeObserver:observer];
+
+    NSString *local = @"spotify:local:Singer::Song:200#2";
+    SGLyricsAskOffers(local);
+    sheet = madeUpLyrics(@"Name match", SGKaraokeTimingLine);
+    [center postNotificationName:SGImportedLRCDidChangeNotification object:@[]];
+    CHECK([SGLyricsOffersSoFar(local, NULL)[SGImportedLRCKey].provider isEqual:@"Name match"]);
+
+    __block void (^reply)(SGLyricsResult *);
+    file.ask = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) {
+        if ([query.trackID isEqual:track]) reply = done;
+        else done(nil);
+    };
+    [center postNotificationName:SGImportedLRCDidChangeNotification object:uris];
+    void (^stale)(SGLyricsResult *) = reply;
+    reply = nil;
+    [center postNotificationName:SGImportedLRCDidChangeNotification object:uris];
+    CHECK(stale && reply);
+    stale(madeUpLyrics(@"Stale", SGKaraokeTimingLine));
+    NSArray *asking;
+    CHECK(!SGLyricsOffersSoFar(track, &asking)[SGImportedLRCKey] && [asking containsObject:SGImportedLRCKey]);
+    reply(madeUpLyrics(@"Fresh", SGKaraokeTimingLine));
+    CHECK([SGLyricsOffersSoFar(track, &asking)[SGImportedLRCKey].provider isEqual:@"Fresh"] && !asking.count);
+    file.ask = savedFile;
+    remote.ask = savedRemote;
+    SGLyricsSetOrder(order);
+    puts("imported offers: replacement pick, live deletion and miss refresh, local match and stale reply rejection passed");
 }
 
 static BOOL checkFileAfterPick(BOOL replace) {
@@ -7491,6 +7561,7 @@ int main(void) {
         checkImportedDelivery();
         checkSongImport();
         checkFileDeliveryReview();
+        checkImportedOffers();
         BOOL currentImport = checkFileAfterPick(YES), releasedPages = checkHeldPagesOnImportChange();
         if (!currentImport || !releasedPages) HARNESS_FAIL(@"current Automatic import=%d; both held pages cancelled exactly once=%d",
                                                            currentImport,releasedPages);
