@@ -23,6 +23,81 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *key)
 static BOOL solid;
 BOOL UIAccessibilityIsReduceTransparencyEnabled(void) { return solid; }
 
+@interface LibraryFixture : UICollectionView
+@property (nonatomic) NSInteger itemIndex;
+@end
+@implementation LibraryFixture
+- (NSIndexPath *)indexPathForCell:(UICollectionViewCell *)cell { return [NSIndexPath indexPathForItem:self.itemIndex inSection:0]; }
+@end
+
+@interface LibraryTile : UIView
+- (void)showStock:(BOOL)stock grid:(BOOL)grid;
+- (void)loadRaster:(UIImage *)image grid:(BOOL)grid;
+@end
+@interface LibraryBinder : NSObject <UICollectionViewDataSource> @end
+
+@implementation SPTLikedSongsPlaylistValidator
++ (BOOL)isNewLikedSongsPlaylistWithUrl:(NSURL *)url {
+    return [url.absoluteString isEqual:@"spotify:playlist:0000000000000000000002"];
+}
+@end
+
+static void checkLikedArtwork(UICollectionViewCell *cell) {
+    LibraryFixture *list = [[LibraryFixture alloc] initWithFrame:cell.bounds collectionViewLayout:[UICollectionViewFlowLayout new]];
+    LibraryBinder *binder = [LibraryBinder new];
+    [list registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"binder"];
+    list.dataSource = binder;
+    [list addSubview:cell];
+    cell.accessibilityLabel = @"Liked Songs";
+    UIView *pin = [[UIView alloc] initWithFrame:CGRectMake(128, 0, 12, 12)];
+    pin.accessibilityIdentifier = @"Components.UI.PinIcon";
+    [cell.contentView addSubview:pin];
+    for (NSString *identifier in @[@"Artwork.Row.Library", @"Components.UI.CardLibrary.Artwork"]) {
+        BOOL grid = [identifier isEqual:@"Components.UI.CardLibrary.Artwork"];
+        CGFloat side = grid ? 109 : 64;
+        LibraryTile *tile = [[LibraryTile alloc] initWithFrame:CGRectZero];
+        tile.accessibilityIdentifier = identifier;
+        [cell.contentView addSubview:tile];
+        [tile showStock:YES grid:grid];
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+        format.scale = 1;
+        format.opaque = YES;
+        UIImage *raster = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side) format:format]
+            imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                [UIColor.redColor setFill];
+                [context fillRect:CGRectMake(0, 0, side, side)];
+            }];
+        [tile loadRaster:raster grid:grid];
+        UIImageView *original = (id)tile.subviews.firstObject;
+        NSArray *native = tile.subviews;
+        list.itemIndex = 9;
+        [cell layoutSubviews];
+        tile.frame = CGRectMake(0, 0, side, side);
+        original.frame = tile.bounds;
+        UIImageView *badge = (id)tile.subviews.lastObject;
+        HARNESS_CHECK(badge.image && badge.image != raster && CGRectEqualToRect(badge.frame, tile.bounds));
+        [cell layoutSubviews];
+        HARNESS_CHECK(tile.subviews.count == native.count + 1 && tile.subviews.lastObject == badge);
+        HARNESS_CHECK(!pin.hidden && pin.superview == cell.contentView && !pin.layer.sublayers.count);
+        [tile showStock:NO grid:grid];
+        [cell layoutSubviews];
+        HARNESS_CHECK([tile.subviews isEqual:native] && original.image == raster);
+        [tile showStock:YES grid:grid];
+        for (NSInteger item = 1; item <= 8; item++) {
+            list.itemIndex = item;
+            [cell layoutSubviews];
+            HARNESS_CHECK([tile.subviews isEqual:native]);
+        }
+        list.itemIndex = 9;
+        [cell layoutSubviews];
+        HARNESS_CHECK(tile.subviews.lastObject == badge && original.image == raster);
+        [cell prepareForReuse];
+        HARNESS_CHECK([tile.subviews isEqual:native]);
+        [tile removeFromSuperview];
+    }
+    puts("PASS Liked Songs closed window, opaque list/grid, late sizing, pin, custom/unknown art, same title, artist exclusion and reuse");
+}
+
 int main(void) {
     @autoreleasepool {
         Class covers = objc_allocateClassPair(FixtureCovers.class, "SGRAnimatedCovers", 0);
@@ -78,6 +153,8 @@ int main(void) {
         [cell layoutSubviews];
         HARNESS_CHECK(thumb.subviews.count == 1 && extraArt == thumb);
         puts("PASS four Add thumbnails, Kit transparency, reuse and reconfiguration, RTL hairline and ExtraCovers");
+        [row removeFromSuperview];
+        checkLikedArtwork(cell);
     }
     return 0;
 }

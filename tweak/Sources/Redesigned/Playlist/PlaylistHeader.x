@@ -36,6 +36,7 @@
 #import "Redesigned/Kit/SGRCoverViewer.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
 #import "Playlist.h"
+#import "Redesigned/Library/SGRLikedArtwork.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 #import <objc/message.h>
 
@@ -565,7 +566,8 @@ static NSString *lengthIn(UIView *block) {
 
 // The header of the songs the user liked by one artist: the playlist page's kit with no playlist behind it.
 static BOOL isCollectionArtist(UIView *root) {
-    return SGClassEndsWith(SGRPlaylistHeaderOf(root).class, @"CollectionArtistHeaderViewController");
+    return SGClassEndsWith(SGRPlaylistHeaderOf(root).class, @"CollectionArtistHeaderViewController") ||
+        SGClassEndsWith(SGRPlaylistPageOf(root).nextResponder.class, @"CollectionArtistViewController");
 }
 
 static NSString *playlistURI(UIView *page, UIView *root, id model, UIView *more) {
@@ -594,15 +596,15 @@ static NSString *artistTitle(UIView *block) {
 // length from Spotify's concealed labels. Save and download each keep their own button when both exist.
 // One's own playlists and Liked Songs keep their existing row with download alone.
 static BOOL sg_creatorLine, sg_creatorPicture, sg_description;
-static void showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id model) {
+static BOOL showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id model) {
     BOOL artistPage = isCollectionArtist(root);
+    BOOL liked = !artistPage && [modelString(model, @"formatListType") isEqualToString:@"liked-songs"];
     NSString *title = modelString(model, @"playlistName") ?: (artistPage ? artistTitle(block) : firstText(block, nil, 2));
     BOOL line = artistPage || sg_creatorLine;
-    NSString *name = line ? creatorIn(block) : nil, *length = line ? lengthIn(block) : nil;
+    NSString *name = line && !liked ? creatorIn(block) : nil, *length = line ? lengthIn(block) : nil;
     [info showTitle:title creator:name length:length
-              about:(artistPage || sg_description) ? plainText(modelString(model, @"playlistDescription")) : nil];
+              about:!liked && (artistPage || sg_description) ? plainText(modelString(model, @"playlistDescription")) : nil];
 
-    BOOL liked = [modelString(model, @"formatListType") isEqualToString:@"liked-songs"];
     BOOL own = modelFlag(model, @"isOwnedBySelf", YES) || liked;
     UIView *shuffle = SGRFindByIdentifier(block, @"Components.UI.ShuffleButton", &kShuffleKey);
     UIView *play = SGRFindByIdentifier(root, @"header-play-button", &kPlayKey);
@@ -651,9 +653,10 @@ static void showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id mo
               play ? @"found" : @"missing", save ? @"save" : (download ? @"download" : @"nothing on the right"),
               model ? NSStringFromClass([model class]) : @"missing");
     }
+    return liked;
 }
 
-static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewController *headerVC, CGRect *stacked);
+static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewController *headerVC, CGRect *stacked, BOOL *liked);
 static void applyHeader(UIView *layout);
 
 // `view`'s own pass puts the block together again, installed once under `key`.
@@ -671,14 +674,14 @@ static void reapplyOnPass(UIView *view, const void *key, UIView *block, UIView *
             return;
         }
         if (info.superview != weakBlock) return;
-        applyInfo(weakBlock, weakRoot, weakVC, NULL);
+        applyInfo(weakBlock, weakRoot, weakVC, NULL, NULL);
     });
 }
 
 // The block's own content goes, whole, and the redesign's takes its place. Spotify adds to the block as the page
 // loads and shows parts of it again when Play is pressed, so everything of Spotify's in it is concealed on every
 // pass and again from the block's own pass; concealing is idempotent and costs nothing once done.
-static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewController *headerVC, CGRect *stacked) {
+static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewController *headerVC, CGRect *stacked, BOOL *liked) {
     // One per page, kept on the header's root: if Spotify ever hands over another block, the same view moves
     // into it rather than a second one being drawn beside the first.
     SGRHeaderInfo *info = objc_getAssociatedObject(headerRoot, &kInfoKey);
@@ -697,7 +700,8 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
     // The page's width, centered on the screen: Spotify's block is 16pt narrower than the page (386 of 402).
     CGFloat x = -[block convertPoint:CGPointZero toView:headerRoot].x;
     CGRect frame = CGRectMake(round(x), 0, headerRoot.bounds.size.width, block.bounds.size.height);
-    showPlaylist(info, block, headerRoot, viewModelOf(headerVC));
+    BOOL isLiked = showPlaylist(info, block, headerRoot, viewModelOf(headerVC));
+    if (liked) *liked = isLiked;
     // Spotify's block still reserves the hidden metadata. Fit the stacked Card to the
     // remaining lines without moving its top away from the square or enlarging a collapsed header.
     if ((!sg_creatorLine || !sg_description) && block.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone &&
@@ -739,10 +743,10 @@ CGFloat SGRPlaylistRestingOffset(UIScrollView *list) {
     return reserved - full;
 }
 
-static void applyToolbar(UIView *headerRoot) {
+static UIView *applyToolbar(UIView *headerRoot) {
     static char kFieldKey, kSortBoxKey, kFieldGlassKey, kSortGlassKey;
     UIView *toolbar = SGRFindByIdentifier(headerRoot, @"Components.Header.UI.Toolbar.Content", &kToolbarKey);
-    if (!toolbar) return;
+    if (!toolbar) return nil;
     UIView *field = SGRFindByIdentifier(toolbar, @"Components.Header.UI.Toolbar.SearchField", &kFieldKey);
     glassUp(field, &kFieldGlassKey);
     glassUp(SGRFindByIdentifier(toolbar, @"Components.Header.UI.Toolbar.ButtonContainer", &kSortBoxKey), &kSortGlassKey);
@@ -752,6 +756,7 @@ static void applyToolbar(UIView *headerRoot) {
         SGLog(@"redesign playlist: find field %@ in glass, %.0fx%.0f", field.accessibilityLabel,
               field.bounds.size.width, field.bounds.size.height);
     }
+    return toolbar;
 }
 
 // Two scrims Spotify fades in under the navigation bar as the page scrolls, each tinted with its own color
@@ -843,6 +848,47 @@ static UIView *blockIn(UIView *layout, UIView *cover, UIView *fullbleed) {
     return block;
 }
 
+@interface SGRLikedBackdrop : UIView
+@end
+
+@implementation SGRLikedBackdrop
++ (Class)layerClass { return CAGradientLayer.class; }
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.userInteractionEnabled = NO;
+        self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        CAGradientLayer *wash = (CAGradientLayer *)self.layer;
+        wash.colors = @[
+            (__bridge id)[UIColor colorWithRed:0.08 green:0.28 blue:0.58 alpha:1].CGColor,
+            (__bridge id)[UIColor colorWithRed:0.21 green:0.13 blue:0.44 alpha:1].CGColor,
+            (__bridge id)UIColor.blackColor.CGColor
+        ];
+        wash.locations = @[@0, @0.38, @1];
+        wash.startPoint = CGPointMake(0.2, 0);
+        wash.endPoint = CGPointMake(0.5, 0.92);
+    }
+    return self;
+}
+@end
+
+static void likedBackdrop(UIView *page, BOOL enabled) {
+    static char key;
+    SGRLikedBackdrop *backdrop = objc_getAssociatedObject(page, &key);
+    if (!enabled) {
+        if (backdrop) {
+            [backdrop removeFromSuperview];
+            objc_setAssociatedObject(page, &key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return;
+    }
+    if (!page || backdrop) return;
+    backdrop = [[SGRLikedBackdrop alloc] initWithFrame:page.bounds];
+    // The field may be installed after the header. It always takes index zero.
+    UIView *first = page.subviews.firstObject;
+    [page insertSubview:backdrop atIndex:[first isKindOfClass:SGRArtworkField.class] ? 1 : 0];
+    objc_setAssociatedObject(page, &key, backdrop, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 static void applyHeader(UIView *layout) {
     UIViewController *headerVC = SGRPlaylistHeaderOf(layout);
     UIView *headerRoot = headerVC.viewIfLoaded;
@@ -859,10 +905,11 @@ static void applyHeader(UIView *layout) {
     }
 
     UIView *plane = applyBackground(layout);
-    applyToolbar(headerRoot);
+    UIView *toolbar = applyToolbar(headerRoot);
     applyScrims(headerRoot);
     CGRect stacked;
-    SGRHeaderInfo *info = applyInfo(block, headerRoot, headerVC, &stacked);
+    BOOL liked;
+    SGRHeaderInfo *info = applyInfo(block, headerRoot, headerVC, &stacked, &liked);
     UIView *page = SGRPlaylistPageOf(layout);
     UIScrollView *scroll = (UIScrollView *)SGFindRemembered(page, &kListKey, ^BOOL(UIView *v) {
         return [v isKindOfClass:UIScrollView.class] &&
@@ -910,8 +957,20 @@ static void applyHeader(UIView *layout) {
     }
     rememberBesideCover(layout, cover, !CGRectIsEmpty(beside));
     CGFloat reach = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:headerRoot.bounds.size.width] + SGRHeaderInfoTitleRise;
+    BOOL needsFallback = liked && !cover;
+    likedBackdrop(page, needsFallback);
+    CGRect badge = CGRectZero;
+    if (needsFallback) {
+        // The native stack changes its bounds independently during collapse. Anchor to the title instead.
+        CGFloat titleY = [info stackedPlacementForSize:info.bounds.size pinnedTop:info.pinnedTop].titleTop;
+        CGFloat bottom = [info convertPoint:CGPointMake(0, titleY) toView:layout].y - SGRGrid;
+        CGFloat top = CGRectGetMinY(layout.bounds);
+        if (toolbar && !toolbar.hidden) top = MAX(top, CGRectGetMaxY([toolbar convertRect:toolbar.bounds toView:layout]));
+        CGFloat side = MIN(SGRGlassCircleSize, bottom - top);
+        if (side > 0) badge = CGRectMake(CGRectGetMidX(layout.bounds) - side / 2, bottom - side, side, side);
+    }
+    SGRPlaceLikedArtwork(layout, layout, badge, SGRRadiusThumb);
     if (cover) applyHero(layout, cover, plane, block, reach, stretch, beside);
-    // Liked Songs has no cover at all, so there is nothing for its page to wait for once it has its title.
     else if (info.window && modelString(viewModelOf(headerVC), @"playlistName")) SGRPlaylistShowPage(layout);
 
     // The header sits over the page's list, which is what scrolls; it moves and collapses as the list does.

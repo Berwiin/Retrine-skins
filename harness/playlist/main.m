@@ -684,6 +684,31 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
         if (checkClip) {
             UIView *info = veilFind(layout, @"SGRHeaderInfo");
             HARNESS_CHECK(info.window && !veilFind(header, @"SGRPlaylistHero"));
+            BOOL collection = [page isKindOfClass:_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController.class];
+            CALayer *badge = layout.layer.sublayers.lastObject;
+            HARNESS_CHECK((badge.contents != nil) == collection);
+            UIView *backdrop = veilFind(page.view, @"SGRLikedBackdrop");
+            HARNESS_CHECK((backdrop != nil) == collection);
+            if (collection) {
+                SGRArtworkField *field = (id)page.view.subviews.firstObject;
+                HARNESS_CHECK([field isKindOfClass:SGRArtworkField.class] && !field.resolvedColor);
+                HARNESS_CHECK(page.view.subviews[1] == backdrop && CGRectEqualToRect(backdrop.frame, page.view.bounds));
+                CAGradientLayer *gradient = (id)backdrop.layer;
+                HARNESS_CHECK([gradient isKindOfClass:CAGradientLayer.class] && gradient.colors.count >= 2 &&
+                              !CGColorEqualToColor((__bridge CGColorRef)gradient.colors.firstObject,
+                                                   (__bridge CGColorRef)gradient.colors.lastObject));
+                MockViewModel *model = ((SPTFreeTierPlaylistEncoreHeaderViewController *)headerVC).headerController.defaultHeaderViewModel;
+                model.formatListType = nil;
+                [layout setNeedsLayout];
+                [layout layoutIfNeeded];
+                HARNESS_CHECK(!badge.superlayer);
+                HARNESS_CHECK(!backdrop.superview && !veilFind(page.view, @"SGRLikedBackdrop") && !field.resolvedColor);
+                model.formatListType = @"liked-songs";
+                [layout setNeedsLayout];
+                [layout layoutIfNeeded];
+                HARNESS_CHECK(badge.superlayer == layout.layer);
+                HARNESS_CHECK(veilFind(page.view, @"SGRLikedBackdrop").window);
+            }
             [info layoutIfNeeded];
             HARNESS_CHECK(!info.layer.mask);
             CGRect rest = header.frame;
@@ -695,7 +720,21 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
             HARNESS_CHECK(mid > 0 && !info.layer.mask);
             place(mid);
             veilCheckBarClip(info);
+            slot.bounds = CGRectMake(0, 0, 238, 238);
+            slot.transform = CGAffineTransformMakeScale(0.19, 0.19);
+            [layout setNeedsLayout];
+            [layout layoutIfNeeded];
             place(0);
+            slot.transform = CGAffineTransformIdentity;
+            [layout setNeedsLayout];
+            [layout layoutIfNeeded];
+            if (collection) {
+                UILabel *title = veilTitle(info);
+                HARNESS_CHECK(title && badge.superlayer == layout.layer && badge.contents);
+                HARNESS_CHECK(CGRectEqualToRect(badge.bounds, CGRectMake(0, 0, 44, 44)));
+                HARNESS_CHECK(CGRectGetMidX(badge.frame) == CGRectGetMidX(layout.bounds));
+                HARNESS_CHECK(CGRectGetMaxY(badge.frame) < CGRectGetMinY([title convertRect:title.bounds toView:layout]));
+            }
             HARNESS_CHECK(!info.layer.mask);
             if ([page isKindOfClass:_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController.class]) {
                 UIWindow *window = page.view.window;

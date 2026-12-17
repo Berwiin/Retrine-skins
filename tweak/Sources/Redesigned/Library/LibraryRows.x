@@ -15,6 +15,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
+#import "SGRLikedArtwork.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 
 // What a row leaves between its artwork and its text (03.txt:36 and :39: the artwork ends at 64, the text
@@ -139,10 +140,43 @@ static void hairline(UIView *cell, UIView *thumb) {
     }
 }
 
+@interface SGRLibraryItem : NSObject
++ (NSURL *)stockPlaylistIn:(UIView *)cell artwork:(UIView *)art grid:(BOOL)grid;
+@end
+
+@interface SPTLikedSongsPlaylistValidator : NSObject
++ (BOOL)isNewLikedSongsPlaylistWithUrl:(NSURL *)url;
+@end
+
+static void likedArtwork(UIView *cell, UIView *art, BOOL grid) {
+    static char key;
+    UIImageView *badge = objc_getAssociatedObject(cell, &key);
+    NSURL *uri = art ? [NSClassFromString(@"SGRLibraryItem") stockPlaylistIn:cell artwork:art grid:grid] : nil;
+    Class validator = uri ? NSClassFromString(@"SPTLikedSongsPlaylistValidator") : Nil;
+    if (![validator respondsToSelector:@selector(isNewLikedSongsPlaylistWithUrl:)] ||
+        ![validator isNewLikedSongsPlaylistWithUrl:uri]) {
+        [badge removeFromSuperview];
+        return;
+    }
+    if (!badge) {
+        badge = [[UIImageView alloc] initWithImage:SGRLikedArtwork()];
+        // The holder can still have zero bounds on the cell's last layout pass.
+        badge.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        badge.layer.cornerCurve = kCACornerCurveContinuous;
+        badge.clipsToBounds = YES;
+        objc_setAssociatedObject(cell, &key, badge, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    badge.layer.cornerRadius = grid ? SGRRadiusCover : SGRRadiusThumb;
+    if (!CGRectEqualToRect(badge.frame, art.bounds)) badge.frame = art.bounds;
+    if (badge.superview != art) [art addSubview:badge];
+    else if (art.subviews.lastObject != badge) [art bringSubviewToFront:badge];
+}
+
 static void style(UIView *cell) {
     UIView *thumb = SGRFindByIdentifier(cell, @"Artwork.Row.Library", &kThumbKey);
     UIView *art = thumb ?: SGRFindByIdentifier(cell, @"Components.UI.CardLibrary.Artwork", &kCoverKey);
     roundCorners(art, thumb ? SGRRadiusThumb : SGRRadiusCover);
+    likedArtwork(cell, art, !thumb);
     hairline(cell, thumb);
     actionGlass(cell, actionThumb(cell, thumb) ? thumb : nil);
     [SGRExtraCovers() libraryRow:cell artwork:thumb];
@@ -158,6 +192,7 @@ static void style(UIView *cell) {
 
 %hook _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer
 - (void)prepareForReuse {
+    likedArtwork((UIView *)self, nil, NO);
     actionGlass((UIView *)self, nil);
     [SGRExtraCovers() forget:(UIView *)self];
     %orig;
