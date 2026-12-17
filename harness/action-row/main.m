@@ -314,8 +314,9 @@ static void checkArtistFollow(UIWindow *window) {
     [sg_header addSubview:info];
     __block BOOL following = NO;
     info.trailingState = ^BOOL(BOOL *on) { *on = following; return YES; };
-    info.trailingOffSymbol = @"person.badge.plus";
-    info.trailingOnSymbol = @"person.fill.checkmark";
+    info.trailingOffSymbol = @"star";
+    info.trailingOnSymbol = @"star.fill";
+    info.artistControls = YES;
     UIControl *source = [UIControl new];
     [sg_shuffleHost addSubview:source];
     source.accessibilityLabel = @"Follow";

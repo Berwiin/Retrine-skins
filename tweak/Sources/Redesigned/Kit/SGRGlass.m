@@ -144,17 +144,16 @@ BOOL SGRIsGlassShape(UIView *view) {
     return SGIsGlassSurface(view) || objc_getAssociatedObject(view, &kInsideModeKey) != nil;
 }
 
-// What is laid over a shape: nothing, the prominent film, or the bright one (SGRBrightGlassFill).
-typedef NS_ENUM(NSInteger, SGRGlassFilm) { SGRGlassFilmNone, SGRGlassFilmProminent, SGRGlassFilmBright };
+typedef NS_ENUM(NSInteger, SGRGlassFilm) { SGRGlassFilmNone, SGRGlassFilmProminent, SGRGlassFilmMuted };
 
 // The film, inside the effect's own content view so the corners clip it.
 static void keepFilm(UIView *shape, SGRGlassFilm level, SGRGlassMode mode) {
     if (mode == SGRGlassModeSolid) {
-        shape.backgroundColor = level == SGRGlassFilmBright ? SGRBrightGlassFill()
+        shape.backgroundColor = level == SGRGlassFilmMuted ? SGRFlatControlFill()
                               : level == SGRGlassFilmProminent ? [SGRSolidGlassFill() colorWithAlphaComponent:0.26] : SGRSolidGlassFill();
         return;
     }
-    if (mode == SGRGlassModeLegacy || mode == SGRGlassModeLegacyBlur) SGSetLegacyGlassProminent(shape, level != SGRGlassFilmNone);
+    if (mode == SGRGlassModeLegacy || mode == SGRGlassModeLegacyBlur) SGSetLegacyGlassProminent(shape, level == SGRGlassFilmProminent);
     UIView *film = objc_getAssociatedObject(shape, &kFilmKey);
     if (level == SGRGlassFilmNone) {
         film.hidden = YES;
@@ -168,7 +167,7 @@ static void keepFilm(UIView *shape, SGRGlassFilm level, SGRGlassMode mode) {
         film.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(shape, &kFilmKey, film, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    UIColor *color = level == SGRGlassFilmBright ? SGRBrightGlassFill()
+    UIColor *color = level == SGRGlassFilmMuted ? [SGRFlatControlFill() colorWithAlphaComponent:kDarkTintAlpha]
                    : mode == SGRGlassModeLegacy ? SGRSolidGlassFill() : [UIColor colorWithWhite:1 alpha:0.14];
     if (![film.backgroundColor isEqual:color]) film.backgroundColor = color;
     film.hidden = NO;
@@ -227,8 +226,8 @@ UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOO
     return glassInsideAt(control, key, size, prominent ? SGRGlassFilmProminent : SGRGlassFilmNone, middleOf(control));
 }
 
-UIView *SGRGlassBrightInside(UIView *control, const void *key, CGSize size) {
-    return glassInsideAt(control, key, size, SGRGlassFilmBright, middleOf(control));
+UIView *SGRGlassMutedInside(UIView *control, const void *key, CGSize size) {
+    return glassInsideAt(control, key, size, SGRGlassFilmMuted, middleOf(control));
 }
 
 UIView *SGRGlassInsideAt(UIView *control, const void *key, CGFloat side, CGPoint center) {

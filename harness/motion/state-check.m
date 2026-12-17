@@ -756,7 +756,7 @@ static void checkArtistReleases(BOOL seed) {
         @"url":@"https://fixture.invalid/portrait.png", @"width":@30, @"height":@40}}}];
     artistReleases = seed ? @[@{@"attributes":@{@"name":@"First"}}, @{@"attributes":@{@"name":@"Second"}}] : nil;
     __block BOOL finished = NO;
-    SGMotionArtistArtwork(@"Fixture Artist", @[@"First", @"Second"], 720, YES, NO,
+    SGMotionArtistArtwork(nil, @"Fixture Artist", @[@"First", @"Second"], NO, 720, YES, NO,
         ^(UIImage *image, NSURL *file, SGMotionArtistArtworkOutcome outcome) {
             CHECK(image && outcome == SGMotionArtistArtworkFinished);
             finished = YES;

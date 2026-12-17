@@ -16,9 +16,8 @@
 @end
 void SGRChooseArtistLogo(UIView *anchor, SGArtistLogoEdit *edit, NSString *name, UIColor *field, BOOL (^current)(void)) {}
 #endif
-NSString *SGRArtistURI(UIView *page, NSString *moreIdentifier) { return nil; }
 BOOL SGOpenSpotifyURI(NSURL *uri) { return NO; }
-UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side) { return nil; }
+void SGRPinnedShare(UIView *page, NSString *label, void (^action)(UIView *anchor)) {}
 // The top bar's Share, never tapped here.
 UIViewController *SGTopController(void) { return nil; }
 void SGPresentDark(UIViewController *controller) {}
@@ -134,7 +133,6 @@ UIImageView *SGRHeaderArtworkIn(UIView *root) {
 BOOL SGRObserveLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
 void SGRBlankView(UIView *view) {}
 SGRMirrorButton *SGRPinnedMore(UIView *page, const void *key, UIView *more) { return nil; }
-void SGRSetPinnedShare(UIView *page, UIButton *share) {}
 void SGRLayoutCompactTitle(UIView *page, SGRHeaderInfo *info, NSString *name, UIView *bar) {}
 // Album/AlbumField.x: the page is in no navigation controller here.
 void SGRClearPageNavigationBar(UIView *view) {}

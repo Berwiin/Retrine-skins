@@ -18,6 +18,8 @@ BOOL SGMotionAppleMusicOn(void) { return YES; }
 CGFloat SGMotionPixels(void) { return 720; }
 BOOL SGRReduceMotion(void) { return NO; }
 void SGRArtistSetArtwork(UIView *view, UIImage *image) {}
+const NSTimeInterval SGRCrossfade = 0.35;
+SGRArtworkField *SGRArtistField(UIView *view) { return nil; }
 UIView *SGRArtistPageOf(UIView *view) {
     while (view.superview) view = view.superview;
     return view;
@@ -47,18 +49,17 @@ NSString *SGRFirstLabelText(UIView *view) {
     }
     return nil;
 }
-void SGMotionArtistArtwork(NSString *name, NSArray *titles, CGFloat pixels, BOOL photo, BOOL motion,
+BOOL SGMotionArtistHasMatch(NSString *pageID, NSString *artist) {
+    return [pageID isEqual:@"Components.UI.ContextMenuButton-cached"];
+}
+void SGMotionArtistArtwork(NSString *pageID, NSString *name, NSArray *titles, BOOL tracks, CGFloat pixels, BOOL photo, BOOL motion,
                           void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
+    if (tracks) CHECK(([titles containsObject:@"Billie Jean"] && [titles containsObject:@"Beat It"]));
     [pending addObject:[done copy]];
     [requestedTitles addObject:[titles copy]];
 }
-void SGMotionArtistTrackArtwork(NSString *name, NSArray *tracks, CGFloat pixels, BOOL photo, BOOL motion,
-                               void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
-    CHECK(([tracks containsObject:@"Billie Jean"] && [tracks containsObject:@"Beat It"]));
-    [pending addObject:[done copy]];
-    [requestedTitles addObject:[tracks copy]];
-}
 @interface HeaderMotionBoundary : NSObject
+@property (nonatomic, strong) UIImage *visiblePoster;
 @property (nonatomic, strong) NSURL *file;
 - (void)showFile:(NSURL *)file;
 @end
@@ -177,6 +178,12 @@ int main(void) {
         [hero updateAppleArtwork:header name:@"Fourth Artist"];
         CHECK(hero->_picture.image == hero->_artwork.image && hero->_motion.file == nil);
         CHECK(pending.count == 5); // retained third-artist art must not land on the fourth page
+        more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-cached";
+        scanVisits = 0;
+        [hero updateAppleArtwork:header name:@"Cached Artist"];
+        CHECK(scanVisits == 0 && pending.count == 6);
+        ((void (^)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome))pending[5])(apple, clip, SGMotionArtistArtworkFinished);
+        CHECK(hero->_picture.image == apple && [hero->_motion.file isEqual:clip]);
         puts("artist header: zero release rows, two Popular tracks; result delivered on identity restore without another scan");
         puts("artist header: rows collected in flight trigger NeedsEvidence retry without another layout; off and finished do zero release traversal");
     }

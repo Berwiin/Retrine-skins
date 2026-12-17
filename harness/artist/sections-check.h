@@ -1,7 +1,6 @@
 #import "Core/SGViewTree.h"
 
 extern BOOL fixtureReduceTransparency, fixtureContrast;
-extern void SGRArtistSetPhotoColor(UIView *, UIColor *);
 
 static void layoutSection(UICollectionViewCell *cell) {
     [cell setNeedsLayout];
@@ -70,7 +69,7 @@ static void verifySections(UIView *page) {
         HARNESS_CHECK(card.subviews.count == 2);
         UIColor *last = nil;
         for (UIColor *color in @[UIColor.whiteColor, UIColor.blackColor, UIColor.magentaColor]) {
-            SGRArtistSetPhotoColor(page, color);
+            SGRArtistField(page).overrideColor = color;
             UIColor *tint = checkCardInk(card, word, NO, 4.5);
             HARNESS_CHECK(![tint isEqual:last]);
             last = tint;

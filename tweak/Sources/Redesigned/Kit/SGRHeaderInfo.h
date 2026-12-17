@@ -106,9 +106,8 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 // either side 48pt across, 20pt off it (the artist's, SGRKeyArtistRoundPlay). NO is the capsule in its 48pt row.
 // Round, Play is cut out while SGRKeyArtistCutOutPlay is on. Set before the first -showShuffle:....
 @property (nonatomic) BOOL roundPlay;
-// The buttons either side of Play drawn bright, as large as their place (SGRMirrorButton's bright): the artist's row.
-// NO is the album's and the playlist's 44pt circles on the controls' dark glass.
-@property (nonatomic) BOOL brightControls;
+// Full-size muted glass beside a system Play/Pause glyph. Set before feeding the artist's row.
+@property (nonatomic) BOOL artistControls;
 // In shuffle's place, a button of the page's own instead of Spotify's shuffle (the artist's Info, its shuffle being Play's
 // hold): SGRMirrorButton's -showSymbol:label:action:, and -showShuffle:...'s shuffle is passed over while it is there.
 // nil `action` gives the place back to shuffle. Cheap to call again on every pass.

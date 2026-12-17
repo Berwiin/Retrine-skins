@@ -9,7 +9,7 @@
 //     ArtistField.x     the photo's field behind the whole page, the page kept clear on it, the tab strip
 //                       gone (the Music list is the page), the flags the screen forces
 //     ArtistHeader.x    the header: the photo full bleed dissolving into the field, and the Kit's
-//                       SGRHeaderInfo over it -- the name, the listeners, shuffle, a white Play and Follow
+//                       SGRHeaderInfo over it -- the name, the listeners, Info, Play and Follow
 //     ArtistSections.x  the sections the Music list carries that are not the artist's music: its videos, and
 //                       the Artist pick, the Release Countdown and About when asked
 //     ArtistFollow.x    whether the artist is followed, from Spotify's collection, for Follow's glyph
@@ -46,6 +46,8 @@ UIViewController *SGRArtistSettingsPage(void);
 UIView *SGRArtistPageOf(UIView *view);
 
 // ArtistField.x. The field belongs to the page `view` is on.
+@class SGRArtworkField;
+SGRArtworkField *SGRArtistField(UIView *view);
 //
 // The color the page's field is showing, SGRNeutralField() before one has been read.
 UIColor *SGRArtistFieldColor(UIView *view);

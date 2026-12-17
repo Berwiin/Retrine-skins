@@ -739,7 +739,7 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     if (!_image) return;
     _deferredPalette = ![self canPrepareArtwork];
     if (_deferredPalette) return;
-    SGRPaletteRequest request = {.flow = _flows, .mainColor = _mainColor};
+    SGRPaletteRequest request = {.flow = _flows, .mainColor = _mainColor && !_artistPhoto, .artistPhoto = _artistPhoto};
     if (_showsBackdrop && !_flows && !_fluid) request.backdropSize = CGSizeMake(self.bounds.size.width > 0 ? self.bounds.size.width : 402, [self backdropHeightNow]);
     __weak SGRArtworkField *weakSelf = self;
     [SGRPalette paletteForImage:_image request:request completion:^(SGRPalette *palette) {

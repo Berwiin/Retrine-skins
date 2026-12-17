@@ -1,6 +1,6 @@
 // Artist redesign: the header the playlist and album pages have. The photo runs full bleed across the top
 // of the page and dissolves into the page's color; the name and the monthly listeners are centered on the
-// bottom of that dissolve; and under them one row -- shuffle, a white Play capsule, and Follow.
+// bottom of that dissolve; and under them one row -- Info, Play, and Follow.
 //
 // Tree (trees/clean/artist/01.txt:37-170). The header is TemplateKit's HeaderContainer, 568pt, the first view
 // of the page's stack, holding an element view that holds the ImageHeaderView:
@@ -34,6 +34,7 @@
 #import "Redesigned/Kit/SGRCoverRead.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/AnimatedArtwork/SGMotionCatalog.h"
 #import "Shared/Navigation/Links.h"
 #import "Redesigned/Album/Album.h"
 #import "Artist.h"
@@ -43,6 +44,7 @@
 
 // A picture shorter than this is one mid load.
 static const CGFloat kMinHero = 120;
+static const CGFloat kPortraitDissolveShare = 0.30;
 // How far at most the photo starts above the header's container, under the status bar.
 static const CGFloat kTopOverscanMax = 36;
 // On wide/landscape windows, cap artwork height to a share of the page so name, actions and list stay reachable.
@@ -253,10 +255,6 @@ static BOOL adaptivePhotoOn(void) {
     return on;
 }
 
-// ArtistField.x: the colour picked for the page, in place of the palette's (nil gives the palette's back), and the
-// palette's colour for the photo the field was last given, nil until it has been read.
-extern void SGRArtistSetPhotoColor(UIView *view, UIColor *color);
-extern UIColor *SGRArtistPaletteColor(UIView *view);
 #endif
 
 @implementation SGRArtistHero
@@ -307,9 +305,8 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_fieldColorDidChange)
                                                name:SGRFieldColorDidChangeNotification object:nil];
     // The picture-aware colour waits on the field's palette for the same photo, which can land after the read.
-    if (_adaptive)
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_showPhotoColor)
-                                                   name:SGRFieldPaletteDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_showPhotoColor)
+                                               name:SGRFieldPaletteDidChangeNotification object:nil];
     return self;
 }
 
@@ -403,6 +400,13 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
 }
 
 - (void)sgr_showPhoto:(UIImage *)image {
+    if (_applePhoto && image != _picture.image && _picture.image && !_motion.visiblePoster && self.window &&
+        SGRArtistField(self).sgr_readyForPageZoom && !SGRReduceMotion()) {
+        CATransition *fade = [CATransition animation];
+        fade.type = kCATransitionFade;
+        fade.duration = SGRCrossfade;
+        [_picture.layer addAnimation:fade forKey:@"contents"];
+    }
     _picture.image = image;
     [self sgr_updateArtworkColor];
 }
@@ -419,7 +423,7 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     if (image == _photoImage) return;
     _photoImage = image;
     _photoReading = nil;
-    SGRArtistSetPhotoColor(self, nil);
+    SGRArtistField(self).overrideColor = nil;
     __weak SGRArtistHero *weakSelf = self;
     SGRPhotoRead(image, ^(SGRPhotoReading *read) {
         SGRArtistHero *hero = weakSelf;
@@ -430,8 +434,11 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
 }
 
 - (void)sgr_showPhotoColor {
-    UIColor *palette = SGRArtistPaletteColor(self);
-    if (_photoReading && palette) SGRArtistSetPhotoColor(self, SGRPhotoPageColor(_photoReading, palette));
+    SGRArtworkField *field = SGRArtistField(self);
+    UIColor *palette = field.paletteColor;
+    if (!palette) return;
+    if (_photoReading) field.overrideColor = SGRPhotoPageColor(_photoReading, palette);
+    if (_motion.visiblePoster) field.awaitingArtwork = NO;
 }
 
 #endif
@@ -440,13 +447,16 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     BOOL motion = SGEnabled(SGRKeyArtistMotion) && SGMotionAppleMusicOn();
     if (!photo && !motion) return;
     UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
-    NSString *identity = more.accessibilityIdentifier;
+    NSString *identifier = more.accessibilityIdentifier;
     // A generic identifier is not a page identity.
-    if (![identity hasPrefix:@"Components.UI.ContextMenuButton-"]) identity = nil;
+    if (![identifier hasPrefix:@"Components.UI.ContextMenuButton-"]) return;
+    UIView *page = SGRArtistPageOf(header);
+    NSString *identity = SGRArtistURI(page, identifier);
     if (!identity) return; // a transient missing button must not erase displayed artwork
     if (![_artistIdentity isEqual:identity]) {
         _artistIdentity = [identity copy];
         _applePhoto = nil;
+        SGRArtistField(self).awaitingArtwork = NO;
         [self sgr_showPhoto:_artwork.image];
         [_motion showFile:nil];
     }
@@ -464,18 +474,20 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
         hero->_applePhoto = photo;
         [hero takeArtwork:hero->_artwork late:NO];
         [hero->_motion showFile:file];
+        if (!file && ![hero->_request needsEvidenceForIdentity:identity]) SGRArtistField(hero).awaitingArtwork = NO;
     };
     [_request applyPendingResultForIdentity:identity apply:apply];
     if (![_request needsEvidenceForIdentity:identity]) return;
-    UIView *page = SGRArtistPageOf(header);
     NSMutableArray *titles = [NSMutableArray array], *tracks = [NSMutableArray array];
-    SGRArtistCollectTitles(page, titles, tracks);
+    if (SGMotionArtistHasMatch(identity, name)) {
+        if (motion && !_motion.visiblePoster) SGRArtistField(self).awaitingArtwork = YES;
+    } else SGRArtistCollectTitles(page, titles, tracks);
     __weak UIView *weakHeader = header, *weakPage = page;
     [_request updateIdentity:identity name:name titles:titles tracks:tracks photo:photo
         motion:motion currentIdentity:^NSString *{
             if (!weakHeader || SGRArtistPageOf(weakHeader) != weakPage) return nil;
             NSString *live = SGRFindByIdentifier(weakHeader, @"Components.UI.ContextMenuButton*", &kMoreKey).accessibilityIdentifier;
-            return [live hasPrefix:@"Components.UI.ContextMenuButton-"] ? live : nil;
+            return [live hasPrefix:@"Components.UI.ContextMenuButton-"] ? SGRArtistURI(weakPage, live) : nil;
         } apply:apply];
 }
 
@@ -497,6 +509,7 @@ static void applyHero(UIView *container, UIView *artwork, CGFloat bottom, CGFloa
     CGFloat overhang = container.window ? MIN(kTopOverscanMax, MAX(0, container.window.safeAreaInsets.top)) : 0;
     CGFloat visible = MAX(kMinHero, round(bottom));
     CGFloat target = visible + overhang;
+    hero.dissolveHeight = MIN(visible, MAX(SGRHeaderInfoTitleRise, round(visible * kPortraitDissolveShare)));
     if (hero.restHeight != target) {
         hero.restHeight = target;
         [hero setNeedsLayout];
@@ -582,10 +595,10 @@ static void applyHeader(UIView *header, BOOL full) {
             UIView *more = SGRFindByIdentifier(weakHeader, @"Components.UI.ContextMenuButton*", &kMoreKey);
             return SGRArtistFollowing(weakPage, more.accessibilityIdentifier, on, ^{ [weakInfo trailingStateChanged]; });
         };
-        info.trailingOffSymbol = @"person.badge.plus";
-        info.trailingOnSymbol = @"person.fill.checkmark";
+        info.trailingOffSymbol = @"star";
+        info.trailingOnSymbol = @"star.fill";
         info.roundPlay = roundPlay();
-        info.brightControls = YES;
+        info.artistControls = YES;
         // The Music app's artist name on iOS 26: large and centered, on the bottom of the photo.
         info.largeTitle = YES;
         objc_setAssociatedObject(container, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -639,6 +652,7 @@ static void applyHeader(UIView *header, BOOL full) {
     [binding bindURI:header.window ? pageArtist : nil name:name];
     if (pageArtist != reference.artist && ![pageArtist isEqual:reference.artist]) {
         reference.artist = pageArtist;
+        full = YES;
         [NSNotificationCenter.defaultCenter postNotificationName:SGRArtistPageArtistDidChange object:page];
     }
     // Play's glyph and word are drawn in the field's color, which lands whenever the photo's has been read.
@@ -725,37 +739,17 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
     __weak UIView *weakPage = page;
     BOOL named = SGRArtistURI(page, more.accessibilityIdentifier) != nil;
     // The Music app's row: Info where shuffle was. Spotify's shuffle stays in its concealed row, for Play's hold.
-    [info showLeadingSymbol:@"info.circle" label:SGL(@"settings.artist.hide.about.title", @"About") action:!named ? nil : ^{
+    [info showLeadingSymbol:@"info" label:SGL(@"settings.artist.hide.about.title", @"About") action:!named ? nil : ^{
         NSString *uri = SGRArtistPageArtist(weakPage, NULL);
         if (uri) SGOpenSpotifyURI([NSURL URLWithString:[uri stringByAppendingString:@":about"]]);
     }];
     [info showShuffle:nil play:play trailing:follow trailingFallback:nil playColor:fieldColor];
     artistBindHold(info, header, play, shuffle, more.accessibilityIdentifier);
 
-    // More, in the top trailing corner of the page itself rather than of the container, which scrolls away
-    // with the photo: pinned there it is the same button in the same place on the album and the playlist,
-    // and the page keeps it however far down the list one is (issue #57). Share beside it, its own circle.
-    SGRMirrorButton *pinned = SGRPinnedMore(page, &kMoreButtonKey, more);
-    static char shareKey, glassKey;
-    UIButton *share = objc_getAssociatedObject(page, &shareKey);
-    if (!share) {
-        share = [UIButton buttonWithType:UIButtonTypeCustom];
-        __weak UIButton *weakShare = share;
-        [share addAction:[UIAction actionWithHandler:^(UIAction *action) { shareArtist(weakPage, weakShare); }]
-            forControlEvents:UIControlEventPrimaryActionTriggered];
-        share.accessibilityLabel = SGL(@"settings.player.hide.share.title", @"Share");
-        UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
-        UIImage *image = [UIImage systemImageNamed:@"square.and.arrow.up" withConfiguration:symbol];
-        [share setImage:[image imageWithAlignmentRectInsets:UIEdgeInsetsZero] forState:UIControlStateNormal];
-        share.tintColor = SGRPrimary();
-        [page insertSubview:share belowSubview:pinned];
-        objc_setAssociatedObject(page, &shareKey, share, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    share.hidden = !named;
-    BOOL rtl = page.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    share.frame = CGRectOffset(pinned.frame, (rtl ? 1 : -1) * (pinned.bounds.size.width + SGRGrid), 0);
-    SGRSetPinnedShare(page, share);
-    if (!share.hidden) SGRGlassInside(share, &glassKey, pinned.bounds.size.width);
+    SGRPinnedMore(page, &kMoreButtonKey, more);
+    SGRPinnedShare(page, SGL(@"settings.player.hide.share.title", @"Share"), !named || !more ? nil : ^(UIView *anchor) {
+        shareArtist(weakPage, anchor);
+    });
 
     // The buttons arrive after the header has laid out, in a row that keeps its size and so lays nothing out
     // again (Native/Artist/Artist.x): the row's own pass is watched, a plain UIStackView.

@@ -93,19 +93,19 @@ BOOL SGRObserveImage(UIImageView *view, void (^changed)(UIImageView *view)) {
 // Apple Music's artist artwork: the request's completion, answered by the harness.
 static void (^appleDone)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome);
 extern void (^ArtistPosterReply)(UIImage *);
+extern UIImage *ArtistOpeningPoster;
 static BOOL requestedPhoto, requestedMotion;
-void SGMotionArtistArtwork(NSString *name, NSArray *titles, CGFloat pixels, BOOL photo, BOOL motion,
+BOOL SGMotionArtistHasMatch(NSString *pageID, NSString *artist) { return ArtistOpeningPoster != nil; }
+void SGMotionArtistArtwork(NSString *pageID, NSString *name, NSArray *titles, BOOL tracks, CGFloat pixels, BOOL photo, BOOL motion,
                           void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
+    if (tracks) HARNESS_FAIL(@"dated photo fixture rows were treated as popular tracks");
     appleDone = done;
     requestedPhoto = photo;
     requestedMotion = motion;
 }
-void SGMotionArtistTrackArtwork(NSString *name, NSArray *tracks, CGFloat pixels, BOOL photo, BOOL motion,
-                               void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
-    HARNESS_FAIL(@"dated photo fixture rows were treated as popular tracks");
-}
 
 #import "../harness-wait.h"
+#import "../album/detail-transition.h"
 
 #pragma mark - the page
 
@@ -117,6 +117,7 @@ typedef struct {
 static Page makePage(UIImage *photo) {
     Page p;
     p.page = [[_TtC32CreativeWorkPlatform_TemplateKit12TemplateView alloc] initWithFrame:CGRectMake(0, 0, kWidth, kPageHeight)];
+    p.page.traitOverrides.displayScale = kShotScale;
     p.page.accessibilityIdentifier = @"creator-page";
     [p.page layoutIfNeeded];
     HARNESS_CHECK([p.page.subviews.firstObject isKindOfClass:SGRArtworkField.class]);
@@ -197,7 +198,7 @@ static UIImage *fixtureNamed(NSString *name) {
 // SGRPalette's colour for the photo, as the page's field would take it without the read.
 static UIColor *paletteColour(UIImage *photo) {
     __block UIColor *colour = nil;
-    [SGRPalette paletteForImage:photo request:(SGRPaletteRequest){.mainColor = YES} completion:^(SGRPalette *palette) { colour = palette.fieldColor; }];
+    [SGRPalette paletteForImage:photo request:(SGRPaletteRequest){.artistPhoto = YES} completion:^(SGRPalette *palette) { colour = palette.fieldColor; }];
     HARNESS_AWAIT(colour != nil);
     return colour;
 }
@@ -503,6 +504,7 @@ static void checkLayout(void) {
     CGFloat expectedTotal = 480;
     CGFloat expectedExtra = expectedTotal - nativeH;
     HARNESS_CHECK(hero.restHeight == 390 && CGRectGetMaxY(hero.frame) == 390);
+    checkPhotoDissolve(hero);
     HARNESS_CHECK(CGAffineTransformIsIdentity(info.transform));
     HARNESS_CHECK(CGRectEqualToRect(info.frame, CGRectMake(0, 0, W, expectedTotal)));
     HARNESS_CHECK(fabs(tabs.transform.ty - expectedExtra) < 0.5);
@@ -775,7 +777,7 @@ int main(int argc, char *argv[]) {
             HARNESS_CHECK(argc > 3);
             Page p = makePage(fixtureNamed(@(argv[2])));
             // The field's own colour from the photo, then time for anything else to land.
-            HARNESS_AWAIT(![fieldOf(p).fieldColor isEqual:SGRNeutralField()]);
+            HARNESS_AWAIT(fieldOf(p).paletteColor != nil);
             HARNESS_CHECK(visionPasses == 0);
 #ifdef PHOTO_READ
             HARNESS_CHECK(fieldOf(p).overrideColor == nil);
@@ -857,6 +859,10 @@ int main(int argc, char *argv[]) {
             if (!appleDone) HARNESS_FAIL(@"source: Apple Music's photo was never asked for");
             if (motionOnly) {
                 HARNESS_CHECK(requestedMotion && !requestedPhoto);
+                CGFloat r, g, b, a;
+                HARNESS_AWAIT(fieldOf(p).paletteColor != nil);
+                [fieldOf(p).resolvedColor getRed:&r green:&g blue:&b alpha:&a];
+                HARNESS_CHECK(g > 1.5 * r && g > 1.5 * b);
                 UIImage *frame = darkPhoto();
                 UIColor *movieColor = paletteColour(frame);
                 appleDone(nil, [NSURL fileURLWithPath:@"/fixture/motion.mp4"], SGMotionArtistArtworkFinished);
@@ -871,6 +877,27 @@ int main(int argc, char *argv[]) {
                 [p.hero updateAppleArtwork:header name:@"Next Artist"];
                 UIColor *base = paletteColour(spotify);
                 HARNESS_AWAIT(fieldOf(p).paletteColor && sameColour(fieldOf(p).fieldColor, base));
+                UIImage *portrait = photo(^(CGContextRef c, CGFloat side) {
+                    paint(c, CGRectMake(0, 0, side, side), 0.45, 0.20, 0.25);
+                    paint(c, CGRectMake(side * 0.2, side * 0.65, side * 0.6, side * 0.35), 0.055, 0.04, 0.07);
+                });
+                Page shadow = makePage(portrait);
+                HARNESS_AWAIT(fieldOf(shadow).paletteColor != nil);
+                [fieldOf(shadow).resolvedColor getRed:&r green:&g blue:&b alpha:&a];
+                HARNESS_CHECK(MAX(r, MAX(g, b)) < 0.12 && fabs(r - g) < 0.02 && fabs(g - b) < 0.02);
+                NSLog(@"[harness] PASS dark subject on burgundy dissolves to graphite; grass stays green");
+                ArtistOpeningPoster = frame;
+                Page warm = makePage(spotify);
+                [warm.page addSubview:header];
+                more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-first";
+                [warm.hero updateAppleArtwork:header name:@"Fixture Artist"];
+                HARNESS_CHECK(fieldOf(warm).awaitingArtwork);
+                appleDone(nil, [NSURL fileURLWithPath:@"/fixture/motion.mp4"], SGMotionArtistArtworkFinished);
+                SGRHeaderClip *opening = [warm.hero valueForKeyPath:@"motion.clip"];
+                HARNESS_CHECK(opening.layer.contents == (__bridge id)frame.CGImage && opening.layer.opacity == 1);
+                HARNESS_AWAIT(fieldOf(warm).sgr_readyForPageZoom);
+                HARNESS_CHECK(sameColour(fieldOf(warm).fieldColor, movieColor) && !fieldOf(warm).awaitingArtwork);
+                NSLog(@"[harness] PASS cached opening frame and color without rows or decoder readiness");
                 NSLog(@"[harness] PASS motion only: late frame colors the page without adaptive reads, then resets");
                 return 0;
             }
@@ -897,9 +924,8 @@ int main(int argc, char *argv[]) {
             appleDone(apple, [NSURL fileURLWithPath:@"/fixture/hero.mp4"], SGMotionArtistArtworkFinished);
             HARNESS_CHECK(ArtistPosterReply);
             ArtistPosterReply(poster);
-            checkColour(p, apple, @"video pending");
             SGRHeaderClip *clip = [p.hero valueForKeyPath:@"motion.clip"];
-            [clip showOpeningFrame:poster];
+            HARNESS_CHECK(clip.layer.contents == (__bridge id)poster.CGImage);
             HARNESS_AWAIT(settled(p));
             checkColour(p, poster, @"video hero");
             HARNESS_CHECK(sameColour([p.hero valueForKey:@"fieldColor"], fieldOf(p).fieldColor));

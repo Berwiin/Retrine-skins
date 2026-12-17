@@ -8,6 +8,7 @@
 #import "Redesigned/Kit/SGRHeaderClip.h"
 #import "Redesigned/Player/Player.h"
 #import "ArtistArtwork.h"
+#import "Artist.h"
 
 void SGRArtistCollectTitles(UIView *root, NSMutableArray<NSString *> *releases, NSMutableArray<NSString *> *tracks) {
     static NSRegularExpression *year, *plays;
@@ -81,24 +82,26 @@ NSString *SGRArtistRowTitle(UIView *row) {
     // Metadata may be re-matched when evidence grows. Once assets were attempted
     // (including failures), scrolling cannot retry them.
     if (_attempted) return;
+    BOOL matched = SGMotionArtistHasMatch(identity, name);
     BOOL releasesReady = _releases.count >= 2 && _releases.count > _attemptedReleaseCount;
     BOOL tracksReady = _tracks.count >= 2 && _tracks.count > _attemptedTrackCount;
     NSString *evidenceStage = [NSString stringWithFormat:@"releases=%lu tracks=%lu", (unsigned long)_releases.count, (unsigned long)_tracks.count];
     if (SGLogFirst(&_diagnostics, evidenceStage))
-        SGLog(@"artist artwork: %@: %@; %@", name, evidenceStage, releasesReady ? @"check releases" : tracksReady ? @"check top songs" : @"wait for more evidence");
+        SGLog(@"artist artwork: %@: %@; %@", name, evidenceStage, matched ? @"matched page" : releasesReady ? @"check releases" : tracksReady ? @"check top songs" : @"wait for more evidence");
     NSUInteger generation = _generation;
-    if (!identity.length || !name.length || (!releasesReady && !tracksReady) || (!photo && !motion)) return;
+    if (!identity.length || !name.length || (!matched && !releasesReady && !tracksReady) || (!photo && !motion)) return;
     _attempted = YES;
     if (releasesReady) _attemptedReleaseCount = _releases.count;
     else _attemptedTrackCount = _tracks.count;
     NSArray *evidence = (releasesReady ? _releases : _tracks).allObjects;
     __weak SGRArtistArtworkRequest *weakSelf = self;
-    (releasesReady ? SGMotionArtistArtwork : SGMotionArtistTrackArtwork)(name, evidence, SGMotionPixels(), photo, motion, ^(UIImage *image, NSURL *file, SGMotionArtistArtworkOutcome outcome) {
+    BOOL byTrack = !matched && !releasesReady;
+    SGMotionArtistArtwork(identity, name, evidence, byTrack, SGMotionPixels(), photo, motion, ^(UIImage *image, NSURL *file, SGMotionArtistArtworkOutcome outcome) {
         SGRArtistArtworkRequest *owner = weakSelf;
         if (!owner || owner->_finished || owner->_generation != generation) return;
         NSString *liveIdentity = currentIdentity();
         if (liveIdentity.length && ![liveIdentity isEqual:identity]) return;
-        BOOL tracksFailed = !releasesReady && outcome == SGMotionArtistArtworkMetadataFailed && !image && !file;
+        BOOL tracksFailed = byTrack && outcome == SGMotionArtistArtworkMetadataFailed && !image && !file;
         if (outcome == SGMotionArtistArtworkNeedsEvidence || tracksFailed) {
             owner->_attempted = NO;
             if (tracksFailed) owner->_attemptedTrackCount = NSUIntegerMax;
@@ -181,21 +184,27 @@ static char kScrollContext;
         if (!view) return;
         view->_shown = shown;
         if (view->_poster && view.posterChanged) view.posterChanged();
-        if (!entrance || !view.window || SGRReduceMotion()) return;
+        if (!entrance || !view.window || SGRReduceMotion() || SGRArtistField(view).awaitingArtwork) return;
         CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
         fade.fromValue = @0;
         fade.toValue = @1;
-        fade.duration = 0.2;
+        fade.duration = SGRCrossfade;
+        fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
         [view->_clip.layer addAnimation:fade forKey:@"fade"];
     }];
     [_clip setFrame:self.bounds];
     [self.layer addSublayer:_clip.layer];
     __weak SGRHeaderClip *clip = _clip;
-    if (_posterChanged) SGMotionPoster(file, ^(UIImage *poster) {
+    void (^receive)(UIImage *) = ^(UIImage *poster) {
         SGRArtistMotionView *view = weakSelf;
         if (!view || !clip || view->_clip != clip || !poster) return;
         view->_poster = poster;
         if (view->_shown && view.posterChanged) view.posterChanged();
+        else [clip showOpeningFrame:poster];
+    };
+    if (_posterChanged) SGMotionOpeningPoster(file, ^(UIImage *poster) {
+        if (poster) receive(poster);
+        else if (clip) SGMotionPoster(file, receive);
     });
     if (!_motionScrolls) {
         _motionScrolls = [NSHashTable weakObjectsHashTable];

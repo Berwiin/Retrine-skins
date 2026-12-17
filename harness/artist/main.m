@@ -41,7 +41,7 @@
 @interface MockGradientView : UIView @end
 @implementation MockGradientView @end
 
-@interface _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView : UIView @end
+@interface _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView : UIView { BOOL isPlaying; } @end
 @implementation _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView @end
 
 @interface _TtCOOOE16PodcastUI_ECMKitO19LegacyUI_ECMCoreKit10Components18TabsSectionHeading2UI7Private9TabButton : UIView @end
@@ -414,13 +414,8 @@ static BOOL sameColor(UIColor *a, UIColor *b) {
     return fabs(ar - br) < 0.002 && fabs(ag - bg) < 0.002 && fabs(ab - bb) < 0.002 && fabs(aa - ba) < 0.002;
 }
 
-// The view under `root` (itself included) filled with `color`.
-static UIView *filledWith(UIView *root, UIColor *color) {
-    if (root.backgroundColor && sameColor(root.backgroundColor, color)) return root;
-    for (UIView *sub in root.subviews) {
-        UIView *found = filledWith(sub, color);
-        if (found) return found;
-    }
+static UIImageView *buttonGlyph(UIView *button) {
+    for (UIView *sub in button.subviews) if ([sub isKindOfClass:UIImageView.class]) return (id)sub;
     return nil;
 }
 
@@ -443,10 +438,10 @@ static void checkArtistNavigation(UIViewController *host, BOOL rtl) {
     static char moreKey;
     UIButton *source = [UIButton new];
     SGRMirrorButton *more = SGRPinnedMore(page, &moreKey, source);
-    UIButton *share = [UIButton new];
-    share.frame = CGRectOffset(more.frame, rtl ? 52 : -52, 0);
-    [page addSubview:share];
-    SGRSetPinnedShare(page, share);
+    SGRPinnedShare(page, @"Share", ^(UIView *anchor) {});
+    CGPoint inner = CGPointMake(more.center.x + (rtl ? 44 : -44), more.center.y);
+    UIView *share = [page hitTest:inner withEvent:nil];
+    HARNESS_CHECK([share.accessibilityLabel isEqual:@"Share"]);
     UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:page.bounds];
     scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     [page insertSubview:scroll atIndex:0];
@@ -491,7 +486,9 @@ static void checkArtistNavigation(UIViewController *host, BOOL rtl) {
     CGRect leading = [back convertRect:back.bounds toView:page];
     HARNESS_CHECK(rtl ? CGRectGetMaxX(compact.frame) < CGRectGetMinX(leading) && CGRectGetMinX(compact.frame) > CGRectGetMaxX(share.frame)
                       : CGRectGetMinX(compact.frame) > CGRectGetMaxX(leading) && CGRectGetMaxX(compact.frame) < CGRectGetMinX(share.frame));
-    [share removeFromSuperview];
+    SGRPinnedShare(page, @"Share", nil);
+    SGRLayoutCompactTitle(page, info, longTitle, bar);
+    HARNESS_CHECK(share.hidden && CGRectIntersectsRect(compact.frame, share.frame) && !CGRectIntersectsRect(compact.frame, more.frame));
     static char downloadKey;
     SGRMirrorButton *download = SGRPinnedDownload(page, &downloadKey, source);
     SGRLayoutCompactTitle(page, info, longTitle, nil);
@@ -513,8 +510,8 @@ static void checkArtistNavigation(UIViewController *host, BOOL rtl) {
 // the top bar's [Share] [⋯]. -spotifyglass.redesign.artist.roundPlay YES: a 72pt circle centered on the page with its
 // glyph alone in its middle and its word what VoiceOver reads, Info and Follow 48pt either side of it, 20pt off and
 // level with its middle. Unset: the capsule, 48pt tall and at least 148 wide, the buttons 48pt and 16pt off. Info is a
-// 48pt circle on the bright film (white 28%) named About, and opens the artist's About; Spotify's shuffle stays bound to
-// Play's hold and its VoiceOver Shuffle action. Share is a 44pt circle beside ⋯ and opens the share sheet anchored on
+// 48pt muted circle named About, and opens the artist's About; Spotify's shuffle stays bound to
+// Play's hold and its VoiceOver Shuffle action. Share takes half the pinned capsule and opens the share sheet anchored on
 // itself. Play white either way; the glyph and the word in the page's color, or with
 // -spotifyglass.redesign.playInPageColour NO in the accent -- Spotify's green #1ED760 here, the harness having no
 // accent of its own -- three colors none of which is another. Round with -spotifyglass.redesign.artist.cutOutPlay YES
@@ -523,23 +520,23 @@ static void checkArtistNavigation(UIViewController *host, BOOL rtl) {
 static void verifyPlay(UIView *root) {
     extern NSURL *artistHarnessRoute;
     UIView *artistPage = veilFind(root, @"_TtC32CreativeWorkPlatform_TemplateKit12TemplateView");
-    UIButton *share = nil;
+    UIControl *share = nil;
     UIView *pinned = nil;
     for (UIView *view in artistPage.subviews) {
-        if ([view isKindOfClass:UIButton.class] && [view.accessibilityLabel isEqual:@"Share"]) share = (id)view;
-        if ([NSStringFromClass(view.class) isEqualToString:@"SGRMirrorButton"]) pinned = view;
+        if ([view isKindOfClass:UIControl.class] && [view.accessibilityLabel isEqual:@"Share"]) share = (id)view;
+        else if ([view isKindOfClass:SGRMirrorButton.class]) pinned = view;
         HARNESS_CHECK(!([view isKindOfClass:UIButton.class] && [view.accessibilityLabel isEqual:@"About"]));
     }
     HARNESS_CHECK(share && !share.hidden && pinned && CGRectContainsRect(artistPage.bounds, share.frame));
     HARNESS_CHECK(CGSizeEqualToSize(share.bounds.size, CGSizeMake(44, 44)) && CGSizeEqualToSize(pinned.bounds.size, CGSizeMake(44, 44)));
     HARNESS_CHECK(fabs(CGRectGetMidY(share.frame) - CGRectGetMidY(pinned.frame)) < 0.5 &&
-                  fabs(CGRectGetMinX(pinned.frame) - CGRectGetMaxX(share.frame) - 8) < 0.5);
+                  fabs(CGRectGetMinX(pinned.frame) - CGRectGetMaxX(share.frame)) < 0.5);
     [share layoutIfNeeded];
-    CGRect icon = share.imageView.frame;
-    if (!share.currentImage.isSymbolImage || icon.size.height < 18 || icon.size.height > 28 ||
+    CGRect icon = buttonGlyph(share).frame;
+    if (!buttonGlyph(share).image.isSymbolImage || icon.size.height < 18 || icon.size.height > 28 ||
         fabs(CGRectGetMidX(icon) - 22) > 1 || fabs(CGRectGetMidY(icon) - 22) > 1)
-        HARNESS_FAIL(@"Share glyph %@ in %@", share.currentImage, NSStringFromCGRect(icon));
-    [share sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+        HARNESS_FAIL(@"Share glyph %@ in %@", buttonGlyph(share).image, NSStringFromCGRect(icon));
+    [share sendActionsForControlEvents:UIControlEventTouchUpInside];
     UIViewController *presenter = root.window.rootViewController;
     HARNESS_AWAIT(presenter.presentedViewController.viewIfLoaded.window);
     UIViewController *sheet = presenter.presentedViewController;
@@ -557,8 +554,12 @@ static void verifyPlay(UIView *root) {
     UIView *follow = [info valueForKey:@"trailing"], *shuffle = about;
     HARNESS_CHECK(!about.hidden && [about.accessibilityLabel isEqual:@"About"]);
     [about layoutIfNeeded];
-    HARNESS_CHECK(filledWith(about.subviews.firstObject, [UIColor colorWithWhite:1 alpha:0.28]) &&
+    HARNESS_CHECK([buttonGlyph(about).tintColor isEqual:SGRSecondary()] &&
                   CGSizeEqualToSize(about.subviews.firstObject.bounds.size, CGSizeMake(48, 48)));
+    UIImage *infoSymbol = [UIImage systemImageNamed:@"info" withConfiguration:
+        [UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightMedium]];
+    HARNESS_CHECK([buttonGlyph(about).image isEqual:[infoSymbol imageWithAlignmentRectInsets:UIEdgeInsetsZero]]);
+    HARNESS_AWAIT([buttonGlyph(follow).image isEqual:[UIImage systemImageNamed:@"star"]]);
     artistHarnessRoute = nil;
     [about sendActionsForControlEvents:UIControlEventTouchUpInside];
     HARNESS_CHECK([artistHarnessRoute.absoluteString isEqual:@"spotify:artist:7n2wHs1TKAczGzO7Dd2rGr:about"]);
@@ -592,7 +593,7 @@ static void verifyPlay(UIView *root) {
     HARNESS_CHECK(fabs(CGRectGetMidY(follow.frame) - CGRectGetMidY(play.frame)) < 0.5);
     if (round) {
         HARNESS_CHECK(CGSizeEqualToSize(play.bounds.size, CGSizeMake(72, 72)) && fabs(play.layer.cornerRadius - 36) < 0.5);
-        HARNESS_CHECK(word.hidden && !glyph.hidden && CGSizeEqualToSize(glyph.bounds.size, CGSizeMake(48, 48)));
+        HARNESS_CHECK(word.hidden && !glyph.hidden && glyph.image.isSymbolImage && glyph.bounds.size.height >= 28);
         HARNESS_CHECK(fabs(CGRectGetMidX(glyph.frame) - 36) < 0.5 && fabs(CGRectGetMidY(glyph.frame) - 36) < 0.5);
     } else {
         HARNESS_CHECK(play.bounds.size.height == 48 && play.bounds.size.width >= 148 && !word.hidden);

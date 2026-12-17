@@ -140,32 +140,34 @@ static void artistTopSongs(NSArray *records, void (^done)(NSDictionary *songsByI
     });
 }
 
-static void artistArtwork(NSString *artist, NSArray<NSString *> *titles, BOOL tracks, CGFloat pixels,
-                          BOOL photo, BOOL motion, void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
-    if (!NSThread.isMainThread) {
-        dispatch_async(dispatch_get_main_queue(), ^{ artistArtwork(artist, titles, tracks, pixels, photo, motion, done); });
-        return;
-    }
-    if ((!photo && !motion) || titles.count < 2 || !artist.length) {
-        done(nil, nil, titles.count < 2 ? SGMotionArtistArtworkNeedsEvidence : SGMotionArtistArtworkFinished); return;
-    }
-    // A request that began before a clear starts no further lookup or download after it, at any step below. It is
-    // answered as a metadata failure, which nothing keeps, so a later request asks again.
-    NSUInteger generation = sg_generation;
+static NSString *artistMatchKey(NSString *pageID, NSString *artist) {
+    return [NSString stringWithFormat:@"matched-artist\n%@\n%@", pageID, artist];
+}
+
+BOOL SGMotionArtistHasMatch(NSString *pageID, NSString *artist) {
+    return pageID.length && artist.length && sg_kept[artistMatchKey(pageID, artist)] != nil;
+}
+
+static void resolveArtist(NSString *pageID, NSString *artist, NSArray<NSString *> *titles, BOOL tracks,
+                          NSUInteger generation, void (^matched)(NSDictionary *, SGMotionArtistArtworkOutcome)) {
+    NSString *key = artistMatchKey(pageID, artist);
+    NSDictionary *cached = pageID.length ? sg_kept[key] : nil;
+    if (cached) { matched(cached, SGMotionArtistArtworkFinished); return; }
+    if (titles.count < 2) { matched(nil, SGMotionArtistArtworkNeedsEvidence); return; }
     artistRecords(artist, ^(NSArray *records) {
-        if (generation != sg_generation) { done(nil, nil, SGMotionArtistArtworkMetadataFailed); return; }
+        if (generation != sg_generation) { matched(nil, SGMotionArtistArtworkMetadataFailed); return; }
         NSString *identity = [@"artist " stringByAppendingString:artist];
         catalogDiagnostic(identity, @"records", [NSString stringWithFormat:@"artist search records=%lu extend=editorialArtwork,editorialVideo", (unsigned long)records.count]);
         if (!records) {
             catalogDiagnostic(identity, @"selection", @"no Apple artist chosen: catalog unavailable/error");
-            done(nil, nil, SGMotionArtistArtworkMetadataFailed); return;
+            matched(nil, SGMotionArtistArtworkMetadataFailed); return;
         }
         NSMutableArray *candidates = [NSMutableArray array], *unresolved = [NSMutableArray array];
         for (id record in records) {
             if (![artistNameKey(dig(record, @"attributes/name")) isEqual:artistNameKey(artist)]) continue;
             id identifier = dig(record, @"id");
             if (![identifier isKindOfClass:NSString.class] || ![identifier length]) {
-                done(nil, nil, SGMotionArtistArtworkMetadataFailed);
+                matched(nil, SGMotionArtistArtworkMetadataFailed);
                 return;
             }
             if (tracks) { [candidates addObject:record]; continue; }
@@ -182,7 +184,7 @@ static void artistArtwork(NSString *artist, NSArray<NSString *> *titles, BOOL tr
         }
         if (unresolved.count > kArtistLookupLimit) {
             catalogDiagnostic(identity, @"candidate-budget", @"refuse: unresolved namesake budget exceeded");
-            done(nil, nil, SGMotionArtistArtworkMetadataFailed);
+            matched(nil, SGMotionArtistArtworkMetadataFailed);
             return;
         }
         catalogDiagnostic(identity, @"request-budget", [NSString stringWithFormat:@"request budget search=1 top-songs<=1 albums<=%lu (%lu per namesake) resource<=1; cached results reused",
@@ -221,15 +223,33 @@ static void artistArtwork(NSString *artist, NSArray<NSString *> *titles, BOOL tr
             });
         }
         dispatch_group_notify(group, dispatch_get_main_queue(), ^{
-            if (generation != sg_generation) { done(nil, nil, SGMotionArtistArtworkMetadataFailed); return; }
+            if (generation != sg_generation) { matched(nil, SGMotionArtistArtworkMetadataFailed); return; }
             NSDictionary *match = failed ? nil : artistMatch(candidates, artist, titles, songsByID);
             SGLog(@"catalog %@: %@", identity, match ?
                 [NSString stringWithFormat:@"chosen Apple artist id=%@", dig(match, @"id")] :
                 [NSString stringWithFormat:@"no Apple artist chosen: %@", failed ? @"lookup failed/incomplete" : @"wait: no unique namesake with two matches"]);
             if (!match) {
-                done(nil, nil, failed ? SGMotionArtistArtworkMetadataFailed : SGMotionArtistArtworkNeedsEvidence);
+                matched(nil, failed ? SGMotionArtistArtworkMetadataFailed : SGMotionArtistArtworkNeedsEvidence);
                 return;
             }
+            matched(match, SGMotionArtistArtworkFinished);
+        });
+    });
+}
+
+void SGMotionArtistArtwork(NSString *pageID, NSString *artist, NSArray<NSString *> *titles, BOOL tracks, CGFloat pixels,
+                          BOOL photo, BOOL motion, void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGMotionArtistArtwork(pageID, artist, titles, tracks, pixels, photo, motion, done); });
+        return;
+    }
+    if ((!photo && !motion) || !artist.length) {
+        done(nil, nil, SGMotionArtistArtworkFinished); return;
+    }
+    NSUInteger generation = sg_generation;
+    resolveArtist(pageID, artist, titles, tracks, generation, ^(NSDictionary *match, SGMotionArtistArtworkOutcome result) {
+            if (!match) { done(nil, nil, result); return; }
+            NSString *identity = [@"artist " stringByAppendingString:artist];
             NSString *address = photo ? artworkAddress(dig(match, @"attributes/artwork"), pixels) : nil;
             NSURL *imageURL = address ? [NSURL URLWithString:address] : nil;
             __block UIImage *image = nil;
@@ -279,7 +299,14 @@ static void artistArtwork(NSString *artist, NSArray<NSString *> *titles, BOOL tr
                 NSString *key = [NSString stringWithFormat:@"artist-motion\n%@\n%.0f", master.absoluteString, pixels];
                 lookUp(key, ^(NSURL *remote) {
                     if (generation != sg_generation) { motionPending = NO; publish(); return; }
-                    SGMotionFile(remote, ^(NSURL *local) { file = local; motionPending = NO; publish(); });
+                    SGMotionFile(remote, ^(NSURL *local) {
+                        // Retain only a proven match, never its release lists or a local movie lease.
+                        if (local && pageID.length && generation == sg_generation)
+                            keepValue(artistMatchKey(pageID, artist), @{@"id": match[@"id"], @"attributes": match[@"attributes"]});
+                        file = local;
+                        motionPending = NO;
+                        publish();
+                    });
                 }, ^(void (^answer)(id, BOOL)) { wholeFileOf(master, pixels, answer); });
             };
             if (generation != sg_generation) { assetsForResource(nil); return; }
@@ -297,16 +324,5 @@ static void artistArtwork(NSString *artist, NSArray<NSString *> *titles, BOOL tr
                     answer(resource, answered && resource != nil);
                 });
             });
-        });
     });
-}
-
-void SGMotionArtistArtwork(NSString *artist, NSArray<NSString *> *titles, CGFloat pixels,
-                          BOOL photo, BOOL motion, void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
-    artistArtwork(artist, titles, NO, pixels, photo, motion, done);
-}
-
-void SGMotionArtistTrackArtwork(NSString *artist, NSArray<NSString *> *tracks, CGFloat pixels,
-                               BOOL photo, BOOL motion, void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
-    artistArtwork(artist, tracks, YES, pixels, photo, motion, done);
 }

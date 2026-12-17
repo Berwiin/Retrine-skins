@@ -197,7 +197,7 @@ static void showCutOut(UIView *play, UIColor *fill) {
 // the ⋯.
 static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names) {
     SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.artist.preview.a11y", @"Preview of an artist")];
-    SGRPreviewHeader *header = SGRPreviewAddHeader(card, kPhoto, @"livephoto", @"info.circle", @"person.badge.plus");
+    SGRPreviewHeader *header = SGRPreviewAddHeader(card, kPhoto, @"livephoto", @"info", @"star");
 
     NSMutableArray<UIView *> *tabViews = [NSMutableArray array];
     for (NSUInteger i = 0; i < kTabs; i++) {

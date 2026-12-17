@@ -327,7 +327,7 @@ static ArtistResult artistRun(NSString *artist, void (^whileAsked)(void)) {
     __block ArtistResult result;
     __block BOOL finished = NO;
     NSUInteger before = sessions.count;
-    SGMotionArtistArtwork(artist, artistTitles(), 64, YES, YES, ^(UIImage *photo, NSURL *file, SGMotionArtistArtworkOutcome outcome) {
+    SGMotionArtistArtwork(nil, artist, artistTitles(), NO, 64, YES, YES, ^(UIImage *photo, NSURL *file, SGMotionArtistArtworkOutcome outcome) {
         if (outcome == SGMotionArtistArtworkPartial) return;
         result = (ArtistResult){outcome, photo != nil, file != nil};
         finished = YES;

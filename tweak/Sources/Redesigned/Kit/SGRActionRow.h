@@ -19,7 +19,7 @@ NSDictionary<NSString *, NSSet<NSString *> *> *SGRSpotifyControlWords(void);
 
 // Whether Spotify's play button `button` (an Encore PlayButtonView) is playing, from the view's own state: the Swift
 // stored property isPlaying, which the Objective-C runtime lists as a one-byte ivar (at 192 in 9.1.90 and 9.2.0), its
-// offset read from the runtime. NO, with `playing` untouched, for any other view or where the property is gone.
+// offset read from the runtime. Without the ivar use the localized control label. NO if neither tells.
 BOOL SGRPlayButtonPlaying(UIView *button, BOOL *playing);
 
 // A capsule the height of SGRActionHeight with a glyph and a word in it, on prominent glass: the one
@@ -35,6 +35,7 @@ BOOL SGRPlayButtonPlaying(UIView *button, BOOL *playing);
 @property (nonatomic, copy) UIColor *contentColor;
 // A circle as wide as it is tall with the glyph alone in its middle; the word is then only its accessibility label.
 @property (nonatomic) BOOL round;
+@property (nonatomic) BOOL systemGlyph;
 @property (nonatomic) BOOL wordOnly;
 // With a fillColor, the glyph and any word shown are cut out of the fill instead of painted on it, so whatever is
 // behind the capsule shows through them (the artist's round Play, SGRKeyArtistCutOutPlay): the capsule's layer takes
@@ -90,12 +91,10 @@ static inline UIImage *SGRCutOutMask(UIView *view, CGRect shape, UIImageView *gl
 // than scrolling with its header, so it is left where it is, concealed, and this stands in for it.
 @interface SGRMirrorButton : UIControl
 - (void)setFlat:(BOOL)flat;
-// The circle as large as the button on bright glass (SGRGlassBrightInside), or flat, filled with SGRBrightGlassFill: the
-// artist's row beside its white Play. NO, the default, is the top bar's 44pt circle on the controls' dark glass, or
-// flat, dark gray.
-@property (nonatomic) BOOL bright;
+// A full-size charcoal circle with secondary ink, beside the artist's white Play.
+@property (nonatomic) BOOL muted;
 // A button of the page's own rather than a stand-in for one of Spotify's (the artist's Info): `symbol` drawn in the
-// primary color, `label` what VoiceOver reads, `action` run on a tap. It then has no source; nil gives the button back
+// control's ink, `label` what VoiceOver reads, `action` run on a tap. It then has no source; nil gives the button back
 // to -feedFrom:. Cheap to call again on every pass.
 - (void)showSymbol:(NSString *)symbol label:(NSString *)label action:(dispatch_block_t)action;
 @property (nonatomic, copy) NSString *menuLayoutKey;
@@ -149,6 +148,8 @@ SGRMirrorButton *SGRPinnedMore(UIView *page, const void *key, UIView *source);
 // nil hides the button, and ⋯ is its own circle again. Kept on `page` under `key`, just under ⋯, and cheap to
 // call again on every pass; call it after SGRPinnedMore.
 SGRMirrorButton *SGRPinnedDownload(UIView *page, const void *key, UIView *source);
+// Artist Share takes download's half of the capsule. A nil action leaves ⋯ alone.
+void SGRPinnedShare(UIView *page, NSString *label, void (^action)(UIView *anchor));
 
 // The sticky navigation bar's Encore title, after Spotify places it. Only buttons still on the page
 // take room from it; Cover beside moves them into the scrolling header.
@@ -158,7 +159,6 @@ void SGRRefreshPinnedTitles(void);
 @class SGRHeaderInfo;
 void SGRLayoutCompactTitle(UIView *page, SGRHeaderInfo *info, NSString *name, UIView *artistBar);
 void SGRDetachCompactTitle(UIView *page, SGRHeaderInfo *info);
-void SGRSetPinnedShare(UIView *page, UIButton *share);
 BOOL SGRLayoutNavigationTitle(UINavigationController *navigation, UIView *control);
 
 // A sheet opening within this long of a tap on a pinned ⋯ is that page's context menu.

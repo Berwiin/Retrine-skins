@@ -30,12 +30,11 @@ typedef NS_ENUM(NSUInteger, SGMotionArtistArtworkOutcome) {
     SGMotionArtistArtworkMetadataFailed,
     SGMotionArtistArtworkPartial,
 };
-// When both assets are requested the first available one may arrive as Partial.
-// The terminal callback always includes all available assets.
-void SGMotionArtistArtwork(NSString *artist, NSArray<NSString *> *titles, CGFloat pixels,
+// Main thread. A uniquely matched page can reopen without waiting for rows.
+BOOL SGMotionArtistHasMatch(NSString *pageID, NSString *artist);
+// `tracks` matches against top songs instead of releases. The first available asset may
+// arrive as Partial; the terminal callback always includes all available assets.
+void SGMotionArtistArtwork(NSString *pageID, NSString *artist, NSArray<NSString *> *titles, BOOL tracks, CGFloat pixels,
                           BOOL photo, BOOL motion, void (^done)(UIImage *photo, NSURL *file, SGMotionArtistArtworkOutcome outcome));
-// Popular tracks must match two distinct songs in just one namesake's top songs.
-void SGMotionArtistTrackArtwork(NSString *artist, NSArray<NSString *> *tracks, CGFloat pixels,
-                               BOOL photo, BOOL motion, void (^done)(UIImage *photo, NSURL *file, SGMotionArtistArtworkOutcome outcome));
 // New release rows may re-evaluate a NeedsEvidence result. Metadata failures are
 // not cached: a new page can retry them. Finished includes failed asset attempts.

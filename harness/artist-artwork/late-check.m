@@ -67,11 +67,12 @@ static UIView *row(UIView *section, NSString *title, NSString *subtitle, BOOL ad
     }
     return row;
 }
-void SGMotionArtistArtwork(NSString *name, NSArray *titles, CGFloat pixels, BOOL photo, BOOL motion, void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
-    [pending addObject:[done copy]];
-}
-void SGMotionArtistTrackArtwork(NSString *name, NSArray *tracks, CGFloat pixels, BOOL photo, BOOL motion, void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
-    CHECK(([[NSSet setWithArray:tracks] isEqual:[NSSet setWithArray:@[@"Hit One", @"Hit Two"]]]));
+const NSTimeInterval SGRCrossfade = 0.35;
+@class SGRArtworkField;
+SGRArtworkField *SGRArtistField(UIView *view) { return nil; }
+BOOL SGMotionArtistHasMatch(NSString *pageID, NSString *artist) { return NO; }
+void SGMotionArtistArtwork(NSString *pageID, NSString *name, NSArray *titles, BOOL tracks, CGFloat pixels, BOOL photo, BOOL motion, void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
+    if (tracks) CHECK(([[NSSet setWithArray:titles] isEqual:[NSSet setWithArray:@[@"Hit One", @"Hit Two"]]]));
     [pending addObject:[done copy]];
 }
 int main(void) {

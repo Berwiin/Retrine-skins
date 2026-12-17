@@ -857,9 +857,10 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     [self setNeedsLayout];
 }
 
-- (void)setBrightControls:(BOOL)brightControls {
-    _brightControls = brightControls;
-    _shuffle.bright = _trailing.bright = brightControls;
+- (void)setArtistControls:(BOOL)artistControls {
+    _artistControls = artistControls;
+    _shuffle.muted = _trailing.muted = artistControls;
+    _play.systemGlyph = artistControls;
 }
 
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing
