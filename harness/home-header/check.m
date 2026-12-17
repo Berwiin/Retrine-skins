@@ -37,15 +37,11 @@ static const CGFloat kWideAvatarWidth = 56;
 // A cell of the feed's list, a shelf's size (reach-9.2.0-baseline-visible-appearance-only-tree.txt), and its card's
 // cover (149pt square in a 153x194 card, 39pt under the shelf's heading).
 static const CGFloat kFeedCellWidth = 402, kFeedCellHeight = 233, kCardTop = 39, kCardWidth = 153, kCardHeight = 194, kCoverSide = 149;
-// A card as wide as Top picks draws large (HomeTopPicks.x's kLargeCard is 200), and a shortcut tile.
 static const CGFloat kLargeCardWidth = 240, kTileWidth = 181, kTileHeight = 48;
-// The doubles of Top picks' and the tiles' watching (stubs.m): the large card's copy of its cover, what a card or tile was
-// tinted with, and whether Top picks colors are on.
+extern UIView *harnessTopPicksShelf(CGRect frame);
 extern UIImageView *harnessTopPicksCopy(UIView *card);
 extern UIImage *harnessTinted(UIView *card);
 extern BOOL harnessTopPicksColour;
-@interface HarnessTopPicksShelf : UIView
-@end
 
 // Spotify's card (Components.UI.HomeCard, Shortcut.Card.Home) and shelf heading button, under the names HomeCards.x and
 // HomeHeadings.x hook, so their passes are the ones the device runs.
@@ -566,11 +562,17 @@ static CGFloat hueOf(UIColor *color) {
     return hue;
 }
 
-static UIImage *picture(UIColor *color) {
-    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+static UIImage *artwork(UIColor *color, CGSize size) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 2;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [color setFill];
-        [context fillRect:CGRectMake(0, 0, 8, 8)];
+        [context fillRect:(CGRect){CGPointZero, size}];
     }];
+}
+
+static UIImage *picture(UIColor *color) {
+    return artwork(color, CGSizeMake(8, 8));
 }
 
 // Spotify's picture holder with its image view (10.txt:2280-2286), the one given or a new one with no picture yet.
@@ -617,14 +619,13 @@ static HarnessCellContent shelf(NSString *heading, NSString *card, UIImage *cove
     };
 }
 
-// The same card `width` wide holding the image view given, in the shelf Top picks draws large (whose double styles a card
-// as wide as its large ones, stubs.m) or in an ordinary shelf.
+// The same card in the large shelf or an ordinary shelf.
 static HarnessCellContent cardShelf(NSString *heading, NSString *card, CGFloat width, BOOL topPicks, UIImageView *cover) {
     return ^(UIView *content) {
-        UIView *shelfView = topPicks ? [[HarnessTopPicksShelf alloc] initWithFrame:content.bounds] : content;
+        UIView *shelfView = topPicks ? harnessTopPicksShelf(content.bounds) : content;
         if (topPicks) [content addSubview:shelfView];
         addHeading(shelfView, heading);
-        addCard(shelfView, @"Components.UI.HomeCard", card, CGRectMake(16, kCardTop, width, kCardHeight), cover);
+        addCard(shelfView, @"Components.UI.HomeCard", card, CGRectMake(16, kCardTop, width, topPicks ? width + 76 : kCardHeight), cover);
     };
 }
 
@@ -942,6 +943,140 @@ static void checkCoveredShortcut(void) {
     closePage(page);
 }
 
+static void checkCardReuse(void) {
+    UIView *shelf = harnessTopPicksShelf(CGRectMake(0, 0, 320, 300));
+    UIImageView *source = [UIImageView new];
+    UIButton *card = addCard(shelf, @"Components.UI.HomeCard", @"Mix", CGRectMake(0, 0, 192, 268), source);
+    NSMutableArray<UILabel *> *native = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 3; i++) {
+        UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(0, 192 + i * 20, 192, 20)];
+        [card addSubview:label];
+        [native addObject:label];
+    }
+    NSArray<UILabel *> *(^show)(NSArray<NSString *> *, NSArray<NSString *> *) = ^NSArray *(NSArray<NSString *> *lines, NSArray<NSString *> *expected) {
+        for (NSUInteger i = 0; i < native.count; i++) native[i].text = i < lines.count ? lines[i] : nil;
+        HARNESS_CHECK(SGRHomeStyleLargeCard(card));
+        NSMutableArray *shown = [NSMutableArray array];
+        for (UIView *view in card.subviews) {
+            if (![view isKindOfClass:UILabel.class] || !view.alpha || !((UILabel *)view).text.length) continue;
+            HARNESS_CHECK(CGRectContainsRect(card.bounds, view.frame) && !view.hidden && !CGRectIsEmpty(view.frame));
+            [shown addObject:view];
+        }
+        HARNESS_CHECK([[shown valueForKey:@"text"] isEqual:(expected ?: lines)]);
+        return shown;
+    };
+    extern __weak UIImage *harnessPaletteImage;
+    source.image = artwork(UIColor.redColor, CGSizeMake(200, 200));
+    harnessPaletteImage = source.image;
+    NSArray<UILabel *> *album = show(@[@"Night", @"Album • Dawn"], nil);
+    UIImageView *copy = harnessTopPicksCopy(card);
+    HARNESS_CHECK(CGRectGetHeight(copy.frame) == 192 && CGRectGetMinY(album.firstObject.frame) >= 192);
+    HARNESS_CHECK(album.firstObject.font.fontDescriptor.symbolicTraits & UIFontDescriptorTraitBold);
+    waitFor(@"the red cover's palette", ^BOOL {
+        CGFloat r, g, b, alpha;
+        if (![card.subviews.firstObject.backgroundColor getRed:&r green:&g blue:&b alpha:&alpha] || r <= g || r <= b) return NO;
+        HARNESS_CHECK(alpha == 1 && r < 0.5);
+        return YES;
+    });
+    show(@[@"Dawn"], nil);
+    NSArray *ordinary = @[@"Album", @"Night", @"Dawn"];
+    NSArray<UILabel *> *standard = show(ordinary, @[@"Night", @"Album • Dawn"]);
+    HARNESS_CHECK(CGRectGetMinY(standard.firstObject.frame) >= 192 && (standard.firstObject.font.fontDescriptor.symbolicTraits & UIFontDescriptorTraitBold));
+    UIImage *square = source.image;
+    source.image = artwork(UIColor.whiteColor, CGSizeMake(320, 180));
+    HARNESS_CHECK(CGRectGetHeight(copy.frame) == 192 && CGRectGetMinY(standard.firstObject.frame) >= 192);
+    source.image = square;
+    native[2].accessibilityIdentifier = @"description";
+    NSArray<UILabel *> *playlist = show(@[@"Featured", @"Late Shift", @"After dark selections"], nil);
+    HARNESS_CHECK(CGRectGetMinY(playlist.firstObject.frame) >= 192);
+    source.image = artwork(UIColor.whiteColor, CGSizeMake(320, 180));
+    HARNESS_CHECK(CGRectEqualToRect(copy.frame, card.bounds) && CGRectGetMaxY(playlist.firstObject.frame) < 48);
+    NSUInteger shades = 0;
+    for (CALayer *layer in copy.layer.sublayers) {
+        if (![layer isKindOfClass:CAGradientLayer.class] || layer.hidden) continue;
+        HARNESS_CHECK(!CGRectContainsPoint(layer.frame, CGPointMake(96, 134)));
+        shades++;
+    }
+    HARNESS_CHECK(shades == 2);
+    native[2].accessibilityIdentifier = nil;
+    native[1].accessibilityIdentifier = @"description";
+    NSArray<UILabel *> *noBadge = show(@[@"Late Shift", @"After dark selections"], nil);
+    HARNESS_CHECK(CGRectEqualToRect(copy.frame, card.bounds) && CGRectGetMinY(noBadge.firstObject.frame) > 134);
+    NSUInteger lower = 0;
+    for (CALayer *layer in copy.layer.sublayers) {
+        if (![layer isKindOfClass:CAGradientLayer.class] || layer.hidden) continue;
+        HARNESS_CHECK(CGRectGetMinY(layer.frame) > 134);
+        lower++;
+    }
+    HARNESS_CHECK(lower == 1);
+    source.image = artwork(UIColor.blueColor, CGSizeMake(40, 20));
+    HARNESS_CHECK(CGRectGetHeight(copy.frame) == 192);
+    source.image = nil;
+    HARNESS_CHECK(!copy.image && CGColorGetAlpha(card.subviews.firstObject.backgroundColor.CGColor) == 1);
+    source.image = artwork(UIColor.whiteColor, CGSizeMake(320, 180));
+    native[1].accessibilityIdentifier = nil;
+    show(@[@"Radio", @"Podcast • Dawn"], nil);
+    HARNESS_CHECK(CGRectGetHeight(copy.frame) == 192);
+    for (CALayer *layer in copy.layer.sublayers) if ([layer isKindOfClass:CAGradientLayer.class]) HARNESS_CHECK(layer.hidden);
+    card.accessibilityIdentifier = @"Shortcut.Card.Home";
+    HARNESS_CHECK(!SGRHomeStyleLargeCard(card) && !copy.superview && source.superview.alpha == 1 && native.firstObject.alpha == 1);
+}
+
+static void checkFieldSwitch(void) {
+    HarnessHomePage *page = openPage(kPortrait, NO);
+    UICollectionView *shelf = (id)harnessTopPicksShelf(CGRectMake(0, 0, 320, 300));
+    ((UICollectionViewFlowLayout *)shelf.collectionViewLayout).itemSize = CGSizeMake(192, 268);
+    [shelf registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"cell"];
+    HarnessFeedList *items = [HarnessFeedList new];
+    UIImageView *art = [UIImageView new];
+    items.items = @[^ (UIView *content) {
+        addCard(content, @"Components.UI.HomeCard", @"Mix", CGRectMake(0, 0, 192, 268), art);
+    }];
+    shelf.dataSource = items;
+    arrive(page, @[^ (UIView *content) { [content addSubview:shelf]; [shelf layoutIfNeeded]; }]);
+    UIView *card = art.superview.superview;
+    HARNESS_CHECK(card && SGRHomeStyleLargeCard(card));
+    CAGradientLayer *field = (id)((UIView *)objc_getAssociatedObject(page.feed.view, &kTintKey)).layer;
+    waitFor(@"the initial black field", ^BOOL { return ((CAGradientLayer *)field.presentationLayer).colors.count == 2; });
+    SGRHomePageTint *all = SGRHomeTintForList(page.feedList);
+    all.color = UIColor.redColor;
+    NSArray *visible = ((CAGradientLayer *)field.presentationLayer).colors;
+    all.color = UIColor.blueColor;
+    CABasicAnimation *fade = (id)[field animationForKey:@"colors"];
+    HARNESS_CHECK([fade.fromValue isEqual:visible] && CGColorEqualToColor((__bridge CGColorRef)field.colors.firstObject, UIColor.blueColor.CGColor));
+    UIButton *music = [UIButton new];
+    music.accessibilityIdentifier = @"home-feed-music-chip";
+    [page.element.header.stack addSubview:music];
+    harnessHeldTints = [NSMutableArray array];
+    art.image = picture(UIColor.redColor);
+    NSArray<dispatch_block_t> *oldSamples = harnessHeldTints;
+    harnessHeldTints = nil;
+    HARNESS_CHECK(oldSamples.count == 1);
+    music.selected = YES;
+    [page viewDidLayoutSubviews];
+    HARNESS_CHECK(SGRHomeStyleLargeCard(card));
+    oldSamples.firstObject();
+    HARNESS_CHECK(SGRHomeStyleLargeCard(card));
+    HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)field.colors.firstObject, UIColor.blackColor.CGColor));
+    art.image = picture(UIColor.greenColor);
+    drainMainQueue();
+    HARNESS_CHECK(fabs(hueOf([UIColor colorWithCGColor:(__bridge CGColorRef)field.colors.firstObject]) - kGreenHue) < kHueTolerance);
+    music.selected = NO;
+    [page viewDidLayoutSubviews];
+    HARNESS_CHECK(SGRHomeStyleLargeCard(card));
+    HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)field.colors.firstObject, UIColor.blackColor.CGColor));
+    art.image = picture(UIColor.blueColor);
+    drainMainQueue();
+    HARNESS_CHECK(fabs(hueOf([UIColor colorWithCGColor:(__bridge CGColorRef)field.colors.firstObject]) - kBlueHue) < kHueTolerance);
+    SGRHomePageTint *before = SGRHomeTintForList(page.feedList);
+    before.color = UIColor.orangeColor;
+    [page replaceListWithItems:@[]];
+    [page viewDidLayoutSubviews];
+    before.color = UIColor.redColor;
+    HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)field.colors.firstObject, UIColor.blackColor.CGColor));
+    closePage(page);
+}
+
 // One Spotify image view taken from a large New Music Friday card in Top picks into a shortcut tile, then into an
 // ordinary-width New Music Friday card; Top picks and the tile each watch it in the view's one default place (stubs.m).
 // The ring reads Spotify's image view, which Top picks has made transparent, never its copy, by a watcher of its own
@@ -957,12 +1092,13 @@ static void checkFridayCoverShared(BOOL colours) {
     expectRing(page, pinkHue(), [setting stringByAppendingString:@": a large Friday card in Top picks before its cover lands"]);
     UIView *card = cover.superview.superview;
     UIImageView *copy = harnessTopPicksCopy(card);
-    if (!copy || cover.superview.alpha != 0) HARNESS_FAIL(@"%@: Top picks' double drew no copy over the large card's cover", setting);
+    if (!copy || cover.superview.alpha != 0) HARNESS_FAIL(@"%@: Top picks drew no copy over the large card's cover", setting);
 
     cover.image = picture(UIColor.greenColor);
     expectRing(page, kGreenHue, [setting stringByAppendingString:@": the large Friday card's cover landing after the last pass"]);
-    if (copy.image != cover.image || (harnessTinted(card) == cover.image) != colours)
-        HARNESS_FAIL(@"%@: Top picks' watcher left the copy %@ and the card tinted with %@ for the cover's %@", setting, copy.image, harnessTinted(card), cover.image);
+    UIColor *surface = card.subviews.firstObject.backgroundColor;
+    if (copy.image != cover.image || (fabs(hueOf(surface) - kGreenHue) < kHueTolerance) != colours)
+        HARNESS_FAIL(@"%@: Top picks' watcher left the copy %@ and the card tinted with %@ for the cover's %@", setting, copy.image, surface, cover.image);
     sg_checks++;
 
     __block NSUInteger told = 0;
@@ -1338,7 +1474,7 @@ static void run(void) {
         SGRHomeContentChanged(page.feedList);
         drainMainQueue();
         HARNESS_CHECK(fridayAccent(page.feed.view) == nil && !shownRing(page));
-        SGRHomeSetPageTint(UIColor.greenColor);
+        SGRHomeTintForList(page.feedList).color = UIColor.greenColor;
         HARNESS_CHECK(tint.colors.count && CGColorEqualToColor((__bridge CGColorRef)tint.colors.firstObject, UIColor.blackColor.CGColor));
         harnessEpochUnavailable = NO;
         harnessFridaySection = NO;
@@ -1423,6 +1559,8 @@ static void run(void) {
         puts("[harness] PASS Korean Home filter");
         exit(0);
     }
+    checkCardReuse();
+    withPage(^{ checkFieldSwitch(); });
     withPage(^{ checkHorizontalInsets(); });
     withPage(^{ checkFriday(); });
     withPage(^{ checkFridayHomes(); });

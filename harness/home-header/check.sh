@@ -12,6 +12,7 @@ APP=$OUT/HomeHeaderCheck.app
 mkdir -p "$APP/Contents/MacOS"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/Home/HomeHeader.x" > "$OUT/HomeHeader.gen.m"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/Home/HomeCards.x" > "$OUT/HomeCards.gen.m"
+"$LOGOS" -c generator=internal "$SRC/Redesigned/Home/HomeTopPicks.x" > "$OUT/HomeTopPicks.gen.m"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/Home/HomeHeadings.x" > "$OUT/HomeHeadings.gen.m"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/ContextMenu/SGRDropdownButtons.x" > "$OUT/DropdownButtons.gen.m"
 SDK=$(xcrun --sdk macosx --show-sdk-path)

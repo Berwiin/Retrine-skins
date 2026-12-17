@@ -36,7 +36,7 @@ static char kTitleKey, kTabKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectK
 // it; the menu drives Spotify's own filter chips, hidden in the stack, and offers the device picker when Spotify
 // has one (a now playing bar) and the large shelf's Show all while its heading is gone (HomeTopPicks.x).
 static const CGFloat kPillHeight = 44, kPillButton = 44, kPillPad = 6;
-// The page's color behind the title (SGRHomeSetPageTint), fading to black over this height.
+// The page's color behind the title, fading to black over this height.
 static const CGFloat kTintHeight = 480;
 
 // The Filter button, whose menu takes the pill's glass and the avatar beside it away while it is up, as an iOS 26
@@ -1086,18 +1086,40 @@ static CGRect layoutPill(UIView *header, UIStackView *stack, UIView *face, CGRec
 
 #pragma mark - the page's color
 
-static UIColor *sg_pageTint;
+static char kListTintKey;
 static BOOL sg_followsPlayer;
 static __weak SGRHomeTintView *sg_tintView;
 
+@interface SGRHomePageTint ()
+@property (nonatomic, copy) NSString *filter;
+@end
+@implementation SGRHomePageTint
+- (void)setColor:(UIColor *)color {
+    if (color == _color || [color isEqual:_color]) return;
+    _color = color;
+    if (objc_getAssociatedObject(feedListIn(sg_tintView.superview), &kListTintKey) == self) paintTint(sg_tintView, YES);
+}
+@end
+
+SGRHomePageTint *SGRHomeTintForList(UICollectionView *list) {
+    if (!list) return nil;
+    SGRHomePageTint *binding = objc_getAssociatedObject(list, &kListTintKey);
+    if (!binding) {
+        binding = [SGRHomePageTint new];
+        objc_setAssociatedObject(list, &kListTintKey, binding, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return binding;
+}
+
 static void paintTint(SGRHomeTintView *tint, BOOL animated) {
     CAGradientLayer *layer = (CAGradientLayer *)tint.layer;
-    UIColor *top = sg_pageTint ?: UIColor.blackColor;
+    UICollectionView *list = feedListIn(tint.superview);
+    UIColor *top = SGRHomeTintForList(list).color ?: UIColor.blackColor;
     UIColor *playing = sg_followsPlayer ? [SGRPalette playingColour] : nil;
     if (playing) top = playing;
     else if (legacyFeed() && tint.superview) {
         SGRHomeFridayPage *record = fridayPage(tint.superview, NO);
-        SGRHomeFridayArt *art = record.art;
+        SGRHomeFridayArt *art = record.art.list == list ? record.art : nil;
         UIStackView *stack = stackIn(record.holder.superview);
         UIColor *accent = nil;
         BOOL music = [selectedChip(stack, chips(stack), &accent).accessibilityIdentifier isEqual:@"home-feed-music-chip"];
@@ -1106,20 +1128,20 @@ static void paintTint(SGRHomeTintView *tint, BOOL animated) {
         else top = art.banner.color ?: (music ? art.music.color ?: UIColor.blackColor : top);
     }
     NSArray *colors = @[(id)top.CGColor, (id)[top colorWithAlphaComponent:0].CGColor];
+    if (!animated || !tint.window) [layer removeAnimationForKey:@"colors"];
     if ([layer.colors isEqualToArray:colors]) return;
-    if (animated && tint.window) {
+    NSArray *visible = ((CAGradientLayer *)layer.presentationLayer).colors ?: layer.colors;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    layer.colors = colors;
+    if (animated && tint.window && visible.count == colors.count) {
         CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"colors"];
-        fade.fromValue = layer.colors;
+        fade.fromValue = visible;
+        fade.toValue = colors;
         fade.duration = SGRCrossfade;
         [layer addAnimation:fade forKey:@"colors"];
     }
-    layer.colors = colors;
-}
-
-void SGRHomeSetPageTint(UIColor *color) {
-    if (color == sg_pageTint || [color isEqual:sg_pageTint]) return;
-    sg_pageTint = color;
-    if (sg_tintView) paintTint(sg_tintView, YES);
+    [CATransaction commit];
 }
 
 // The gradient at the back of the page's view (HomePageView, which holds the feed), the feed's own black cleared so
@@ -1133,10 +1155,9 @@ static void layoutTint(UIView *page) {
         objc_setAssociatedObject(page, &kTintKey, tint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (tint.superview != page) [page insertSubview:tint atIndex:0];
-    if (sg_tintView != tint || legacyFeed()) {
-        sg_tintView = tint;
-        paintTint(tint, NO);
-    }
+    BOOL retained = sg_tintView == tint;
+    sg_tintView = tint;
+    paintTint(tint, retained);
     CGRect frame = CGRectMake(0, 0, page.bounds.size.width, kTintHeight);
     if (!CGRectEqualToRect(tint.frame, frame)) tint.frame = frame;
     for (UIView *sub in page.subviews) {
@@ -1392,6 +1413,20 @@ static void followFeed(UIScrollView *feed) {
 static void publishFilter(UIView *root, UIStackView *stack, UICollectionView *list) {
     if (!SGRHomeLook()) return;
     NSDictionary *selection = list && followingChosen(stack) ? @{SGRHomeFollowingListKey: list} : nil;
+    if (list && stack) {
+        NSString *filter = selection ? @"home-feed-music-following-chip" : selectedChip(stack, chips(stack), NULL).accessibilityIdentifier ?: kDefaultChip;
+        SGRHomePageTint *binding = SGRHomeTintForList(list);
+        if (binding.filter && ![binding.filter isEqual:filter]) {
+            objc_setAssociatedObject(list, &kListTintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            binding = SGRHomeTintForList(list);
+            if (legacyFeed()) {
+                fridayPage(list.superview, NO).art = nil;
+                SGRHomeContentChanged(list);
+            }
+            if (list == feedListIn(sg_tintView.superview)) paintTint(sg_tintView, YES);
+        }
+        binding.filter = filter;
+    }
     [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeFilterResolved object:root userInfo:selection];
 }
 

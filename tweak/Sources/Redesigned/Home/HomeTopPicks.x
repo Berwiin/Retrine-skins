@@ -1,6 +1,4 @@
-// Home redesign: Top picks, the first shelf of cards drawn large the way the Music app draws its top shelf:
-// each card the cover edge to edge over a footer in the cover's color, 60% of the page wide so the next one
-// shows at the trailing edge.
+// Top picks: cards take 60% of the page so the next one shows at the trailing edge.
 //
 // A shelf is a Home_CarouselKit.TouchCancellingCollectionView in a cell of the page's list (HomeSections.x), a
 // compositional layout of its own with cards under a 40pt heading (9.1.78: cards 149 by 195, a square picture
@@ -17,11 +15,7 @@
 // Cells are reused across shelves, so each measuring sets or clears the mark on the layout it holds.
 //
 // A large card (SGRHomeStyleLargeCard, from HomeCards.x on every layout of the card) keeps Spotify's button, cover
-// and touch. A surface in the cover's color (SGRHomeTintForCover) goes behind everything, the cover's top corners
-// take the card's radius, and two labels of the Kit's own stand in the footer over Spotify's, which go
-// transparent: the leading one bold with what Spotify says under the title ("Album • Artist", or the makers of a
-// mix), the other the title in the secondary color, which is how the reference lays its footer out. A card with
-// no second line leads with its title.
+// and touch. Only editorial artwork wide enough for a showcase takes the footer's place.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
@@ -29,9 +23,7 @@
 #import "Home.h"
 
 static const CGFloat kCardShare = 0.6, kFooter = 76, kSmallest = 80, kHeading = 40;
-// A card this wide or wider is one drawn large: Spotify's widest is 153.
-static const CGFloat kLargeCard = 200;
-static const CGFloat kFooterTop = 12, kFooterGap = 2;
+static const CGFloat kFooterGap = 2, kWideAspect = 4.0 / 3.0;
 // How far under the page's title the large shelf's cards sit, once its heading has gone.
 // The reference's cards start 2pt above the feed's top (110pt on a 393pt phone against the feed's 112).
 static const CGFloat kBandAbove = -2;
@@ -354,7 +346,7 @@ static void topLost(UICollectionView *list) {
     sg_topFeed = nil;
     sg_blocksKnown = NO;
     sg_largeShelf = nil;
-    SGRHomeSetPageTint(nil);
+    SGRHomeTintForList(list).color = nil;
     static Class shelf;
     if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
     for (UICollectionViewCell *cell in list.visibleCells) {
@@ -366,10 +358,12 @@ static void topLost(UICollectionView *list) {
 // A shelf stops being large: its mark goes, and what read the mark as "the top" (the Show all control, the page's
 // color) with it. Its cells are made again from Spotify's layout: a cell the new layout puts off screen kept its old
 // frame on screen.
-static void dropLarge(UICollectionView *shelf) {
+static void dropLarge(UICollectionView *shelf, UICollectionView *list) {
     objc_setAssociatedObject(shelf.collectionViewLayout, &kLargeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (sg_largeShelf == shelf) sg_largeShelf = nil;
-    SGRHomeSetPageTint(nil);
+    if (sg_largeShelf == shelf) {
+        sg_largeShelf = nil;
+        SGRHomeTintForList(list).color = nil;
+    }
     [shelf.collectionViewLayout invalidateLayout];
     __weak UICollectionView *weakShelf = shelf;
     dispatch_async(dispatch_get_main_queue(), ^{ [weakShelf reloadData]; });
@@ -398,7 +392,7 @@ static void dropLarge(UICollectionView *shelf) {
     if (shelf && [root isKindOfClass:shelf]) {
         UICollectionViewLayout *layout = ((UICollectionView *)root).collectionViewLayout;
         BOOL marked = objc_getAssociatedObject(layout, &kLargeKey) != nil;
-        if (marked && index != sg_topIndex) dropLarge((UICollectionView *)root);
+        if (marked && index != sg_topIndex) dropLarge((UICollectionView *)root, (UICollectionView *)list);
         onScreen = SGRHomeShelfIdentity(root);
         if (list && onScreen) feedRead((UICollectionView *)list, attributes.indexPath.section, onScreen);
         // The same name before and after the heading comes in, so the sizes and the mark stay with the shelf.
@@ -407,7 +401,7 @@ static void dropLarge(UICollectionView *shelf) {
             objc_setAssociatedObject(layout, &kServedKey, served, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             char *keys[] = {&kNaturalKey, &kGrowKey, &kOffsetKey, &kAskedKey};
             for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) objc_setAssociatedObject(layout, keys[i], nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            if (objc_getAssociatedObject(layout, &kLargeKey)) dropLarge((UICollectionView *)root);
+            if (objc_getAssociatedObject(layout, &kLargeKey)) dropLarge((UICollectionView *)root, (UICollectionView *)list);
         }
     }
     UICollectionViewLayoutAttributes *result = %orig;
@@ -443,7 +437,7 @@ static void dropLarge(UICollectionView *shelf) {
     if (large) sg_largeShelf = (UICollectionView *)root;
     // The shelf's height as Spotify sizes it, from a measuring before it was large.
     if (!was) objc_setAssociatedObject(layout, &kNaturalKey, @(result.size.height), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (was && !large) dropLarge((UICollectionView *)root);
+    if (was && !large) dropLarge((UICollectionView *)root, (UICollectionView *)list);
     if (large && !was) {
         objc_setAssociatedObject(layout, &kLargeKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [layout invalidateLayout];
@@ -553,12 +547,24 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title) {
 
 #pragma mark - the large card
 
-static char kPartsKey, kCoverKey, kShownKey;
+static char kPartsKey, kCoverKey;
+
+@interface SGRHomeCardSample : NSObject
+@property (nonatomic, strong) UIImage *image;
+@property (nonatomic, strong) UIColor *color;
+@property (nonatomic, strong) SGRHomePageTint *page;
+@end
+@implementation SGRHomeCardSample
+@end
 
 @interface SGRLargeCardParts : NSObject
 @property (nonatomic, strong) UIView *surface;
 @property (nonatomic, strong) UIImageView *cover;   // the Kit's, edge to edge at the card's top
-@property (nonatomic, strong) UILabel *lead, *second;
+@property (nonatomic, weak) UIImageView *source;
+@property (nonatomic, strong) UILabel *eyebrow, *title, *detail;
+@property (nonatomic, strong) CAGradientLayer *shade, *cap;
+@property (nonatomic, strong) SGRHomeCardSample *sample;
+@property (nonatomic) BOOL editorial;
 @property (nonatomic, copy) NSArray<UILabel *> *theirs;   // Spotify's labels made transparent, to bring back
 @end
 @implementation SGRLargeCardParts
@@ -579,7 +585,7 @@ static UILabel *footerLabel(UIFont *font, UIColor *color) {
 static NSArray<UILabel *> *spotifyLabels(UIView *card, SGRLargeCardParts *parts) {
     NSMutableArray<UILabel *> *labels = [NSMutableArray array];
     SGForEachView(card, ^(UIView *v) {
-        if (![v isKindOfClass:UILabel.class] || v == parts.lead || v == parts.second) return;
+        if (![v isKindOfClass:UILabel.class] || v == parts.eyebrow || v == parts.title || v == parts.detail) return;
         if (((UILabel *)v).text.length && SGShownUnder(v, card)) [labels addObject:(UILabel *)v];
     });
     return [labels sortedArrayUsingComparator:^NSComparisonResult(UILabel *a, UILabel *b) {
@@ -595,11 +601,11 @@ static void restore(UIView *card, SGRLargeCardParts *parts) {
     card.layer.masksToBounds = NO;
     [parts.cover removeFromSuperview];
     [parts.surface removeFromSuperview];
-    [parts.lead removeFromSuperview];
-    [parts.second removeFromSuperview];
+    [parts.eyebrow removeFromSuperview];
+    [parts.title removeFromSuperview];
+    [parts.detail removeFromSuperview];
     for (UILabel *label in parts.theirs) label.alpha = 1;
     objc_setAssociatedObject(card, &kPartsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(card, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void setColor(SGRLargeCardParts *parts, UIColor *color, BOOL animated) {
@@ -612,41 +618,110 @@ static void setColor(SGRLargeCardParts *parts, UIColor *color, BOOL animated) {
     SGRAnimate(SGRMotionFade, ^{ parts.surface.backgroundColor = color; }, nil);
 }
 
-// The first card of the large shelf: the page takes its color.
-static BOOL isFirstCard(UIView *card) {
+static SGRHomePageTint *pageForFirstCard(UIView *card) {
     UIView *cell = card;
     while (cell && ![cell isKindOfClass:UICollectionViewCell.class]) cell = cell.superview;
     UICollectionView *shelf = sg_largeShelf;
-    if (!cell || !shelf || ![cell isDescendantOfView:shelf]) return NO;
+    if (!cell || !shelf || ![cell isDescendantOfView:shelf]) return nil;
     NSIndexPath *path = [shelf indexPathForCell:(UICollectionViewCell *)cell];
-    return path && path.item == 0;
+    if (!path || path.item != 0) return nil;
+    UIView *list = shelf.superview;
+    while (list && ![list isKindOfClass:UICollectionView.class]) list = list.superview;
+    return SGRHomeTintForList((UICollectionView *)list);
 }
 
 static void tintCard(UIView *card, UIImageView *cover) {
     SGRLargeCardParts *parts = objc_getAssociatedObject(card, &kPartsKey);
     UIImage *image = cover.image;
     if (!parts) return;
-    if (!SGEnabled(SGRKeyHomeTopPicksColour)) {
-        objc_setAssociatedObject(card, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRHomePageTint *page = pageForFirstCard(card);
+    if (!image || !SGEnabled(SGRKeyHomeTopPicksColour)) {
+        parts.sample = nil;
         setColor(parts, nil, NO);
-        if (isFirstCard(card)) SGRHomeSetPageTint(nil);
+        page.color = nil;
         return;
     }
-    // A cover Spotify is loading again (back on Home) has no image for a moment: the colors stay until it comes,
-    // rather than the card and the page going black between.
-    if (!image) return;
-    if (objc_getAssociatedObject(card, &kShownKey) == image) return;
-    objc_setAssociatedObject(card, &kShownKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRHomeCardSample *sample = parts.sample;
+    if (sample.image == image) {
+        // A cell can be styled before it has an index path. Once bound, the sample never follows a filter change.
+        if (!sample.page) sample.page = page;
+        if (page == sample.page) page.color = sample.color;
+        return;
+    }
+    sample = [SGRHomeCardSample new];
+    sample.image = image;
+    sample.page = page;
+    parts.sample = sample;
+    page.color = nil;
+    setColor(parts, nil, NO);
     __weak UIView *weakCard = card;
     // Top picks is the Home look's, whose cards take the strong tint.
     SGRHomeTintForCover(image, YES, ^(UIColor *color) {
         UIView *strongCard = weakCard;
         // A card reused for another cover in the meantime has asked for that one.
-        if (!strongCard || objc_getAssociatedObject(strongCard, &kShownKey) != image) return;
         SGRLargeCardParts *now = objc_getAssociatedObject(strongCard, &kPartsKey);
-        if (now) setColor(now, color, YES);
-        if (isFirstCard(strongCard)) SGRHomeSetPageTint(color);
+        if (now.sample != sample || now.source.image != image || ![now.source isDescendantOfView:strongCard]) return;
+        sample.color = color;
+        setColor(now, color, YES);
+        if (sample.page && sample.page == pageForFirstCard(strongCard)) sample.page.color = color;
     });
+}
+
+static CAGradientLayer *textShade(UIImageView *cover, BOOL upper) {
+    CAGradientLayer *shade = [CAGradientLayer layer];
+    UIColor *black = UIColor.blackColor;
+    shade.colors = @[(id)[black colorWithAlphaComponent:0].CGColor,
+                     (id)[black colorWithAlphaComponent:0.72].CGColor,
+                     (id)[black colorWithAlphaComponent:0.87].CGColor];
+    if (upper) {
+        shade.startPoint = CGPointMake(0.5, 1);
+        shade.endPoint = CGPointMake(0.5, 0);
+    }
+    [cover.layer addSublayer:shade];
+    return shade;
+}
+
+static void layoutCard(UIView *card, SGRLargeCardParts *parts) {
+    CGFloat side = CGRectGetWidth(card.bounds), height = CGRectGetHeight(card.bounds);
+    UIImage *image = parts.source.image;
+    if (parts.cover.image != image) parts.cover.image = image;
+    BOOL showcase = parts.editorial && image.CGImage && !image.isSymbolImage &&
+        image.size.width >= kWideAspect * image.size.height && image.size.height * image.scale >= height;
+    parts.cover.frame = CGRectMake(0, 0, side, showcase ? height : side);
+    CGFloat width = MAX(0, side - 2 * kFooterInset);
+    CGFloat eyebrow = parts.eyebrow.text.length ? ceil(parts.eyebrow.font.lineHeight) : 0;
+    CGFloat title = ceil(parts.title.font.lineHeight);
+    CGFloat detail = parts.detail.text.length ? ceil(parts.detail.font.lineHeight) : 0;
+    CGFloat copy = title + (detail ? detail + kFooterGap : 0);
+    CGFloat above = eyebrow ? eyebrow + kFooterGap : 0;
+    CGFloat y = showcase ? height - kFooterInset - copy : floor((height + side - copy - above) / 2) + above;
+    parts.eyebrow.frame = CGRectMake(kFooterInset, showcase ? kFooterInset : y - above, width, eyebrow);
+    parts.title.frame = CGRectMake(kFooterInset, y, width, title);
+    parts.detail.frame = CGRectMake(kFooterInset, y + title + kFooterGap, width, detail);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (showcase) {
+        if (!parts.shade) parts.shade = textShade(parts.cover, NO);
+        CGFloat depth = copy + kFooterInset;
+        parts.shade.frame = CGRectMake(0, height - 2 * depth, side, 2 * depth);
+        if (eyebrow) {
+            if (!parts.cap) parts.cap = textShade(parts.cover, YES);
+            parts.cap.frame = CGRectMake(0, 0, side, 2 * (kFooterInset + eyebrow));
+        }
+    }
+    parts.shade.hidden = !showcase;
+    parts.cap.hidden = !showcase || !eyebrow;
+    [CATransaction commit];
+    tintCard(card, parts.source);
+}
+
+static BOOL descriptionLabel(UILabel *label, UIView *card) {
+    for (UIView *view = label; view && view != card; view = view.superview) {
+        NSString *role = [view.accessibilityIdentifier componentsSeparatedByString:@"."].lastObject.lowercaseString;
+        if ([role hasSuffix:@"-internal"]) role = [role substringToIndex:role.length - @"-internal".length];
+        if ([role isEqual:@"description"] || [role isEqual:@"descriptionlabel"]) return YES;
+    }
+    return NO;
 }
 
 static BOOL styleLargeCard(UIView *card);
@@ -663,8 +738,8 @@ static BOOL styleLargeCard(UIView *card) {
     for (UIView *sub in holder.subviews) {
         if ([sub isKindOfClass:UIImageView.class]) cover = (UIImageView *)sub;
     }
-    // In the large shelf, not just wide: a shortcut tile is 200pt on a 440pt phone.
-    if (!SGRHomeInTopPicks(card) || card.bounds.size.width < kLargeCard || !cover) {
+    if (![card.accessibilityIdentifier isEqual:@"Components.UI.HomeCard"] || !SGRHomeInTopPicks(card) ||
+        card.bounds.size.height < card.bounds.size.width + kFooter) {
         if (parts) restore(card, parts);
         return NO;
     }
@@ -673,8 +748,9 @@ static BOOL styleLargeCard(UIView *card) {
         parts.surface = [UIView new];
         parts.surface.userInteractionEnabled = NO;
         parts.surface.backgroundColor = SGRElevated(UIColor.blackColor);
-        parts.lead = footerLabel(SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightSemibold, UIContentSizeCategoryLarge), SGRPrimary());
-        parts.second = footerLabel(SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge), SGRSecondary());
+        parts.eyebrow = footerLabel(SGCategoryCappedFont(UIFontTextStyleCaption2, UIFontWeightSemibold, UIContentSizeCategoryLarge), SGRSecondary());
+        parts.title = footerLabel(SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightBold, UIContentSizeCategoryLarge), SGRPrimary());
+        parts.detail = footerLabel(SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge), SGRSecondary());
         // The cover drawn by the Kit, edge to edge at the card's top: Spotify keeps its own 2pt in on every side (9.1.90),
         // and a transform scaling its holder out to the edges was reset by the stack's later pass. Spotify's image view
         // goes transparent and keeps everything else (the button's touches, its accessibility label, the image the tint
@@ -694,12 +770,11 @@ static BOOL styleLargeCard(UIView *card) {
     // On every pass: the block is replaced, so a cover taken into another card tells the card it is in now, and a
     // card given a new image view is followed from this pass on.
     __weak UIView *weakCard = card;
+    parts.source = cover;
     SGRObserveImage(cover, ^(UIImageView *view) {
         UIView *strongCard = weakCard;
-        if (!strongCard || ![view isDescendantOfView:strongCard]) return;
         SGRLargeCardParts *now = objc_getAssociatedObject(strongCard, &kPartsKey);
-        if (now.cover.image != view.image) now.cover.image = view.image;
-        tintCard(strongCard, view);
+        if (now.source == view && [view isDescendantOfView:strongCard]) layoutCard(strongCard, now);
     });
     CALayer *layer = card.layer;
     if (layer.cornerRadius != SGRRadiusCard) layer.cornerRadius = SGRRadiusCard;
@@ -709,14 +784,11 @@ static BOOL styleLargeCard(UIView *card) {
     // transparent as a whole: its image view's alpha is Spotify's to fade in as the image loads.
     if (parts.cover.layer.cornerRadius != 0) parts.cover.layer.cornerRadius = 0;
     if (holder.alpha != 0) holder.alpha = 0;
-    if (parts.cover.image != cover.image) parts.cover.image = cover.image;
 
     if (parts.surface.superview != card) [card insertSubview:parts.surface atIndex:0];
     if (!CGRectEqualToRect(parts.surface.frame, card.bounds)) parts.surface.frame = card.bounds;
     // Above the surface and under Spotify's views, which draw nothing over it but keep their place for touches.
     if (parts.cover.superview != card) [card insertSubview:parts.cover aboveSubview:parts.surface];
-    CGRect square = CGRectMake(0, 0, card.bounds.size.width, card.bounds.size.width);
-    if (!CGRectEqualToRect(parts.cover.frame, square)) parts.cover.frame = square;
 
     NSArray<UILabel *> *theirs = spotifyLabels(card, parts);
     for (UILabel *label in theirs) {
@@ -728,35 +800,28 @@ static BOOL styleLargeCard(UIView *card) {
         }
         parts.theirs = theirs;
     }
-    // Spotify's lines in Spotify's order, the first bold and the rest on one line ("Album" over "Name – Artist"
-    // for a card of three). A sponsored card's "Limited ads" is an ad's line and stays out.
-    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    NSMutableArray<UILabel *> *lines = [NSMutableArray array];
     for (UILabel *label in theirs) {
-        if (![label.accessibilityIdentifier containsString:@"SponsoredLabel"]) [lines addObject:label.text];
+        if (![label.accessibilityIdentifier containsString:@"SponsoredLabel"] &&
+            [label.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) [lines addObject:label];
     }
-    NSString *lead = lines.firstObject;
-    NSString *second = lines.count > 1 ? [[lines subarrayWithRange:NSMakeRange(1, lines.count - 1)] componentsJoinedByString:@" – "] : nil;
-    // An album's "Album • Kendrick Lamar" under "DAMN." leads with the kind, "DAMN. – Kendrick Lamar" under it.
-    NSRange dot = lines.count > 1 ? [lines[1] rangeOfString:@" • "] : NSMakeRange(NSNotFound, 0);
-    if (dot.location != NSNotFound && dot.location > 0) {
-        lead = [lines[1] substringToIndex:dot.location];
-        second = [NSString stringWithFormat:@"%@ – %@", lines[0], [lines[1] substringFromIndex:NSMaxRange(dot)]];
+    UILabel *second = lines.count > 1 ? lines[1] : nil;
+    BOOL three = lines.count == 3;
+    parts.editorial = (three || lines.count == 2) && descriptionLabel(lines.lastObject, card);
+    BOOL kindFirst = !parts.editorial && second && ![second.text containsString:@" • "] &&
+        (three || lines.firstObject.font.pointSize < second.font.pointSize);
+    parts.eyebrow.text = parts.editorial && three ? lines.firstObject.text : nil;
+    if (kindFirst) {
+        parts.title.text = second.text;
+        parts.detail.text = three ? [NSString stringWithFormat:@"%@ • %@", lines.firstObject.text, lines.lastObject.text] : lines.firstObject.text;
+    } else {
+        parts.title.text = parts.eyebrow.text.length ? second.text : lines.firstObject.text;
+        parts.detail.text = parts.editorial ? lines.lastObject.text : second.text;
     }
-    if (![parts.lead.text isEqualToString:lead]) parts.lead.text = lead;
-    if (second ? ![parts.second.text isEqualToString:second] : parts.second.text != nil) parts.second.text = second;
-    if (parts.lead.superview != card) [card addSubview:parts.lead];
-    if (parts.second.superview != card) [card addSubview:parts.second];
-
-    // The footer is the card's bottom kFooter: the card is that much taller than its cover is wide. Spotify's stack
-    // lays the cover out after this pass, so its frame is not the one to go by.
-    CGFloat footerTop = card.bounds.size.height - kFooter;
-    CGFloat x = kFooterInset, width = MAX(0, card.bounds.size.width - x * 2);
-    CGFloat leadHeight = ceil(parts.lead.font.lineHeight), secondHeight = ceil(parts.second.font.lineHeight);
-    CGRect leadFrame = CGRectMake(x, footerTop + kFooterTop, width, leadHeight);
-    CGRect secondFrame = CGRectMake(x, CGRectGetMaxY(leadFrame) + kFooterGap, width, secondHeight);
-    if (!CGRectEqualToRect(parts.lead.frame, leadFrame)) parts.lead.frame = leadFrame;
-    if (!CGRectEqualToRect(parts.second.frame, secondFrame)) parts.second.frame = secondFrame;
-    tintCard(card, cover);
+    if (parts.eyebrow.superview != card) [card addSubview:parts.eyebrow];
+    if (parts.title.superview != card) [card addSubview:parts.title];
+    if (parts.detail.superview != card) [card addSubview:parts.detail];
+    layoutCard(card, parts);
     return YES;
 }
 

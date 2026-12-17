@@ -178,7 +178,7 @@ static void check(UIWindow *window) {
         UIView *page = originalPage.view;
         page.accessibilityIdentifier = @"HomePageView-playing";
         [originalPage viewDidLayoutSubviews];
-        SGRHomeSetPageTint(UIColor.orangeColor);
+        SGRHomeTintForList(list).color = UIColor.orangeColor;
         void (^expectTint)(UIColor *) = ^(UIColor *color) {
             CAGradientLayer *gradient = (id)home->contentViewController.view.subviews.firstObject.layer;
             HARNESS_CHECK([gradient isKindOfClass:CAGradientLayer.class]);
