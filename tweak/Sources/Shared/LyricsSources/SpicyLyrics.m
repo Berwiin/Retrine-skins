@@ -308,7 +308,7 @@ SGLyricsResult *SGSpicyLyricsResult(id root) {
 
 // Main queue only, as the walk asks and the reply calls back there.
 static NSMutableDictionary<NSString *, id> *sg_answers;   // a result, or NSNull for "none"
-static SGLyricsRecency sg_answerOrder = {.limit = kKeptTracks};
+static SGLyricsRecency sg_answerOrder = {.limit = kKeptTracks, .ttl = SGLyricsMemoSeconds};
 static NSTimeInterval sg_waitUntil;   // a rate limit's end, by the system's uptime
 static NSString *sg_refused;          // the error code of the last 401 or 403, "" when it gave none
 static NSTimeInterval sg_refusedUntil;

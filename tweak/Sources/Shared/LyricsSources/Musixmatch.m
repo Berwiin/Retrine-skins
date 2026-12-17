@@ -29,7 +29,7 @@ static const NSUInteger kKeptTracks = 40;
 @end
 
 static NSMutableDictionary<NSString *, id> *sg_kept;
-static SGLyricsRecency sg_keptOrder = {.limit = kKeptTracks};
+static SGLyricsRecency sg_keptOrder = {.limit = kKeptTracks, .ttl = SGLyricsMemoSeconds};
 static NSMutableDictionary<NSString *, SGMusixmatchLookup *> *sg_waiting;
 static NSMutableArray<void (^)(NSString *, SGLyricsRequestContext *)> *sg_tokenWaiting;
 static SGLyricsRequestContext *sg_tokenRequest;
@@ -40,7 +40,7 @@ static NSMutableDictionary<NSString *, NSString *> *sg_commontracks;
 static SGLyricsRecency sg_commontrackOrder = {.limit = kKeptTracks};
 // The community translations, by track and language: those answered, and those still being asked for.
 static NSMutableDictionary<NSString *, NSDictionary *> *sg_translations;
-static SGLyricsRecency sg_translationOrder = {.limit = kKeptTracks};
+static SGLyricsRecency sg_translationOrder = {.limit = kKeptTracks, .ttl = SGLyricsMemoSeconds};
 static NSMutableDictionary<NSString *, SGMusixmatchLookup *> *sg_translationsWaiting;
 
 static void setUp(void) {
@@ -215,6 +215,8 @@ static SGKaraokeLine *richsyncLine(NSDictionary *entry, NSInteger start, NSInteg
         if (piece.text.length || !passed) until = piece.start;
         passed = YES;
     }
+    NSString *original = [entry[@"x"] isKindOfClass:NSString.class] ? entry[@"x"] : nil;
+    SGKaraokeRestoreSpaces(pieces, original);
     return SGKaraokePieceLine(pieces, start, end);
 }
 

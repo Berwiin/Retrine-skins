@@ -4,6 +4,7 @@
 #import <UIKit/UIKit.h>
 #import <Security/Security.h>
 #import <objc/runtime.h>
+#import <sys/xattr.h>
 #import "Core/SGDataRoot.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -630,6 +631,39 @@ static void checkProviders(void) {
 #include "check-batches.m"
 #include "check-cache.m"
 
+static void checkTranslationExpiry(void) {
+    NSString *track = @"policy-track";
+    NSArray<SGKaraokeLine *> *lines = aiLines(@[@"Morning"]);
+    NSURL *url = [SGLyricsTestCacheRoot() URLByAppendingPathComponent:@"Translations/policy-track.ko.json"];
+    for (NSString *mode in @[@"age", @"policy", @"legacy"]) {
+        lines[0].translation = @"아침";
+        lines[0].translationMade = YES;
+        __block BOOL saved = NO;
+        SGLyricsSaveTranslationWithCompletion(track, @"ko", lines, ^(BOOL written, NSError *error) {
+            CHECK(written && !error); saved = YES;
+        });
+        waitFor(^BOOL { return saved; });
+        const char *attribute = "app.retrine.translation-policy";
+        if (![mode isEqual:@"legacy"]) {
+            ssize_t length = getxattr(url.fileSystemRepresentation, attribute, NULL, 0, 0, 0);
+            CHECK(length > 0);
+            NSMutableData *bytes = [NSMutableData dataWithLength:length];
+            CHECK(getxattr(url.fileSystemRepresentation, attribute, bytes.mutableBytes, length, 0, 0) == length);
+            NSMutableDictionary *stamp = [NSPropertyListSerialization propertyListWithData:bytes options:NSPropertyListMutableContainers format:nil error:nil];
+            if ([mode isEqual:@"age"]) stamp[@"generated"] = [NSDate dateWithTimeIntervalSince1970:1];
+            else stamp[@"policy"] = @"old";
+            NSData *data = [NSPropertyListSerialization dataWithPropertyList:stamp format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+            CHECK(setxattr(url.fileSystemRepresentation, attribute, data.bytes, data.length, 0, 0) == 0);
+        } else CHECK(removexattr(url.fileSystemRepresentation, attribute, 0) == 0);
+        NSArray<SGKaraokeLine *> *restored = aiLines(@[@"Morning"]);
+        SGLyricsSyncSavedTranslation(track, @"ko", restored);
+        if ([mode isEqual:@"legacy"]) CHECK([restored[0].translation isEqual:@"아침"]);
+        else CHECK(!restored[0].translationMade && !restored[0].translation);
+    }
+    SGLyricsDeleteTranslation(track, @"ko");
+    puts("Saved translations: policy mismatch, expired generated map and legacy map passed");
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         Method ephemeral = class_getClassMethod(NSURLSessionConfiguration.class, @selector(ephemeralSessionConfiguration));
@@ -704,6 +738,7 @@ int main(int argc, const char **argv) {
         checkBing();
         checkNewAI();
         checkDurableStorage();
+        checkTranslationExpiry();
         checkModelNetworkProblems();
         checkModelFetchErrors();
         checkModelPagination();

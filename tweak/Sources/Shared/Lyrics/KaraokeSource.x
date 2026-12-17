@@ -545,6 +545,7 @@ static void installLines(NSString *track, NSArray<SGKaraokeLine *> *lines, BOOL 
     }
     // Provider decoding can finish after a target change. Never mutate a source's cached
     // result or the old snapshot a layout worker is still measuring.
+    if (!fromStore && !hasChoice(track)) lines = SGLyricsMergeTiming(sg_lyrics[track], lines);
     lines = SGLyricsProviderTranslationsForLanguage(lines, SGLyricsTranslationLanguage());
     [sg_sourceRetries removeObjectForKey:track];
     SGOfflineRead *read = sg_storeRequests[track];

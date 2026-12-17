@@ -687,6 +687,24 @@ static void checkGeneratedLyrics(NSString *xml) {
     CHECK(answer.wordTimed && answer.karaokeLines.firstObject.start == 30 && answer.karaokeLines.firstObject.end == 100);
     answer = probeSync(@"GBABC2400003", [xml dataUsingEncoding:NSUTF8StringEncoding]);
     CHECK(answer.wordTimed && [answer.texts.firstObject isEqual:@"Generated"]);
+    NSDictionary *badBeat = @{@"startMs":@(-100), @"endMs":@90000000, @"word":@"there"};
+    NSDictionary *firstBeat = @{@"startMs":@1000, @"endMs":@1200, @"word":@"Hello"};
+    NSDictionary *lastBeat = @{@"startMs":@1800, @"endMs":@2000, @"word":@"again"};
+    answer = probeSync(@"GBABC2400004", json(@{@"lines":@[@{@"words":@[firstBeat, badBeat, lastBeat]}]}));
+    line = answer.karaokeLines.firstObject;
+    CHECK([SGKaraokeLineText(line) isEqual:@"Hello there again"] && line.words[1].start == 1200 && line.words[1].end == 1800);
+    CHECK(!probeSync(@"GBABC2400005", json(@{@"lines":@[@{@"words":@[firstBeat, badBeat, badBeat, lastBeat]}]})));
+    answer = probeSync(@"GBABC2400006", json(@{@"lines":@[@{@"words":@[firstBeat,
+        @{@"word":@"there", @"startMs":@1300, @"endMs":@40000}, lastBeat]}]}));
+    CHECK(answer.karaokeLines.firstObject.words[1].end == 1800);
+    for (NSString *field in @[@"syllables", @"words"]) {
+        NSDictionary *joined = @{field:@[@{@"text":@"wan", @"startMs":@1000, @"endMs":@1200},
+                                          @{@"text":@"ted", @"startMs":@1200, @"endMs":@1500},
+                                          @{@"text":@" now", @"startMs":@1500, @"endMs":@2000}]};
+        answer = probeSync([field isEqual:@"words"] ? @"GBABC2400007" : @"GBABC2400008", json(@{@"lines":@[joined]}));
+        CHECK([answer.texts.firstObject isEqual:@"wanted now"] && answer.karaokeLines.firstObject.words[1].joined);
+    }
+    puts("Generated sync: isolated invalid or overlapping beats repaired; adjacent corruption rejected");
     NSUInteger sequence = 10;
     for (id invalid in @[
         @{@"status": @"queued", @"ttml": xml}, @{@"success": @NO, @"lyrics": xml},
@@ -1888,22 +1906,34 @@ static void checkAlsongTransport(void) {
 
     // 8. Bare-title continuation searches by name without repeating iTunes.
     itunesHits = 0;
+    NSMutableSet<NSData *> *payloads = [NSMutableSet set];
     reply = ^NSData *(NSURLRequest *request) {
         replyStatus = 200;
         if ([request.URL.host isEqualToString:@"itunes.apple.com"]) { itunesHits++; return json(@{@"results": @[]}); }
+        NSString *body = [[NSString alloc] initWithData:request.HTTPBody encoding:NSUTF8StringEncoding];
+        CHECK([body containsString:@"<title><![CDATA[Song]]></title>"]);
+        CHECK(![payloads containsObject:request.HTTPBody]);
+        [payloads addObject:request.HTTPBody];
         return alsongSearchXML(@[]);
     };
     SGLyricsRequestContext *bareCtx = [SGLyricsRequestContext new];
-    CHECK(!probeAnswer(SGAlsongAsk, bareCtx) && itunesHits > 0 && bareCtx.emptyNameSearch != nil);
+    SGLyricsQuery *strict = SGLyricsQuery.new;
+    strict.title = @"Song (feat. Guest)"; strict.artist = @"Singer"; strict.seconds = 200; strict.requestContext = bareCtx;
+    __block BOOL strictDone = NO;
+    SGAlsongAsk(strict, ^(SGLyricsResult *r) { CHECK(!r); strictDone = YES; });
+    waitFor(&strictDone);
+    CHECK(itunesHits > 0 && bareCtx.emptyNameSearch != nil && payloads.count == 2);
     NSUInteger itunesBeforeBare = itunesHits;
     SGLyricsAsk continuation = bareCtx.emptyNameSearch;
     bareCtx.emptyNameSearch = nil;
     SGLyricsQuery *bareQ = [SGLyricsQuery new];
-    bareQ.title = @"Fixture"; bareQ.artist = @"Singer"; bareQ.seconds = 200; bareQ.requestContext = bareCtx;
+    bareQ.title = @"Song"; bareQ.artist = @"Singer"; bareQ.seconds = 200; bareQ.requestContext = bareCtx;
     __block BOOL bareDone = NO;
     continuation(bareQ, ^(SGLyricsResult *r) { CHECK(!r); bareDone = YES; });
     waitFor(&bareDone);
     CHECK(itunesHits == itunesBeforeBare && !bareCtx.failed && bareCtx.emptyNameSearch != nil);
+    CHECK(payloads.count == 2);
+    puts("ALSong: guest-stripped retry emitted no duplicate SOAP payloads");
 
     // 9. Manual SGAlsongSearch: displayed (title, artist) first (keeps "(feat. X)"), then the original name, no iTunes on error, cancellable.
     __block NSMutableArray<NSString *> *manualOrder = [NSMutableArray array];

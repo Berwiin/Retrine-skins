@@ -532,7 +532,11 @@ static NSArray<NSDictionary *> *alsongRanked(NSArray<NSDictionary *> *records, N
 
 // One search, its matches as records best first: id, title, artist, album, score. nil means failure.
 static void alsongSearchIn(SGLyricsRequestContext *context, NSString *title, NSString *requestArtist, NSString *scoreArtist,
+                           NSMutableSet *emptyNames,
                            void (^done)(NSArray<NSDictionary *> *records, NSTimeInterval rateLimitUntil)) {
+    // The same normalized SOAP search can occur in an alias waterfall and a name-only retry.
+    NSArray *identity = @[alsongSanitizeXML(title), alsongSanitizeXML(requestArtist)];
+    if ([emptyNames containsObject:identity]) { done(@[], 0); return; }
     alsongCall(context, @"GetResembleLyricList2", @[@[@"title", title ?: @""], @[@"artist", requestArtist ?: @""], @[@"pageNo", @"1"]], 0, 0,
         ^id(SGAlsongXML *reader) {
             NSMutableArray *records = [NSMutableArray array];
@@ -553,6 +557,7 @@ static void alsongSearchIn(SGLyricsRequestContext *context, NSString *title, NSS
             return records;
         }, ^(id value, BOOL failed, NSTimeInterval rateLimitUntil) {
             if (context.cancelled) return;
+            if (!failed && value && ![value count]) [emptyNames addObject:identity];
             done(failed ? nil : value, rateLimitUntil);
         });
 }
@@ -561,13 +566,14 @@ static void alsongSearchIn(SGLyricsRequestContext *context, NSString *title, NSS
 // channel name is very often not how ALSong spells the artist. Keeps failure, server-empty, and
 // matching-rejected outcomes distinct, and ranks title-only hits against the original artist too.
 static void alsongSpelled(SGLyricsRequestContext *context, NSString *title, NSString *artist,
+                          NSMutableSet *emptyNames,
                           void (^done)(NSArray<NSDictionary *> *records, BOOL hadFailure, BOOL serverEmpty, NSTimeInterval maxRateLimit)) {
-    alsongSearchIn(context, title, artist, artist, ^(NSArray *records, NSTimeInterval rl1) {
+    alsongSearchIn(context, title, artist, artist, emptyNames, ^(NSArray *records, NSTimeInterval rl1) {
         if (context.cancelled) return;
         if (records.count) { done(records, NO, NO, 0); return; }
         BOOL failed1 = records == nil;
         if (!artist.length) { done(records, failed1, !failed1, rl1); return; }
-        alsongSearchIn(context, title, @"", artist, ^(NSArray *alone, NSTimeInterval rl2) {
+        alsongSearchIn(context, title, @"", artist, emptyNames, ^(NSArray *alone, NSTimeInterval rl2) {
             if (context.cancelled) return;
             BOOL failed2 = alone == nil;
             BOOL hadFailure = failed1 || failed2;
@@ -587,10 +593,10 @@ static void alsongSpelled(SGLyricsRequestContext *context, NSString *title, NSSt
 // ALSong often holds a Japanese song twice, and the sheet under its own name is the one with the pronunciation
 // and translation. Apple's other spellings only after a valid zero result.
 static void alsongWaterfall(SGLyricsRequestContext *context, NSString *title, NSString *artist, NSInteger trackMs,
-                            BOOL allowCatalog,
+                            BOOL allowCatalog, NSMutableSet *emptyNames,
                             void (^done)(NSArray<NSDictionary *> *records, BOOL hadFailure, BOOL serverEmpty, NSTimeInterval maxRateLimit)) {
     dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kOriginalNameSeconds * NSEC_PER_SEC));
-    alsongSpelled(context, title, artist, ^(NSArray *records, BOOL hadFailure, BOOL serverEmpty, NSTimeInterval maxRL) {
+    alsongSpelled(context, title, artist, emptyNames, ^(NSArray *records, BOOL hadFailure, BOOL serverEmpty, NSTimeInterval maxRL) {
         if (context.cancelled) return;
         NSArray<NSString *> *given = @[title, artist ?: @""];
         if (records) records = alsongRanked(records, @[given]);
@@ -608,7 +614,7 @@ static void alsongWaterfall(SGLyricsRequestContext *context, NSString *title, NS
                     done(@[], NO, YES, 0);
                     return;
                 }
-                alsongSpelled(context, catalogTitle, catalogArtist, ^(NSArray *found, BOOL failed, BOOL empty, NSTimeInterval rl) {
+                alsongSpelled(context, catalogTitle, catalogArtist, emptyNames, ^(NSArray *found, BOOL failed, BOOL empty, NSTimeInterval rl) {
                     done(found ? alsongRanked(found, @[given, @[catalogTitle, catalogArtist ?: @""]]) : nil, failed, empty, rl);
                 });
             });
@@ -622,7 +628,7 @@ static void alsongWaterfall(SGLyricsRequestContext *context, NSString *title, NS
             NSArray<NSString *> *original = originalTitle.length ? @[originalTitle, originalArtist ?: @""] : nil;
             if (!original || [original isEqualToArray:given]) { [lookup finishRequests]; otherSpelling(); return; }
             if (!records.count) [lookup finishRequests];
-            alsongSpelled(records.count ? lookup : context, originalTitle, originalArtist, ^(NSArray *found, BOOL failed, BOOL empty, NSTimeInterval rl) {
+            alsongSpelled(records.count ? lookup : context, originalTitle, originalArtist, emptyNames, ^(NSArray *found, BOOL failed, BOOL empty, NSTimeInterval rl) {
                 if (context.cancelled) return;
                 if (records.count) {
                     [lookup finishRequests];
@@ -680,7 +686,7 @@ SGLyricsRequestContext *SGAlsongSearch(NSString *title, NSString *artist, NSInte
         dispatch_async(dispatch_get_main_queue(), ^{ if (!context.cancelled) done(@[]); });
         return context;
     }
-    alsongWaterfall(context, askedTitle, askedArtist, seconds * 1000, YES,
+    alsongWaterfall(context, askedTitle, askedArtist, seconds * 1000, YES, [NSMutableSet set],
         ^(NSArray<NSDictionary *> *records, BOOL hadFailure, BOOL serverEmpty, NSTimeInterval maxRL) {
         if (context.cancelled) return;
         NSUInteger count = MIN(records.count, (NSUInteger)30);
@@ -792,9 +798,9 @@ static void alsongFetch(SGLyricsRequestContext *context, NSArray<NSDictionary *>
     });
 }
 
-static void alsongAskWith(SGLyricsQuery *query, BOOL allowCatalog, void (^done)(SGLyricsResult *)) {
+static void alsongAskWith(SGLyricsQuery *query, NSMutableSet *emptyNames, void (^done)(SGLyricsResult *)) {
     if (!NSThread.isMainThread) {
-        dispatch_async(dispatch_get_main_queue(), ^{ alsongAskWith(query, allowCatalog, done); });
+        dispatch_async(dispatch_get_main_queue(), ^{ alsongAskWith(query, emptyNames, done); });
         return;
     }
     SGLyricsRequestContext *context = query.requestContext;
@@ -803,7 +809,9 @@ static void alsongAskWith(SGLyricsQuery *query, BOOL allowCatalog, void (^done)(
     if (!asked.length) { done(nil); return; }
     NSString *artist = query.artist ?: @"";
     NSInteger trackMs = query.seconds * 1000;
-    alsongWaterfall(context, asked, artist, trackMs, allowCatalog,
+    BOOL allowCatalog = !emptyNames;
+    if (!emptyNames) emptyNames = [NSMutableSet set];
+    alsongWaterfall(context, asked, artist, trackMs, allowCatalog, emptyNames,
         ^(NSArray<NSDictionary *> *records, BOOL hadFailure, BOOL serverEmpty, NSTimeInterval maxRL) {
         if (context.cancelled) return;
         if (!records.count) {
@@ -812,7 +820,7 @@ static void alsongAskWith(SGLyricsQuery *query, BOOL allowCatalog, void (^done)(
                 if (maxRL > 0) context.rateLimitUntil = MAX(context.rateLimitUntil, maxRL);
             } else if (serverEmpty) {
                 context.emptyNameSearch = ^(SGLyricsQuery *again, void (^answer)(SGLyricsResult *)) {
-                    alsongAskWith(again, NO, answer);
+                    alsongAskWith(again, emptyNames, answer);
                 };
             } else {
                 context.definiteMiss = YES;
@@ -825,5 +833,5 @@ static void alsongAskWith(SGLyricsQuery *query, BOOL allowCatalog, void (^done)(
 }
 
 SGLyricsAsk SGAlsongAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) {
-    alsongAskWith(query, YES, done);
+    alsongAskWith(query, nil, done);
 };

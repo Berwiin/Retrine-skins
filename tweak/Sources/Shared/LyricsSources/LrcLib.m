@@ -379,7 +379,7 @@ SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
             (record[@"trackName"] && !SGLyricsSameTitle(title, record[@"trackName"]))) return nil;
         return resultFor(@[record], seconds);
     }, ^(SGLyricsResult *result) {
-            if (!result) {
+            if (!result && !query.requestContext.failed && !query.requestContext.cancelled) {
                 bySearch();
                 return;
             }

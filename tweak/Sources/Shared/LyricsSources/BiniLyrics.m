@@ -33,6 +33,7 @@ static NSDictionary *bestOf(id results, SGLyricsQuery *query) {
         // A length of null, or one that is not a number, is none to go on.
         double duration;
         NSInteger length = SGLyricsNumber(found[@"duration"], &duration) ? (NSInteger)duration : 0;
+        if (query.omitDuration && (!length || !title || !artist)) continue;
         NSInteger off = seconds > 0 ? (length > 0 ? labs(length - seconds) : NSIntegerMax) : 0;
         if (length > 0 && off > kLengthSlack) continue;
         BOOL wordTimed = [found[@"timing_type"] isEqual:@"word"];
@@ -54,7 +55,7 @@ static void searchByName(SGLyricsQuery *query, void (^done)(SGLyricsResult *resu
         @"track": query.title,
         @"artist": query.artist,
     }];
-    if (query.seconds > 0) search[@"duration"] = @(query.seconds).stringValue;
+    if (query.seconds > 0 && !query.omitDuration) search[@"duration"] = @(query.seconds).stringValue;
     if (query.album.length) search[@"album"] = query.album;
     SGLyricsGetJSONTransformIn(query.requestContext, SGLyricsURL(kAPI, search), nil, ^id(id root) {
         id results = [root isKindOfClass:NSArray.class] ? nil : ([root isKindOfClass:NSDictionary.class] ? root[@"results"] : nil);
@@ -140,8 +141,8 @@ static BOOL syncInterval(NSDictionary *object, SGBiniClockUnit unit, NSInteger *
             [keys[0] hasSuffix:@"Ms"] || [keys[0] hasSuffix:@"_ms"];
         *start = syncTime(from, ms);
         *end = syncTime(to, ms);
-        if (*start < 0 || *end < 0) return NO;
-        if (duration) *end += *start;
+        if (!from || !to) return NO;
+        if (duration && *start >= 0 && *end >= 0) *end += *start;
     }
     return found || (*start >= 0 && *end >= 0);
 }
@@ -159,7 +160,7 @@ static SGKaraokeLine *syncLine(NSDictionary *row, SGBiniClockUnit unit) {
     NSMutableArray<SGKaraokeWord *> *words = [NSMutableArray arrayWithCapacity:pieces.count];
     NSUInteger cursor = 0;
     NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
-    BOOL separated = NO;
+    BOOL separated = NO, wordTokens = !syllables && !text;
     for (NSDictionary *piece in pieces) {
         if (![piece isKindOfClass:NSDictionary.class]) return nil;
         NSString *raw = SGLyricsString(piece[@"text"] ?: piece[syllables ? @"syllable" : @"word"], 1024);
@@ -174,10 +175,15 @@ static SGKaraokeLine *syncLine(NSDictionary *row, SGBiniClockUnit unit) {
             word.joined = words.count && cursor < text.length && [text characterAtIndex:cursor] != ' ';
             cursor += token.length + (words.count && !word.joined ? 1 : 0);
         } else {
-            word.joined = words.count && syllables && !separated && ![space characterIsMember:[raw characterAtIndex:0]];
+            word.joined = words.count && !separated && ![space characterIsMember:[raw characterAtIndex:0]];
+            if (raw.length != token.length) wordTokens = NO;
             separated = [space characterIsMember:[raw characterAtIndex:raw.length - 1]];
         }
         [words addObject:word];
+    }
+    if (wordTokens) {
+        for (NSUInteger i = 1; i < words.count; i++)
+            words[i].joined = !SGKaraokeNeedsSpace(words[i - 1].text, words[i].text);
     }
     NSInteger start = words.firstObject.start, end = words.lastObject.end;
     if (!syncInterval(row, unit, &start, &end)) return nil;
@@ -237,6 +243,7 @@ static SGLyricsResult *generatedLyrics(NSData *data, NSString *track, NSString *
         }
         lines = parsed;
     }
+    if (!SGKaraokeRepairClocks(lines, SGKaraokeMaxTimeMs)) return nil;
     NSInteger previousEnd = 0;
     for (SGKaraokeLine *line in lines) {
         if (!validSyncLine(line, previousEnd, SGKaraokeMaxTimeMs)) return nil;

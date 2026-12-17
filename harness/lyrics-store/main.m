@@ -359,6 +359,11 @@ int main(void) {
         ai.pronunciation = line(@"Generated", 2000); ai.pronunciationMade = YES;
         NSArray *original = @[lead, ai];
         NSDictionary *record = SGLyricsStoreEncode(original, @"Fixture provider");
+        CHECK([record[@"policy"] length]);
+        SGKaraokeLine *imported = [lead copy];
+        imported.fileOwned = YES;
+        CHECK(!SGLyricsStoreEncode(@[imported], nil));
+        puts("Offline policy: stamped sheets, readable legacy and file-owned exclusion passed");
         NSData *data = [NSPropertyListSerialization dataWithPropertyList:record format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
         CHECK(data && !record[@"lines"][0][@"translation"] && !record[@"lines"][0][@"translationMade"]);
         CHECK([record[@"lines"][0][@"backing"][@"translation"] isEqual:@"오"] && !record[@"lines"][1][@"pronunciation"]);

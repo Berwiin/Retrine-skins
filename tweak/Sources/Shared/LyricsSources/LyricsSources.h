@@ -135,6 +135,7 @@ void SGLrcLibGetIDIn(SGLyricsRequestContext *context, NSNumber *recordID, void (
 @interface SGLyricsResult : NSObject
 @property (nonatomic, copy) NSArray *selection;
 @property (nonatomic, copy) NSDate *fetchedAt;
+@property (nonatomic, copy) NSString *cachePolicy;
 @property (nonatomic, copy) NSString *sourceChoice;
 @property (nonatomic, copy) NSNumber *recordID;
 @property (nonatomic, strong) SGLyricsDiskRecord *destination;
@@ -176,6 +177,8 @@ SGLyricsResult *SGLyricsSnapshot(SGLyricsResult *result);
 // filled in by the player, and by whichever source answered before.
 @interface SGLyricsQuery : NSObject
 @property (nonatomic) BOOL userInitiated;
+// Relax the search filter only. Local recording checks still use seconds.
+@property (nonatomic) BOOL omitDuration;
 @property (nonatomic, copy) NSString *trackID;   // Spotify's base62 id
 @property (nonatomic, copy) NSString *title, *artist, *album;
 @property (nonatomic) NSInteger seconds;
@@ -360,9 +363,9 @@ NSArray<SGKaraokeLine *> *SGTTMLLines(NSString *xml);
 // Provider timing metadata is kept verbatim; page lines retain the parser's order.
 SGLyricsResult *SGTTMLResult(NSString *xml, BOOL wordTimed);
 // SGLyricsBareText and SGLyricsShownTranslation are declared in Lyrics.h, beside the lines they read.
-// A line's pronunciation: timed `words` where the source has them, else `plain` estimated across the
-// line's own time; nil when it has neither or reads the same as `of`.
+// Timed `words` take precedence; plain readings follow the source beats or the estimated line.
 SGKaraokeLine *SGLyricsPronunciation(NSArray<SGKaraokeWord *> *words, NSString *plain, SGKaraokeLine *of);
+NSArray<SGKaraokeLine *> *SGLyricsMergeTiming(NSArray<SGKaraokeLine *> *shown, NSArray<SGKaraokeLine *> *fresh);
 
 // The languages a translation can be asked for in, as language tags ("en", "es"), the first one ""
 // for whatever the source has; SGKeyLyricsTranslationLanguage indexes it, so it only ever grows at

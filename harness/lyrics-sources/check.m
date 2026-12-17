@@ -107,6 +107,7 @@ void SGLyricsSourceRequest(NSURL *url, NSDictionary *headers, NSData *body, void
     if ([url.host isEqualToString:@"lrclib.net"]) {
         CHECK([headers[@"User-Agent"] hasPrefix:@"Retrine "] && !body);
         answer = sg_answer(url, nil);
+        if (!answer && [url.path isEqual:@"/api/get"]) status = 404;
     } else answer = sg_sourceAnswer(url, headers, body, &status);
     NSData *data = [answer isKindOfClass:NSData.class] ? answer :
         [answer isKindOfClass:NSString.class] ? [answer dataUsingEncoding:NSUTF8StringEncoding] :
@@ -665,6 +666,14 @@ static void checkNewSources(void) {
     CHECK([SGKaraokeLineText(result.karaokeLines.firstObject) isEqualToString:@"Hello world"]);
     CHECK(result.karaokeLines.firstObject.words[1].joined && !result.karaokeLines.firstObject.words[2].joined);
     CHECK(result.karaokeLines.firstObject.backing.start == 1700 && [result.provider isEqualToString:@"LyricsPlus · Made-up catalog"]);
+    SGLyricsResult *background = SGLyricsPlusResult(@{@"type":@"Syllable", @"lyrics":@[
+        @{@"time":@1000, @"duration":@1000, @"text":@"Go now", @"syllabus":@[
+            @{@"text":@"Go", @"time":@1000, @"duration":@200},
+            @{@"text":@"now", @"time":@1300, @"duration":@400},
+            @{@"text":@"wan", @"time":@1200, @"duration":@300, @"isBackground":@YES},
+            @{@"text":@"ted ", @"time":@1500, @"duration":@200, @"isBackground":@YES}]}]});
+    CHECK([SGKaraokeLineText(background.karaokeLines.firstObject) isEqual:@"Go now"]);
+    CHECK([SGKaraokeLineText(background.karaokeLines.firstObject.backing) isEqual:@"wanted"]);
     NSMutableDictionary *wordPlus = [plus mutableCopy];
     wordPlus[@"type"] = @"Word";
     CHECK(SGLyricsPlusResult(wordPlus).wordTimed);
@@ -1524,6 +1533,8 @@ int main(int argc, char **argv) {
         // A piece run on into a word that is sung longer leaves the word's end where it was.
         lines = SGLyricsPieceLines(@"[1000,500](1000,800,0)ab(1200,100,0)cd ", NO);
         CHECK(lines.count == 1 && lines[0].words.count == 1 && lines[0].words[0].end == 1800 && lines[0].end == 1800);
+        lines = SGLyricsPieceLines(@"[1000,900](1000,400,0)사랑(1400,500,0)해\n[2000,900](2000,400,0)Ba(2400,500,0)by", NO);
+        CHECK(lines.count == 2 && [SGKaraokeLineText(lines[0]) isEqual:@"사랑해"] && [SGKaraokeLineText(lines[1]) isEqual:@"Baby"]);
 
         // Musixmatch's richsync: an entry's offset is from its line's start, and only an entry of spaces
         // ends a word, so "Mil" "ion" is one word and "ab" " cd" another. A word is sung until the next
@@ -1731,6 +1742,7 @@ int main(int argc, char **argv) {
         query.title = @"a";
         query.artist = @"b";
         query.seconds = 200;
+        query.requestContext = SGLyricsRequestContext.new;
         // JSON and all result construction run off main, with or without a Lyricsfile.
         BOOL atOnce = YES;
         got = lrclibAnswer(query, &atOnce);
@@ -1750,6 +1762,12 @@ int main(int argc, char **argv) {
                   @{@"id": @3, @"trackName": @"a", @"artistName": @"b", @"duration": @202, @"hasWordSync": @YES, @"syncedLyrics": twoLines, @"lyricsfile": wordFile}];
         got = lrclibAnswer(query, nil);
         CHECK(got.wordTimed && got.karaokeLines.count == 1);
+        SGLyricsQuery *malformed = SGLyricsQuery.new;
+        malformed.title = @"a"; malformed.artist = @"b"; malformed.seconds = 200;
+        malformed.requestContext = SGLyricsRequestContext.new;
+        record = (id)NSData.data;
+        CHECK(!lrclibAnswer(malformed, nil) && malformed.requestContext.failed);
+        record = nil;
         // Only a record that is the track can win, however it is timed: not another song of the artist's, nor
         // the song by someone whose name only begins with the artist's. A record that names the artist first of
         // several is theirs, but another recording of the song is not.

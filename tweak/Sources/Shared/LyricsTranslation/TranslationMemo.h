@@ -1,6 +1,8 @@
 #import "Shared/LyricsSources/LyricsCache.h"
 
 enum { SGTranslationMemoLimit = 32 };
+static NSString *const SGTranslationPolicy = @"source-lines-prompt-readings";
+static const NSTimeInterval SGTranslationSavedSeconds = 90 * 24 * 60 * 60;
 
 typedef struct {
     NSMutableDictionary<NSString *, NSDictionary *> *answers;
@@ -11,6 +13,7 @@ static inline void SGTranslationMemoSave(SGTranslationMemo *memo, NSString *key,
     if (!memo->answers) {
         memo->answers = [NSMutableDictionary dictionary];
         memo->order.limit = SGTranslationMemoLimit;
+        memo->order.ttl = SGLyricsMemoSeconds;
     }
     SGLyricsCachePut(memo->answers, &memo->order, key, answer);
 }
@@ -24,6 +27,5 @@ static inline NSArray *SGTranslationMemoRead(SGTranslationMemo *memo, NSString *
     NSDictionary *cached = key ? memo->answers[key] : nil;
     if (![cached[@"texts"] isEqual:texts] || (model && ![cached[@"model"] isEqual:model]) ||
         (base && ![cached[@"base"] isEqual:base])) return nil;
-    SGLyricsCacheTouch(&memo->order, key);
-    return cached[@"translations"];
+    return SGLyricsCacheGet(memo->answers, &memo->order, key)[@"translations"];
 }

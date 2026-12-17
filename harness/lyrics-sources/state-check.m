@@ -819,9 +819,12 @@ static void checkCompletedBounds(void) {
 
 static void checkSpotifyHasCorrection(void) {
     NSDictionary *previous;
+    NSMutableDictionary *previousDates;
     NSMutableOrderedSet *previousOrder;
     @synchronized (sg_spotifyHas) {
         previous = [sg_spotifyHas copy]; previousOrder = sg_spotifyHasOrder.keys;
+        previousDates = sg_spotifyHasOrder.saved;
+        sg_spotifyHasOrder.saved = nil;
         [sg_spotifyHas removeAllObjects]; sg_spotifyHasOrder.keys = nil;
     }
     NSMutableArray<NSString *> *tracks = [NSMutableArray array];
@@ -850,6 +853,7 @@ static void checkSpotifyHasCorrection(void) {
         [sg_spotifyHas removeAllObjects];
         [sg_spotifyHas addEntriesFromDictionary:previous];
         sg_spotifyHasOrder.keys = previousOrder;
+        sg_spotifyHasOrder.saved = previousDates;
     }
     puts("spotify has_lyrics: resident corrections at 200 keep the other verdicts, new tracks stay bounded");
 }
@@ -1089,6 +1093,47 @@ static void checkWalkTypes(void) {
     run(NO, SGLyricsTypesSynced, SGKaraokeTimingLine, SGKaraokeTimingWords, @[keys[0]], keys[0]);
     run(NO, SGLyricsTypesWords, SGKaraokeTimingWords, SGKaraokeTimingWords, @[keys[0]], keys[0]);
     run(YES, SGLyricsTypesAny, SGKaraokeTimingNone, SGKaraokeTimingLine, keys, keys[1]);
+    NSArray *clock = @[@1000, @3000, @5000, @7000, @9000];
+    NSArray *verse = @[@"First", @"Second", @"Third", @"Fourth", @"Fifth"];
+    NSArray *full = SGKaraokeEstimatedLines(clock, verse);
+    for (NSString *kind in @[@"credit", @"symbols", @"collapsed", @"partial", @"stub", @"words"]) {
+        NSArray *times = [kind isEqual:@"collapsed"] ? @[@0, @0, @0, @0, @1000] : clock;
+        NSArray *texts = [kind isEqual:@"credit"] ? @[@"Composer: X", @"작사: Y", @"Producer: Z"] :
+            [kind isEqual:@"symbols"] ? @[@"♪", @"...", @"---"] : [kind isEqual:@"stub"] ? @[@"Only"] : verse;
+        NSArray<SGKaraokeLine *> *candidate = SGKaraokeEstimatedLines(times, texts);
+        for (SGKaraokeLine *line in candidate)
+            line.timing = [kind isEqual:@"partial"] && line != candidate.firstObject ? SGKaraokeTimingNone : SGKaraokeTimingWords;
+        replies[keys[0]] = SGLyricsResultWithLines(full, keys[0]);
+        replies[keys[1]] = SGLyricsResultWithLines(candidate, keys[1]);
+        replies[keys[2]] = nil;
+        NSString *track = NSUUID.UUID.UUIDString;
+        SGLyricsPlaybackChanged(track);
+        __block BOOL received = NO;
+        SGLyricsFetch(track, ^(SGLyricsResult *result) { received = YES; });
+        pumpUntil(^BOOL { return received; });
+        SGLyricsResult *selected = SGLyricsKeptAnswer(track);
+        NSString *winner = [kind isEqual:@"words"] ? keys[1] : keys[0];
+        CHECK([selected.provider isEqual:winner] && [selected.pageProvider isEqual:winner]);
+        CHECK(!SGLyricsUseSpotify(full, candidate, YES));
+    }
+    puts("Sheet quality: credits, symbols, collapsed, partial, stub, full word timing and protection passed");
+    for (NSNumber *tier in @[@(SGKaraokeTimingLine), @(SGKaraokeTimingWords)]) {
+        NSArray *collapsed = SGKaraokeEstimatedLines(@[@0, @0, @0, @30000, @60000], verse);
+        NSArray *distinct = SGKaraokeEstimatedLines(clock, verse);
+        for (SGKaraokeLine *line in collapsed) line.timing = tier.integerValue;
+        for (SGKaraokeLine *line in distinct) line.timing = tier.integerValue;
+        replies[keys[0]] = SGLyricsResultWithLines(collapsed, @"Higher priority");
+        replies[keys[1]] = SGLyricsResultWithLines(distinct, @"Complete");
+        NSString *track = NSUUID.UUID.UUIDString;
+        SGLyricsPlaybackChanged(track);
+        __block BOOL received = NO;
+        SGLyricsFetch(track, ^(SGLyricsResult *result) { received = YES; });
+        pumpUntil(^BOOL { return received; });
+        SGLyricsResult *selected = SGLyricsKeptAnswer(track);
+        CHECK([selected.provider isEqual:@"Complete"] && [selected.pageProvider isEqual:@"Complete"]);
+        CHECK([[selected.karaokeLines valueForKey:@"start"] isEqual:clock]);
+    }
+    puts("Same-tier ranking: 5/5 distinct clocks beat higher-priority 3/5 line and word sheets");
     // A doubtful answer stands aside for the sources after it, and is shown when they have none.
     for (NSNumber *mode in @[@0, @1, @2]) for (NSNumber *others in @[@YES, @NO]) {
         SGLyricsSetOrder(keys);
@@ -1451,6 +1496,23 @@ static void checkPickedSourceSurvivesImportHedge(void) {
 static void checkWordWindow(void) {
     NSArray *wave = @[@"binilyrics", @"open-lyrics", @"lyricsplus"];
     NSArray *order = [wave arrayByAddingObjectsFromArray:@[@"musixmatch", @"lrclib", @"genie", @"alsong", @"bugs", @"genius"]];
+    NSMutableArray *starts = [NSMutableArray array], *texts = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 40; i++) {
+        [starts addObject:@(1000 * i)];
+        [texts addObject:@"two words"];
+    }
+    NSArray<SGKaraokeLine *> *preferred = SGKaraokeEstimatedLines(starts, texts);
+    NSArray<SGKaraokeLine *> *lower = SGKaraokeEstimatedLines(starts, texts);
+    for (SGKaraokeLine *line in preferred) line.timing = SGKaraokeTimingWords;
+    for (SGKaraokeLine *line in lower) line.timing = SGKaraokeTimingWords;
+    preferred[7].words.firstObject.end = preferred[7].words.lastObject.start + 50;
+    RefinementFixture *priority = RefinementFixture.new;
+    [priority launch:1 keys:wave retireOnDelivery:NO];
+    [priority reply:wave[1] track:priority.track result:SGLyricsResultWithLines(lower, @"Lower") failed:NO];
+    [priority reply:wave[0] track:priority.track result:SGLyricsResultWithLines(preferred, @"Preferred") failed:NO];
+    CHECK([priority.delivery.provider isEqual:@"Preferred"] && [priority.delivery.pageProvider isEqual:@"Preferred"]);
+    [priority restore];
+    puts("Healthy 39/40 and 40/40 word sheets: configured provider order wins");
     for (NSString *winner in wave) {
         RefinementFixture *f = [RefinementFixture new];
         NSMutableArray *started = [NSMutableArray array], *cancelled = [NSMutableArray array];
@@ -2022,6 +2084,83 @@ static void checkCatalogSoundtrackRetry(void) {
         catalogResponse = nil;
     }
     puts("Catalog soundtrack retry: empty searches only, metadata-only retry, rejected candidates and Apple ID misses passed");
+}
+
+static void checkProgressiveSearch(void) {
+    SGLyricsQuery *query = SGLyricsQuery.new;
+    query.trackID = @"catalog-names";
+    query.title = @"夢 (feat. Guest) - 2020 Remaster";
+    query.artist = @"樂隊 feat. Guest"; query.album = @"Collection"; query.seconds = 200;
+    NSMutableArray *attempts = [NSMutableArray array];
+    NSMutableSet *requests = [NSMutableSet set];
+    catalogResponse = ^NSDictionary *(NSURL *url, NSInteger *status) {
+        NSMutableDictionary *params = [NSMutableDictionary dictionary];
+        for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems)
+            params[item.name] = item.value;
+        NSArray *request = @[url.host, params];
+        CHECK(![requests containsObject:request]);
+        [requests addObject:request];
+        if ([url.host isEqual:@"lyricsplus.binimum.org"]) [attempts addObject:@[params[@"title"], params[@"artist"], params[@"album"] ?: @""]];
+        *status = 404;
+        return @{@"error":@{@"status":@404}};
+    };
+    __block BOOL done = NO;
+    SGLyricsInvoke(SGLyricsProviderFor(@"lyricsplus"), query, nil, ^(SGLyricsResult *answer, BOOL failed) {
+        CHECK(!answer && !failed); done = YES;
+    });
+    pumpUntil(^BOOL { return done; });
+    CHECK([attempts isEqual:(@[@[query.title, @"樂隊", @"Collection"], @[@"夢", @"樂隊", @"Collection"],
+                                 @[@"夢", @"樂隊", @""], @[@"梦", @"乐队", @""]])]);
+    catalogResponse = nil;
+    for (NSString *reason in @[@"rate", @"cancel", @"credentials", @"failure", @"empty"]) {
+        SGLyricsProvider *provider = SGLyricsProvider.new;
+        provider.key = @"binilyrics";
+        [attempts removeAllObjects];
+        __weak SGLyricsProvider *weakProvider = provider;
+        provider.ask = ^(SGLyricsQuery *q, void (^deliver)(SGLyricsResult *)) {
+            [attempts addObject:@[q.title, q.artist, q.album ?: @"", @(q.omitDuration)]];
+            CHECK(q.seconds == 200);
+            SGLyricsRequestContext *context = q.requestContext;
+            context.emptyNameSearch = weakProvider.ask;
+            if ([reason isEqual:@"rate"]) context.rateLimitUntil = 100;
+            if ([reason isEqual:@"cancel"]) [context cancelRequests];
+            if ([reason isEqual:@"credentials"]) context.credentialRejected = YES;
+            if ([reason isEqual:@"failure"]) [context noteFailure:YES];
+            deliver(nil);
+        };
+        done = NO;
+        SGLyricsInvoke(provider, query, nil, ^(SGLyricsResult *answer, BOOL failed) { CHECK(!done && !answer); done = YES; });
+        CHECK(done && attempts.count == ([reason isEqual:@"empty"] ? 5 : 1));
+        CHECK([NSSet setWithArray:attempts].count == attempts.count);
+    }
+    CHECK(!SGLyricsSongRank(@"夢", @"樂隊", @"夢 (Live)", @[@"樂隊"]));
+    CHECK(!SGLyricsSongRank(@"夢", @"樂隊", @"夢 (Instrumental)", @[@"樂隊"]));
+    SGLyricsProvider *provider = SGLyricsProvider.new;
+    provider.ask = ^(SGLyricsQuery *q, void (^deliver)(SGLyricsResult *)) {
+        NSArray<SGKaraokeLine *> *lines = SGKaraokeEstimatedLines(@[@1000, @3000, @8000], @[@"First", @"Second", @"Last"]);
+        lines.lastObject.end = 300000;
+        deliver(SGLyricsResultWithLines(lines, @"clock"));
+    };
+    done = NO;
+    SGLyricsInvoke(provider, query, nil, ^(SGLyricsResult *result, BOOL failed) {
+        CHECK(!failed && result.karaokeLines.lastObject.end == 200000); done = YES;
+    });
+    CHECK(done);
+    for (NSNumber *tail in @[@200500, @206000, @300000]) {
+        provider.ask = ^(SGLyricsQuery *q, void (^deliver)(SGLyricsResult *)) {
+            deliver(SGLyricsResultWithLines(SGKaraokeEstimatedLines(@[@1000, @3000, tail], @[@"A", @"B", @"Final"]), @"tail"));
+        };
+        done = NO;
+        SGLyricsRequestContext *context = SGLyricsInvoke(provider, query, nil, ^(SGLyricsResult *answer, BOOL failed) {
+            CHECK(!failed);
+            if ([tail isEqual:@300000]) CHECK(!answer);
+            else CHECK(answer.karaokeLines.lastObject.start == tail.integerValue);
+            done = YES;
+        });
+        CHECK(done && !context.failed);
+    }
+    puts("Recording bounds: subsecond and matched-cut slack retained; rejected tail is not a transport failure");
+    puts("Progressive catalog queries: bounded, unique, guest/remaster, album, script, duration, failure gates and version safety passed");
 }
 
 static void checkSoundtrackRetry(void) {
@@ -4769,12 +4908,23 @@ static void checkBiniWalk(void) {
             CHECK(!f.held.count);
             advanceTimers(9);
             CHECK(f.deliveries == 1 && ![SGLyricsKeptAnswer(f.track) wordTimed]);
+            SGKaraokeLine *shown = SGKaraokeLinesForTrack(f.track).firstObject;
+            shown.translation = @"번역"; shown.translationLanguage = @"ko"; shown.translationMade = YES;
+            shown.note = @"reference";
+            shown.pronunciation = SGLyricsPronunciation(nil, @"라인", shown);
+            shown.pronunciationMade = YES;
             deliverSync(@{@"isrc": expectedSyncCode, @"lyrics": @[@{@"text": @"Line", @"syllables": @[
                 @{@"text": @"Li", @"start": @1, @"end": @1.25}, @{@"text": @"ne", @"start": @1.3, @"end": @2}]}]}, 200);
             SGLyricsResult *upgraded = SGLyricsKeptAnswer(f.track);
             CHECK(upgraded.wordTimed && [upgraded.texts.firstObject isEqual:@"Line"] && f.deliveries == 1);
             CHECK(upgraded.karaokeLines.firstObject.words.lastObject.start == 1300 && !f.delivery.wordTimed);
             CHECK(SGKaraokeLinesTiming(SGKaraokeLinesForTrack(f.track)) == SGKaraokeTimingWords);
+            SGKaraokeLine *current = SGKaraokeLinesForTrack(f.track).firstObject;
+            CHECK(current.translationMade && [current.translation isEqual:@"번역"] && [current.translationLanguage isEqual:@"ko"]);
+            CHECK([current.note isEqual:@"reference"] && current.pronunciationMade && [SGKaraokeLineText(current.pronunciation) isEqual:@"라인"]);
+            CHECK(current.pronunciation.timing == SGKaraokeTimingWords && current.pronunciation.words[0].end == 1250 &&
+                current.pronunciation.words[1].start == 1300 && current.pronunciation.words[1].joined);
+            puts("Async word upgrade: translation, language, note and re-clocked AI pronunciation passed");
         } else CHECK(!syncResponse);
         [f restore];
     }
@@ -7473,6 +7623,7 @@ int main(void) {
         checkWalkTypes();
         checkWalkEarlyAnswer();
         checkConcurrentWalk();
+        checkProgressiveSearch();
         checkSoundtrackRetry();
         checkCatalogSoundtrackRetry();
         checkPartialCatalogPick();

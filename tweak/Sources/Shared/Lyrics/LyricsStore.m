@@ -100,7 +100,7 @@ NSDictionary *SGLyricsStoreEncode(NSArray<SGKaraokeLine *> *lines, NSString *cre
         if (!record) return nil;
         [encoded addObject:record];
     }
-    NSMutableDictionary *record = [@{@"v": @1, @"lines": encoded} mutableCopy];
+    NSMutableDictionary *record = [@{@"v": @1, @"lines": encoded, @"policy": SGLyricsCachePolicy} mutableCopy];
     if (credit) record[@"credit"] = credit;
     return record;
 }
@@ -427,6 +427,7 @@ static void save(NSString *track, NSArray<SGKaraokeLine *> *lines, NSString *cre
     if (origin.selection && origin.fetchedAt) {
         record[@"selection"] = origin.selection;
         record[@"fetchedAt"] = origin.fetchedAt;
+        if (origin.cachePolicy) record[@"policy"] = origin.cachePolicy;
     }
     if (origin.sourceChoice) record[@"sourceChoice"] = origin.sourceChoice;
     if (origin.recordID) record[@"recordID"] = origin.recordID;
@@ -664,6 +665,7 @@ void SGLyricsStoreLoad(NSString *track, void (^done)(NSArray<SGKaraokeLine *> *,
                 if (valid) {
                     metadata.selection = tuple;
                     metadata.fetchedAt = record[@"fetchedAt"];
+                    if (record[@"policy"]) metadata.cachePolicy = optionalText(record[@"policy"]) ?: @"";
                 }
             }
         }

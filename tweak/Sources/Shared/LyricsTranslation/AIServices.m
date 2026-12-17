@@ -514,7 +514,7 @@ void SGLyricsAIAskUsing(SGLyricsAI service, NSString *system, NSString *prompt, 
 // Main owns the memo and waiting callbacks. Disk answers match source text, so another lyrics source
 // can reuse lines without putting an answer under a different line.
 static NSMutableDictionary *sg_memo, *sg_waiting;
-static SGLyricsRecency sg_memoOrder = {.limit = SGTranslationMemoLimit};
+static SGLyricsRecency sg_memoOrder = {.limit = SGTranslationMemoLimit, .ttl = SGLyricsMemoSeconds};
 static NSUInteger sg_generation;
 NSNotificationName const SGLyricsAIResultDidChangeNotification = @"spotifyglass.lyricsAIResultDidChange";
 static void announceAI(NSString *track) {
@@ -523,10 +523,9 @@ static void announceAI(NSString *track) {
 NSDictionary<NSString *, NSString *> *SGLyricsAIValues(NSString *kind, NSString *track, NSString *variant) {
     if (!kind || !track || !variant) return nil;
     NSArray *memo = @[track, kind, variant];
-    NSDictionary *cached = sg_memo[memo];
+    NSDictionary *cached = SGLyricsCacheGet(sg_memo, &sg_memoOrder, memo);
     BOOL followsLanguage = [kind isEqual:@"pronunciation"] && [variant isEqual:@"0"];
     if (cached && (!followsLanguage || [cached[@"language"] isEqual:SGLyricsGeminiLanguage()])) {
-        SGLyricsCacheTouch(&sg_memoOrder, memo);
         NSArray *texts = cached[@"texts"], *answer = cached[@"answer"];
         NSMutableDictionary *byLine = [NSMutableDictionary dictionary];
         for (NSUInteger i = 0; i < texts.count; i++) byLine[texts[i]] = answer[i];
@@ -563,10 +562,9 @@ static void job(SGLyricsAI service, NSString *track, NSArray<SGKaraokeLine *> *l
         NSString *variant = [kind isEqual:@"notes"] ? language : [@(notation) stringValue];
         NSArray *memo = @[track, kind, variant];
         if (!sg_memo) { sg_memo = [NSMutableDictionary dictionary]; sg_waiting = [NSMutableDictionary dictionary]; }
-        NSDictionary *cached = sg_memo[memo];
+        NSDictionary *cached = SGLyricsCacheGet(sg_memo, &sg_memoOrder, memo);
         BOOL followsLanguage = [kind isEqual:@"pronunciation"] && notation == 0;
         if ([cached[@"texts"] isEqual:texts] && (!followsLanguage || [cached[@"language"] isEqual:language])) {
-            SGLyricsCacheTouch(&sg_memoOrder, memo);
             announceAI(track); done(cached[@"answer"], nil); return;
         }
         // Different line sets must never share an in-flight result merely because the track matches.

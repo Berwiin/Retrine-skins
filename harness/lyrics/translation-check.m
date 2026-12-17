@@ -12,6 +12,7 @@
 #define SG_HARNESS_AUTO_TRANSLATION 1
 #endif
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
+#import "Shared/LyricsSources/LyricsSources.h"
 
 extern NSMutableDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *SGHarnessSavedTranslations;
 extern void (^SGHarnessGoogle)(NSArray<SGKaraokeLine *> *lines, void (^done)(NSArray<NSString *> *translations, NSString *error));
@@ -157,6 +158,82 @@ static void googleHolds(void) {
 #include "tools-check.inc"
 #endif
 
+static void readingClocks(void) {
+    for (NSArray *row in @[@[@"안", @"녕", @"안녕", @"an nyeong"], @[@"日", @"本", @"日本", @"にほん"],
+                           @[@"你", @"好", @"你好", @"니하오"], @[@"Hello", @"world", @"Hello world", @"헬로 월드"],
+                           @[@"Привет", @"мир", @"Привет мир", @"privet mir"], @[@"오늘", @"하루", @"오늘 하루", @"oneul haru"],
+                           @[@"夜", @"sky", @"夜 sky", @"よる sky"], @[@"Hi,", @"Bob!", @"Hi, Bob!", @"하이 밥!"]]) {
+        NSString *xml = [NSString stringWithFormat:@"<tt><p begin='1' end='6'><span begin='1.2' end='1.6'>%@</span><span begin='4.8' end='5.2'>%@</span></p></tt>", row[0], row[1]];
+        SGKaraokeLine *source = SGTTMLLines(xml).firstObject;
+        SGKaraokeLine *reading = SGLyricsPronunciation(nil, row[3], source);
+        BOOL ordered = reading.words.count >= 2;
+        NSInteger cursor = 0;
+        for (SGKaraokeWord *word in reading.words) {
+            ordered &= word.start >= cursor && word.end > word.start && (word.end <= 1600 || word.start >= 4800);
+            cursor = word.end;
+        }
+        check([SGKaraokeLineText(source) isEqual:row[2]] && [SGKaraokeLineText(reading) isEqual:row[3]] &&
+            ordered && reading.timing == SGKaraokeTimingWords && reading.words.firstObject.start == 1200 &&
+            reading.words.lastObject.end == 5200 && !SGLyricsPronunciation(nil, row[2], source),
+            [@"reading follows source beats: " stringByAppendingString:row[2]]);
+        if ([row[2] isEqual:@"夜 sky"]) {
+            check(reading.words.count == 3 && [reading.words[0].text isEqual:@"よ"] && reading.words[0].end == 1400 &&
+                [reading.words[1].text isEqual:@"る"] && reading.words[1].start == 1400 && reading.words[1].end == 1600 &&
+                reading.words[1].joined && !reading.words[2].joined && [reading.words[2].text isEqual:@"sky"] &&
+                reading.words[2].start == 4800 && reading.words[2].end == 5200, @"reading groups stay inside their word clocks");
+        }
+    }
+    SGKaraokeLine *source = SGTTMLLines(@"<tt><p><span begin='1' end='2'>wan</span><span begin='2' end='3'>ted</span> <span begin='4' end='5'>now</span></p></tt>").firstObject;
+    SGKaraokeLine *reading = SGLyricsPronunciation(nil, @"원해", source);
+    check([SGKaraokeLineText(source) isEqual:@"wanted now"] && reading.words[1].joined &&
+        reading.words[1].start == 2000 && reading.words[1].end == 5000, @"fewer reading units cover whole beats");
+    SGKaraokeLine *old = SGKaraokeEstimatedLines(@[@0], @[@"Wanted now!"]).firstObject;
+    old.pronunciation = SGLyricsPronunciation(nil, @"원 티드 나우", old);
+    old.note = @"context";
+    SGKaraokeLine *merged = SGLyricsMergeTiming(@[old], @[source]).firstObject;
+    check([SGKaraokeLineText(merged) isEqual:@"Wanted now!"] && [merged.note isEqual:@"context"] &&
+        !merged.pronunciationMade && merged.pronunciation.words.lastObject.end == 5000 &&
+        old.pronunciation.timing == SGKaraokeTimingLine, @"normalized timing upgrade keeps spelling and provider reading");
+    NSArray<SGKaraokeLine *> *lines = SGKaraokeEstimatedLines(@[@1000, @(-2), @5000], @[@"One", @"Two", @"Three"]);
+    check(lines.count == 3 && lines[1].start == 3000 && !SGKaraokeEstimatedLines(@[@(-1), @(-2), @300], @[@"A", @"B", @"C"]),
+        @"isolated clock repaired but corrupt track rejected");
+    lines = SGTTMLLines(@"<tt><p><span begin='1' end='1.55'>Oh</span> <span begin='1.5' end='2'>no</span></p>"
+        "<p><span begin='3' end='3.2'>Ba</span><span begin='3.2' end='4'>by</span></p>"
+        "<p><span begin='5' end='5.4'>사랑</span><span begin='5.4' end='6'>해</span></p></tt>");
+    check(lines.count == 3 && [SGKaraokeLineText(lines[1]) isEqual:@"Baby"] && lines[1].words[1].joined &&
+        [SGKaraokeLineText(lines[2]) isEqual:@"사랑해"] && lines[2].words[1].joined, @"adjacent Latin and Hangul spans stay joined");
+    check(lines.count == 3 && lines[0].words[0].end == 1500 && lines[0].words[1].start == 1500 &&
+        lines[0].end == 2000 && !SGTTMLLines(@"<tt><p><span begin='1' end='2'>A</span> "
+            "<span begin='1.5' end='2.5'>B</span> <span begin='2' end='3'>C</span></p></tt>"),
+        @"short overlap is repaired without licensing adjacent invalid beats");
+    NSArray<SGKaraokeLine *> *annotated = SGKaraokeEstimatedLines(@[@1000, @3000, @5000], @[@"Oh no", @"Baby", @"사랑해"]);
+    for (SGKaraokeLine *line in annotated) {
+        line.translation = @"translation";
+        line.translationLanguage = @"en";
+        line.translationMade = YES;
+        line.note = @"note";
+        line.pronunciation = SGLyricsPronunciation(nil, @"a b", line);
+        line.pronunciationMade = YES;
+    }
+    NSArray<SGKaraokeLine *> *mixed = @[lines[0], lines[1], SGKaraokeEstimatedLines(@[@5000], @[@"사랑해"]).firstObject];
+    NSArray<SGKaraokeLine *> *upgraded = SGLyricsMergeTiming(annotated, mixed);
+    BOOL kept = upgraded.count == 3;
+    for (NSUInteger i = 0; i < upgraded.count; i++) {
+        SGKaraokeLine *line = upgraded[i];
+        kept &= [line.translation isEqual:@"translation"] && [line.translationLanguage isEqual:@"en"] && line.translationMade &&
+            [line.note isEqual:@"note"] && line.pronunciationMade && [SGKaraokeLineText(line.pronunciation) isEqual:@"a b"] &&
+            annotated[i].timing == SGKaraokeTimingLine && annotated[i].pronunciation.timing == SGKaraokeTimingLine &&
+            line != annotated[i] && ![mixed[i] translation];
+    }
+    check(kept && upgraded[0].pronunciation.words[1].start == 1500 && upgraded[1].pronunciation.words[1].start == 3200 &&
+        upgraded[2].pronunciation.timing == SGKaraokeTimingLine, @"mixed timing keeps annotations without mutating either snapshot");
+    SGKaraokeLine *native = [lines[0] copy];
+    native.pronunciation = SGTTMLLines(@"<tt><p><span begin='1.1' end='1.9'>native</span></p></tt>").firstObject;
+    SGKaraokeLine *winner = SGLyricsMergeTiming(@[annotated[0]], @[native]).firstObject;
+    check(!winner.pronunciationMade && [SGKaraokeLineText(winner.pronunciation) isEqual:@"native"] &&
+        winner.pronunciation.words.firstObject.start == 1100, @"native word-timed reading wins over AI");
+}
+
 void SGHarnessRunTranslationCheck(UIWindow *window) {
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"progressiveBackingOnly"]) {
         [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
@@ -191,6 +268,7 @@ void SGHarnessRunTranslationCheck(UIWindow *window) {
         fflush(stdout);
         exit(sg_failed);
     }
+    readingClocks();
     addToLookupChecks();
     if (getenv("SG_LYRICS_REVIEW_ONLY")) {
         [NSTimer scheduledTimerWithTimeInterval:0.1 repeats:NO block:^(NSTimer *timer) {
