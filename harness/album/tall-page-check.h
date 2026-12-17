@@ -228,12 +228,30 @@ static void checkLandscapeEdgesVisible(SGRStretchHero *hero, CGFloat heroHeight,
                      label, (long)bottomY, heroHeight, bottom[0], bottom[1], bottom[2]);
 }
 
+// The artwork's alpha down the middle at 1x, top to bottom, smooth as dissolve-profile.h has it: no step, and no crease
+// where the dissolve begins nor at the hero's foot. Returns the band, 390pt wide.
+static NSData *checkDissolveSmooth(SGRStretchHero *hero, NSString *label) {
+    CGFloat h = hero.bounds.size.height;
+    size_t high = (size_t)lround(h);
+    NSData *band = pixels(390, high, 1, ^(CGContextRef c) { [hero.content.layer renderInContext:c]; });
+    const uint8_t *px = band.bytes;
+    NSMutableData *levels = [NSMutableData dataWithLength:high * sizeof(double)];
+    double *alpha = levels.mutableBytes;
+    for (size_t row = 0; row < high; row++) alpha[row] = px[4 * (390 * row + 195) + 3];
+    DissolveProfile m;
+    NSString *defect = dissolveDefect(alpha, high, 1, &m);
+    if (defect) HARNESS_FAIL(@"%@: the dissolve of a %.0fpt hero %@", label, h, defect);
+    if (fabs(m.total) < kDissolveCreaseLevels) HARNESS_FAIL(@"%@: the %.0fpt hero's alpha changes %.0f levels, no dissolve", label, h, m.total);
+    NSLog(@"[harness] %@ dissolve, %.0fpt hero: steepest %.1f levels a row, turn %.0f%%", label, h, m.steepest, 100 * m.crease);
+    return band;
+}
+
 static void checkDissolve(SGRStretchHero *hero, UIView *name, UIView *firstRow) {
     CGFloat h = hero.bounds.size.height;
     HARNESS_CHECK(CGRectGetMaxY(name.frame) < h && CGRectGetMinY(name.frame) > h / 2);
     HARNESS_CHECK(firstRow.frame.origin.y + 2 * 64 < 696);
-    // Only the artwork dissolves. The adaptive title scrim above it can remain visible at the bottom.
-    NSData *band = pixels(390, (size_t)lround(h), 1, ^(CGContextRef c) { [hero.content.layer renderInContext:c]; });
+    // The artwork dissolves, and the adaptive title scrim on it with it.
+    NSData *band = checkDissolveSmooth(hero, @"page");
     const uint8_t *px = band.bytes;
     int upper = px[4 * (390 * (NSInteger)(h * 0.75) + 195) + 3];
     int lower = px[4 * (390 * (NSInteger)(h * 0.9) + 195) + 3];
@@ -352,6 +370,7 @@ static void checkTallStill(UIWindow *window) {
         }
         const uint8_t *signature = px + (390 * 360 + 195) * 4;
         HARNESS_CHECK(signature[0] > 200 && signature[1] < 30 && signature[2] < 30);
+        checkDissolveSmooth(hero, @"tall still");
         CGFloat r, g, b, a, red, green, blue;
         [background getRed:&red green:&green blue:&blue alpha:&a];
         HARNESS_CHECK([fieldColorOf(page) getRed:&r green:&g blue:&b alpha:&a]);

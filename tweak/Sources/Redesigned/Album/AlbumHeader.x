@@ -68,15 +68,22 @@ static CGFloat artworkInset(UIView *header) {
 // and mixed in OKLab into the page's color, all of it by the hero's bottom. Under the cover its bottom edge is reflected, at
 // least kFootMin past the hero's bottom, so the blur there takes in picture rather than an edge. The title's area,
 // SGRHeaderInfoTitleRise up from the bottom, is kept to kTitleL of lightness (kTitleLContrast with Increase Contrast)
-// over kTitleShare of it by the dissolve, drawn as a scrim fading in over kScrimLead above it. Under an animated cover
+// over kTitleShare of it by the dissolve, drawn as a scrim fading in on the quintic ramp over kScrimLead above it: twice
+// the 24pt a straight fade had, so the steepest point of the ramp is no steeper than that fade and draws no dark band
+// over the cover. Under an animated cover
 // the dissolve stays, beginning where the clip's first frame stops being sharp, between kStillFadeMin and
 // kStillFadeMax of the hero's height.
 // 80pt left a 19/255 row step at a scanned sleeve's pale border, only 16pt below the sharp end.
 // Reach the same maximum in 40pt so that border is softened before it crosses the title.
-static const CGFloat kSharpRise = 30, kBlurRamp = 40, kFootMin = 24, kScrimLead = 24;
+static const CGFloat kSharpRise = 30, kBlurRamp = 40, kFootMin = 24, kScrimLead = 48;
 static const CGFloat kTitleL = 0.58, kTitleLContrast = 0.50, kTitleShare = 0.9, kTitleBlendMargin = 0.005;
 static const size_t kTitleStride = 2;   // pixels and rows of the title's area measured, in pixels
 static const CGFloat kStillFadeMin = 0.4384, kStillFadeMax = 0.70;
+// A tall still dissolves from kTallLead above its title, so on the quintic ramp the title's top shows at most two thirds
+// of the still, as a straight ramp from 24pt above did.
+static const CGFloat kTallLead = 40;
+// The straight runs a smooth gradient is drawn in: each turns too little from the next for the eye to see a line there.
+static const NSUInteger kRampRuns = 32;
 // Only the transition band is capped at 2x; the sharp UIImageView above it keeps the display's native scale.
 // At 3x a cold simulator render spent 342ms in CI blur alone. 2x bounds that pixel work to four ninths.
 // Over the cover (0) and under an animated cover (0.5).
@@ -411,6 +418,21 @@ static SGRCoverRender *renderCover(UIImage *cover, SGRCoverDrawing d) {
 
 #pragma mark - the cover, full bleed
 
+// `color` on `layer` from alpha `from` at `start` of it to `to` at `end` on the quintic ramp, level before and after. A
+// straight ramp turns at both ends, and the eye draws a line (a Mach band) at each turn; this one leaves both ends level.
+// One layer, so no edge of another meets it at a fraction of a pixel to let what is under both through there.
+static void smoothRamp(CAGradientLayer *layer, UIColor *color, CGFloat from, CGFloat to, CGFloat start, CGFloat end) {
+    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:kRampRuns + 1];
+    NSMutableArray<NSNumber *> *locations = [NSMutableArray arrayWithCapacity:kRampRuns + 1];
+    for (NSUInteger i = 0; i <= kRampRuns; i++) {
+        CGFloat t = (CGFloat)i / kRampRuns;
+        [colors addObject:(id)[color colorWithAlphaComponent:from + (to - from) * SGRHeroVeilRamp(t)].CGColor];
+        [locations addObject:@(start + (end - start) * t)];
+    }
+    layer.colors = colors;
+    layer.locations = locations;
+}
+
 // Reflect the top edge under the status bar, including the current frame of a playing clip.
 @interface SGRAlbumArt : UIView
 @end
@@ -425,7 +447,10 @@ typedef NS_ENUM(NSInteger, SGRAlbumMotionLayout) {
 };
 
 // The picture and rendered transition share a rest-sized surface, zoomed by SGRStretchHero on a pull.
-// Only that surface dissolves; the title contrast scrim and square's shadow stay outside its mask.
+// Only that surface dissolves, under the hero's own mask on the quintic ramp rather than the Kit's straight one, the
+// title contrast scrim on it with the picture: the scrim darkens the picture under the title as much as it did over
+// the surface, and it is gone by the hero's foot as the picture is, so the foot meets whatever the field shows under it
+// (its fade to black on a pull included) with no edge. The square's shadow stays outside it.
 //
 // A tap on the picture, above where the title starts, opens the cover full screen (Kit/SGRCoverViewer.h): the still
 // cover, even while the animated one plays. The Kit's view over the header answers only its buttons and the
@@ -470,6 +495,7 @@ static UIView *arrangedHeaderItem(UIView *header);
 
 @implementation SGRAlbumHero {
     CAGradientLayer *_dissolve;
+    CAGradientLayer *_fadeMask;   // the surface's mask: opaque, then dissolveHeight of dissolve at the bottom
     CALayer *_shadow;   // under the square, which clips and so cannot cast its own
     __weak UIImageView *_cover;
     UIImage *_overlayImage, *_shownPicture;
@@ -551,7 +577,9 @@ static char kScrollContext;
     _dissolve = [CAGradientLayer layer];
     _dissolve.zPosition = 2;
     _dissolve.hidden = YES;
-    [self.layer addSublayer:_dissolve];
+    [self.content.layer addSublayer:_dissolve];
+    self.dissolves = NO;
+    _fadeMask = [CAGradientLayer layer];
     _fullCover = SGRPageFullCover(SGRKeyAlbumFullCover);
     if (SGRHeroScrollVeilOn()) {
         _veil = [[SGRHeroVeil alloc] initWithHero:self];
@@ -751,7 +779,6 @@ static char kScrollContext;
     BOOL beside = !CGRectIsEmpty(_besideFrame);
     BOOL bleeds = !beside && (_fullCover || _motion.opacity == 1);
     self.stretchesContent = bleeds;
-    self.dissolves = bleeds;
     [self sgr_fitDissolve];
     [super layoutSubviews];
     CGRect bounds = self.restBounds, card = [self sgr_card];
@@ -795,8 +822,9 @@ static char kScrollContext;
     [_clip setFrame:_artwork.bounds];
     [self sgr_updateMotion];
     if (self.sgr_adaptive) [self sgr_placeRender];
+    self.content.layer.mask = bleeds ? _fadeMask : nil;
+    if (bleeds) [self sgr_placeFade];
     if (beside) {
-        self.content.layer.mask = nil;
         _shadow.hidden = YES;
         _render.hidden = YES;
     } else {
@@ -891,6 +919,14 @@ static char kScrollContext;
     else SGMotionPoster(file, receive);
 }
 
+// dissolveHeight tall on screen at the surface's foot, so divided by the zoom the Kit gives the surface on a pull.
+- (void)sgr_placeFade {
+    CGRect rest = self.restBounds;
+    CGFloat fade = self.dissolveHeight / self.content.transform.a;
+    _fadeMask.frame = rest;
+    smoothRamp(_fadeMask, UIColor.blackColor, 1, 0, 1 - fade / MAX(1, rest.size.height), 1);
+}
+
 // By bounds and position, which a transform the veil gives it leaves alone.
 - (void)sgr_placeRender {
     CGRect bounds = self.restBounds;
@@ -915,7 +951,7 @@ static char kScrollContext;
     CGFloat width = bounds.size.width, height = bounds.size.height;
     UIColor *color = _fieldColor;
     if (!self.sgr_adaptive) {
-        self.dissolveHeight = self.stillAspect ? SGRHeaderInfoTitleRise + kScrimLead : 0;
+        self.dissolveHeight = self.stillAspect ? SGRHeaderInfoTitleRise + kTallLead : round(height * SGRStretchHeroDissolve);
         _dissolve.hidden = YES;
         return;
     }
@@ -924,10 +960,8 @@ static char kScrollContext;
     if (_render && _motion.opacity != 1) {
         self.dissolveHeight = _hasFullBleedLayout ? MAX(_renderDissolveHeight, round(height * SGRStretchHeroDissolve)) : _renderDissolveHeight;
         CGFloat top = MAX(0, height - SGRHeaderInfoTitleRise - kScrimLead);
-        _dissolve.frame = CGRectMake(0, top + self.stretch, width, height - top);
-        _dissolve.colors = @[(id)[color colorWithAlphaComponent:0].CGColor, (id)[color colorWithAlphaComponent:_scrimAlpha].CGColor,
-                             (id)[color colorWithAlphaComponent:_scrimAlpha].CGColor];
-        _dissolve.locations = @[@0, @(MIN(1, kScrimLead / MAX(1, height - top))), @1];
+        _dissolve.frame = CGRectMake(0, top, width, height - top);
+        smoothRamp(_dissolve, color, 0, _scrimAlpha, 0, MIN(1, kScrimLead / MAX(1, height - top)));
         _dissolve.hidden = _scrimAlpha <= 0;
     } else {
         CGFloat start = round(height * (1 - SGRStretchHeroDissolve));
