@@ -49,12 +49,12 @@ NSArray *SGLockScreenMotionRows(void) {
         SGModRow *translation = SGOptionRow(SGL(@"settings.lockscreen.translations.title", @"Translations"), SGL(@"settings.lockscreen.translations.subtitle", @"Under the line, when the lyrics have one or automatic translation makes one"), SGKeyLockScreenTranslation);
         translation.visible = style.visible;
         SGModRow *widgetCover = SGOptionRow(SGL(@"settings.lockscreen.keep_widget_cover.title", @"Keep original widget cover"),
-            SGL(@"settings.lockscreen.keep_widget_cover.subtitle", @"Shows the album cover in the widget and Control Center. The cover may flash briefly in full screen when lines change."), SGKeyLockScreenKeepWidgetCover);
-        widgetCover.visible = style.visible;
+            SGL(@"settings.lockscreen.keep_widget_cover.subtitle", @"Keeps the original album cover in the lock screen widget and Control Center. It may flash briefly when full-screen artwork or lyrics change."), SGKeyLockScreenKeepWidgetCover);
         SGModRow *star = SGOptionRow(SGL(@"settings.lockscreen.star_switch.title", @"Switch with the star"), SGL(@"settings.lockscreen.star_switch.subtitle", @"The lock screen widget's star swaps the moving artwork for the lyrics "
                                                              @"and back. It takes the place of Spotify's like and dislike buttons"),
                                      SGKeyLockScreenStar);
         star.visible = ^BOOL { return SGLockScreenArtwork() != SGLockArtworkOff; };
+        widgetCover.visible = star.visible;
         SGModRow *artwork = SGChoiceRow(SGL(@"settings.lockscreen.artwork.title", @"Full-screen artwork"), nil,
                         SGKeyLockScreenArtwork, @[SGL(@"common.off", @"Off"), SGL(@"settings.lockscreen.artwork.choice.moving", @"Moving artwork"), SGL(@"settings.lockscreen.artwork.choice.lyrics", @"Lyrics"), SGL(@"settings.lockscreen.artwork.choice.every_song", @"Every song"), SGL(@"settings.lockscreen.artwork.choice.moving_with_lyrics", @"Moving artwork with lyrics")],
                         SGLockArtworkOff);

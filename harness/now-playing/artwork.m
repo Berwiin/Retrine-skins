@@ -804,6 +804,28 @@ static void publishOffMainWhileMainBlocked(NSDictionary *info, NSString *label) 
           label);
 }
 
+static void checkWidgetCoverToggle(void) {
+    NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
+    id native = info[MPMediaItemPropertyArtwork];
+    id still = harnessSystem()[MPMediaItemPropertyArtwork];
+    id animated = artwork() ?: artwork1x1();
+    check(still && still != native && SGLockMotionStillForInfo(info) == still,
+          @"motion supplies the ordinary still by default");
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    NSDictionary *original = [prefs volatileDomainForName:NSArgumentDomain];
+    NSMutableDictionary *keep = original.mutableCopy;
+    keep[SGKeyLockScreenKeepWidgetCover] = @YES;
+    [prefs setVolatileDomain:keep forName:NSArgumentDomain];
+    choose(choice);
+    check(!SGLockMotionStillForInfo(info) && harnessSystem()[MPMediaItemPropertyArtwork] == native &&
+          (artwork() ?: artwork1x1()) == animated,
+          @"keeping the widget cover restores native or absent artwork without replacing the animated offer");
+    [prefs setVolatileDomain:original forName:NSArgumentDomain];
+    choose(choice);
+    check(harnessSystem()[MPMediaItemPropertyArtwork] == still && (artwork() ?: artwork1x1()) == animated,
+          @"turning the switch off restores the still on the same paused offer");
+}
+
 static void skipRaceChecks(void) {
     supported = @[MPNowPlayingInfoProperty3x4AnimatedArtwork];
     NSURL *fileA = [cacheRoot URLByAppendingPathComponent:@"skip-race-a.mp4"];
@@ -978,9 +1000,11 @@ static void skipRaceChecks(void) {
     check(sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:request], red) &&
           !MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo[MPMediaItemPropertyArtwork],
           @"a paused Motion skip without native or prefetched artwork recovers without another Spotify setter");
+    checkWidgetCoverToggle();
 
     // 3. Gate 2 + R4: paused Every Song fluid cover -> Motion (no Canvas) -> Off, and direct Every Song -> Off.
     choose(SGLockArtworkOff);
+    check(!harnessSystem()[MPMediaItemPropertyArtwork], @"Off clears a standalone still with no native artwork");
     nativeInfoForTrack(@"spotify:track:r4-still", @"Still Track", red, nil);
     sourceFile = nil;
     state = harnessState(@"spotify:track:r4-still", @"Still Track");
@@ -1347,6 +1371,7 @@ static void lockScreenMotionIssue160Checks(void) {
     HARNESS_AWAIT(artwork());
     check(artwork() != nil && !artwork1x1(),
           @"issue 160 gate 1: EverySong routes 1:1 square clip to 3x4 animated artwork when 3x4 is supported");
+    checkWidgetCoverToggle();
     NSURL *shapedEvery = video(artwork());
     CGFloat shapedRatio = 0;
     @synchronized (cacheRoot) { shapedRatio = harnessLastShapeRatio; }
@@ -1358,25 +1383,18 @@ static void lockScreenMotionIssue160Checks(void) {
     finishPosterWith(squarePoster);
     check(artwork1x1() != nil && !artwork(),
           @"issue 160 gate 1: Motion keeps 1:1 square clip under 1x1 animated artwork");
+    checkWidgetCoverToggle();
     check([video(artwork1x1()) isEqual:squareFile],
           @"issue 160 gate 1: Motion delivers 1:1 square clip directly without cropping");
 
-    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
-    NSDictionary *original = [prefs volatileDomainForName:NSArgumentDomain];
-    NSMutableDictionary *keep = original.mutableCopy;
-    keep[SGKeyLockScreenKeepWidgetCover] = @YES;
-    [prefs setVolatileDomain:keep forName:NSArgumentDomain];
     track(@"spotify:track:issue160-square-ml", SGLockArtworkMotionLyrics, squareFile, @[]);
     HARNESS_AWAIT(posterCallbacks.count > 0);
     finishPosterWith(squarePoster);
     check(artwork1x1() != nil && !artwork(),
           @"issue 160 gate 1: MotionLyrics plain keeps 1:1 square clip under 1x1 animated artwork");
+    checkWidgetCoverToggle();
     check([video(artwork1x1()) isEqual:squareFile],
           @"issue 160 gate 1: MotionLyrics plain delivers 1:1 square clip directly without cropping");
-    check(sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 24)], red),
-          @"unsynced MotionLyrics keeps the original widget cover when requested");
-    [prefs setVolatileDomain:original forName:NSArgumentDomain];
-    choose(SGLockArtworkMotionLyrics);
     check(sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 24)], blue),
           @"changing widget ownership restores the plain motion poster without a new setter");
 
@@ -2682,6 +2700,7 @@ void artworkChecks(void) {
     nativeInfoForTrack(@"spotify:track:d2-next-3", @"Next 3", blue, nil);
     check(sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 32)], red),
           @"a Spotify-first skip gets the prefetched current picture instead of a native placeholder");
+    checkWidgetCoverToggle();
     choose(SGLockArtworkOff);
     check(!artwork() && sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 32)], blue),
           @"Off restores native artwork even when only a prefetched still was installed");

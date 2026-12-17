@@ -1573,7 +1573,7 @@
 "settings.lockscreen.artwork.title" = "Portada a pantalla completa";
 "settings.lockscreen.dim_artwork.subtitle" = "Desenfoca y oscurece toda la portada, incluida la animada, y muestra las letras flotando encima en lugar de sombrear solo alrededor.";
 "settings.lockscreen.dim_artwork.title" = "Oscurecer toda la portada";
-"settings.lockscreen.keep_widget_cover.subtitle" = "Muestra la portada del álbum en el widget y en el Centro de control. La portada puede parpadear brevemente a pantalla completa al cambiar de línea.";
+"settings.lockscreen.keep_widget_cover.subtitle" = "Mantiene la portada original del álbum en el widget de la pantalla de bloqueo y en el Centro de control. La portada puede aparecer un instante al cambiar la imagen o la letra a pantalla completa.";
 "settings.lockscreen.keep_widget_cover.title" = "Mantener portada original del widget";
 "settings.lockscreen.lyrics_layout.choice.centered" = "Centrado";
 "settings.lockscreen.lyrics_layout.choice.left" = "Izquierda";
