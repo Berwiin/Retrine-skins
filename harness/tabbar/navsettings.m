@@ -7,6 +7,9 @@
 #import "Core/SGViewTree.h"
 #import "Core/SGPrefs.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/BarTint.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "tint-pixel.h"
 #import "Shared/Navigation/TabIcons.h"
 #import "Shared/ShaderPort/SGShaderPort.h"
 
@@ -80,6 +83,49 @@ static void checkBackdrop(UIView *view, CGFloat alpha, CGFloat blur) {
     }
 }
 
+static UIView *redTint(UIView *root) {
+    return SGFirstView(root, ^BOOL(UIView *view) {
+        if (![NSStringFromClass(view.superview.class) hasSuffix:@"PlatterView"]) return NO;
+        BarPixel pixel = barPixel(view);
+        return pixel.r == pixel.a && !pixel.g && !pixel.b && pixel.a > 0 && pixel.a < 128;
+    });
+}
+
+static void checkTints(UITableView *table, UIView *preview, UIView *root) {
+    UIView *glass;
+    SGRNowPlayingCardSource(&glass);
+    HARNESS_CHECK(glass.window && !redTint(root) && !redTint(preview));
+    SGSetInt(SGRKeyTabTint, 0xFF0000);
+    SGSetInt(SGRKeyMiniTint, 0x0000FF);
+    SGSetInt(SGRKeyMiniTintMode, 2);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center postNotificationName:SGRKeyTabTint object:nil];
+    [center postNotificationName:SGRKeyMiniTintMode object:nil];
+    [root layoutIfNeeded];
+    [preview layoutIfNeeded];
+    UIView *live = redTint(root), *sample = redTint(preview);
+    HARNESS_CHECK(live && sample && !live.userInteractionEnabled && !sample.userInteractionEnabled);
+    HARNESS_CHECK(CGRectEqualToRect(live.frame, live.superview.bounds) && CGRectEqualToRect(sample.frame, sample.superview.bounds));
+    UIView *blue = SGFirstView(glass, ^BOOL(UIView *view) {
+        if (![view isKindOfClass:UIImageView.class]) return NO;
+        BarPixel pixel = barPixel(view);
+        return pixel.b == pixel.a && !pixel.r && !pixel.g && pixel.a > 0 && pixel.a < 128;
+    });
+    HARNESS_CHECK(blue && glass.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
+    [table reloadData];
+    NSIndexPath *reset = [NSIndexPath indexPathForRow:1 inSection:table.numberOfSections - 1];
+    [table.delegate tableView:table didSelectRowAtIndexPath:reset];
+    [root layoutIfNeeded];
+    [preview layoutIfNeeded];
+    HARNESS_CHECK(!redTint(root) && !redTint(preview) && blue.window && ambientHost.window);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyMiniTint];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyMiniTintMode];
+    SGPrefsChanged();
+    [center postNotificationName:SGRKeyMiniTintMode object:nil];
+    HARNESS_CHECK(!blue.superview && glass.window);
+    puts("PASS independent glass tints, preview and reset with shader");
+}
+
 static void adjustBackdrop(UITableView *table, UIView *preview, UIView *root) {
     UIView *live = backdrop(root), *sample = backdrop(preview);
     CGFloat liveHeight = live.bounds.size.height, sampleHeight = sample.bounds.size.height;
@@ -92,6 +138,7 @@ static void adjustBackdrop(UITableView *table, UIView *preview, UIView *root) {
     [shader sendActionsForControlEvents:UIControlEventValueChanged];
     [root layoutIfNeeded];
     HARNESS_CHECK(ambientHost && ambientHost.superview == live && !ambientHost.userInteractionEnabled);
+    checkTints(table, preview, root);
     NSArray *keys = @[SGRKeyNavbarBlur, SGRKeyNavbarStrength, SGRKeyNavbarRange];
     NSArray *bad = @[@999, @(-10), @"bad"], *bounded = @[@100, @0, @88], *changes = @[@42, @70, @60];
     for (NSInteger i = 0; i < 3; i++) {

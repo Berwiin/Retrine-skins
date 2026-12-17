@@ -1,4 +1,5 @@
 #import "../harness-wait.h"
+#import "../tabbar/tint-pixel.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Gestures/Gestures.h"
@@ -179,8 +180,117 @@ void SGShownTrackArtwork(SGShownTrack *shown, void (^done)(UIImage *)) {
 - (void)setContentOffset:(CGPoint)offset { [super setContentOffset:offset]; }
 @end
 
+static void playTintTrack(NSString *uri) {
+    sg_state.track = makeTrack(@"Song", @"Artist");
+    sg_state.track.URI = uri;
+    for (id<SGPlayerStateObserver> observer in stateObservers.allObjects)
+        [observer playerStateDidChange:sg_state];
+}
+
+static void checkArtworkTint(dispatch_block_t done) {
+    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 348, 56)];
+    container.traitOverrides.displayScale = 2;
+    static char glassKey;
+    UIVisualEffectView *pane = (id)SGGlassFor(container, &glassKey);
+    pane.frame = container.bounds;
+    sg_cardGlass = pane;
+    sg_glassRadius = 24;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    sg_state = [SPTPlayerState new];
+    coverOwner = @"spotify:track:A";
+    playTintTrack(coverOwner);
+    SGSetInt(SGRKeyMiniTintMode, 1);
+    playingCover = picture(UIColor.redColor, @"A");
+    [center postNotificationName:SGRKeyMiniTintMode object:nil];
+    HarnessWhen(@"red cover tint", ^BOOL {
+        BarPixel pixel = barPixel(pane.contentView.subviews.lastObject);
+        return pixel.r > pixel.b;
+    }, ^{
+        NSString *local = @"spotify:local:artist:album:B:123";
+        playTintTrack(local);
+        HARNESS_CHECK(!pane.contentView.subviews.count);
+        playTintTrack(coverOwner);
+        playTintTrack(local);
+        // A second request on the serial palette queue completes after A's now-stale callback.
+        [SGRPalette tintForImage:playingCover surface:UIColor.blackColor strong:YES completion:^(UIColor *tint) {
+            HARNESS_CHECK(tint && !pane.contentView.subviews.count);
+            coverOwner = local;
+            playingCover = picture(UIColor.greenColor, @"B");
+            [center postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
+        }];
+        HarnessWhen(@"replacement green cover tint", ^BOOL {
+            BarPixel pixel = barPixel(pane.contentView.subviews.lastObject);
+            return pixel.g > pixel.r;
+        }, ^{
+            playingCover = nil;
+            coverOwner = nil;
+            [center postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
+            HARNESS_CHECK(!pane.contentView.subviews.count);
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyMiniTintMode];
+            SGPrefsChanged();
+            sg_cardGlass = nil;
+            puts("PASS retained and late previous-track artwork ignored; current artwork replacement and removal");
+            done();
+        });
+    });
+}
+
+static void checkBrandTints(UIVisualEffectView *pane) {
+    SGSetInt(SGRKeyAccent, 0xFF0000);
+    SGRAccentPreferencesChanged();
+    UIView *tab = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 300, 56)];
+    tab.traitOverrides.displayScale = 2;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    for (NSNumber *number in @[@0x1ED760, @0x1DB954]) {
+        NSInteger rgb = number.integerValue;
+        CALayer *control = [CALayer layer];
+        control.backgroundColor = SGColorRGB(rgb).CGColor;
+        const CGFloat *components = CGColorGetComponents(control.backgroundColor);
+        HARNESS_CHECK(components[0] > 0.8 && !components[1]);
+        UIImageView *swatch = SGRBarTintSwatch(rgb);
+        swatch.traitOverrides.displayScale = 2;
+        BarPixel picked = barPixel(swatch);
+        HARNESS_CHECK(picked.a == 255 && ((picked.r << 16) | (picked.g << 8) | picked.b) == rgb);
+        SGSetInt(SGRKeyTabTint, rgb);
+        SGSetInt(SGRKeyMiniTint, rgb);
+        SGSetInt(SGRKeyMiniTintMode, 2);
+        [center postNotificationName:SGRKeyMiniTintMode object:nil];
+        for (NSNumber *solid in @[@NO, @YES]) {
+            reducedTransparency = solid.boolValue;
+            [center postNotificationName:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+            SGRTintTabPane(tab, YES);
+            UIView *copy = [[UIView alloc] initWithFrame:pane.bounds];
+            copy.traitOverrides.displayScale = 2;
+            SGRCopyBarFilm(pane, copy);
+            for (UIView *surface in @[tab, pane.contentView, copy]) {
+                BarPixel pixel = barPixel(surface.subviews.firstObject);
+                HARNESS_CHECK(pixel.g > pixel.b && pixel.b > pixel.r && pixel.r > 0);
+                HARNESS_CHECK(reducedTransparency ? pixel.a == 255 && pixel.g < 100 : pixel.a > 0 && pixel.a < 128);
+            }
+        }
+    }
+    reducedTransparency = NO;
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyTabTint];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyAccent];
+    SGRAccentPreferencesChanged();
+    puts("PASS both brand greens survive red accent on tab, mini, stand-in and picker swatch");
+}
+
 static void checkSwipes(void) {
     UIView *host = [(id)UIApplication.sharedApplication.delegate window].rootViewController.view;
+    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 348, 56)];
+    container.traitOverrides.displayScale = 2;
+    [host addSubview:container];
+    static char glassKey;
+    UIVisualEffectView *pane = (id)SGGlassFor(container, &glassKey);
+    pane.frame = container.bounds;
+    sg_cardGlass = pane;
+    sg_glassRadius = 24;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    checkBrandTints(pane);
+    SGSetInt(SGRKeyMiniTint, 0x0000FF);
+    SGSetInt(SGRKeyMiniTintMode, 2);
+    [center postNotificationName:SGRKeyMiniTintMode object:nil];
     _TtC18NowPlaying_BarImpl25InformationCollectionView *pager =
         [[_TtC18NowPlaying_BarImpl25InformationCollectionView alloc] initWithFrame:CGRectMake(48, 0, 300, 56)];
     pager.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
@@ -247,6 +357,8 @@ static void checkSwipes(void) {
     UIImageView *forward = (id)clip.subviews.lastObject;
     HARNESS_CHECK(!forward.image && forward.frame.origin.x == 30 && clip.subviews.firstObject.frame.origin.x == -10);
     next(picture(UIColor.greenColor, @"B"));
+    BarPixel pixel = barPixel(pane.contentView.subviews.lastObject);
+    HARNESS_CHECK(pixel.b == pixel.a && !pixel.r && !pixel.g && pixel.a > 0 && pixel.a < 128);
     [pan send:UIGestureRecognizerStateChanged];
     HARNESS_CHECK(!clip.userInteractionEnabled && clip.subviews.firstObject.frame.origin.x == -10);
     HARNESS_CHECK(forward.image && forward.frame.origin.x == 30 && [text.title.text isEqual:@"Next"]);
@@ -504,6 +616,13 @@ static void checkSwipes(void) {
     HARNESS_CHECK(feedback.count == 1 && !sg_player.skips);
     harnessMotion = useHostMotion;
     [pager removeFromSuperview];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyMiniTint];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyMiniTintMode];
+    SGPrefsChanged();
+    [center postNotificationName:SGRKeyMiniTintMode object:nil];
+    HARNESS_CHECK(!pane.contentView.subviews.count && pane.effect);
+    [container removeFromSuperview];
+    sg_cardGlass = nil;
     [art removeFromSuperview];
     sg_state = saved;
     sg_player = nil;

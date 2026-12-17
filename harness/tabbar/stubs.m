@@ -8,6 +8,8 @@
 SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
 
 UIColor *SGRAccentColor(void) { return nil; }
+NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.artwork";
+UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) { return nil; }
 __weak UIView *sgr_nowPlayingRoot = nil;
 NSHashTable<UIView *> *sgr_nowPlayingPainted = nil;
 __weak UIView *sgr_lyricsPageRoot = nil;
@@ -77,6 +79,7 @@ NSString *SGRShownTitle(NSString *trackID, NSString *title, NSString *artist, NS
 // card's text is split by its line alone.
 @class SPTPlayerState;
 SPTPlayerState *SGPlayerState(void) { return nil; }
+NSString *SGURIString(id uri) { return [uri description]; }
 // The player the card's next button skips on (NowPlayingBar.x): none here, so a tap on it does nothing.
 id SGPlayer(void) { return nil; }
 // Shared/Player/PlayerState.x's observers and repeat, which NowPlayingBar.x reaches for: no player here, so nothing

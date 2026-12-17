@@ -421,6 +421,18 @@ static void checkSongBackups(NSUserDefaults *store, NSString *suite) {
 }
 
 static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
+    NSDictionary *tints = @{SGRKeyTabTint:@0, SGRKeyMiniTint:@0xFFFFFF, SGRKeyMiniTintMode:@2};
+    NSData *json = [NSJSONSerialization dataWithJSONObject:exportSettings(tints) options:0 error:nil];
+    importSettings([NSJSONSerialization JSONObjectWithData:json options:0 error:nil], store, @{});
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:tints]);
+    for (id bad in @[@"1", @YES, @(-1), @1.5, @0x1000000]) {
+        NSDictionary *rejected = @{SGRKeyTabTint:bad, SGRKeyMiniTint:bad, SGRKeyMiniTintMode:bad};
+        importSettings(rejected, store, tints);
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:tints] && !exportSettings(rejected).count);
+    }
+    importSettings(@{SGRKeyMiniTintMode:@3}, store, tints);
+    HARNESS_CHECK(([[store persistentDomainForName:suite] isEqual:@{SGRKeyMiniTintMode:@2}]));
+    [store removePersistentDomainForName:suite];
     NSDictionary *saved = @{@"spotifyglass.redesign.lyricsTextLook.translation.scale":@110,
         @"spotifyglass.redesign.pageAmbient":@YES, @"spotifyglass.redesign.pageAmbient.beat":@NO,
         @"spotifyglass.redesign.pageAmbient.speed":@2, @"spotifyglass.redesign.library.likedStyle":@3,

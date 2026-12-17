@@ -15,6 +15,7 @@
 #import "About.h"
 #import "SGDiagnosticRedaction.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
+#import "Redesigned/Navbar/BarTint.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
@@ -223,9 +224,14 @@ static Class kindOf(id value) {
 
 // Most settings use fallback arguments, not NSRegistrationDomain. Describe those portable
 // settings here; never let the document itself decide the type of an unset preference.
+static BOOL barTintSetting(NSString *key) {
+    return [key isEqual:SGRKeyTabTint] || [key isEqual:SGRKeyMiniTint] || [key isEqual:SGRKeyMiniTintMode];
+}
+
 static Class settingClass(NSString *key, NSDictionary *registered) {
     if ([key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] ||
         [key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle]) return NSNumber.class;
+    if (barTintSetting(key)) return NSNumber.class;
     if ([key isEqual:SGKeyDJQueue] || [key isEqual:SGKeyDJQueuePickButton] || [key isEqual:SGKeyDJQueueSetMode]) return NSNumber.class;
     if ([key isEqual:SGKeyLegacyGlass]) return NSNumber.class;
     Class kind = kindOf(registered[key]);
@@ -375,6 +381,11 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle]) {
         if (CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
         return [@[@0, @1, @2] containsObject:value] || ([key isEqual:SGRKeyLikedStyle] && [value isEqual:@3]);
+    }
+    if (barTintSetting(key)) {
+        if (CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
+        double n = [value doubleValue];
+        return n >= 0 && n <= ([key isEqual:SGRKeyMiniTintMode] ? SGRMiniTintCustom : 0xFFFFFF) && n == floor(n);
     }
     if (SGIsMenuLayoutKey(key)) {
         if (!SGRMenuLayoutValid(key, value)) return NO;

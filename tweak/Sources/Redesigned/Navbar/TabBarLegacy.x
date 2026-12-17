@@ -5,6 +5,7 @@
 #import "Navbar.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRGlass.h"
+#import "BarTint.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import <UIKit/UIGestureRecognizerSubclass.h>
 
@@ -296,6 +297,7 @@
     UIView *pane = SGRGlassCapsuleInside(self,&key,self.bounds.size,NO);
     if (SGRReduceTransparency()) pane.backgroundColor = [UIColor colorWithWhite:.16 alpha:1];
     SGRDarkenLegacyBarGlass(pane);
+    SGRTintTabPane(pane, NO);
     _accent.superview.frame = self.bounds;
     for (UIView *group in @[_white,_accent]) {
         UIColor *color = group == _accent && SGHidden(SGRKeyNavbarLensAccent) ? bar.tintColor : UIColor.whiteColor;

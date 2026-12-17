@@ -3,6 +3,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Navbar.h"
 #import "BarBackdrop.h"
+#import "BarTint.h"
 #import "BarGeometry.h"
 #import "TabBarLegacy.h"
 #import "Shared/Navigation/AddTabSheet.h"
@@ -130,20 +131,30 @@ static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
     return [UIImage systemImageNamed:kUnknownTabSymbol];
 }
 
-@interface SGRLegacyPreviewBar : UITabBar
+@interface SGRTabPreviewControl : UITabBar
 @end
-@implementation SGRLegacyPreviewBar {
+@implementation SGRTabPreviewControl {
     SGRLegacyPlatterView *_platter;
+}
+- (void)refreshTint:(NSNotification *)note {
+    [self setNeedsLayout];
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
+    if (!SGBelowiOS26()) {
+        for (UIView *sub in self.subviews)
+            if ([NSStringFromClass(sub.class) hasSuffix:@"PlatterView"]) SGRTintTabPane(sub, YES);
+        return;
+    }
     if (!_platter) { _platter = [SGRLegacyPlatterView new]; [self addSubview:_platter]; }
     [_platter layoutForBar:self];
 }
 @end
 
 static UITabBar *previewBar(void) {
-    UITabBar *bar = SGBelowiOS26() ? [SGRLegacyPreviewBar new] : [UITabBar new];
+    UITabBar *bar = [SGRTabPreviewControl new];
+    for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification])
+        [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
     // Dark whatever the system is, as TabBar.x's bars are.
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     bar.userInteractionEnabled = NO;
@@ -485,6 +496,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     SGRNavbarSectionApart,
     SGRNavbarSectionLinks,   // Add a tab, Use Spotify's tabs
     SGRNavbarSectionActions,
+    SGRNavbarSectionTint,
     SGRNavbarSectionCount,
 };
 
@@ -619,6 +631,7 @@ static BOOL tabSection(NSInteger section) {
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
     if (tabSection(section)) return [self group:section].count + 1;
     if (section == SGRNavbarSectionSymbols && SGBelowiOS26()) return 2;
+    if (section == SGRNavbarSectionTint) return SGInt(SGRKeyTabTint, -1) < 0 ? 1 : 2;
 #if SG_CLOVER
     if (section == SGRNavbarSectionFade) return 6;
 #else
@@ -797,6 +810,16 @@ static BOOL tabSection(NSInteger section) {
     }
     UITableViewCell *cell = SGDequeueCell(table, @"navbar");
     switch (path.section) {
+        case SGRNavbarSectionTint: {
+            NSInteger rgb = SGInt(SGRKeyTabTint, -1);
+            NSString *value = rgb < 0 ? SGL(@"menu.default", @"Default") : [NSString stringWithFormat:@"#%06lX", (long)rgb];
+            SGFillCell(cell, path.row ? SGL(@"menu.reset", @"Reset to default") : SGRBarTintTitle(),
+                       path.row ? nil : value, path.row ? SGRAccent() : nil, nil);
+            if (!path.row && rgb >= 0) cell.accessoryView = SGRBarTintSwatch(rgb);
+            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+            cell.accessibilityTraits = UIAccessibilityTraitButton;
+            break;
+        }
         case SGRNavbarSectionSwitch: {
             SGFillCell(cell, SGL(@"settings.tabbar.custom_bar.title", @"Custom tab bar"), SGL(@"settings.tabbar.custom_bar.subtitle", @"Your order, hidden tabs and tabs you add"), nil, nil);
             UISwitch *toggle = [UISwitch new];
@@ -983,6 +1006,20 @@ static BOOL tabSection(NSInteger section) {
     [table deselectRowAtIndexPath:path animated:YES];
     __weak typeof(self) weakSelf = self;
     switch (path.section) {
+        case SGRNavbarSectionTint: {
+            void (^update)(NSInteger) = ^(NSInteger rgb) {
+                if (rgb < 0) {
+                    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyTabTint];
+                    SGPrefsChanged();
+                } else SGSetInt(SGRKeyTabTint, rgb);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyTabTint object:nil];
+                [weakSelf.tableView reloadSections:[NSIndexSet indexSetWithIndex:SGRNavbarSectionTint]
+                                  withRowAnimation:UITableViewRowAnimationNone];
+            };
+            if (path.row) update(-1);
+            else SGPickColor(SGRBarTintTitle(), SGInt(SGRKeyTabTint, SGRDefaultAccent), update);
+            break;
+        }
         case SGRNavbarSectionFade:
             if (path.row == 4) {
                 for (NSString *key in @[SGRKeyNavbarBlur, SGRKeyNavbarStrength, SGRKeyNavbarRange, SGRKeyNavbarFade])

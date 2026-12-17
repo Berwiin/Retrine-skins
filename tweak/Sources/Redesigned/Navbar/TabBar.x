@@ -17,6 +17,7 @@
 #import "Shared/Haptics/Haptics.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRGlass.h"
+#import "BarTint.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Settings/SGPage.h"
 #import "Headers/SPTEncoreIconView.h"
@@ -612,9 +613,15 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
     }
     SGRShrinkTabTitles(self);
     for (UIView *sub in self.subviews) {
-        if ([NSStringFromClass(sub.class) hasSuffix:@"PlatterView"]) SGRGlassRestyle(sub);
+        if (![NSStringFromClass(sub.class) hasSuffix:@"PlatterView"]) continue;
+        SGRGlassRestyle(sub);
+        SGRTintTabPane(sub, YES);
     }
     noteGlassRow();
+}
+
+- (void)refreshTint:(NSNotification *)note {
+    [self setNeedsLayout];
 }
 
 - (void)restoreHeldSelection {
@@ -904,6 +911,8 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
     // the system is, and so is the bar.
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     bar.delegate = bar;
+    for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification])
+        [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
     bar.stockBar = stockBar;
     if (SGBelowiOS26()) {
         bar.legacy = [SGRLegacyPlatterView new];

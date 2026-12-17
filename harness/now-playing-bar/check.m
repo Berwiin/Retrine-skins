@@ -88,9 +88,24 @@ __attribute__((constructor(101))) static void sgr_harnessTitleSettings(void) {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLyricsTranslateTitles];
 }
 
-#define SGRedesignedUI() YES
+static BOOL reducedTransparency;
+static UIImage *playingCover;
+static NSString *coverOwner;
+static NSHashTable *stateObservers;
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
+    if (!stateObservers) stateObservers = [NSHashTable weakObjectsHashTable];
+    [stateObservers addObject:observer];
+}
+NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.artwork";
+UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
+    if (uri) *uri = coverOwner;
+    if (identity) *identity = playingCover ? coverOwner : nil;
+    return playingCover;
+}
+
+#define UIAccessibilityIsReduceTransparencyEnabled() reducedTransparency
 #include "NowPlayingBar.gen.m"
-#undef SGRedesignedUI
+#undef UIAccessibilityIsReduceTransparencyEnabled
 #include "../shared/bar-title-notifications.inc"
 
 // The player owns the title policy; give its neighbour a distinct answer for the bar to draw, and the track of
@@ -1130,9 +1145,11 @@ static void runDisabled(void) {
     checkCapsuleBesideSplitTab();
 
     checkPlatterInvalidation(^{
-        printf("[harness] now-playing-bar: %lu checks passed\n", (unsigned long)sg_checks);
-        fflush(stdout);
-        exit(0);
+        checkArtworkTint(^{
+            printf("[harness] now-playing-bar: %lu checks passed\n", (unsigned long)sg_checks);
+            fflush(stdout);
+            exit(0);
+        });
     });
 }
 
@@ -1164,6 +1181,7 @@ static void runDisabled(void) {
 
 int main(int argc, char *argv[]) {
     @autoreleasepool {
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{@"ApplePersistenceIgnoreState": @YES}];
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(NowPlayingBarApp.class));
     }
 }

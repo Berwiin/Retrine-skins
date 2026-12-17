@@ -34,6 +34,8 @@
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Navbar/BarVisualState.h"
+#import "Redesigned/Navbar/BarTint.h"
+#import "Redesigned/Kit/SGRPlayingColour.h"
 #import "Redesigned/Navbar/TabBarLegacy.h"
 #import "Redesigned/Navbar/TabBarGeometry.h"
 #import "Redesigned/Kit/SGRAccent.h"
@@ -63,6 +65,16 @@ static char kGlassKey, kStripGlassKey, kDimKey, kRoundedKey;
 static __weak UIView *sg_card;
 static CGRect sg_stripFrame;
 static __weak UIView *sg_cardGlass;
+static CGFloat sg_glassRadius;
+
+static void refreshMiniTint(void) {
+    UIView *pane = sg_cardGlass;
+    if (!pane) return;
+    NSInteger mode = SGInt(SGRKeyMiniTintMode, SGRMiniTintDefault);
+    UIColor *color = mode == SGRMiniTintCustom ? SGColorRGB(SGRMiniTintRGB()) :
+                     mode == SGRMiniTintArtwork ? SGRPalette.playingColour : nil;
+    SGRPlaceBarFilm(pane, SGRBarFilmColor(color), sg_glassRadius, NO);
+}
 static __weak UIView *sg_cardArtwork;
 static SGRBarSwipe *sg_swipe;
 // The view a music video plays in, masked to the cover's shape in its middle with these corners (maskVideoCover).
@@ -1687,6 +1699,8 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (duration && !sg_durationFollower) sg_durationFollower = [SGRDurationFollower new];
     [sg_durationFollower follow:duration glass:glass];
     SGRDarkenLegacyBarGlass(glass);
+    sg_glassRadius = radius;
+    refreshMiniTint();
     placeStripGlass(container.view, strip, frame, stripAbove);
     watchCard(container.view, frame, radius);
 
@@ -1806,6 +1820,11 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
     if (!SGRedesignedUI()) return;
     %init;
     sg_swipe = [SGRBarSwipe new];
+    for (NSString *name in @[SGRKeyMiniTintMode, SGRPlayingColourDidChangeNotification,
+                             UIAccessibilityReduceTransparencyStatusDidChangeNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+            usingBlock:^(NSNotification *note) { refreshMiniTint(); }];
+    }
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionNotification object:nil queue:nil
         usingBlock:^(NSNotification *note) { settleCard(); }];
     Class duration = NSClassFromString(@"NowPlaying_BarImpl.DurationViewController");

@@ -90,7 +90,7 @@ static void runStockObservation(UIWindow *window) {
     [owner.view addSubview:page.view];
     [page endAppearanceTransition];
     [page didMoveToParentViewController:owner];
-    UITabBar *preview = (id)viewsNamed(page.tableView.tableHeaderView, @"UITabBar").firstObject;
+    UITabBar *preview = systemBarIn(page.tableView.tableHeaderView);
     HARNESS_CHECK([SGRNavbarStock() isEqual:stock] && !editableTab(page.tableView, @"검색"));
     HARNESS_CHECK([live.items.firstObject.title isEqual:@"Lookup"] && [preview.items.firstObject.title isEqual:@"Lookup"]);
     UITableView *table = page.tableView;
@@ -432,8 +432,7 @@ static void runLaunch(UIWindow *window) {
         UITableViewController *page = (id)SGRNavbarSettingsPage();
         [page beginAppearanceTransition:YES animated:NO];
         [page endAppearanceTransition];
-        NSArray *previewBars = viewsNamed(page.tableView.tableHeaderView, @"UITabBar");
-        UITabBar *preview = previewBars.firstObject;
+        UITabBar *preview = systemBarIn(page.tableView.tableHeaderView);
         NSArray *partial = @[@"Your Library", @"Queue", NSNull.null, NSNull.null];
         HARNESS_CHECK(([[bar.items valueForKey:@"title"] isEqual:partial] && [[preview.items valueForKey:@"title"] isEqual:partial]));
         ((UILabel *)home.subviews.lastObject).text = @"Home";
