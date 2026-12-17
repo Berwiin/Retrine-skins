@@ -31,7 +31,7 @@ NSData *SAPOfflineBackupTracksRequest(NSUInteger length);
 NSInteger SAPOfflineBackupTrackCount(NSData *reply);
 // Reads the count (one read-only call); -1 when Spotify did not answer.
 void SAPOfflineBackupRefreshCount(void (^completion)(NSInteger count));
-// The last count read this launch, -1 before the first one.
+// Unfiltered cache total for the current refresh, -1 while loading or unavailable.
 NSInteger SAPOfflineBackupLastCount(void);
 // Offline access as last reported by Spotify: 1 on, 0 off, -1 not reported yet.
 NSInteger SAPOfflineAccessLastState(void);

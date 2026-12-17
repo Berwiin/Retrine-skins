@@ -2565,7 +2565,7 @@
 "settings.pixie.header.download" = "Загрузка";
 "settings.pixie.header.about" = "О проекте";
 "settings.pixie.backup.changing" = "Изменение…";
-"settings.pixie.backup.count" = "Треков: %@ · открыть в Spotify";
+"settings.pixie.backup.count" = "Треков в кэше: %@ · открыть в Spotify";
 "settings.pixie.backup.no_answer" = "Spotify не ответил";
 "settings.pixie.backup.off" = "Выкл.";
 "settings.pixie.backup.off_confirm.action" = "Выключить";
@@ -2579,6 +2579,7 @@
 "settings.pixie.header.download_backup" = "Загрузка и офлайн-копия";
 "settings.pixie.header.lyrics" = "Тексты";
 "settings.pixie.lyrics.all_saved" = "Все тексты загружены";
+"settings.pixie.lyrics.auto_wait" = "Автозагрузка приостановлена";
 "settings.pixie.lyrics.checking" = "Проверка сохранённых текстов…";
 "settings.pixie.lyrics.count" = "Тексты для песен: %lu";
 "settings.pixie.lyrics.delete" = "Удалить сохранённые тексты";
@@ -2591,7 +2592,7 @@
 "settings.pixie.lyrics.missing" = "Нет текстов для песен: %@";
 "settings.pixie.lyrics.no_downloads" = "Spotify не сообщил о скачанных песнях";
 "settings.pixie.lyrics.no_songs" = "Нет скачанных песен";
-"settings.pixie.lyrics.no_source" = "Сначала включите источник текстов в настройках текстов Retrine";
+"settings.pixie.lyrics.no_source" = "Сначала включите онлайн-источник текстов в настройках текстов Retrine";
 "settings.pixie.lyrics.progress.checking" = "Проверка загрузок · %lu / %lu";
 "settings.pixie.lyrics.progress.counts" = "Сохранено %@ · ошибок %@ · не найдено %@";
 "settings.pixie.lyrics.progress.downloading" = "Загрузка текстов · %lu / %lu";

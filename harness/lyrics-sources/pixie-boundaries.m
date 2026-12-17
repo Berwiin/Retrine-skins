@@ -57,14 +57,14 @@ static void *lookup(void *handle,const char *name) {
 #define SGLyricsIsSpotifyTrackID validateTrack
 static BOOL policyBlocked;
 static NSUInteger blockedChecks;
-void fixtureBlockPolicy(void) { policyBlocked=YES; HarnessStartClock(); }
+void fixtureBlockPolicy(BOOL freezeClock) { policyBlocked=YES; if (freezeClock) HarnessStartClock(); }
 NSUInteger fixtureAdvanceBlocked(void) {
     HarnessAdvanceClock(15*NSEC_PER_SEC);
     return blockedChecks;
 }
 void fixtureAllowPolicy(void) {
     policyBlocked=NO;
-    HarnessStopClock();
+    if (harnessTimers) HarnessStopClock();
     [NSNotificationCenter.defaultCenter postNotificationName:SGOptionalWorkPathChanged object:nil];
 }
 static BOOL policy(void) { if (policyBlocked) blockedChecks++; return !policyBlocked; }
@@ -78,6 +78,16 @@ static BOOL playbackActive(void) { playbackChecks++; return SGLyricsPlaybackRequ
 #define dlsym lookup
 #import "Shared/Lyrics/PixieLyricsQueue.m"
 #import "Shared/Pixie/OfflineLyrics.x"
+
+void fixtureResumePathAndDrain(dispatch_block_t done) {
+    fixtureAllowPolicy();
+    HarnessStartClock();
+    dispatch_async(dispatch_get_main_queue(), ^{
+        HarnessAdvanceClock(0);
+        HarnessStopClock();
+        SGLyricsStoreInventory(@[], ^(NSSet *files, unsigned long long room) { done(); });
+    });
+}
 
 @implementation SGOfflineLyricsStore
 + (void)save:(NSString *)track texts:(NSArray *)texts starts:(NSArray *)starts synced:(BOOL)synced

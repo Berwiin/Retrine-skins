@@ -2562,7 +2562,7 @@
 "settings.pixie.header.download" = "下载";
 "settings.pixie.header.about" = "关于";
 "settings.pixie.backup.changing" = "正在更改…";
-"settings.pixie.backup.count" = "%@ 首歌曲 · 在 Spotify 中打开";
+"settings.pixie.backup.count" = "已缓存 %@ 首歌曲 · 在 Spotify 中打开";
 "settings.pixie.backup.no_answer" = "Spotify 未响应";
 "settings.pixie.backup.off" = "关";
 "settings.pixie.backup.off_confirm.action" = "关闭";
@@ -2576,6 +2576,7 @@
 "settings.pixie.header.download_backup" = "下载与离线备份";
 "settings.pixie.header.lyrics" = "歌词";
 "settings.pixie.lyrics.all_saved" = "所有歌词都已下载";
+"settings.pixie.lyrics.auto_wait" = "自动下载已暂停";
 "settings.pixie.lyrics.checking" = "正在检查已保存的歌词…";
 "settings.pixie.lyrics.count" = "%lu 首歌曲的歌词";
 "settings.pixie.lyrics.delete" = "删除已保存的歌词";
@@ -2588,7 +2589,7 @@
 "settings.pixie.lyrics.missing" = "%@ 首歌曲缺少歌词";
 "settings.pixie.lyrics.no_downloads" = "Spotify 报告没有已下载的歌曲";
 "settings.pixie.lyrics.no_songs" = "没有已下载的歌曲";
-"settings.pixie.lyrics.no_source" = "请先在 Retrine 的歌词设置中开启一个歌词来源";
+"settings.pixie.lyrics.no_source" = "请先在 Retrine 的歌词设置中开启一个在线歌词来源";
 "settings.pixie.lyrics.progress.checking" = "正在检查下载 · %lu / %lu";
 "settings.pixie.lyrics.progress.counts" = "已保存 %@ · 失败 %@ · 未找到 %@";
 "settings.pixie.lyrics.progress.downloading" = "正在下载歌词 · %lu / %lu";

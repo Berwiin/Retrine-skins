@@ -2562,7 +2562,7 @@
 "settings.pixie.header.download" = "Descarga";
 "settings.pixie.header.about" = "Acerca de";
 "settings.pixie.backup.changing" = "Cambiando…";
-"settings.pixie.backup.count" = "%@ canciones · abrir en Spotify";
+"settings.pixie.backup.count" = "%@ canciones en caché · abrir en Spotify";
 "settings.pixie.backup.no_answer" = "Spotify no respondió";
 "settings.pixie.backup.off" = "Desactivado";
 "settings.pixie.backup.off_confirm.action" = "Desactivar";
@@ -2576,6 +2576,7 @@
 "settings.pixie.header.download_backup" = "Descarga y copia de seguridad sin conexión";
 "settings.pixie.header.lyrics" = "Letras";
 "settings.pixie.lyrics.all_saved" = "Todas las letras están descargadas";
+"settings.pixie.lyrics.auto_wait" = "Descargas automáticas en pausa";
 "settings.pixie.lyrics.checking" = "Comprobando letras guardadas…";
 "settings.pixie.lyrics.count" = "Letras de %lu canciones";
 "settings.pixie.lyrics.delete" = "Eliminar letras guardadas";
@@ -2588,7 +2589,7 @@
 "settings.pixie.lyrics.missing" = "Faltan letras de %@ canciones";
 "settings.pixie.lyrics.no_downloads" = "Spotify no indicó canciones descargadas";
 "settings.pixie.lyrics.no_songs" = "No hay canciones descargadas";
-"settings.pixie.lyrics.no_source" = "Primero activa una fuente de letras en los ajustes de letras de Retrine";
+"settings.pixie.lyrics.no_source" = "Primero activa una fuente de letras en línea en los ajustes de letras de Retrine";
 "settings.pixie.lyrics.progress.checking" = "Comprobando descargas · %lu / %lu";
 "settings.pixie.lyrics.progress.counts" = "Guardadas %@ · fallidas %@ · no encontradas %@";
 "settings.pixie.lyrics.progress.downloading" = "Descargando letras · %lu / %lu";

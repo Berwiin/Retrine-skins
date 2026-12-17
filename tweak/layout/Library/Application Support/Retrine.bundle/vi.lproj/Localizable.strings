@@ -2484,7 +2484,7 @@
 "settings.pixie.header.download" = "Tải xuống";
 "settings.pixie.header.about" = "Giới thiệu";
 "settings.pixie.backup.changing" = "Đang thay đổi…";
-"settings.pixie.backup.count" = "%@ bài · mở trong Spotify";
+"settings.pixie.backup.count" = "%@ bài trong bộ nhớ đệm · mở trong Spotify";
 "settings.pixie.backup.no_answer" = "Spotify không phản hồi";
 "settings.pixie.backup.off" = "Tắt";
 "settings.pixie.backup.off_confirm.action" = "Tắt";
@@ -2498,6 +2498,7 @@
 "settings.pixie.header.download_backup" = "Tải xuống và sao lưu ngoại tuyến";
 "settings.pixie.header.lyrics" = "Lời bài hát";
 "settings.pixie.lyrics.all_saved" = "Đã tải tất cả lời bài hát";
+"settings.pixie.lyrics.auto_wait" = "Tạm dừng tải tự động";
 "settings.pixie.lyrics.checking" = "Đang kiểm tra lời đã lưu…";
 "settings.pixie.lyrics.count" = "Lời của %lu bài";
 "settings.pixie.lyrics.delete" = "Xóa lời đã lưu";
@@ -2510,7 +2511,7 @@
 "settings.pixie.lyrics.missing" = "Thiếu lời cho %@ bài";
 "settings.pixie.lyrics.no_downloads" = "Spotify báo không có bài nào đã tải xuống";
 "settings.pixie.lyrics.no_songs" = "Không có bài đã tải xuống";
-"settings.pixie.lyrics.no_source" = "Hãy bật một nguồn lời trong cài đặt Lời bài hát của Retrine trước";
+"settings.pixie.lyrics.no_source" = "Hãy bật một nguồn lời trực tuyến trong cài đặt Lời bài hát của Retrine trước";
 "settings.pixie.lyrics.progress.checking" = "Đang kiểm tra bản tải · %lu / %lu";
 "settings.pixie.lyrics.progress.counts" = "Đã lưu %@ · lỗi %@ · không tìm thấy %@";
 "settings.pixie.lyrics.progress.downloading" = "Đang tải lời · %lu / %lu";

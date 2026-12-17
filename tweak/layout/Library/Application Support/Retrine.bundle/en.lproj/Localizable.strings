@@ -2262,7 +2262,7 @@
 "settings.pixie.auto_like.title" = "Add single-track downloads to Liked Songs";
 "settings.pixie.back" = "Back";
 "settings.pixie.backup.changing" = "Changing…";
-"settings.pixie.backup.count" = "%@ tracks · open in Spotify";
+"settings.pixie.backup.count" = "%@ cached tracks · open in Spotify";
 "settings.pixie.backup.no_answer" = "Spotify did not answer";
 "settings.pixie.backup.off" = "Off";
 "settings.pixie.backup.off_confirm.action" = "Turn off";
@@ -2692,6 +2692,7 @@
 "settings.pixie.log.reset_title" = "Reset log?";
 "settings.pixie.log.unknown_file_error" = "unknown file error";
 "settings.pixie.lyrics.all_saved" = "All lyrics are downloaded";
+"settings.pixie.lyrics.auto_wait" = "Automatic downloads paused";
 "settings.pixie.lyrics.checking" = "Checking saved lyrics…";
 "settings.pixie.lyrics.count" = "Lyrics for %lu songs";
 "settings.pixie.lyrics.delete" = "Delete saved lyrics";
@@ -2704,7 +2705,7 @@
 "settings.pixie.lyrics.missing" = "Missing lyrics for %@ songs";
 "settings.pixie.lyrics.no_downloads" = "Spotify reported no downloaded songs";
 "settings.pixie.lyrics.no_songs" = "No downloaded songs";
-"settings.pixie.lyrics.no_source" = "Turn on a lyrics source in Retrine's Lyrics settings first";
+"settings.pixie.lyrics.no_source" = "Turn on an online lyrics source in Retrine's Lyrics settings first";
 "settings.pixie.lyrics.progress.checking" = "Checking downloads · %lu / %lu";
 "settings.pixie.lyrics.progress.counts" = "Saved %@ · failed %@ · not found %@";
 "settings.pixie.lyrics.progress.downloading" = "Downloading lyrics · %lu / %lu";

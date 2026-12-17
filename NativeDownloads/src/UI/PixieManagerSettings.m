@@ -426,7 +426,7 @@ static NSString *SAPLyricsCountsText(NSString *text) {
     [self.tableView reloadData];
     [self updateProgressPanel];
 }
-- (BOOL)busy {return self.scanning || [self.lyrics[@"batch"][@"active"]boolValue];}
+- (BOOL)busy {return self.scanning || ([self.lyrics[@"batch"][@"active"]boolValue] && ![self.lyrics[@"batch"][@"can_start"]boolValue]);}
 // Match Downloaded tracks' active progress panel. Lyrics have only a Cancel action.
 - (void)updateProgressPanel {
     if(self.updatingProgressPanel || !self.isViewLoaded)return;
@@ -486,6 +486,7 @@ static NSString *SAPLyricsCountsText(NSString *text) {
         refresh?SAPL(@"settings.pixie.lyrics.progress.updating",@"Updating lyrics · %lu / %lu"):SAPL(@"settings.pixie.lyrics.progress.downloading",@"Downloading lyrics · %lu / %lu");
     self.progressTitle.text=self.scanning && !total ? SAPL(@"settings.pixie.lyrics.checking",@"Checking saved lyrics…")
         : [NSString stringWithFormat:title,(unsigned long)done,(unsigned long)total];
+    if(!self.scanning && [batch[@"waiting"]length])self.progressTitle.text=batch[@"waiting"];
     self.progressDetail.text=self.scanning?SAPL(@"settings.pixie.lyrics.progress.preparing",@"Preparing lyrics download…"):
         SAPLyricsCountsText([NSString stringWithFormat:SAPL(@"settings.pixie.lyrics.progress.counts",@"Saved %@ · failed %@ · not found %@"),
             batch[@"saved"]?:@0,batch[@"failed"]?:@0,batch[@"not_found"]?:@0]);
@@ -546,10 +547,10 @@ static NSString *SAPLyricsCountsText(NSString *text) {
         UISwitch *toggle=[UISwitch new];toggle.on=[self.lyrics[@"enabled"]boolValue];toggle.enabled=SAPLyricsBridge()!=Nil && !self.clearing;toggle.accessibilityLabel=title;
         [toggle addTarget:self action:@selector(enabledChanged:) forControlEvents:UIControlEventValueChanged];cell.accessoryView=toggle;cell.selectionStyle=UITableViewCellSelectionStyleNone;return cell;
     }
-    NSString *detail=nil;
-    if(![self.lyrics[@"available"]boolValue])detail=self.lyrics[@"unavailable_reason"];
+    NSString *reason=self.lyrics[@"unavailable_reason"];
+    NSString *detail=reason.length?reason:nil;
     BOOL allSaved=[self.lyrics[@"all_saved"]boolValue];
-    BOOL checking=[self.lyrics[@"statistics_loading"]boolValue];
+    BOOL checking=!detail.length && [self.lyrics[@"statistics_loading"]boolValue];
     if(![self busy] && checking)detail=SAPL(@"settings.pixie.lyrics.checking",@"Checking saved lyrics…");
     else if(allSaved && ![self.lyrics[@"library_total"]unsignedIntegerValue])
         detail=SAPL(@"settings.pixie.lyrics.no_downloads",@"Spotify reported no downloaded songs");
@@ -712,28 +713,28 @@ typedef NS_ENUM(NSInteger, SAPManagerTopic) {SAPTopicDownload, SAPTopicExport, S
     [self updateQualityOffer];
     __weak typeof(self) weak=self;
     self.qualityObserver=[NSNotificationCenter.defaultCenter addObserverForName:SAPNativeDownloadQualityOfferDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note){[weak updateQualityOffer];}];
-    self.accessObserver=[NSNotificationCenter.defaultCenter addObserverForName:SAPOfflineAccessDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note){[weak refreshBackup];}];
+    self.accessObserver=[NSNotificationCenter.defaultCenter addObserverForName:SAPOfflineAccessDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note){[weak refresh];}];
 }
 - (void)dealloc {
     if(_qualityObserver)[NSNotificationCenter.defaultCenter removeObserver:_qualityObserver];
     if(_accessObserver)[NSNotificationCenter.defaultCenter removeObserver:_accessObserver];
 }
-- (void)viewWillAppear:(BOOL)animated {[super viewWillAppear:animated];[self refreshBackup];}
 // Offline Backup is a row of the download section. Its switch is Spotify's own Offline access, followed live as
 // Spotify's settings follow it; until Spotify reports it at launch the last launch's state shows. While it is on, the
 // row shows the backup's track count and a tap opens Spotify's backup page.
-- (void)refreshBackup {
-    [self.tableView reloadData];
-    if(!SAPOfflineBackupPatched() || SAPOfflineAccessLastState()!=1)return;
-    __weak typeof(self) weak=self;
-    SAPOfflineBackupRefreshCount(^(__unused NSInteger count){dispatch_async(dispatch_get_main_queue(),^{[weak.tableView reloadData];});});
+- (void)refresh {
+    if(SAPOfflineBackupPatched() && SAPOfflineAccessLastState()==1) {
+        __weak typeof(self) weak=self;
+        SAPOfflineBackupRefreshCount(^(__unused NSInteger count){[weak.tableView reloadData];});
+    }
+    [super refresh];
 }
 - (NSString *)backupDetail {
     NSInteger state=SAPOfflineAccessLastState(),count=SAPOfflineBackupLastCount();
     if(self.changingBackup)return SAPL(@"settings.pixie.backup.changing",@"Changing…");
     if(state<0)return SAPL(@"settings.pixie.backup.no_answer",@"Spotify did not answer");
     if(state==0)return SAPL(@"settings.pixie.backup.off",@"Off");
-    return count<0?SAPL(@"settings.pixie.backup.open",@"Open in Spotify"):[NSString stringWithFormat:SAPL(@"settings.pixie.backup.count",@"%@ tracks · open in Spotify"),@(count)];
+    return count<0?SAPL(@"settings.pixie.backup.open",@"Open in Spotify"):[NSString stringWithFormat:SAPL(@"settings.pixie.backup.count",@"%@ cached tracks · open in Spotify"),@(count)];
 }
 - (void)setBackup:(BOOL)enabled {
     self.changingBackup=YES;[self.tableView reloadData];
