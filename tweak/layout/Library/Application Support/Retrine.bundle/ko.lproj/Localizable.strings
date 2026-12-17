@@ -271,6 +271,25 @@
 "common.cancel" = "취소";
 
 "common.delete" = "삭제";
+"studio.title" = "커버 및 로고 스튜디오";
+"studio.keywords" = "사용자 지정 커스텀 앨범 커버 표지 아티스트 로고 이미지 사진 디자인 효과 초점 크기";
+"studio.all" = "전체";
+"studio.album_logos" = "사용자 지정 앨범 로고";
+"studio.album_logo" = "앨범 로고";
+"studio.edit_cover" = "커버 편집";
+"studio.x" = "가로 초점";
+"studio.y" = "세로 초점";
+"studio.effect" = "디자인 효과";
+"studio.shadow" = "선명한 그림자";
+"studio.glow" = "은은한 빛";
+"studio.glass" = "색유리";
+"studio.monochrome" = "흑백 대비";
+"studio.vignette" = "부드러운 비네트";
+"studio.search" = "제목, 아티스트, URI 또는 효과";
+"studio.no_matches" = "일치하는 이미지가 없습니다";
+"studio.empty" = "앨범 커버나 아티스트 이름을 길게 눌러 이미지를 추가하세요.";
+"studio.confirm" = "선택한 이미지 %lu개를 삭제할까요?";
+"studio.storage" = "앨범 로고 %lu개는 유지됩니다. 모양 → 커버 및 로고 스튜디오에서 관리하세요.";
 
 "common.done" = "완료";
 

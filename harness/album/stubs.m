@@ -3,6 +3,11 @@
 #import "motion-player-double.h"
 #if __has_include("Shared/AnimatedArtwork/SGAlbumCovers.h")
 #import "../album-covers/automatic-stills.h"
+#import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
+void SGROpenAlbumStudio(UIViewController *owner, NSString *uri, NSString *title, NSString *artist, SGArtworkKind kind) {}
+void SGRBindAlbumLogo(SGRHeaderInfo *info, NSString *uri, NSString *title, NSString *artist) {}
+UIImage *SGRDesignCover(UIImageView *view, NSString *uri, UIImage *source) { return source; }
+void SGRDesignMotion(CALayer *motion, NSString *uri) {}
 NSString *fixtureEditionURI;
 void (^fixtureEditionResult)(NSURL *);
 NSDictionary *SGAlbumCoverChoice(NSString *uri, NSError **error) {

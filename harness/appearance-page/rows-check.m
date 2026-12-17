@@ -24,6 +24,8 @@
 @end
 NSArray *SGAppFontRows(void) { return @[]; }
 SGModRow *SGAppIconRow(void) { return nil; }
+UIViewController *SGRArtworkManager(void) { return nil; }
+NSString *SGArtworkCount(void) { return @"0"; }
 SGModRow *SGPlanLabelRow(void) { return [SGModRow new]; }
 SGModRow *SGSearchKeywords(SGModRow *row, NSString *keywords) { row.searchKeywords = keywords; return row; }
 UIViewController *SGRMenuSettingsPage(NSString *layoutKey, NSString *title) { return nil; }

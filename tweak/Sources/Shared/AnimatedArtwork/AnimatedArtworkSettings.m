@@ -5,6 +5,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "AnimatedArtwork.h"
+#import "Shared/ArtworkManager/SGArtworkStudio.h"
 #import "Shared/LockScreenLyrics/SGLyricsClip.h"
 #import "Shared/LyricsBackground/LyricsBackgroundSettings.h"
 
@@ -144,7 +145,9 @@ SGModRow *SGArtworkCacheRow(void) {
         sg_cacheMeasuring = NO;
         sg_cacheSize = nil;
     }
-    return SGStatActionRow(SGL(@"settings.artwork_clear.title", @"Clear Downloaded Covers and Artist Photos"), nil, ^NSString *{ return cacheDetail(); }, ^{ confirmClearCache(); });
+    NSUInteger count = SGAlbumLogoRevisions(nil).count;
+    NSString *logos = count ? [NSString stringWithFormat:SGL(@"studio.storage", @"Album logos (%lu) are kept. Manage them in Appearance → Cover & Logo Studio."), (unsigned long)count] : nil;
+    return SGStatActionRow(SGL(@"settings.artwork_clear.title", @"Clear Downloaded Covers and Artist Photos"), logos, ^NSString *{ return cacheDetail(); }, ^{ confirmClearCache(); });
 }
 
 // Below iOS 26 the section stays, with one row that says why there is nothing to pick.

@@ -80,7 +80,7 @@ HARNESSES = [
     {"name": "Album cover menu", "dir": "album-cover-menu",
      "run": "sh harness/album-cover-menu/check.sh"},
     {"name": "Album cover choices", "dir": "album-covers",
-     "run": "python3 harness/album-covers/check.py"},
+     "run": "python3 harness/album-covers/check.py && sh harness/artwork-studio/check.sh"},
     {"name": "Local cover election", "dir": "animated-covers", "theos": True, "weight": 12, "simulator": True,
      "run": "python3 harness/animated-covers/check.py"},
     {"name": "Artist logo choices", "dir": "artist-logos",

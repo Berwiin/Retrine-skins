@@ -5,6 +5,7 @@
 #import "Core/SGDataRoot.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "Shared/AnimatedArtwork/SGArtworkSources.h"
+#import "Shared/ArtworkManager/SGArtworkStudio.h"
 #import "Shared/AudioEffects/AudioEffectsPresets.h"
 #import "Shared/SponsorBlock/SponsorBlock.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -51,7 +52,11 @@ static BOOL isSetting(NSString *key) {
 }
 
 static NSDictionary *storedDefaults(void) {
-    return [NSUserDefaults.standardUserDefaults persistentDomainForName:NSBundle.mainBundle.bundleIdentifier] ?: @{};
+    NSMutableDictionary *values = [[NSUserDefaults.standardUserDefaults persistentDomainForName:NSBundle.mainBundle.bundleIdentifier] mutableCopy]
+        ?: [NSMutableDictionary dictionary];
+    NSDictionary *designs = SGArtworkDesigns(nil);
+    values[SGKeyArtworkDesigns] = designs.count ? designs : nil;
+    return values;
 }
 
 static UIAlertController *settingsAlert(NSString *title, NSString *message, UIAlertAction *confirm, void (^cancelled)(UIAlertAction *)) {
@@ -241,6 +246,7 @@ static BOOL barTintSetting(NSString *key) {
 }
 
 static Class settingClass(NSString *key, NSDictionary *registered) {
+    if ([key isEqual:SGKeyArtworkDesigns]) return NSDictionary.class;
     if ([key isEqual:SGRKeyMotionMode] || [key isEqual:SGRKeyHapticPolicy]) return NSNumber.class;
     if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] ||
         [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] ||
@@ -391,6 +397,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     }
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
+    if ([key isEqual:SGKeyArtworkDesigns]) return SGArtworkValidDesigns(value);
     if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] || [key isEqual:SGRKeyPageAmbient] ||
         [key isEqual:SGRKeyPageAmbientBeat] || [key isEqual:SGRKeyPodcast])
         return [value isEqual:@0] || [value isEqual:@1];
@@ -493,7 +500,8 @@ static NSDictionary *fromSpotiExport(NSDictionary *settings) {
 
 // What the user chose song by song. Files exported before these were kept do not have them, which is no reason to lose them.
 static BOOL keptWhenMissing(NSString *key) {
-    return [key isEqual:SGKeyLyricsPins] || [key isEqual:SGKeyLyricsAlsongPins] || [key isEqual:SGKeySpeedPitchSongs];
+    return [key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGKeyLyricsPins] ||
+        [key isEqual:SGKeyLyricsAlsongPins] || [key isEqual:SGKeySpeedPitchSongs];
 }
 
 static BOOL validPinSnapshot(NSDictionary *settings, NSDictionary *stored, NSDictionary *registered) {
@@ -507,9 +515,14 @@ static BOOL validPinSnapshot(NSDictionary *settings, NSDictionary *stored, NSDic
     return importable(SGKeyLyricsPins, lrc, registered) && importable(SGKeyLyricsAlsongPins, alsong, registered);
 }
 
-static void importSettings(NSDictionary *settings, NSUserDefaults *store, NSDictionary *stored) {
+static NSError *importSettings(NSDictionary *settings, NSUserDefaults *store, NSDictionary *stored) {
     settings = coverChoices(fromSpotiExport(settings));
     NSDictionary *registered = [store volatileDomainForName:NSRegistrationDomain];
+    id designs = settings[SGKeyArtworkDesigns];
+    if (designs) {
+        NSError *error = nil;
+        if (!SGArtworkRestore(designs, &error)) return error;
+    }
     BOOL pinsFit = validPinSnapshot(settings, stored, registered);
     NSArray *covers = @[SGRKeyAlbumFullCover, SGRKeyPlaylistFullCover];
     BOOL coversFit = YES;
@@ -522,6 +535,7 @@ static void importSettings(NSDictionary *settings, NSUserDefaults *store, NSDict
             importable(key, stored[key], registered)) [store removeObjectForKey:key];
     NSUInteger skipped = 0;
     for (NSString *key in settings) {
+        if ([key isEqual:SGKeyArtworkDesigns]) continue;
         id value = settings[key];
         if ([key isEqual:SGKeyDSPUserPresets]) {
             NSDictionary *presets = SGDSPBackupPresets(value, YES);
@@ -540,6 +554,7 @@ static void importSettings(NSDictionary *settings, NSUserDefaults *store, NSDict
     }
     if (![store boolForKey:SGKeyRedesign]) [store removeObjectForKey:SGKeyRedesignUntested];
     SGLog(@"import: set %lu keys, skipped %lu", (unsigned long)(settings.count - skipped), (unsigned long)skipped);
+    return nil;
 }
 
 @interface SGSettingsPicker : NSObject <UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate>
@@ -609,7 +624,12 @@ static NSDictionary *readSettingsFile(NSURL *url) {
         confirm = [UIAlertAction actionWithTitle:SGL(@"settings.mod.backup.action.import_and_restart", @"Import and restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             if (![self.alert.actions containsObject:action]) return;
             [self finish];
-            importSettings(file[@"settings"], NSUserDefaults.standardUserDefaults, storedDefaults());
+            NSError *error = importSettings(file[@"settings"], NSUserDefaults.standardUserDefaults, storedDefaults());
+            if (error) {
+                [SGTopController() presentViewController:settingsAlert(SGL(@"studio.title", @"Cover & Logo Studio"),
+                    error.localizedDescription, nil, nil) animated:YES completion:nil];
+                return;
+            }
             SGRestartSpotify();
         }];
     } else {

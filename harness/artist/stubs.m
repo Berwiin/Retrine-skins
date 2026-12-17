@@ -4,6 +4,9 @@
 #import "../album/motion-player-double.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Redesigned/Home/Home.h"
+NSNumber *SGAlbumCoverGeneration(NSString *uri) { return nil; }
+NSURL *SGAlbumCoverPassiveStillURL(NSString *uri) { return nil; }
+NSDictionary *SGAlbumCoverPeekRecord(NSString *uri) { return nil; }
 
 CFTimeInterval SGRHomeProbeBegin(void) { return 0; }
 void SGRHomeProbeEnd(SGRHomeProbe probe, CFTimeInterval began) {}

@@ -7,7 +7,9 @@
 #import <PhotosUI/PhotosUI.h>
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Redesigned/Album/Album.h"
+#import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Core/SGPrefs.h"
+#import "Settings/SGPageStyle.h"
 #import "../harness-wait.h"
 
 static NSString *const kAlbumA = @"spotify:album:0000000000000000000001";
@@ -26,6 +28,10 @@ const CGFloat SGRRadiusThumb = 6;
 static NSMutableDictionary<NSString *, NSDictionary *> *sg_choices;
 static NSMutableSet<NSString *> *sg_unreadable;
 static NSMutableArray<NSString *> *sg_calls;
+void SGROpenAlbumStudio(UIViewController *owner, NSString *uri, NSString *title, NSString *artist, SGArtworkKind kind) {
+    HARNESS_CHECK(kind == SGArtworkAll && owner == SGTopController());
+    [sg_calls addObjectsFromArray:@[uri, title, artist]];
+}
 static void (^sg_editionsDone)(NSArray<NSDictionary *> *);
 // What the next import answers at once, before importProvider: returns; nil leaves it for sg_importDone.
 static NSError *sg_importError;
@@ -153,7 +159,7 @@ static void expectCalls(NSArray<NSString *> *expected) {
     [sg_calls removeAllObjects];
 }
 
-static NSArray<NSString *> *kChoices(void) { return @[@"Automatic", @"Other editions…", @"Choose from Photos…"]; }
+static NSArray *kChoices(void) { return @[@"Automatic", @"Other editions…", @"Choose from Photos…", @"Cover & Logo Studio"]; }
 
 int main(void) {
     @autoreleasepool {
@@ -203,6 +209,8 @@ int main(void) {
         UIMenu *menuB = SGRAlbumCoverMenu(kAlbumB, @"Artist B", @"Album B");
         HARNESS_CHECK([titles(menuB) isEqualToArray:kChoices()]);
         [sg_choices removeAllObjects];
+        pick(menuA, @"Cover & Logo Studio");
+        expectCalls(@[kAlbumA, @"Album A", @"Artist A"]);
 
         pick(menuA, @"Remove my choice");
         expectCalls(@[[@"remove " stringByAppendingString:kAlbumA]]);

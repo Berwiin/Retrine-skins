@@ -14,6 +14,9 @@ sed -n '/^static NSString \*describeValue/,/^NSString \*SGScreenTree/{ /^NSStrin
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -Os -Wl,-dead_strip -isysroot "$SDK" \
     -I"$SRC" -I"$BUILD" -I"$SRC/Shared/Flags" -DSG_VERSION=\"test\" \
     "$HERE/check.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLocalize.m" "$SRC/Core/SGGlass.m" \
+    "$SRC/Core/SGDataRoot.m" "$SRC/Shared/ArtworkManager/SGArtworkStudio.m" \
+    "$SRC/Shared/AnimatedArtwork/SGArtistLogos.m" "$SRC/Shared/AnimatedArtwork/SGArtistLogoMedia.m" \
+    -framework ImageIO -framework Vision -framework CoreImage -framework CoreVideo -lz \
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" "$SRC/Core/SGUIMode.m" -framework QuartzCore -framework CoreGraphics \
     "$SRC/Redesigned/Navbar/NavbarLayout.m" \
     "$SRC/Shared/ContextMenu/MenuLayout.m" \

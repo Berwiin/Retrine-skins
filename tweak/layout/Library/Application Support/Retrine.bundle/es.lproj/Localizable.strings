@@ -150,6 +150,25 @@
 "common.cancel" = "Cancelar";
 
 "common.delete" = "Eliminar";
+"studio.title" = "Estudio de portadas y logos";
+"studio.keywords" = "personalizar portadas álbumes artistas logos imágenes fotos diseño efectos enfoque escala";
+"studio.all" = "Todo";
+"studio.album_logos" = "Logos de álbumes personalizados";
+"studio.album_logo" = "Logo del álbum";
+"studio.edit_cover" = "Editar portada";
+"studio.x" = "Enfoque horizontal";
+"studio.y" = "Enfoque vertical";
+"studio.effect" = "Efecto de diseño";
+"studio.shadow" = "Sombra nítida";
+"studio.glow" = "Resplandor suave";
+"studio.glass" = "Cristal teñido";
+"studio.monochrome" = "Contraste monocromático";
+"studio.vignette" = "Viñeta suave";
+"studio.search" = "Título, artista, URI o efecto";
+"studio.no_matches" = "No hay imágenes que coincidan";
+"studio.empty" = "Mantén pulsada una portada o el nombre de un artista para añadir imágenes.";
+"studio.confirm" = "¿Eliminar las imágenes seleccionadas (%lu)?";
+"studio.storage" = "Se conservan los logos de álbumes (%lu). Gestiona los logos en Apariencia → Estudio de portadas y logos.";
 
 "common.done" = "Listo";
 

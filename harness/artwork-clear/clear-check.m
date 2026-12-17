@@ -23,6 +23,7 @@ dispatch_block_t SGSpotifyMetadataRequestAllowConstrained(NSString *path, NSData
 #pragma mark - stubs for what the production files take from the rest of the mod
 
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
+NSDictionary *SGAlbumLogoRevisions(NSError **error) { return @{}; }
 NSString *SGL(NSString *key, NSString *english) { return english; }
 @implementation SGModRow
 @end

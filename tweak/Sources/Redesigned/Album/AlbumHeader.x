@@ -40,6 +40,7 @@
 #import "Shared/AnimatedArtwork/SGMotionClip.h"
 #import "Shared/AnimatedArtwork/SGMotionCatalog.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Album.h"
 #import "AlbumNotes.h"
 #import "Redesigned/ContextMenu/PageURI.h"
@@ -570,6 +571,7 @@ static char kScrollContext;
     // The color is read off the main thread, so it can land after the last layout pass of the page.
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(sgr_coverChanged:) name:SGAlbumCoverChanged object:nil];
+    [center addObserver:self selector:@selector(sgr_coverChanged:) name:SGArtworkStudioChanged object:nil];
     [center addObserver:self selector:@selector(sgr_updateMotion) name:SGRPlayerVisibilityDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(sgr_fieldColorDidChange) name:SGRFieldColorDidChangeNotification object:nil];
     __weak SGRAlbumHero *weakHero = self;
@@ -801,6 +803,7 @@ static char kScrollContext;
         _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, card.size} cornerRadius:kSquareRadius].CGPath;
     _shadow.frame = CGRectOffset(card, 0, self.stretch);
     [_clip setFrame:_artwork.bounds];
+    if (_choiceTicket) SGRDesignMotion(_motion, _motionURI);
     [self sgr_updateMotion];
     if (self.sgr_adaptive) [self sgr_placeRender];
     if (beside) {
@@ -1070,6 +1073,11 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
 
 - (void)sgr_coverChanged:(NSNotification *)note {
     if (note.object && ![note.object isEqual:SGRAlbumCoverURI(self)]) return;
+    if ([note.name isEqual:SGArtworkStudioChanged]) {
+        [self sgr_setPicture:_overlayImage ?: _picture.image];
+        [self setNeedsLayout];
+        return;
+    }
     if ([note.userInfo[SGAlbumCoverChangeKindKey] isEqual:SGAlbumCoverChangeKeys]) return;
     [self takeCover:_cover late:NO];
     if (!SGAlbumCoverMotionChanged(note)) return;
@@ -1269,6 +1277,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     _motion.zPosition = 0.5;
     [_clip setFrame:_artwork.bounds];
     [_artwork.layer addSublayer:_motion];
+    if (_choiceTicket) SGRDesignMotion(_motion, _motionURI);
     [self sgr_fitVeil];
     // AVQueuePlayer setup can block the layout that releases the veil. The clip
     // waits for the reveal itself, not a poster lookup that a layout change may cancel.
@@ -1306,6 +1315,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
 - (void)sgr_dropMotion {
     [self sgr_stopWatchingViewport];
     _waitingForReveal = NO;
+    SGRDesignMotion(_motion, nil);
     [_clip invalidate];
     _clip = nil;
     _motion = nil;
@@ -1525,6 +1535,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
 }
 
 - (void)sgr_setPicture:(UIImage *)image {
+    if (image && image == _overlayImage) image = SGRDesignCover(_picture, _pictureAlbum, image);
     BOOL full = SGRPageFullCover(SGRKeyAlbumFullCover);
     BOOL changedLayout = _fullCover != full;
     if (_shownPicture == image && !changedLayout) return;
@@ -1722,6 +1733,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
         SGCategoryCappedFont(UIFontTextStyleCaption1, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge) : nil;
     if (show) [info showTitle:*album creator:*artist length:(*parts).count ? [*parts componentsJoinedByString:@" "] : nil about:nil];
     else displayAlbumInfo(info, page, *album, *artist, *parts, font, header.bounds.size.width - 2 * kHeaderSide);
+    SGRBindAlbumLogo(info, albumURI, *album, *artist);
     // The line as it reads, without the accessibility label to fall back on: no line, no row loses its artist.
     SGRAlbumSetArtist(page, line);
     // And the title, for the rows to find their plays by.

@@ -12,6 +12,9 @@
 #import "App/About/About.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
+UIViewController *SGRArtworkManager(void) { return nil; }
+NSString *SGArtworkCount(void) { return @"0"; }
+NSDictionary *SGAlbumLogoRevisions(NSError **error) { return @{}; }
 BOOL SGArtistLogosUsage(NSUInteger *count, uint64_t *bytes, NSError **error) { *count = 0; *bytes = 0; return YES; }
 SGArtistLogoClearResult SGArtistLogosRemoveAll(NSError **error) { return SGArtistLogoClearComplete; }
 void SGAlbumCoverUsage(void (^done)(NSUInteger, uint64_t, NSError *)) { done(2, 4000, nil); }

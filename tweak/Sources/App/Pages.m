@@ -1,6 +1,8 @@
 #import "Core/SGCore.h"
 #import "Core/SGOptionalWork.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/ArtworkManager/SGArtworkItems.h"
+#import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Shared/AppIcon/AppIcon.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/PlanLabel/PlanLabel.h"
@@ -160,6 +162,12 @@ UIViewController *SGAppearancePage(void) {
     }
     foundBy(everywhere, SGL(@"settings.search.appearance.everywhere.keywords", @"typeface font app icon"));
     [sections addObject:SGSection(SGL(@"settings.appearance.font_icon.header", @"Font & app icon"), everywhere)];
+    SGModRow *studio = named(SGPageRow(SGL(@"studio.title", @"Cover & Logo Studio"), ^UIViewController *{
+        return SGRArtworkManager();
+    }), @"appearance.artworkStudio");
+    studio.value = ^NSString *{ return SGArtworkCount(); };
+    SGSearchKeywords(studio, SGL(@"studio.keywords", @"custom album covers artist logos artwork photos design effects focus scale"));
+    [sections addObject:SGSection(nil, @[SGWithSymbol(studio, @"photo.stack")])];
     return [[SGModPage alloc] initWithTitle:SGL(@"settings.appearance.title", @"Appearance")
         intro:SGRedesignedUIStored()
             ? SGL(@"settings.appearance.intro", @"Explicit badge applies immediately. Restart Spotify to apply Saved mark and some color and layout changes.")
