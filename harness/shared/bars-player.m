@@ -13,15 +13,15 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
 }
 NSString *SGURIString(id value) { return [value isKindOfClass:NSURL.class] ? [value absoluteString] : value; }
 void SGRFixturePlayingTrack(NSString *uri) {
-    if (!uri) {
+    if (uri) {
+        SPTPlayerTrack *track = [SPTPlayerTrack new];
+        [track setValue:uri forKey:@"URI"];
+        state = [SPTPlayerState new];
+        [state setValue:track forKey:@"track"];
+        [state setValue:@YES forKey:@"isPlaying"];
+    } else {
         state = nil;
-        return;
     }
-    SPTPlayerTrack *track = [SPTPlayerTrack new];
-    [track setValue:uri forKey:@"URI"];
-    state = [SPTPlayerState new];
-    [state setValue:track forKey:@"track"];
-    [state setValue:@YES forKey:@"isPlaying"];
     for (id observer in observers.allObjects) [observer playerStateDidChange:state];
 }
 NSNotificationName const SGRAccentDidChangeNotification = @"FixtureAccentChange";
