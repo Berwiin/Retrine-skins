@@ -8,7 +8,8 @@
 //     SearchPage.x      the header the way Home has it: a large title, the avatar at the trailing edge, Spotify's camera
 //                       only when asked for, no scrim; and the page's layout pass, which measures that spacing
 //     SearchCards.x     each category card as Liquid Glass tinted by its own color, at the card radius, giving under a press
-//     SearchResultColor.x  the first result's cover colors the results list
+//     SearchResultColor.x  the top result's cover colors the results list and the header behind it, the top result
+//                       stands on a card, and the live suggestions are inked by what is typed
 //     SearchSettings.m  the redesign's Search settings page
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
