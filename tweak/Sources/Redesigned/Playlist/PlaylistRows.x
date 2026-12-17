@@ -265,6 +265,41 @@ static void updateBars(UIView *cell, UIView *row) {
 
 #pragma mark - Spotify's chip row
 
+@protocol SGRPlaylistHeaderContent <NSObject>
+@property(nonatomic, readonly) CGPoint snapOffset;
+@end
+
+@protocol SGRPlaylistHeaderMetrics <NSObject>
+@property(nonatomic, readonly) id<SGRPlaylistHeaderContent> contentViewController;
+@property(nonatomic, readonly) CGFloat minimumHeight;
+@end
+
+static id<SGRPlaylistHeaderMetrics> scrollHeader(UIScrollView *list) {
+    static char headerKey;
+    UIView *header = SGFindRemembered(list.superview, &headerKey, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier isEqual:@"PL.Header"];
+    });
+    return (id)header.nextResponder;
+}
+
+%group PlaylistFindSnap
+%hook SGRPlaylistScrollController
+- (void)scrollViewWillEndDragging:(UIScrollView *)scroll withVelocity:(CGPoint)velocity targetContentOffset:(CGPoint *)target {
+    CGFloat proposed = target ? target->y : NAN;
+    %orig;
+    if (!target || target->y == proposed || ![scroll.accessibilityIdentifier isEqual:SGRPlaylistListIdentifier]) return;
+    // FTP rounds a release inside Find to either end of the accessory. Keep UIKit's
+    // projected stop there, leaving overscroll and other delegate adjustments alone.
+    id<SGRPlaylistHeaderMetrics> header = scrollHeader(scroll);
+    if (![header respondsToSelector:@selector(contentViewController)]) return;
+    id<SGRPlaylistHeaderContent> content = header.contentViewController;
+    if (![content respondsToSelector:@selector(snapOffset)]) return;
+    CGFloat top = -scroll.contentInset.top, rest = content.snapOffset.y;
+    if (proposed > top && proposed < rest && (target->y == top || target->y == rest)) target->y = proposed;
+}
+%end
+%end
+
 // Spotify 9.2.0 gives the playlists it makes itself (the mixes, the charts) a row of chips over the first track --
 // Video, Duplicate, Sort, Select (ListUXPlatformConsumers_DefaultToolbarImpl's DefaultToolbarElement: a view of the
 // page's beside the list, placed by its frame, not a cell of the list) -- and holds it under the navigation bar once
@@ -273,11 +308,13 @@ static void updateBars(UIView *cell, UIView *row) {
 // kChipFade of scroll past where it was held and takes no touch, and comes back as the list brings its place back.
 // Duplicate and Select are nowhere else, so the row itself stays whatever Hide the curation pills says.
 static const CGFloat kChipFade = 24;
+// FTP places the free toolbar 8pt below content zero, the pinned one 4pt below
+// the collapsed header. Its sibling frame may still belong to the previous offset.
+static const CGFloat kChipPinInset = 8 - 4;
 static char kChipRowKey, kChipFadedKey;
 
 @interface SGRWeakChipRow : NSObject
 @property (nonatomic, weak) UIView *view;
-@property (nonatomic) CGFloat y, place, rest;
 @end
 @implementation SGRWeakChipRow
 @end
@@ -298,57 +335,43 @@ static void followChipRow(UIScrollView *list) {
                 objc_setAssociatedObject(list, &kChipRowKey, cached, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
             cached.view = row;
-            cached.rest = CGRectGetMinY(row.frame) + list.contentOffset.y;
         } else if (cached) {
             objc_setAssociatedObject(list, &kChipRowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
     if (!row) return;
-    // Where the row is in the list's content. While it moves with the list that stays the same, and is its place;
-    // held, the row stands still and the difference is how far the list has gone on.
-    CGFloat y = CGRectGetMinY(row.frame), place = y + list.contentOffset.y;
-    // A jump across the pin moves the row up by less than the list scrolled.
-    if (y > cached.y || place < cached.rest || (y < cached.y && place == cached.place)) cached.rest = place;
-    cached.y = y;
-    cached.place = place;
-    CGFloat past = place - cached.rest;
+    id<SGRPlaylistHeaderMetrics> header = scrollHeader(list);
+    if (![header respondsToSelector:@selector(minimumHeight)]) return;
+    CGFloat past = list.contentOffset.y + header.minimumHeight - kChipPinInset;
     CGFloat alpha = past <= 0 ? 1 : MAX(0, 1 - past / kChipFade);
     // Spotify's own alpha is left alone until the row has been faded here.
     BOOL faded = objc_getAssociatedObject(row, &kChipFadedKey) != nil;
     if (alpha >= 1 && !faded) return;
-    if (fabs(row.alpha - alpha) > 0.001) row.alpha = alpha;
+    if (row.alpha != alpha) row.alpha = alpha;
     row.userInteractionEnabled = alpha >= 1;
     row.accessibilityElementsHidden = alpha <= 0;
     if (faded != (alpha < 1)) objc_setAssociatedObject(row, &kChipFadedKey, alpha < 1 ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-// The playlist's own list class, so no other scroll view pays for this.
+// Both playlist list classes report dragging, deceleration and programmatic
+// scrolling here, regardless of which content-offset setter UIKit uses.
 %group PlaylistChips
-%hook SGRPlaylistChipList
-- (void)setContentOffset:(CGPoint)offset {
+%hook SGRPlaylistCollectionDelegate
+- (void)scrollViewDidScroll:(UIScrollView *)list {
     %orig;
-    followChipRow((UIScrollView *)self);
-}
-%end
-%end
-
-%group PlaylistLegacyChips
-%hook SGRPlaylistLegacyChipList
-- (void)setContentOffset:(CGPoint)offset {
-    %orig;
-    followChipRow((UIScrollView *)self);
+    if ([list.accessibilityIdentifier isEqual:SGRPlaylistListIdentifier]) followChipRow(list);
 }
 %end
 %end
 
 static void installChipRow(void) {
-    Class list = SGRPlaylistListClass();
-    if (list) {
-        %init(PlaylistChips, SGRPlaylistChipList = list);
+    Class controller = NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController");
+    if ([controller instancesRespondToSelector:@selector(scrollViewWillEndDragging:withVelocity:targetContentOffset:)]) {
+        %init(PlaylistFindSnap, SGRPlaylistScrollController = controller);
     }
-    Class legacy = SGRPlaylistLegacyListClass();
-    if (legacy && legacy != list) {
-        %init(PlaylistLegacyChips, SGRPlaylistLegacyChipList = legacy);
+    Class delegate = NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPCollectionViewDelegate");
+    if ([delegate instancesRespondToSelector:@selector(scrollViewDidScroll:)]) {
+        %init(PlaylistChips, SGRPlaylistCollectionDelegate = delegate);
     }
 }
 
