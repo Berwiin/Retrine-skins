@@ -139,6 +139,10 @@ static void verifyDisabledPlay(SGRPlayCapsule *play);
 }
 @end
 
+static UIView *barPlayContent(CGRect bounds) {
+    return [[_TtC35NavigationUI_PlayButtonAnchoringKitP33_40EB37F091A87E4BD2B6ABB8A1ED66A520BarButtonContentView alloc] initWithFrame:bounds];
+}
+
 static void verifyBarPlay(UIViewController *page, SGRMirrorButton *more, SGRMirrorButton *download,
                           SGRPlayCapsule *play, UIView *headerPlay, void (^setState)(NSString *)) {
     UIWindow *window = page.view.window;
@@ -152,7 +156,7 @@ static void verifyBarPlay(UIViewController *page, SGRMirrorButton *more, SGRMirr
     checkButtons();
     setState(@"collapsed");
     UIView *element = [[_TtGC13Element_UIKit11ElementViewT_P_P__ alloc] initWithFrame:[page.view convertRect:more.frame toView:window]];
-    UIView *content = [[_TtC35NavigationUI_PlayButtonAnchoringKitP33_40EB37F091A87E4BD2B6ABB8A1ED66A520BarButtonContentView alloc] initWithFrame:element.bounds];
+    UIView *content = barPlayContent(element.bounds);
     [element addSubview:content];
     UIView *disc = [[_TtC28EncoreConsumerMobile_BaseKit14PlayButtonView alloc] initWithFrame:content.bounds];
     disc.accessibilityIdentifier = @"header-play-button";
@@ -753,6 +757,18 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
             place(mid);
             veilCheckBarClip(info);
             HARNESS_CHECK(title.alpha == 0 && compact.alpha == 1);
+            if (artistPage) {
+                UIBarButtonItem *select = [[UIBarButtonItem alloc] initWithCustomView:[UIButton new]];
+                page.navigationItem.leftBarButtonItem = select;
+                UIView *element = [_TtGC13Element_UIKit11ElementViewT_P_P__ new];
+                [element addSubview:barPlayContent(element.bounds)];
+                UIBarButtonItem *playItem = [[UIBarButtonItem alloc] initWithCustomView:element];
+                [page.navigationItem setRightBarButtonItems:@[playItem] animated:YES];
+                HARNESS_CHECK(playItem.hidden && element.layer.mask && !element.userInteractionEnabled);
+                HARNESS_CHECK(page.navigationItem.leftBarButtonItem == select && !select.hidden);
+                SGRPlayCapsule *play = [info valueForKey:@"play"];
+                HARNESS_CHECK(play.source && play.source.layer.mask);
+            }
             slot.bounds = CGRectMake(0, 0, 238, 238);
             slot.transform = CGAffineTransformMakeScale(0.19, 0.19);
             [layout setNeedsLayout];

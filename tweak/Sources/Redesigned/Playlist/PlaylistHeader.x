@@ -88,7 +88,7 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
     });
 }
 
-// The bar is a sibling of the page. Bind its navigation item to the FTP child, not to
+// The bar is a sibling of the page. Bind its navigation item to the playlist or artist collection child, not to
 // whichever playlist happens to be foremost during a transition.
 static Class sg_barPlayContent;
 static char kBarPlayKey;
@@ -121,7 +121,7 @@ static void concealBarPlay(NSArray<UIBarButtonItem *> *buttons) {
 
 static void bindBarPlay(UIView *page) {
     UIViewController *owner = (UIViewController *)page.nextResponder;
-    if (!sg_barPlayContent || !owner || !SGClassNamed(owner.class, @"FTPViewController")) return;
+    if (!sg_barPlayContent || ![owner isKindOfClass:UIViewController.class]) return;
     UINavigationItem *item = playlistItem(owner);
     SGRPlaylistBarPlay *binding = objc_getAssociatedObject(item, &kBarPlayKey);
     if (!binding) {
