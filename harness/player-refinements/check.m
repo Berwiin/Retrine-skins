@@ -25,6 +25,8 @@
 #import "Redesigned/Theme/SGRTheme.h"
 atomic_bool SGRThemeActive;
 SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
+SGRThemePalette *(*SGRThemeForView)(UIView *);
+void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 #import "../harness-wait.h"
 
 static NSUInteger sg_checks;

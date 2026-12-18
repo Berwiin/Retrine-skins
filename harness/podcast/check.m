@@ -3,12 +3,14 @@
 #import "Podcast.h"
 #import "Episode.h"
 #import "Redesigned/Kit/SGRGlass.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Shared/LyricsSources/SGBoundedRequest.h"
 
 static NSString *const show = @"spotify:show:0sf12qNH5qcw8qpgymFOqD";
 static NSString *const episode = @"spotify:episode:1234567890123456789012";
 static NSString *const music = @"spotify:track:1234567890123456789012";
 BOOL (*SGRPodcastPresent)(UIView *);
+SGRThemePalette *(*SGRThemeForView)(UIView *);
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGRedesignAvailable(void) { return NO; }
 BOOL SGEnabled(NSString *key) { return YES; }

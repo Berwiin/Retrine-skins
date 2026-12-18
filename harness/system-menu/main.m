@@ -17,7 +17,10 @@
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
 #import "Redesigned/Theme/SGRTheme.h"
+atomic_bool SGRThemeActive;
+SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
 SGRThemePalette *(*SGRThemeForView)(UIView *);
+void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 #import "Core/SGGlass.h"
 #import "../tabbar/touch.h"
 #import "Shared/ContextMenu/SGRContextMenuRows.h"

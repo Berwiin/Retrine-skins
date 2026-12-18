@@ -15,6 +15,7 @@
 #import "Redesigned/Theme/SGRTheme.h"
 atomic_bool SGRThemeActive;
 SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
+void (*SGRBindThemeTrackTitle)(UILabel *);
 #import "Redesigned/Kit/SGRFlow.h"
 #import "Redesigned/Kit/SGRFluid.h"
 #import "Shared/Player/NowPlayingExtras.h"
