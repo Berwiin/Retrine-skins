@@ -50,7 +50,21 @@ static SGPortPreparation *prepared[SGShaderPortSpotLockScreen + 1];
 - (void)requestFrame;
 @end
 
-static char kViewKey, kSpotKey, kTopKey;
+@interface SGPortLyricsMask : UIView
+@end
+@implementation SGPortLyricsMask
++ (Class)layerClass { return CAGradientLayer.class; }
+@end
+
+@interface SGPortControlsStage : NSObject
+@property (nonatomic, weak) UIView *player;
+@property (nonatomic) CGRect frame;
+@property (nonatomic, copy) NSArray<NSNumber *> *locations;
+@end
+@implementation SGPortControlsStage
+@end
+
+static char kViewKey, kSpotKey, kTopKey, kControlsStageKey;
 static NSHashTable<UIView *> *hosts;
 
 void SGShaderPortPrepare(SGShaderPortSpot spot, SGPortShader *shader) {
@@ -528,6 +542,28 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     return drawable;
 }
 
+- (void)maskLines {
+    UIView *page = self.superview;
+    CAGradientLayer *source = [(id<SGPortLyricsHost>)page sg_shaderFade];
+    SGPortControlsStage *controls = objc_getAssociatedObject(page, &kControlsStageKey);
+    UIView *player = controls.player;
+    CGRect stage = player ? [self convertRect:controls.frame fromView:player] : [self convertRect:page.bounds fromView:page];
+    // Move with UIKit's layout spring, including the inverse offset of a window-sized canvas.
+    if (!self.maskView) {
+        self.maskView = [[SGPortLyricsMask alloc] initWithFrame:stage];
+        ((CAGradientLayer *)self.maskView.layer).colors = source.colors;
+    } else if (!CGRectEqualToRect(self.maskView.frame, stage)) {
+        self.maskView.frame = stage;
+    }
+    CAGradientLayer *mask = (CAGradientLayer *)self.maskView.layer;
+    NSArray *locations = controls.locations ?: source.locations;
+    if ([mask.locations isEqualToArray:locations]) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    mask.locations = locations;
+    [CATransaction commit];
+}
+
 - (void)placeLinesInWindow:(SGPortFrame *)frame {
     UIView *page = self.superview;
     CGPoint offset = CGPointMake(-self.frame.origin.x,-self.frame.origin.y);
@@ -753,6 +789,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     }
     if (_shader.linePass) {
         _page = (id)self.superview;
+        [self maskLines];
         _renderer.lines = [_page sg_shaderLines:_shader device:_renderer.device frame:&frame];
         if (background) [self placeLinesInWindow:&frame];
     }
@@ -823,6 +860,21 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
 BOOL SGShaderPortReplacesCover(UIView *host) {
     SGShaderPortView *view = objc_getAssociatedObject(host, &kViewKey);
     return view.replacesCover;
+}
+
+void SGPortLyricsStage(UIView *page, UIView *player, CGRect stage, BOOL tucking) {
+    if (!page) return;
+    SGPortControlsStage *controls = nil;
+    if (player) {
+        controls = [SGPortControlsStage new];
+        controls.player = player;
+        controls.frame = stage;
+        if (tucking) controls.locations = [(id<SGPortLyricsHost>)page sg_shaderFade].locations;
+    }
+    objc_setAssociatedObject(page, &kControlsStageKey, controls, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGShaderPortView *view = objc_getAssociatedObject(page, &kViewKey);
+    [UIView performWithoutAnimation:^{ [view maskLines]; }];
+    [view requestFrame];
 }
 
 void SGPortLyricsChanged(UIView *host) {
@@ -896,5 +948,6 @@ void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop) {
     } else if (onTop && host.window) frame.size.height = host.window.bounds.size.height;
     if (!CGRectEqualToRect(view.frame, frame)) view.frame = frame;
     else if (view.hidden) [view updateMotion];
+    if (pick.linePass) [view maskLines];
     if (!onTop && host.subviews.firstObject != view) [host sendSubviewToBack:view];
 }

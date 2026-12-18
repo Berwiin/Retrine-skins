@@ -179,7 +179,17 @@ static BOOL SGRKaraokeReadsRightToLeft(NSString *text) { return NO; }
 @implementation SGRKaraokeLineView
 @end
 
-static const CGFloat kEdgeFade = .1;
+static uint8_t maskAlpha(CALayer *mask, CGFloat y) {
+    uint8_t rgba[4] = {};
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(rgba, 1, 1, 8, 4, rgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextTranslateCTM(context, 0, -y);
+    [mask renderInContext:context];
+    CGContextRelease(context);
+    CGColorSpaceRelease(rgb);
+    return rgba[3];
+}
+
 enum { SGRLyricsPlacePlayer = 1 };
 static UIView *SGRPlayerField(void) { return nil; }
 @interface TestPage : UIView <SGPortLyricsHost, UIScrollViewDelegate>
@@ -195,21 +205,119 @@ static UIView *SGRPlayerField(void) { return nil; }
     NSInteger _focus, _openBreak;
     CGFloat _fontSize, _margin;
     BOOL _browsing, _sweepsEstimates, _plain;
+    CAGradientLayer *_fade;
+    UIView *_sing, *_extrasBox, *_study;
+    CGFloat _anchorTop;
+    struct { BOOL study; } _style;
 }
+- (void)placeLinesWithBudget:(NSTimeInterval)budget {}
+- (void)updateScrollExtent {}
+#import "Redesigned/Lyrics/SGRKaraokeFade.inc"
 - (CGFloat)restingAnchor { return 0; }
 #import "Redesigned/ShaderPort/SGRShaderLines.inc"
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView { [self sg_syncShaderGeometry]; }
 
 - (TestSurface *)attach:(SGPortShader *)shader {
+    _fade = karaokeFade();
+    _scroll.layer.mask = _fade;
     SGShaderPortAttach(self, SGShaderPortSpotLyrics, NO);
     TestSurface *view = [[TestSurface alloc] initWithShader:shader];
     view.frame = self.bounds;
     ((TestLayer *)view.layer).render = YES;
     [self insertSubview:view atIndex:0];
     objc_setAssociatedObject(self, &kViewKey, view, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [view maskLines];
     view.display = [Screen new];
     view.display.activationState = UISceneActivationStateForegroundActive;
     return view;
+}
+
+- (void)exerciseClearance:(TestSurface *)view {
+    _scroll.contentInset = UIEdgeInsetsMake(200, 0, 0, 0);
+    self.sizePlace = SGRLyricsPlacePlayer;
+    _anchorTop = 40;
+    [self addSubview:_extrasBox = [[UIView alloc] initWithFrame:CGRectMake(0, 264, 40, 40)]];
+    [self addSubview:_sing = [[UIView alloc] initWithFrame:CGRectMake(200, 280, 40, 40)]];
+    [self clearBottomRow];
+    _scroll.contentOffset = CGPointMake(0, 138);
+    HARNESS_AWAIT(renderedLine.rect.y == -38);
+    CALayer *mask = view.layer.mask;
+    HARNESS_CHECK(mask && CGRectEqualToRect(mask.frame, self.bounds));
+    HARNESS_CHECK(renderedLine.fade == .5f && maskAlpha(mask, 10) == 0 && maskAlpha(mask, 40) == 255);
+    _scroll.contentOffset = CGPointMake(0, 148);
+    HARNESS_AWAIT(renderedLine.rect.y == -48);
+    HARNESS_CHECK(renderedLine.fade == 0);
+    _anchorTop = 4;
+    [self clearBottomRow];
+    HARNESS_AWAIT(renderedLine.fade == 8.f/28);
+    HARNESS_CHECK(maskAlpha(mask, 10) > 0);
+
+    _scroll.contentOffset = CGPointMake(0, -140);
+    HARNESS_AWAIT(renderedLine.rect.y == 240);
+    HARNESS_CHECK(renderedLine.fade == .5f && maskAlpha(mask, 256) == 0);
+    _extrasBox.userInteractionEnabled = _sing.userInteractionEnabled = NO;
+    [self clearBottomRow];
+    HARNESS_AWAIT(renderedLine.fade == 1);
+    HARNESS_CHECK(maskAlpha(mask, 280) == 255 && !links);
+    _sing.userInteractionEnabled = YES;
+    [self clearBottomRow];
+    HARNESS_AWAIT(maskAlpha(mask, 272) == 0);
+    HARNESS_CHECK(renderedLine.fade == 1 && maskAlpha(mask, 260) > 0);
+    _style.study = YES;
+    [self clearBottomRow];
+    _scroll.contentOffset = CGPointMake(0, -179);
+    HARNESS_AWAIT(renderedLine.rect.y == 279);
+    HARNESS_CHECK(renderedLine.fade == 1 && maskAlpha(mask, 279) == 255 && maskAlpha(mask, 280) == 0);
+    _scroll.contentOffset = CGPointMake(0, -180);
+    HARNESS_AWAIT(renderedLine.rect.y == 280);
+    HARNESS_CHECK(renderedLine.fade == 0);
+    self.sizePlace = 0;
+    [self clearBottomRow];
+    _scroll.contentOffset = CGPointMake(0, 144);
+    HARNESS_AWAIT(renderedLine.rect.y == -44);
+    HARNESS_CHECK(renderedLine.fade == .5f && maskAlpha(mask, 272) == 0 && !links);
+}
+
+- (void)exerciseTuck:(TestSurface *)view {
+    UIView *player = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    [player addSubview:self];
+    CGRect visible = CGRectMake(0, 160, 390, 420);
+    CGRect alone = CGRectMake(0, 55, 390, 747);
+    self.sizePlace = SGRLyricsPlacePlayer;
+    _style.study = NO;
+    _anchorTop = 40;
+    _sing.frame = CGRectMake(320, 350, 40, 40);
+    void (^layout)(CGRect) = ^(CGRect frame) {
+        self.frame = frame;
+        view.frame = [self convertRect:player.bounds fromView:player];
+        [self clearBottomRow];
+        [view maskLines];
+    };
+    layout(visible);
+    CALayer *mask = view.layer.mask;
+    HARNESS_CHECK(CGRectEqualToRect(mask.frame, visible) && maskAlpha(mask, 350) == 0);
+    SGPortLyricsStage(self, player, visible, YES);
+    _anchorTop = 0;
+    _sing.frame = CGRectMake(320, 677, 40, 40);
+    layout(CGRectMake(0, 105, 390, 580));
+    HARNESS_CHECK(CGRectEqualToRect(mask.frame, visible));
+    NSUInteger before = submissions;
+    layout(alone);
+    HARNESS_AWAIT(submissions > before);
+    HARNESS_CHECK(CGRectEqualToRect(mask.frame, visible) && maskAlpha(mask, 350) == 0 && !links);
+    SGPortFrame frame = SGPortSnapshot(view.bounds.size, 2);
+    [view placeLinesInWindow:&frame];
+    HARNESS_CHECK(CGRectEqualToRect(drawnRenderer.stagePixels, CGRectMake(0, 110, 780, 1494)));
+    SGPortLyricsStage(self, nil, CGRectZero, NO);
+    HARNESS_CHECK(CGRectEqualToRect(mask.frame, alone) && maskAlpha(mask, 100) == 255 && maskAlpha(mask, 677) == 0);
+    SGPortLyricsStage(self, player, visible, NO);
+    HARNESS_CHECK(CGRectEqualToRect(mask.frame, visible));
+    _anchorTop = 40;
+    _sing.frame = CGRectMake(320, 350, 40, 40);
+    layout(visible);
+    SGPortLyricsStage(self, nil, CGRectZero, NO);
+    HARNESS_CHECK(CGRectEqualToRect(mask.frame, visible) && maskAlpha(mask, 350) == 0);
+    [self removeFromSuperview];
 }
 
 - (void)exercise:(SGPortShader *)shader {
@@ -281,6 +389,8 @@ static UIView *SGRPlayerField(void) { return nil; }
     HARNESS_AWAIT(glyphs.layer.mask || shader.problem);
     HARNESS_CHECK(!view.hidden && !shader.problem && secondGlyphs.layer.mask && submissions > settled);
     HARNESS_CHECK(layer.firstInk == initial - 50*layer.contentsScale && !links && !readers);
+    [self exerciseClearance:view];
+    [self exerciseTuck:view];
     self.hidden = YES;
     HARNESS_CHECK(view.hidden && !glyphs.layer.mask && !secondGlyphs.layer.mask && !links && !readers);
     self.hidden = NO;
