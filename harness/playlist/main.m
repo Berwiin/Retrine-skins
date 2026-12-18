@@ -1063,6 +1063,8 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
     MockViewModel *lateModel = nil;
     NSString *initialDescription = nil;
     if ([NSProcessInfo.processInfo.arguments containsObject:@"tablet-entry"]) {
+        page.traitOverrides.displayScale = 2;
+        list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
         lateModel = ((SPTFreeTierPlaylistEncoreHeaderViewController *)headerVC).headerController.defaultHeaderViewModel;
         initialDescription = lateModel.playlistDescription;
         lateModel.playlistDescription = nil;
@@ -1303,15 +1305,22 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
         [header removeFromSuperview];
         [self.window makeKeyAndVisible];
         dispatch_async(dispatch_get_main_queue(), ^{
+            CGSize landscapeSize = CGSizeMake(1194, 834), portraitSize = CGSizeMake(834, 1194);
+            CGFloat landscapeHeight = 316, portraitHeight = 505;
+            CGRect landscapeBlock = CGRectMake(360, 70, 620, 234);
+            CGRect portraitBlock = CGRectMake(0, 267, portraitSize.width - 16, 238);
             for (NSNumber *wide in @[@YES, @NO, @YES]) {
                 BOOL landscape = wide.boolValue;
-                CGFloat width = landscape ? 1194 : 834, height = landscape ? 316 : 505;
+                CGSize size = landscape ? landscapeSize : portraitSize;
+                CGFloat width = size.width, height = landscape ? landscapeHeight : portraitHeight;
+                page.view.frame = (CGRect){CGPointZero, size};
+                list.frame = page.view.bounds;
                 header.frame = CGRectMake(0, 0, width, height);
                 for (UIView *v in @[headerLayout, clipping, background, wash, safeArea, contentContainer, contentView])
                     v.frame = header.bounds;
                 layout.frame = CGRectOffset(header.bounds, landscape ? 90 : 0, 0);
                 cover.frame = CGRectMake(20, 64, 182, 182);
-                block.frame = landscape ? CGRectMake(360, 70, 620, 234) : CGRectMake(0, 267, width - 16, 238);
+                block.frame = landscape ? landscapeBlock : portraitBlock;
                 UIView *track = SGFindIdentifier(list, @"Playlist.ItemCell", NULL);
                 HARNESS_CHECK(track);
                 track.frame = CGRectMake(0, height, width, 64);
@@ -1371,6 +1380,57 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
                     HARNESS_CHECK(CGRectContainsRect(text, visible));
                     HARNESS_CHECK(CGRectGetMaxY(visible) <= [track convertPoint:CGPointZero toView:header].y);
                 }
+                // FTP keeps the content origin at page zero during collapse (as in setState below).
+                CGFloat findHeight = CGRectGetHeight(topAccessory.bounds);
+                void (^scroll)(BOOL, CGFloat) = ^(BOOL landscape, CGFloat d) {
+                    CGSize size = landscape ? landscapeSize : portraitSize;
+                    CGFloat width = size.width, height = landscape ? landscapeHeight : portraitHeight;
+                    CGFloat collapse = height - 110;
+                    page.view.frame = (CGRect){CGPointZero, size};
+                    list.frame = page.view.bounds;
+                    list.contentInset = UIEdgeInsetsMake(height + findHeight, 0, 0, 0);
+                    track.frame = CGRectMake(0, 0, width, 64);
+                    list.contentOffset = CGPointMake(0, d - height);
+                    header.frame = CGRectMake(0, -findHeight - d, width, height + findHeight);
+                    headerLayout.frame = CGRectMake(0, findHeight + d, width, height - d);
+                    clipping.frame = background.frame = safeArea.frame = headerLayout.bounds;
+                    background.alpha = d == collapse ? 0 : 1;
+                    wash.frame = CGRectMake(0, -d, width, height);
+                    contentContainer.frame = CGRectMake(0, -findHeight, width, height + findHeight - d);
+                    contentView.frame = CGRectMake(0, findHeight, width, height - d);
+                    layout.frame = CGRectOffset(contentView.bounds, landscape ? 90 : 0, 0);
+                    block.frame = CGRectOffset(landscape ? landscapeBlock : portraitBlock, 0, -d);
+                    [layout setNeedsLayout];
+                    [layout layoutIfNeeded];
+                    [info layoutIfNeeded];
+                    HARNESS_CHECK(info.sgr_coverBeside);
+                    HARNESS_CHECK(info.alpha == (d == collapse ? 0 : 1));
+                    for (UIView *column in @[hero, info]) {
+                        CGRect frame = [column convertRect:column.bounds toView:page.view];
+                        HARNESS_CHECK(CGRectGetMaxY(frame) < [track convertPoint:CGPointZero toView:page.view].y);
+                    }
+                };
+                scroll(landscape, 0);
+                scroll(landscape, 120);
+                scroll(!landscape, 120);
+                scroll(!landscape, 180);
+                scroll(!landscape, 120);
+                scroll(!landscape, 0);
+                scroll(!landscape, 120);
+                for (NSNumber *distance in @[@120, @(height - 110), @120, @0]) {
+                    CGFloat d = distance.doubleValue;
+                    scroll(landscape, d);
+                    for (UIView *column in @[hero, info]) {
+                        CGRect frame = [column convertRect:column.bounds toView:page.view];
+                        HARNESS_CHECK(fabs(CGRectGetMinY(frame) - (CGRectGetMinY(text) - d)) < 0.5);
+                        HARNESS_CHECK(fabs(frame.size.height - text.size.height) < 0.5);
+                    }
+                }
+                list.contentInset = UIEdgeInsetsZero;
+                list.contentOffset = CGPointZero;
+                track.frame = CGRectMake(0, height, width, 64);
+                header.frame = CGRectMake(0, 0, width, height);
+                headerLayout.frame = contentContainer.frame = contentView.frame = header.bounds;
                 if (entry) {
                     UIView *play = besideFind(info, @"SGRPlayCapsule");
                     HARNESS_CHECK(play && !play.hidden);

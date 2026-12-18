@@ -371,7 +371,7 @@ static void bindBarPlay(UIView *page) {
 @interface SGRPlaylistFootprint : NSObject
 @property (nonatomic) CGRect available;
 @property (nonatomic) CGSize pageSize;
-@property (nonatomic) CGFloat layoutWidth, containerWidth;
+@property (nonatomic) CGFloat layoutWidth, containerWidth, planeTop;
 @property (nonatomic, weak) UIWindowScene *scene;
 @end
 @implementation SGRPlaylistFootprint
@@ -388,13 +388,20 @@ static CGRect besideAvailable(UIView *layout, UIView *page, UIView *plane, CGRec
     // Within one viewport a scroll can collapse both header heights. Neither
     // the smaller heights nor the translated origins are a new resting size.
     BOOL hasRest = rest && !CGRectIsEmpty(rest.available);
-    if (hasRest && sameViewport && fabs(scrolled) > 0.5) return rest.available;
+    // The layout can shrink in place while the artwork plane slides out.
+    // Keep the resting fit, but carry both columns with that plane.
+    CGFloat planeTop = [plane convertPoint:plane.bounds.origin toView:layout].y;
+    CGFloat travel = scrolled > 0.5 ? planeTop - rest.planeTop : 0;
+    if (hasRest && sameViewport && fabs(scrolled) > 0.5) return CGRectOffset(rest.available, 0, travel);
 
-    BOOL refitWidth = hasRest && scrolled > 0.5;
-    if (refitWidth) {
-        // After a resize only horizontal bounds are measurable while collapsed.
+    BOOL refit = hasRest && scrolled > 0.5;
+    if (refit) {
+        // The plane keeps the new orientation's full height. The collapsing
+        // layout still gives us the gap from the block to the header bottom.
+        // A collapsed block can end above the artwork's top (negative height).
+        CGFloat bottomGap = CGRectGetMaxY(layout.bounds) - (available.origin.y + available.size.height);
         available.origin.y = rest.available.origin.y;
-        available.size.height = rest.available.size.height;
+        available.size.height = plane.bounds.size.height + rest.planeTop - bottomGap - available.origin.y;
         if (page) available.size.height = MIN(available.size.height, MAX(0, page.bounds.size.height - available.origin.y));
     }
     UIView *limits[] = {layout, plane, container, page};
@@ -403,7 +410,7 @@ static CGRect besideAvailable(UIView *layout, UIView *page, UIView *plane, CGRec
         UIView *view = limits[i];
         if (!view) continue;
         CGRect limit = [view convertRect:view.bounds toView:layout];
-        if (refitWidth) {
+        if (refit) {
             limit.origin.y = available.origin.y;
             limit.size.height = available.size.height;
         } else if (view.bounds.size.width < 1 || view.bounds.size.height < 1) {
@@ -421,9 +428,10 @@ static CGRect besideAvailable(UIView *layout, UIView *page, UIView *plane, CGRec
         rest.layoutWidth = layout.bounds.size.width;
         rest.pageSize = page.bounds.size;
         rest.containerWidth = container.bounds.size.width;
+        rest.planeTop = planeTop;
         rest.available = footprint;
     }
-    return footprint;
+    return refit ? CGRectOffset(footprint, 0, travel) : footprint;
 }
 
 static char kBesideCoverState;
@@ -1110,8 +1118,10 @@ static void applyHeader(UIView *layout) {
     CGFloat top = cover ? CGRectGetMinY(cover.frame) : 0;
     CGRect available = CGRectMake(20, top, layout.bounds.size.width - 40,
         CGRectGetMaxY(block.frame) - top - SGRHeaderInfoBottom);
+    CGFloat restOffset = SGRPlaylistRestingOffset(scroll);
+    info.reservedTopInset = isfinite(restOffset) ? restOffset + scroll.adjustedContentInset.top : 0;
     if (tabletCover) available = besideAvailable(layout, page, plane, available,
-        scroll.contentOffset.y + scroll.adjustedContentInset.top);
+        scroll.contentOffset.y + scroll.adjustedContentInset.top - info.reservedTopInset);
     __weak UIView *weakLayout = layout;
     SGRMirrorButton *more = objc_getAssociatedObject(page, &kPinnedMoreKey);
     SGRMirrorButton *download = objc_getAssociatedObject(page, &kPinnedDownloadKey);
@@ -1147,8 +1157,7 @@ static void applyHeader(UIView *layout) {
     SGRPlaylistHero *hero = objc_getAssociatedObject(plane, &kHeroKey);
     [hero setNeedsLayout];
     layout.accessibilityElements = hero && info.sgr_coverBeside ? @[hero, info] : nil;
-    CGFloat restOffset = SGRPlaylistRestingOffset(scroll);
-    info.reservedTopInset = isfinite(restOffset) ? restOffset + scroll.adjustedContentInset.top : 0;
+    if (info.sgr_coverBeside || wasBeside) info.alpha = info.sgr_coverBeside ? plane.superview.alpha : 1;
     [info clipUnderTopBarFollowing:scroll onPage:page];
     SGRHeroVeil *veil = hero.veil;
     if (veil) {
