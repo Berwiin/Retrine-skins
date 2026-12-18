@@ -252,9 +252,153 @@ static void checkDescriptionHit(SGRPlaylistHeaderInfo *info, UIView *button) {
     HARNESS_CHECK([header hitTest:CGPointMake(350, 76) withEvent:nil] == navigation);
 }
 
+@interface PhonePlaylistBlock : UIView @end
+@implementation PhonePlaylistBlock
+- (UITraitCollection *)traitCollection {
+    return [UITraitCollection traitCollectionWithTraitsFromCollections:@[super.traitCollection,
+        [UITraitCollection traitCollectionWithUserInterfaceIdiom:UIUserInterfaceIdiomPhone]]];
+}
+@end
+
+@interface FreeTierPlaylistFixture : _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController
+@property(nonatomic, copy) NSString *playlistName;
+@end
+@implementation FreeTierPlaylistFixture
+- (id)headerController { return self; }
+- (id)defaultHeaderViewModel { return self; }
+- (NSString *)playlistDescription { return @"Daily chart\nUpdated today"; }
+@end
+
+@interface FixtureHeaderContentLayout : UIView
+@property(nonatomic) NSUInteger passes;
+- (void)settle;
+@end
+@implementation FixtureHeaderContentLayout
+- (void)layoutSubviews {
+    if (++_passes > 2) HARNESS_FAIL(@"HeaderContentLayout did not settle after native and follow-up passes");
+    [super layoutSubviews];
+    applyHeader(self);
+}
+- (void)settle {
+    _passes = 0;
+    [self setNeedsLayout];
+    [self layoutIfNeeded];
+    [self layoutIfNeeded];
+    HARNESS_CHECK(_passes && !self.layer.needsLayout);
+}
+@end
+
+static void checkPlaylistCard(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSArray<NSString *> *keys = @[SGRKeyPlaylistFullCover, SGRKeyAlbumFullCover, SGRKeyFullCoverMigrated];
+    NSMutableDictionary *previous = [NSMutableDictionary dictionary];
+    for (NSString *key in keys) previous[key] = [defaults objectForKey:key];
+    BOOL creator = sg_creatorLine, description = sg_description;
+    FreeTierPlaylistFixture *page = [FreeTierPlaylistFixture new];
+    page.view = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    page.view.traitOverrides.displayScale = 3;
+    UIView *background = [[UIView alloc] initWithFrame:page.view.bounds];
+    background.accessibilityIdentifier = @"_backgroundViewContainer";
+    [page.view addSubview:background];
+    UIView *plane = [[UIView alloc] initWithFrame:background.bounds];
+    [background addSubview:plane];
+    FixtureHeaderContentLayout *layout = [[FixtureHeaderContentLayout alloc] initWithFrame:page.view.bounds];
+    [page.view addSubview:layout];
+    CGRect native = CGRectMake(76, 188, 238, 238);
+    UIView *cover = [[UIView alloc] initWithFrame:native];
+    cover.accessibilityIdentifier = @"Components.Header.UI.ArtworkImage";
+    [layout addSubview:cover];
+    cover.translatesAutoresizingMaskIntoConstraints = NO;
+    NSLayoutConstraint *side = [cover.widthAnchor constraintEqualToConstant:238];
+    NSLayoutConstraint *top = [cover.topAnchor constraintEqualToAnchor:layout.topAnchor constant:188];
+    [NSLayoutConstraint activateConstraints:@[side, top,
+        [cover.heightAnchor constraintEqualToAnchor:cover.widthAnchor],
+        [cover.centerXAnchor constraintEqualToAnchor:layout.centerXAnchor]]];
+    UIImageView *image = [[UIImageView alloc] initWithImage:coverCopy(native.size)];
+    image.frame = cover.bounds;
+    image.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    image.layer.cornerRadius = 12;
+    image.clipsToBounds = YES;
+    [cover addSubview:image];
+    UIBezierPath *shadow = [UIBezierPath bezierPathWithRoundedRect:cover.bounds cornerRadius:12];
+    cover.layer.shadowOpacity = 0.3;
+    cover.layer.shadowPath = shadow.CGPath;
+    UIView *block = [[PhonePlaylistBlock alloc] initWithFrame:CGRectMake(0, 442, 374, 140)];
+    [layout addSubview:block];
+    UIView *row = [UIView new];
+    [block addSubview:row];
+    [row addSubview:[SGRCreatorFacepileView new]];
+    label(@"Spotify", row);
+    label(@"50 songs", block).accessibilityIdentifier = @"Components.Header.UI.Metadata";
+    page.playlistName = @"Top 50 - 대한민국";
+    sg_creatorLine = sg_description = YES;
+    SGSetEnabled(SGRKeyPlaylistFullCover, YES);
+    [layout settle];
+    SGRPlaylistHeaderInfo *info = (id)block.subviews.lastObject;
+    [info layoutIfNeeded];
+    UILabel *title = [info valueForKey:@"title"];
+    SGRPlaylistHero *hero = (id)plane.subviews.firstObject;
+    CGFloat y = [title convertPoint:CGPointZero toView:layout].y;
+    HARNESS_CHECK(y < 426 && cover.layer.hidden && CGRectGetMaxY(hero.frame) == y + 56);
+
+    SGSetEnabled(SGRKeyPlaylistFullCover, NO);
+    [layout settle];
+    CGRect fitted = [image.layer convertRect:image.bounds toLayer:layout.layer];
+    HARNESS_CHECK(!cover.layer.hidden && CGRectEqualToRect(cover.frame, native));
+    HARNESS_CHECK(fabs(CGRectGetMaxY(fitted) - y + 8) < 0.01 && !cover.layer.shadowPath);
+    SGRHeaderClip *clip = [[SGRHeaderClip alloc] initWithFile:nil appearance:^(BOOL shown, BOOL entrance) {
+        [hero sgr_updatePresentation];
+    }];
+    [hero setValue:clip forKey:@"clip"];
+    [clip showOpeningFrame:coverCopy(native.size)];
+    HARNESS_CHECK(cover.layer.hidden && CGRectEqualToRect(cover.frame, native) && CGRectGetMaxY(hero.frame) == y + 56);
+    HARNESS_CHECK(CGRectEqualToRect([image.layer convertRect:image.bounds toLayer:layout.layer], native));
+    HARNESS_CHECK(CGPathEqualToPath(cover.layer.shadowPath, shadow.CGPath));
+    [hero sgr_loadClip];
+    HARNESS_CHECK(!cover.layer.hidden && CGRectEqualToRect([image.layer convertRect:image.bounds toLayer:layout.layer], fitted));
+
+    for (NSNumber *offset in @[@0, @(-127)]) {
+        layout.frame = CGRectOffset(page.view.bounds, 0, offset.doubleValue);
+        for (unsigned flags = 0; flags < 4; flags++) {
+            sg_creatorLine = flags & 1;
+            sg_description = (flags & 2) != 0;
+            page.playlistName = flags == 1 ? @"Top 50\n대한민국" : @"Top 50 - 대한민국";
+            [layout settle];
+            [info layoutIfNeeded];
+            HARNESS_CHECK(CGRectEqualToRect(cover.frame, native) && CGRectEqualToRect(image.frame, cover.bounds));
+            CGRect square = [image.layer convertRect:image.bounds toLayer:page.view.layer];
+            CGFloat gap = [title convertPoint:CGPointZero toView:page.view].y - CGRectGetMaxY(square);
+            HARNESS_CHECK(round(gap) >= 8 && fabs(square.size.width - square.size.height) < 0.01 && square.size.width > 0);
+            HARNESS_CHECK(round(CGRectGetMidX(square)) == 195 && round(CGRectGetMinY(square)) == 188 + offset.doubleValue);
+            HARNESS_CHECK(CGRectGetMaxY(info.frame) <= block.bounds.size.height);
+            for (UIView *v in info.subviews) if (!v.hidden)
+                HARNESS_CHECK(CGRectGetMaxY(v.frame) <= block.bounds.size.height);
+            if (!flags && (!CGRectEqualToRect(cover.frame, native) || gap != 16))
+                HARNESS_FAIL(@"Compact Card: square %@, gap %.2f, stack %@", NSStringFromCGRect(cover.frame),
+                             gap, NSStringFromCGRect(info.frame));
+        }
+    }
+    block.frame = CGRectMake(0, -26, 374, 136);
+    side.constant = 104;
+    top.constant = 68;
+    [layout settle];
+    [info layoutIfNeeded];
+    HARNESS_CHECK(CGRectEqualToRect(cover.frame, CGRectMake(143, 68, 104, 104)));
+    HARNESS_CHECK(CGRectIsEmpty([image.layer convertRect:image.bounds toLayer:layout.layer]) && CGRectGetMaxY(info.frame) <= 136);
+    sg_creatorLine = creator;
+    sg_description = description;
+    for (NSString *key in keys) {
+        if (previous[key]) [defaults setObject:previous[key] forKey:key];
+        else [defaults removeObjectForKey:key];
+    }
+    SGPrefsChanged();
+    NSLog(@"[harness] PASS playlist Card: static, motion, Full Cover, Find and collapse");
+}
+
 void checkPlaylistDetails(void) {
     checkFindPills();
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"]) return;
+    checkPlaylistCard();
     SGRPlaylistHeaderInfo *info = [[SGRPlaylistHeaderInfo alloc] initWithFrame:CGRectZero];
     info.traitOverrides.displayScale = 3;
     NSString *body = [@"한글 👨‍👩‍👧‍👦 en español " stringByPaddingToLength:300 withString:@"editorial " startingAtIndex:0];

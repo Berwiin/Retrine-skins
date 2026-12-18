@@ -149,6 +149,15 @@ static void bindBarPlay(UIView *page) {
 - (void)restore;
 @end
 
+@class SGRPlaylistDescription;
+@interface SGRPlaylistHeaderInfo : SGRHeaderInfo
+@property(nonatomic, copy) NSString *playlistURI;
+@property(nonatomic, weak) UILabel *descriptionLabel;
+@property(nonatomic, strong) SGRPlaylistDescription *descriptionTarget;
+@property(nonatomic) BOOL playlistCard;
+- (void)fitSquare:(UIView *)cover;
+@end
+
 // The picture across the top of the page, a scrim over its top for the status bar, and its bottom masked
 // away so the field shows through whatever color it is at that height: pulled down, the hero ends where
 // the field is already fading to black, and a fade to the field's flat color showed as an edge.
@@ -158,6 +167,7 @@ static void bindBarPlay(UIView *page) {
 // touches over it, so the tap is the layout's and the hero only says which touches are the picture's: inside it,
 // above the title, and on none of Spotify's controls or the block's buttons. A drag still scrolls the page.
 @interface SGRPlaylistHero : UIView <UIGestureRecognizerDelegate>
+@property(nonatomic, weak) SGRPlaylistHeaderInfo *info;
 @property (nonatomic, copy) NSString *playlistURI;
 @property(nonatomic, weak) UIScrollView *list;
 @property (nonatomic, readonly) UIImageView *picture;
@@ -172,7 +182,7 @@ static void bindBarPlay(UIView *page) {
 @property (nonatomic) CGRect besideFrame;
 // The scroll veil over the picture (Kit/SGRHeroVeil.h); nil while it is off. The plane already stretches the hero
 // with a pull, so the veil adds no zoom. Over Spotify's own square (squareOnly) it blurs and dims that square's
-// picture, and moves nothing: the square is placed by Spotify, which sets its frames itself.
+// picture, and moves nothing.
 @property (nonatomic, readonly) SGRHeroVeil *veil;
 @end
 
@@ -410,6 +420,7 @@ static void bindBarPlay(UIView *page) {
 - (void)sgr_updatePresentation {
     BOOL displaysMotion = _clip.layer.opacity == 1;
     _squareOnly = _requestedCard && !displaysMotion;
+    [_info fitSquare:_squareOnly && _info.playlistCard ? _container : nil];
     UIView *conceal = _squareOnly ? nil : _container;
     if (_concealed.cover != conceal) {
         [_concealed restore];
@@ -614,7 +625,7 @@ static CGRect besideAvailable(UIView *layout, UIView *page, UIView *plane, CGRec
 // The hero sits in the plane Spotify's color wash is drawn on, which slides away as the header collapses, so
 // Core Animation carries it and its frame is only measured at rest: reading the header per frame flickers.
 // Pulled down past the top the plane grows and the hero stretches with it, bottom kept in place.
-static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *block, CGFloat reach, CGFloat stretch, CGRect beside, NSString *uri) {
+static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *block, CGFloat reach, CGFloat stretch, CGRect beside, SGRPlaylistHeaderInfo *info) {
     if (!plane) return;
     SGRPlaylistHero *hero = objc_getAssociatedObject(plane, &kHeroKey);
     if (!cover || !block) {
@@ -629,6 +640,7 @@ static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *bloc
     if (hero.superview != plane) [plane insertSubview:hero atIndex:0];
     else if (plane.subviews.firstObject != hero) [plane sendSubviewToBack:hero];
 
+    hero.info = info;
     hero.besideFrame = CGRectIsEmpty(beside) ? CGRectZero : [layout convertRect:beside toView:plane];
     CGRect frame = hero.besideFrame;
     BOOL requestedCard = CGRectIsEmpty(frame) && !SGRPageFullCover(SGRKeyPlaylistFullCover) &&
@@ -645,7 +657,7 @@ static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *bloc
         }
         if (height < kMinHero && !requestedCard) {
             hero.hidden = YES;
-            [hero bindContainer:nil requestedCard:YES playlistURI:uri];
+            [hero bindContainer:nil requestedCard:YES playlistURI:info.playlistURI];
             return;
         }
         // Reach into the block so the title sits on the bottom of the dissolve.
@@ -656,7 +668,7 @@ static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *bloc
 
     [hero followCover:SGRHeaderArtworkIn(cover)];
     hero.veil.color = SGRPlaylistFieldColor(layout);
-    [hero bindContainer:cover requestedCard:requestedCard playlistURI:uri];
+    [hero bindContainer:cover requestedCard:requestedCard playlistURI:info.playlistURI];
     hero.hidden = NO;
 }
 
@@ -817,13 +829,52 @@ static NSString *artistTitle(UIView *block) {
 }
 @end
 
-@interface SGRPlaylistHeaderInfo : SGRHeaderInfo
-@property(nonatomic, copy) NSString *playlistURI;
-@property(nonatomic, weak) UILabel *descriptionLabel;
-@property(nonatomic, strong) SGRPlaylistDescription *descriptionTarget;
-@end
+@implementation SGRPlaylistHeaderInfo {
+    __weak UIView *_square;
+    CATransform3D _nativeContents, _fittedContents;
+    id _squareShadow;
+}
 
-@implementation SGRPlaylistHeaderInfo
+// HeaderContentLayout owns the square's constraints. Scale only the ShadowContainer's
+// contents about the top edge, leaving its frame and its children's layout untouched.
+- (void)fitSquare:(UIView *)cover {
+    if (!cover && !_square) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (_square != cover) {
+        if (_square && CATransform3DEqualToTransform(_square.layer.sublayerTransform, _fittedContents))
+            _square.layer.sublayerTransform = _nativeContents;
+        if (_squareShadow && !_square.layer.shadowPath) _square.layer.shadowPath = (__bridge CGPathRef)_squareShadow;
+        _squareShadow = nil;
+        _square = cover;
+        _nativeContents = cover.layer.sublayerTransform;
+    } else if (!CATransform3DEqualToTransform(cover.layer.sublayerTransform, _fittedContents)) {
+        _nativeContents = cover.layer.sublayerTransform;
+    }
+    if (cover) {
+        CGFloat title = [self stackedPlacementForSize:self.bounds.size pinnedTop:self.pinnedTop].titleTop;
+        CGFloat bottom = [self convertPoint:CGPointMake(0, title) toView:cover].y - SGRGrid;
+        CGFloat height = cover.bounds.size.height;
+        _fittedContents = _nativeContents;
+        if (height > 0 && bottom < CGRectGetMaxY(cover.bounds)) {
+            CGFloat side = MAX(0, bottom - CGRectGetMinY(cover.bounds));
+            CGFloat scale = side / height;
+            CATransform3D fit = CATransform3DMakeTranslation(0, (side - height) * cover.layer.anchorPoint.y, 0);
+            _fittedContents = CATransform3DConcat(_nativeContents, CATransform3DScale(fit, scale, scale, 1));
+            // A fixed shadow path would still outline the unscaled square.
+            if (cover.layer.shadowPath) {
+                _squareShadow = (__bridge id)cover.layer.shadowPath;
+                cover.layer.shadowPath = nil;
+            }
+        } else if (_squareShadow) {
+            if (!cover.layer.shadowPath) cover.layer.shadowPath = (__bridge CGPathRef)_squareShadow;
+            _squareShadow = nil;
+        }
+        if (!CATransform3DEqualToTransform(cover.layer.sublayerTransform, _fittedContents))
+            cover.layer.sublayerTransform = _fittedContents;
+    }
+    [CATransaction commit];
+}
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     // Bind before Cover Beside switches every label to unlimited lines, even if metadata is still loading.
@@ -841,6 +892,7 @@ static NSString *artistTitle(UIView *block) {
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
+    [self fitSquare:_square];
     UILabel *label = _descriptionLabel;
     if (_descriptionTarget.hidden) return;
     CGRect frame = label.frame;
@@ -888,6 +940,7 @@ static BOOL sg_creatorLine, sg_creatorPicture, sg_description;
 static BOOL showPlaylist(SGRPlaylistHeaderInfo *info, UIView *block, UIView *root, id model) {
     BOOL artistPage = isCollectionArtist(root);
     BOOL liked = !artistPage && [modelString(model, @"formatListType") isEqualToString:@"liked-songs"];
+    info.playlistCard = !artistPage && !liked;
     NSString *title = modelString(model, @"playlistName") ?: (artistPage ? artistTitle(block) : firstText(block, nil, 2));
     BOOL line = artistPage || sg_creatorLine;
     NSString *name = line && !liked ? creatorIn(block) : nil, *length = line ? lengthIn(block) : nil;
@@ -1322,7 +1375,7 @@ static void applyHeader(UIView *layout) {
         if (side > 0) badge = CGRectMake(CGRectGetMidX(layout.bounds) - side / 2, bottom - side, side, side);
     }
     SGRPlaceLikedArtwork(layout, layout, badge, SGRRadiusThumb);
-    applyHero(layout, cover, plane, block, reach, stretch, beside, info.playlistURI);
+    applyHero(layout, cover, plane, block, reach, stretch, beside, info);
     if (!cover && info.window && modelString(viewModelOf(headerVC), @"playlistName")) SGRPlaylistShowPage(layout);
 
     // The header sits over the page's list, which is what scrolls; it moves and collapses as the list does.
