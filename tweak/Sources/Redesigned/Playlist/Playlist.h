@@ -23,6 +23,7 @@
 // Read at launch, each on until switched off (PlaylistSettings.m). PlaylistHeader.x: a tap on the header's
 // picture opens the cover full screen (Kit/SGRCoverViewer.h).
 #define SGRKeyPlaylistCoverViewer @"spotifyglass.redesign.playlist.coverViewer"
+#define SGRKeyPlaylistMotion @"spotifyglass.redesign.playlist.motion"
 #define SGRKeyPlaylistCreatorLine @"spotifyglass.redesign.playlist.creatorLine"
 #define SGRKeyPlaylistCreatorPicture @"spotifyglass.redesign.playlist.creatorPicture"
 #define SGRKeyPlaylistDescription @"spotifyglass.redesign.playlist.description"
@@ -67,7 +68,7 @@ UIView *SGRPlaylistPageOf(UIView *view);
 // cover has to dissolve into for there to be no seam.
 UIColor *SGRPlaylistFieldColor(UIView *view);
 UIColor *SGRPlaylistResolvedColor(UIView *view);
-// NO until the field is attached. The same image again is a no-op.
+// NO until the field is attached. The same image again is a no-op; nil withdraws the current artwork.
 BOOL SGRPlaylistSetArtwork(UIView *view, UIImage *image);
 // The page `view` is on has no cover to wait for (Liked Songs): shown now rather than after the field's limit.
 void SGRPlaylistShowPage(UIView *view);

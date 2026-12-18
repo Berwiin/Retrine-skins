@@ -3413,6 +3413,8 @@
 "settings.playlist.hide_in_header.header" = "Скрыть в шапке плейлиста";
 "settings.playlist.hide_on_page.header" = "Скрыть на странице плейлиста";
 "settings.playlist.more_menu.header" = "Меню «Ещё»";
+"settings.playlist.motion" = "Анимированные обложки";
+"settings.playlist.motion.subtitle" = "Нажмите и удерживайте обложку плейлиста, чтобы выбрать видео или фото";
 "settings.playlist.open_cover_on_tap.title" = "Открывать обложку по нажатию";
 "settings.playlist.preview.a11y" = "Предпросмотр плейлиста";
 "settings.playlist.preview.mix" = "Микс";

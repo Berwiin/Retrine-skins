@@ -3413,6 +3413,8 @@
 "settings.playlist.hide_in_header.header" = "Hide in the playlist header";
 "settings.playlist.hide_on_page.header" = "Hide on a playlist's page";
 "settings.playlist.more_menu.header" = "More menu";
+"settings.playlist.motion" = "Animated covers";
+"settings.playlist.motion.subtitle" = "Touch and hold a playlist cover to choose a video or photo";
 "settings.playlist.open_cover_on_tap.title" = "Open cover on tap";
 "settings.playlist.preview.a11y" = "Preview of a playlist";
 "settings.playlist.preview.mix" = "Mix";

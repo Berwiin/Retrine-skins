@@ -3331,6 +3331,8 @@
 "settings.playlist.hide_in_header.header" = "Ẩn trong tiêu đề playlist";
 "settings.playlist.hide_on_page.header" = "Ẩn trên trang playlist";
 "settings.playlist.more_menu.header" = "Menu Thêm";
+"settings.playlist.motion" = "Ảnh bìa động";
+"settings.playlist.motion.subtitle" = "Nhấn giữ ảnh bìa danh sách phát để chọn video hoặc ảnh";
 "settings.playlist.open_cover_on_tap.title" = "Mở ảnh bìa khi chạm";
 "settings.playlist.preview.a11y" = "Xem trước playlist";
 "settings.playlist.preview.mix" = "Hòa âm";

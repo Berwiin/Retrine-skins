@@ -3409,6 +3409,8 @@
 "settings.playlist.hide_in_header.header" = "隐藏歌单页头中的内容";
 "settings.playlist.hide_on_page.header" = "隐藏歌单页面内容";
 "settings.playlist.more_menu.header" = "更多菜单";
+"settings.playlist.motion" = "动态封面";
+"settings.playlist.motion.subtitle" = "长按歌单封面以选择视频或照片";
 "settings.playlist.open_cover_on_tap.title" = "轻点打开封面";
 "settings.playlist.preview.a11y" = "歌单预览";
 "settings.playlist.preview.mix" = "混排";

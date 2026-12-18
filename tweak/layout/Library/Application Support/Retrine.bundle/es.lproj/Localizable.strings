@@ -3409,6 +3409,8 @@
 "settings.playlist.hide_in_header.header" = "Ocultar en el encabezado de la playlist";
 "settings.playlist.hide_on_page.header" = "Ocultar en la página de una playlist";
 "settings.playlist.more_menu.header" = "Menú Más";
+"settings.playlist.motion" = "Portadas animadas";
+"settings.playlist.motion.subtitle" = "Mantén pulsada la portada de una playlist para elegir un vídeo o una foto";
 "settings.playlist.open_cover_on_tap.title" = "Abrir portada al tocar";
 "settings.playlist.preview.a11y" = "Vista previa de una playlist";
 "settings.playlist.preview.mix" = "Mezcla";

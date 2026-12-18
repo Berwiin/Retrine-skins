@@ -82,6 +82,9 @@ UIViewController *SGRPlaylistSettingsPage(void) {
                 SGRPageFullCover(SGRKeyPlaylistFullCover)),
             SGSwitchRow(coverName, SGL(@"settings.playlist.full_screen_cover.subtitle", @"Tap the picture at the top of a playlist to zoom in or share it"),
                         SGRKeyPlaylistCoverViewer),
+            SGSwitchRow(SGL(@"settings.playlist.motion", @"Animated covers"),
+                        SGL(@"settings.playlist.motion.subtitle", @"Touch and hold a playlist cover to choose a video or photo"),
+                        SGRKeyPlaylistMotion),
         ]),
         SGSection(SGL(@"settings.playlist.header_details", @"Playlist details"), @[
             SGSwitchRow(SGL(@"settings.playlist.creator_line", @"Creator and length"), nil, SGRKeyPlaylistCreatorLine),

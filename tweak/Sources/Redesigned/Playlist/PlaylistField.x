@@ -37,7 +37,8 @@ UIColor *SGRPlaylistResolvedColor(UIView *view) {
 
 BOOL SGRPlaylistSetArtwork(UIView *view, UIImage *image) {
     SGRArtworkField *field = SGRPageFieldOn(view, &kFieldKey);
-    [field setArtwork:image identity:nil animated:YES];
+    if (image) [field setArtwork:image identity:nil animated:YES];
+    else [field clearArtwork];
     return field != nil;
 }
 

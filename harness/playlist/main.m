@@ -12,6 +12,7 @@
 #import "../album/detail-transition.h"
 #import "../album/beside-check.h"
 #import "../album/playing-ink-check.h"
+#import "motion-check.h"
 
 // A button's glass is first in its subviews; its glyph is first when it has never made one.
 static UIView *glassOf(UIView *button) {
@@ -67,8 +68,9 @@ static void watchPinnedHold(UIView *page, BOOL freeze) {
             done = YES;
             sg_holdChecked = YES;
             sg_holdPassed = !failed && veiled > 0;
+            NSString *success = [NSProcessInfo.processInfo.arguments containsObject:@"tablet-entry"] ? @"OK" : @"PASS";
             NSLog(@"[harness] %@ pinned hold: %lu frames, %lu under the veil, %lu with ⋯ on download's capsule; ⋯ %@",
-                  sg_holdPassed ? @"PASS" : @"FAIL", (unsigned long)frames, (unsigned long)veiled, (unsigned long)onCapsule,
+                  sg_holdPassed ? success : @"FAIL", (unsigned long)frames, (unsigned long)veiled, (unsigned long)onCapsule,
                   failed ? @"was drawn without glass" : @"never without glass");
             return;
         }
@@ -319,6 +321,7 @@ static void verifyMixActions(UIViewController *controller, BOOL independent, UIV
 // The page's view model, as the device showed it (2026-09-18): the header controller's defaultHeaderViewModel.
 // `other` on the launch line makes it someone else's playlist, `liked` Liked Songs.
 @interface MockViewModel : NSObject
+@property (nonatomic, copy) NSString *playlistURI;
 @property (nonatomic, copy) NSString *playlistName, *playlistDescription, *formatListType;
 @property (nonatomic) BOOL isOwnedBySelf;
 @end
@@ -346,7 +349,8 @@ static void verifyMixActions(UIViewController *controller, BOOL independent, UIV
         } else if ([args containsObject:@"other"]) {
             model.playlistName = @"Barre Beats";
             model.playlistDescription = @"All music for beat-driven barre classes. Some cool-downs too! I&#x27;m always adding to the list";
-            if ([args containsObject:@"cover-beside"])
+            if ([args containsObject:@"verify-detail"]) model.playlistURI = motionURI;
+            if ([args containsObject:@"cover-beside"] || model.playlistURI)
                 model.playlistDescription = @"All music for beat-driven barre classes, with gentle warm-ups and slow cool-downs. "
                     @"A collection of favourite songs for moving together, finding your rhythm and taking a little time for yourself.";
         } else {
@@ -1209,6 +1213,7 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
             if (![visible isEqual:want] || [creatorPictureState(page.view) hasPrefix:@"drawn"] != picture)
                 HARNESS_FAIL(@"Playlist metadata: visible %@, expected %@, picture %@", visible, want, creatorPictureState(page.view));
             fprintf(stderr, "PASS playlist metadata\n");
+            if ([args containsObject:@"check-gap-only"]) exit(0);
         }
     });
     box(creatorRow, UIView.class, CGRectMake(109.67, 0, columnWidth - 109.67, 34), nil);
@@ -1264,6 +1269,8 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
     UIView *topAccessory = box(headerLayout, UIView.class, CGRectMake(0, 16, W, 134), @"_topAccessoryViewContainer");
     UIView *toolbarHeader = box(topAccessory, _TtCO19LegacyUI_ECMCoreKit5Views10HeaderView.class, CGRectMake(0, 0, W, 134), nil);
     UIView *toolbarContent = box(toolbarHeader, UIView.class, CGRectMake(16, 98, W - 32, 36), @"Components.Header.UI.Toolbar.Content");
+    UIButton *find = detail ? (id)box(toolbarContent, UIButton.class, CGRectMake(0, 0, W - 96, 36),
+        @"Components.Header.UI.Toolbar.SearchField") : nil;
     UIView *sortContainer = box(toolbarContent, UIView.class, CGRectMake(W - 94, 0, 62, 36), @"Components.Header.UI.Toolbar.ButtonContainer");
     sortContainer.hidden = YES;
     UIButton *headerSort = (UIButton *)box(sortContainer, UIButton.class, CGRectMake(16, 0, 30, 36), @"Components.Header.UI.Toolbar.Button");
@@ -1273,6 +1280,7 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
 
     // the play button, in the header's foreground plane
     UIView *foreground = box(headerLayout, UIView.class, headerLayout.bounds, @"_foregroundViewContainer");
+    if (detail) foreground.userInteractionEnabled = NO;
     UIView *playHost = box(foreground, UIView.class, CGRectMake(W - 64, 457.33, 64, 48), nil);
     UIView *playButton = box(playHost, _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView.class, CGRectMake(0, 0, 48, 48), @"header-play-button");
     UIControl *condensed = (UIControl *)box(playButton, MockCondensedButton.class, playButton.bounds, nil);
@@ -1500,13 +1508,55 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
                     [layout layoutIfNeeded];
                     checkCornerPair(page.view);
                     [hero layoutIfNeeded];
-                    HARNESS_CHECK(!info.sgr_coverBeside && !cover.layer.hidden && !cover.layer.mask);
-                    HARNESS_CHECK(picture.hidden && hero.layer.mask && scrim.hidden);
+                    HARNESS_CHECK(!info.sgr_coverBeside && hero.layer.mask);
+                    if ([NSUserDefaults.standardUserDefaults boolForKey:SGRKeyPlaylistFullCover]) {
+                        // The landscape row is still beside the artwork at y=70. Supply the stacked
+                        // measurement before expecting the full-screen hero to take over the square.
+                        HARNESS_CHECK(!cover.layer.hidden && !cover.layer.mask);
+                        block.frame = CGRectMake(0, CGRectGetMaxY(cover.frame), width - 16, restBlock.size.height);
+                        [layout setNeedsLayout];
+                        [layout layoutIfNeeded];
+                        [hero layoutIfNeeded];
+                        HARNESS_CHECK(cover.layer.hidden && !picture.hidden && !scrim.hidden);
+                    } else {
+                        HARNESS_CHECK(!cover.layer.hidden && !cover.layer.mask && picture.hidden && scrim.hidden);
+                    }
                     SGSetEnabled(SGRKeyCoverBeside, YES);
                 }
             }
-            NSLog(@"[harness] PASS playlist landscape entry, portrait and rotation back to landscape; late Cover Beside description, multiline, overflow and More");
-            exit(0);
+            if (SGRPageFullCover(SGRKeyPlaylistFullCover)) {
+                NSLog(@"[harness] PASS playlist landscape entry, portrait and rotation back to landscape; late Cover Beside description, multiline, overflow and More");
+                exit(0);
+            }
+            SGRPlaylistHero *hero = (id)besideFind(header, @"SGRPlaylistHero");
+            CGRect besideBlock = block.frame;
+            void (^present)(BOOL) = ^(BOOL beside) {
+                SGSetEnabled(SGRKeyCoverBeside, beside);
+                block.frame = beside ? besideBlock : CGRectMake(0, CGRectGetMaxY(cover.frame), layout.bounds.size.width - 16, besideBlock.size.height);
+                [layout setNeedsLayout];
+                [layout layoutIfNeeded];
+                [hero layoutIfNeeded];
+            };
+            present(NO);
+            checkStaticCard(hero, cover, nil);
+            SGRPlaylistImportCover(motionURI, [[NSItemProvider alloc] initWithObject:greenCover()], ^(NSError *error) {
+                if (error) HARNESS_FAIL(@"tablet motion import: %@", error);
+                lateModel.playlistURI = motionURI;
+                present(NO);
+                checkAnimatedCard(hero, cover);
+                SGRHeaderClip *clip = [hero valueForKey:@"clip"];
+                present(YES);
+                CALayer *scrim = [hero valueForKey:@"scrim"], *shade = [hero valueForKey:@"titleShade"];
+                HARNESS_CHECK(cover.layer.hidden && !hero.layer.mask && scrim.hidden && shade.hidden);
+                HARNESS_CHECK(fabs(hero.bounds.size.width - hero.bounds.size.height) < 1 &&
+                    CGRectEqualToRect(clip.layer.frame, hero.bounds));
+                present(NO);
+                checkAnimatedCard(hero, cover);
+                HARNESS_CHECK(clip == [hero valueForKey:@"clip"] && SGRPlaylistRemoveCover(motionURI, NULL));
+                checkStaticCard(hero, cover, nil);
+                NSLog(@"[harness] PASS pre-assigned animated Card to Cover Beside to stacked to native reset");
+                exit(0);
+            });
         });
         return YES;
     }
@@ -1641,12 +1691,17 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
                     place(d);
                     HARNESS_CHECK(native.layer.mask && compact == info.compactTitle);
                 });
-                checkPhotoDissolve(veilFind(root, @"SGRPlaylistHero"));
-                [header removeFromSuperview];
-                [bar layoutIfNeeded];
-                HARNESS_CHECK(!compact.superview && !native.layer.mask && !native.accessibilityElementsHidden);
-                NSLog(@"[harness] PASS playlist detail %@: compact above header, native concealed until detach", rtl ? @"RTL" : @"LTR");
-                exit(0);
+                if (SGRPageFullCover(SGRKeyPlaylistFullCover)) checkPhotoDissolve(veilFind(root, @"SGRPlaylistHero"));
+                dispatch_block_t finish = ^{
+                    [header removeFromSuperview];
+                    [bar layoutIfNeeded];
+                    HARNESS_CHECK(!compact.superview && !native.layer.mask && !native.accessibilityElementsHidden);
+                    NSLog(@"[harness] PASS playlist detail %@: compact above header, native concealed until detach", rtl ? @"RTL" : @"LTR");
+                    exit(0);
+                };
+                if (rtl) finish();
+                place(0);
+                checkMotion(headerVC, wash, layout, cover, info, find, list, setState, finish);
             });
             return YES;
         }
@@ -1821,6 +1876,9 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
 // Before every %ctor, so the redesign's gate reads on.
 __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"verify-detail"] ||
+        [NSProcessInfo.processInfo.arguments containsObject:@"tablet-entry"])
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{SGRKeyHeroScrollVeil:@YES}];
 }
 
 int main(int argc, char *argv[]) {
