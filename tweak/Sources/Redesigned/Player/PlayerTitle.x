@@ -42,6 +42,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Headers/SPTPlayer.h"
 #import "Player.h"
+#import "PlayerTheme.h"
 
 static char kOriginalKey, kRoleKey, kWantsHiddenKey, kMarkKey, kSpacingKey, kMarginsKey, kTitleHoldKey, kAddKey;
 // Spotify's add button, whose slot in the title row PlayerMenu.m gives the ⋯, or leaves to the star.
@@ -264,6 +265,9 @@ static NSString *setterKey(Class class, SEL selector) {
 static IMP spotifys(UIView *view, SEL selector) {
     for (Class class = object_getClass(view); class; class = class_getSuperclass(class)) {
         NSValue *setter = sg_setters[setterKey(class, selector)];
+        // The theme can install UILabel hooks after this subclass cached the original setters.
+        if (setter && SGRThemeEnabled() && (selector == @selector(setTextColor:) || selector == @selector(setAttributedText:)))
+            return class_getMethodImplementation(class_getSuperclass(class), selector);
         if (setter) return (IMP)setter.pointerValue;
     }
     return class_getMethodImplementation(UILabel.class, selector);
@@ -441,6 +445,12 @@ static void refresh(void) {
 }
 
 void SGRShownTitleRestyle(void) {
+    if (SGRThemeStyle && sg_titleView.window) {
+        UIColor *primary = SGRThemeForPage(@"player").primary;
+        SGForEachView(sg_titleView, ^(UIView *view) {
+            if ([view isKindOfClass:UILabel.class]) SGRThemeStyle(view, primary, nil);
+        });
+    }
     for (UILabel *label in @[sg_titleLabel ?: (id)NSNull.null, sg_artistLabel ?: (id)NSNull.null]) {
         if ([label isKindOfClass:UILabel.class] && ![label.font isEqual:shownFont(isTitle(label), label.font)]) [label setFont:label.font];
     }
@@ -1043,7 +1053,7 @@ void SGRShownTitleWatch(UIView *unit) {
     if (!unit) return;
     sg_titleUnit = unit;
     sg_titleIsDJ = isDJUnit(unit);
-    sg_titleView = SGRFindByIdentifier(unit, @"now-playing-title-label", NULL);
+    sg_titleView = SGRFindByIdentifier(unit, SGRPlayerTitleID, NULL);
     sg_artistView = SGRFindByIdentifier(unit, @"now-playing-subtitle-label", NULL);
     for (UIView *v = sg_titleView; v && ![v isKindOfClass:UIWindow.class]; v = v.superview) {
         watchMarkVisibility(v, NO);

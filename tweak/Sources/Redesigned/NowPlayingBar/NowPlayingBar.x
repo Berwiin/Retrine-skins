@@ -611,7 +611,7 @@ static SGRBarNextButton *makeNextButton(void) {
     SGRBarNextButton *next = [SGRBarNextButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *glyph = [UIImageSymbolConfiguration configurationWithPointSize:kNextGlyphSize weight:UIImageSymbolWeightRegular];
     [next setImage:[UIImage systemImageNamed:@"forward.fill" withConfiguration:glyph] forState:UIControlStateNormal];
-    next.tintColor = SGRPrimary();
+    next.tintColor = SGRBarTextInk(NO);
     next.accessibilityIdentifier = kNextId;
     next.accessibilityLabel = SGL(@"settings.gestures.action.next", @"Next track");
     [next setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -764,7 +764,7 @@ static __weak SGRBarCapsuleButton *sg_shuffle, *sg_repeat;
 static SGRBarCapsuleButton *capsuleButton(NSString *symbol, NSString *title, NSString *identifier, void (^tap)(UIView *button)) {
     SGRBarCapsuleButton *button = [SGRBarCapsuleButton buttonWithType:UIButtonTypeSystem];
     button.symbol = symbol;
-    button.tintColor = SGRPrimary();
+    button.tintColor = SGRBarTextInk(NO);
     button.accessibilityIdentifier = identifier;
     button.accessibilityLabel = title;
     button.showsLargeContentViewer = YES;
@@ -913,10 +913,10 @@ static void showPlayerOptions(void) {
     SPTPlayerState *state = SGPlayerState();
     SPTPlayerOptions *options = state.options;
     BOOL shuffling = options.shufflingContext, track = options.repeatingTrack, context = options.repeatingContext;
-    UIColor *lit = SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
+    UIColor *lit = SGRThemeEnabled() ? SGRBarSelectedInk() : SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
     BOOL playable = state.track != nil;
     NSString *on = SGL(@"common.on", @"On"), *off = SGL(@"common.off", @"Off");
-    UIColor *shuffleTint = shuffling ? lit : SGRPrimary(), *repeatTint = track || context ? lit : SGRPrimary();
+    UIColor *shuffleTint = shuffling ? lit : SGRBarTextInk(NO), *repeatTint = track || context ? lit : SGRBarTextInk(NO);
     if (![shuffle.tintColor isEqual:shuffleTint]) shuffle.tintColor = shuffleTint;
     if (![repeat.tintColor isEqual:repeatTint]) repeat.tintColor = repeatTint;
     repeat.symbol = track ? kRepeatOneSymbol : kRepeatSymbol;
@@ -956,7 +956,7 @@ static void placeCapsuleButtons(UIView *bar, SGRBarButtons layout, BOOL capsule)
         for (UIView *button in buttons) [button removeFromSuperview];
         return;
     }
-    layout.play.tintColor = SGRPrimary();
+    layout.play.tintColor = SGRBarTextInk(NO);
     if (!buttons) {
         buttons = makeCapsuleButtons();
         objc_setAssociatedObject(bar, &kCapsuleKey, buttons, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1196,9 +1196,9 @@ static void ensureBarActivityObserver(void) {
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
     _title = [SGMarqueeLabel new];
-    _title.textColor = SGRPrimary();
+    _title.textColor = SGRBarTextInk(NO);
     _artists = [SGMarqueeLabel new];
-    _artists.textColor = SGRSecondary();
+    _artists.textColor = SGRBarTextInk(YES);
     [self addSubview:_title];
     [self addSubview:_artists];
     __weak SGRBarText *weakSelf = self;
@@ -1828,6 +1828,14 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
     if (!SGRedesignedUI()) return;
     %init;
     sg_swipe = [SGRBarSwipe new];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPageThemeDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+        for (SGRBarText *text in sg_barTexts.allObjects) {
+            text.title.textColor = SGRBarTextInk(NO);
+            text.artists.textColor = SGRBarTextInk(YES);
+        }
+        showPlayerOptions();
+        refreshMiniTint();
+    }];
     for (NSString *name in @[SGRKeyMiniTintMode, SGRPlayingColourDidChangeNotification,
                              UIAccessibilityReduceTransparencyStatusDidChangeNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue

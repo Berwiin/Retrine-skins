@@ -5,7 +5,9 @@
 #import "SGRHeroVeil.h"
 #import "SGRActionRow.h"
 #import "SGRRestyle.h"
+#import "SGRStretchHero.h"
 #import "SGRTokens.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 
 const CGFloat SGRHeaderInfoBottom = 14;
@@ -228,6 +230,29 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     }];
 }
 
+@interface SGRPlaylistHero : UIView
+@property (nonatomic, readonly) BOOL squareOnly;
+@end
+
+static UIView *fullBleedBehind(UIView *info) {
+    Class stretch = objc_lookUpClass("SGRStretchHero");
+    for (UIView *host = info.superview; host && host != info.window; host = host.superview) {
+        if ([host isKindOfClass:UIImageView.class] && ((UIImageView *)host).image) return host;
+        for (UIView *child in host.subviews) {
+            UIView *hero = child;
+            if ([child.accessibilityIdentifier isEqual:@"_backgroundViewContainer"]) {
+                hero = child.subviews.firstObject.subviews.firstObject;
+                if ([hero isKindOfClass:objc_lookUpClass("SGRPlaylistHero")])
+                    return ((SGRPlaylistHero *)hero).squareOnly ? nil : hero;
+            }
+            if ([child.subviews.firstObject isKindOfClass:objc_lookUpClass("SGRArtistHero")])
+                hero = child.subviews.firstObject;
+            if ([hero isKindOfClass:stretch]) return ((SGRStretchHero *)hero).dissolves ? hero : nil;
+        }
+    }
+    return nil;
+}
+
 @interface SGRHeaderInfo () <UIGestureRecognizerDelegate>
 @end
 
@@ -271,6 +296,7 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     __weak UIView *_clipPage;
     CGFloat _collapsed;
     BOOL _beside, _besideFonts;
+    BOOL _themed;
     // Laid out once at a size: until then every pass runs outside any animation (-layoutSubviews).
     BOOL _laidOut;
     __weak UIView *_besideMore, *_besideDownload;
@@ -282,11 +308,11 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _lines = [NSMutableDictionary dictionary];
-    _title = infoLabel(self, infoFont(SGRInfoTitle), SGRPrimary(), 2, NSTextAlignmentCenter);
+    _title = infoLabel(self, infoFont(SGRInfoTitle), UIColor.whiteColor, 2, NSTextAlignmentCenter);
     _title.accessibilityTraits = UIAccessibilityTraitHeader;
-    _creator = infoLabel(self, infoFont(SGRInfoCreator), SGRSecondary(), 1, NSTextAlignmentCenter);
-    _length = infoLabel(self, infoFont(SGRInfoLength), SGRSecondary(), 1, NSTextAlignmentCenter);
-    _about = infoLabel(self, infoFont(SGRInfoAbout), SGRSecondary(), 2, NSTextAlignmentNatural);
+    _creator = infoLabel(self, infoFont(SGRInfoCreator), SGRStockSecondary(), 1, NSTextAlignmentCenter);
+    _length = infoLabel(self, infoFont(SGRInfoLength), SGRStockSecondary(), 1, NSTextAlignmentCenter);
+    _about = infoLabel(self, infoFont(SGRInfoAbout), SGRStockSecondary(), 2, NSTextAlignmentNatural);
     _picture = [UIImageView new];
     _picture.contentMode = UIViewContentModeScaleAspectFill;
     _picture.clipsToBounds = YES;
@@ -316,6 +342,32 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     BOOL flat = SGFlag(SGRKeyFlatHeaderButtons, NO);
     [_shuffle setFlat:flat];
     [_trailing setFlat:flat];
+}
+
+- (void)sgr_refreshTheme {
+    if (!self.window) return;
+    SGRThemePalette *palette = SGRThemeForPage(@"detail");
+    if (palette) {
+        UIView *hero = _beside ? nil : fullBleedBehind(self);
+        CGRect cover = hero && !hero.hidden && hero.alpha > 0 ? [hero convertRect:hero.bounds toView:self] : CGRectNull;
+        for (UILabel *line in @[_title, _creator, _length, _about]) {
+            BOOL overArt = CGRectContainsPoint(cover, line.center);
+            UIColor *ink = line == _title ? (overArt ? UIColor.whiteColor : palette.primary)
+                                         : (overArt ? SGRStockSecondary() : palette.secondary);
+            SGRThemeStyle(line, ink, nil);
+        }
+    } else if (_themed) {
+        _title.textColor = UIColor.whiteColor;
+        _creator.textColor = _length.textColor = _about.textColor = SGRStockSecondary();
+    }
+    _themed = palette != nil;
+    UIColor *primary = palette.primary ?: SGRPrimary();
+    UIColor *accent = palette.accent ?: SGRAccent();
+    if (![_shuffle.glyphColor isEqual:primary] || ![_shuffle.onGlyphColor isEqual:accent]) {
+        _shuffle.glyphColor = primary;
+        _shuffle.onGlyphColor = accent;
+        if (_shuffle.source) [_shuffle feedFrom:_shuffle.source];
+    }
 }
 
 - (BOOL)sgr_coverBeside { return _beside; }
@@ -1058,6 +1110,7 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
+    if (SGRThemeEnabled() || _themed) [self sgr_refreshTheme];
     UIView *page = _compactTitle.superview;
     if (page && ![self isDescendantOfView:page]) SGRDetachCompactTitle(page, self);
     if (_titleOwnerMoved) _titleOwnerMoved();
@@ -1204,6 +1257,7 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
         _about.frame = CGRectMake(inset, y, text, ceil([self sgr_sizeOf:_about width:text].height));
     }
     if (_clipsUnderBar) [self clipUnderTopBar];
+    if (SGRThemeEnabled() || _themed) [self sgr_refreshTheme];
 }
 
 @end

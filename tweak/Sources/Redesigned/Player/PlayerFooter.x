@@ -37,6 +37,7 @@
 // id=QueueButtonNowPlaying 47x32 (an 18x18 SPTEncoreIconView id=Encore.IconView glyph, out/rep/ptree.txt:1228-1279).
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRPress.h"
 #import "Headers/SPTEncoreIconView.h"
 #import "Player.h"

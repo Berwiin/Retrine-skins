@@ -12,6 +12,9 @@
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Theme/SGRTheme.h"
+atomic_bool SGRThemeActive;
+SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
 #import "Redesigned/Kit/SGRFlow.h"
 #import "Redesigned/Kit/SGRFluid.h"
 #import "Shared/Player/NowPlayingExtras.h"

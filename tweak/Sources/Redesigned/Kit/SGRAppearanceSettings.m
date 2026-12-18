@@ -3,6 +3,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGLikedColorRow.inc"
 #import "SGRAccent.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "SGRField.h"
 #import "SGRGlass.h"
 #import "SGRMotionPolicy.h"
@@ -48,8 +49,7 @@ static void chooseColor(NSInteger rgb) {
 }
 
 // The redesign's rows of the Appearance page (App/Pages.m): the preset from a menu, then the color in effect,
-// which opens the sheet of recent colors and the picker; a color stored from there is Custom. AMOLED has no row:
-// the redesign is always black.
+// which opens the sheet of recent colors and the picker; a color stored from there is Custom.
 NSArray<SGModSection *> *SGRAppearanceSections(void) {
     NSArray *modes = @[SGL(@"settings.appearance.accent.mode.picked", @"Picked"),
                        SGL(@"settings.appearance.accent.mode.automatic", @"Automatic")];
@@ -149,6 +149,11 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
     [sections addObject:SGSection(SGL(@"settings.appearance.motion.header", @"Motion & haptics"), @[
         SGWithSymbol(SGSearchIdentified(motion, SGRKeyMotionMode), @"figure.walk.motion"),
         SGWithSymbol(SGSearchIdentified(haptics, SGRKeyHapticPolicy), @"hand.tap"),
+    ])];
+    NSString *theme = SGL(@"settings.theme.title", @"Theme");
+    [sections addObject:SGSection(theme, @[
+        SGWithSymbol(SGSearchIdentified(SGPageRow(SGL(@"settings.theme.choose", @"Choose or edit a theme"),
+            ^UIViewController *{ return SGRThemeSettingsPage(); }), SGRKeyTheme), @"circle.lefthalf.filled")
     ])];
     NSArray *styles = @[glassTitle, SGL(@"settings.appearance.header_buttons.flat", @"Flat")];
     SGModRow *buttons = SGMenuRow(SGL(@"settings.appearance.header_buttons.title", @"Header action buttons"), styles,

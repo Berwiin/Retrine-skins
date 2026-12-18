@@ -3739,6 +3739,29 @@
 "settings.tabbar.title" = "탭 막대";
 "settings.tabbar.use_spotify_tabs.title" = "Spotify 탭 사용";
 
+"settings.theme.artwork" = "커버 색상";
+"settings.theme.base" = "모든 페이지";
+"settings.theme.canvas" = "배경";
+"settings.theme.card" = "카드";
+"settings.theme.choose" = "테마 선택 및 편집";
+"settings.theme.confirm" = "이 테마를 삭제할까요?";
+"settings.theme.dark" = "기본 다크";
+"settings.theme.delete" = "테마 삭제";
+"settings.theme.detail" = "상세 페이지";
+"settings.theme.duplicate" = "테마 복제";
+"settings.theme.hint" = "미리보기에서 페이지를 선택하세요. 색상 항목을 옆으로 밀면 기본 색상을 따릅니다. 대비에 맞춰 색상이 자동으로 조정됩니다.";
+"settings.theme.inherit" = "기본값 사용";
+"settings.theme.light" = "라이트";
+"settings.theme.limit" = "새 테마를 만들려면 사용자 설정 테마를 하나 삭제하세요.";
+"settings.theme.name" = "테마 이름";
+"settings.theme.primary" = "기본 텍스트";
+"settings.theme.rename" = "테마 이름 변경";
+"settings.theme.reset_dark" = "기본 다크 테마로 돌아가기";
+"settings.theme.reset_page" = "페이지 색상 재설정";
+"settings.theme.reset_template" = "원본 테마 색상으로 복원";
+"settings.theme.secondary" = "보조 텍스트";
+"settings.theme.title" = "테마";
+
 "settings.translation.ai.claude.footer" = "번역, 발음, 맥락 설명을 요청하면 Claude Console에서 발급받은 본인의 키로 곡의 가사를 Anthropic에 보냅니다. 키는 이 iPhone에 보관됩니다.";
 "settings.translation.ai.claude.title" = "Claude";
 "settings.translation.ai.custom" = "내 AI 서비스";

@@ -17,6 +17,8 @@
 // closed, and where the switch's row sits is reported each time.
 #import <UIKit/UIKit.h>
 #import "Core/SGViewTree.h"
+#import "Redesigned/Theme/SGRTheme.h"
+SGRThemePalette *(*SGRThemeForView)(UIView *);
 #import "../harness-fail.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
 

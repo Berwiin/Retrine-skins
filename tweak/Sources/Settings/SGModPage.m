@@ -578,17 +578,13 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
     if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
     self.selectionStyle = UITableViewCellSelectionStyleNone;
     _title = [UILabel new];
-    _title.textColor = UIColor.whiteColor;
     _title.isAccessibilityElement = NO;
     _subtitle = [UILabel new];
-    _subtitle.textColor = SGGrey();
     _subtitle.isAccessibilityElement = NO;
     _value = [UILabel new];
-    _value.textColor = SGGrey();
     _value.textAlignment = NSTextAlignmentRight;
     _value.isAccessibilityElement = NO;
     _slider = [SGModSlider new];
-    _slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.16];
     [_slider addTarget:self action:@selector(moved) forControlEvents:UIControlEventValueChanged];
     [_slider addTarget:self action:@selector(released) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     for (UIView *view in @[_title, _subtitle, _value, _slider]) [self.contentView addSubview:view];
@@ -597,6 +593,9 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
 
 - (void)showRow:(SGModRow *)row {
     _row = row;
+    _title.textColor = SGPagePrimary();
+    _subtitle.textColor = _value.textColor = SGGrey();
+    _slider.maximumTrackTintColor = SGPageTrack();
     _slider.enabled = YES;   // a row waiting on a switch turns it off again (showWaiting)
     _slider.userInteractionEnabled = YES;
     NSInteger count = row.step > 0 ? (NSInteger)lround((row.maximum - row.minimum) / row.step) : 0;

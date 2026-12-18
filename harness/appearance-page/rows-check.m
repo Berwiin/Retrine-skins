@@ -6,6 +6,9 @@
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRMotionPolicy.h"
+#import "Redesigned/Theme/SGRTheme.h"
+SGRThemePalette *(*SGRThemeForView)(UIView *);
+UIViewController *SGRThemeSettingsPage(void) { return nil; }
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "../harness-fail.h"
@@ -193,7 +196,7 @@ int main(void) {
         expect([SGAccentRecentAdding(@[], 0x37F200, 0x1ED760) isEqual:@[@0x37F200]], @"native history owns its colors");
         values = [@{SGRKeyAccent: @0x123456} mutableCopy];
         NSArray *nativeSections = SGNativeAppearanceSections(), *redesignSections = SGRAppearanceSections();
-        expect([[redesignSections valueForKey:@"title"] isEqual:@[@"Accent", @"Glass", @"Menus", @"Motion & haptics", @"Pages & badges"]], @"redesigned look groups");
+        expect([[redesignSections valueForKey:@"title"] isEqual:@[@"Accent", @"Glass", @"Menus", @"Motion & haptics", @"Theme", @"Pages & badges"]], @"redesigned look groups");
         SGModRow *timing = named([redesignSections[3] rows], @"Motion");
         SGModRow *feedback = named([redesignSections[3] rows], @"Haptic feedback");
         expect([timing.searchIdentifier isEqual:SGRKeyMotionMode] && [feedback.searchIdentifier isEqual:SGRKeyHapticPolicy],

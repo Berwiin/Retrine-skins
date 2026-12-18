@@ -30,6 +30,8 @@
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Theme/SGRTheme.h"
+SGRThemePalette *(*SGRThemeForView)(UIView *);
 #import "../harness-fail.h"
 
 void SGHarnessHold(UIWindow *window, CGPoint point, NSTimeInterval seconds);

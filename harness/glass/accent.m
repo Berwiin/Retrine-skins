@@ -2,6 +2,8 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Theme/SGRTheme.h"
+SGRThemePalette *(*SGRThemeForView)(UIView *);
 
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGRedesignAvailable(void) { return ![NSUserDefaults.standardUserDefaults boolForKey:@"legacy"]; }

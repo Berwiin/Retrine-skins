@@ -314,10 +314,6 @@ static NSString *SGWGFormatStateLine(NSDictionary *status, SGWGFailureReason pre
     self.kindControl = [[UISegmentedControl alloc] initWithItems:@[@"WireGuard", @"HTTP", @"HTTPS", @"SOCKS5"]];
     [self.kindControl addTarget:self action:@selector(kindChanged) forControlEvents:UIControlEventValueChanged];
     // The same segmented control Retrine's Flags page draws: the accent behind the chosen segment, 11pt text.
-    self.kindControl.selectedSegmentTintColor = SGGreen();
-    UIFont *segmentFont = SGCappedFont(SGSubtitleFont(), 15);
-    [self.kindControl setTitleTextAttributes:@{NSForegroundColorAttributeName: UIColor.whiteColor, NSFontAttributeName: segmentFont} forState:UIControlStateNormal];
-    [self.kindControl setTitleTextAttributes:@{NSForegroundColorAttributeName: SGOnAccent(), NSFontAttributeName: segmentFont} forState:UIControlStateSelected];
     NSDictionary *server = SGWGSettingExternalProxy();
     self.hostField = [self field:@"proxy.example.com" text:server[@"host"]];
     self.portField = [self field:@"8080" text:server[@"port"]];
@@ -341,9 +337,6 @@ static NSString *SGWGFormatStateLine(NSDictionary *status, SGWGFailureReason pre
     UITextField *field = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 200, 34)];
     UIFont *font = SGCappedFont(SGTitleFont(), 22);
     field.font = font;
-    field.textColor = UIColor.whiteColor;
-    field.tintColor = SGGreen();
-    field.keyboardAppearance = UIKeyboardAppearanceDark;
     field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:placeholder ?: @"" attributes:@{NSForegroundColorAttributeName: SGGrey(), NSFontAttributeName: font}];
     field.accessibilityLabel = placeholder;
     field.text = text;
@@ -521,6 +514,10 @@ static NSArray<NSString *> *Kinds(void) { return @[SGWGKindWireGuard, SGWGKindHT
             cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
             cell.backgroundColor = SGCardBackground();
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            self.kindControl.selectedSegmentTintColor = SGGreen();
+            UIFont *segmentFont = SGCappedFont(SGSubtitleFont(), 15);
+            [self.kindControl setTitleTextAttributes:@{NSForegroundColorAttributeName: SGPagePrimary(), NSFontAttributeName: segmentFont} forState:UIControlStateNormal];
+            [self.kindControl setTitleTextAttributes:@{NSForegroundColorAttributeName: SGOnAccent(), NSFontAttributeName: segmentFont} forState:UIControlStateSelected];
             [self.kindControl removeFromSuperview];
             self.kindControl.translatesAutoresizingMaskIntoConstraints = NO;
             [cell.contentView addSubview:self.kindControl];
@@ -544,6 +541,11 @@ static NSArray<NSString *> *Kinds(void) { return @[SGWGKindWireGuard, SGWGKindHT
             NSArray *fields = @[self.hostField, self.portField, self.userField, self.passField];
             cell = [self cellTitled:labels[row] subtitle:nil color:nil];
             UITextField *field = fields[row];
+            field.textColor = SGPagePrimary();
+            field.tintColor = SGGreen();
+            field.keyboardAppearance = SGPageKeyboard();
+            field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:field.placeholder ?: @""
+                attributes:@{NSForegroundColorAttributeName: SGGrey(), NSFontAttributeName: field.font}];
             field.frame = CGRectMake(0, 0, MIN(220, self.view.bounds.size.width - 150), 34);
             field.accessibilityLabel = labels[row];
             cell.accessoryView = field;

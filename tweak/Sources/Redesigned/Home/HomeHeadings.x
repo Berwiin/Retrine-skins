@@ -21,6 +21,7 @@
 // of the button's stack, 0 wide while it is not offered.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Home.h"
 
 static char kTitleKey, kShowAllKey, kHeldKey, kTriesKey, kAskedKey, kChevronKey, kTapKey, kInfoKey, kSubtitleKey;
@@ -38,7 +39,7 @@ static UIImageView *chevronIn(UIView *heading, UIFont *font) {
         chevron.translatesAutoresizingMaskIntoConstraints = NO;
         chevron.userInteractionEnabled = NO;
         chevron.isAccessibilityElement = NO;
-        chevron.tintColor = SGRSecondary();
+        chevron.tintColor = SGRStockSecondary();
         chevron.contentMode = UIViewContentModeCenter;
         [chevron setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         objc_setAssociatedObject(heading, &kChevronKey, chevron, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -124,6 +125,7 @@ static UILabel *headingLine(UIView *button, const void *key, UILabel *source, UI
     UILabel *line = objc_getAssociatedObject(button, key);
     if (!line) {
         line = [UILabel new];
+        line.textColor = color;
         line.userInteractionEnabled = NO;
         line.accessibilityElementsHidden = YES;
         line.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -135,7 +137,7 @@ static UILabel *headingLine(UIView *button, const void *key, UILabel *source, UI
     line.hidden = NO;
     if (![line.font isEqual:font]) line.font = font;
     if (![line.text isEqualToString:source.text]) line.text = source.text;
-    if (![line.textColor isEqual:color]) line.textColor = color;
+    if (!SGRThemeStyle && ![line.textColor isEqual:color]) line.textColor = color;
     if (source.alpha != 0) source.alpha = 0;
     return line;
 }
@@ -289,7 +291,7 @@ static void restyle(UIView *button) {
     BOOL before = beside ? (CGRectGetMidX(sub) < CGRectGetMidX(main)) != rtl : CGRectGetMidY(sub) < CGRectGetMidY(main);
     UIFont *font = headingFont(heading, subtitle, beside);
     mine = headingLine(button, &kTitleKey, theirs, font, theirs.textColor);
-    if (subtitle) secondary = headingLine(button, &kSubtitleKey, subtitle, subtitle.font, SGRSecondary());
+    if (subtitle) secondary = headingLine(button, &kSubtitleKey, subtitle, subtitle.font, SGRStockSecondary());
 
     // Whether "Show all" is offered is read off the hidden flags, not off its width: it has none to go by until
     // the layout resolves. Offered, it goes and a chevron after the title stands for it, the whole heading opening
@@ -297,6 +299,12 @@ static void restyle(UIView *button) {
     UIView *showAll = SGRFindByIdentifier(heading, @"Components.UI.NavigationButtonHome", &kShowAllKey);
     BOOL offered = showAll && SGShownUnder(showAll, heading);
     UIImageView *chevron = chevronIn(heading, font);
+    if (SGRThemeStyle && button.window) {
+        SGRThemePalette *palette = SGRThemeForPage(@"home");
+        SGRThemeStyle(mine, palette.primary, nil);
+        if (subtitle) SGRThemeStyle(secondary, palette.secondary, nil);
+        SGRThemeStyle(chevron, palette.secondary, nil);
+    }
     chevron.hidden = !offered;
     if (offered) SGRSuppress(showAll);
     headingTap(heading).enabled = offered;

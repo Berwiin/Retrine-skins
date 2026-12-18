@@ -3,6 +3,8 @@
 #import "Core/SGLocalize.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Theme/SGRTheme.h"
+#import "Redesigned/Kit/SGRTokens.h"
 #import <objc/runtime.h>
 
 #define SGRKeyTabTint @"spotifyglass.redesign.navbar.tintRGB"
@@ -92,15 +94,33 @@ static inline void SGRCopyBarFilm(UIView *pane, UIView *copy) {
 }
 
 static inline UIColor *SGRBarFilmColor(UIColor *color) {
+    BOOL themed = SGRThemeEnabled();
+    if (!color && themed) color = SGRThemeForPage(nil).glass;
     if (!color) return nil;
-    if (!UIAccessibilityIsReduceTransparencyEnabled()) return [color colorWithAlphaComponent:0.22];
+    BOOL solid = UIAccessibilityIsReduceTransparencyEnabled();
+    if (!solid && !themed) return [color colorWithAlphaComponent:0.22];
     CGFloat r, g, b;
     [color getRed:&r green:&g blue:&b alpha:NULL];
     const CGFloat shade = 0.32;
-    return [UIColor colorWithRed:r*shade green:g*shade blue:b*shade alpha:1];
+    return [UIColor colorWithRed:r*shade green:g*shade blue:b*shade alpha:solid ? 1 : SGRThemeGlassOpacity];
+}
+
+// Both platters stay dark. Even over white the film tops out at sRGB .3472;
+// .86 or brighter keeps selected glyphs above 4.5:1, regardless of the accent.
+static inline UIColor *SGRBarSelectedInk(void) {
+    if (!SGRThemeEnabled()) return SGRAccent();
+    CGFloat r, g, b;
+    [SGRAccent() getRed:&r green:&g blue:&b alpha:NULL];
+    const CGFloat floor = 0.86;
+    return [UIColor colorWithRed:floor+(1-floor)*r green:floor+(1-floor)*g blue:floor+(1-floor)*b alpha:1];
+}
+
+static inline UIColor *SGRBarTextInk(BOOL secondary) {
+    if (!SGRThemeEnabled()) return secondary ? SGRSecondary() : SGRPrimary();
+    return secondary ? [UIColor colorWithWhite:0.90 alpha:1] : UIColor.whiteColor;
 }
 
 static inline void SGRTintTabPane(UIView *pane, BOOL platter) {
     NSInteger rgb = SGInt(SGRKeyTabTint, -1);
-    SGRPlaceBarFilm(pane, rgb < 0 ? nil : SGRBarFilmColor(SGColorRGB(rgb)), pane.bounds.size.height / 2, platter);
+    SGRPlaceBarFilm(pane, SGRBarFilmColor(rgb < 0 ? nil : SGColorRGB(rgb)), pane.bounds.size.height / 2, platter);
 }

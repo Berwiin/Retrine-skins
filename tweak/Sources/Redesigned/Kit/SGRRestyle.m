@@ -7,6 +7,7 @@
 #import "SGRBackdropInk.h"
 #import "SGRRefinements.h"
 #import "SGRTokens.h"
+#import "Redesigned/Theme/SGRTheme.h"
 
 #import "SGRHeldAlpha.h"
 
@@ -250,18 +251,40 @@ NSString *SGRFirstLabelText(UIView *root) {
     return found;
 }
 
+enum { kLargeTitleSlots = 8 };
+static __weak UILabel *largeTitles[kLargeTitleSlots];
+
+void SGRRefreshLargeTitles(void) {
+    for (NSUInteger i = 0; i < kLargeTitleSlots; ++i) {
+        UILabel *title = largeTitles[i];
+        if (!title) continue;
+        title.textColor = SGRThemeForView ? SGRThemeForView(title.superview).primary : UIColor.whiteColor;
+    }
+}
+
 UILabel *SGRLargeTitleIn(UIView *host, const void *key) {
     UILabel *title = objc_getAssociatedObject(host, key);
     if (!title) {
         title = [UILabel new];
-        title.textColor = SGRPrimary();
+        title.textColor = UIColor.whiteColor;
+        title.accessibilityIdentifier = SGRLargeTitleIdentifier;
         title.accessibilityTraits = UIAccessibilityTraitHeader;
         title.adjustsFontSizeToFitWidth = YES;
         title.minimumScaleFactor = 0.6;
         title.userInteractionEnabled = NO;
         objc_setAssociatedObject(host, key, title, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        for (NSUInteger i = 0; i < kLargeTitleSlots; ++i) {
+            if (largeTitles[i]) continue;
+            largeTitles[i] = title;
+            break;
+        }
     }
     if (title.superview != host) [host addSubview:title];
+    if (SGRThemeStyle) {
+        UIColor *ink = SGRThemeForView(host).primary;
+        if (title.window) SGRThemeStyle(title, ink, nil);
+        else title.textColor = ink;
+    }
     return title;
 }
 
@@ -379,6 +402,7 @@ static UIFont *timeFont(void) {
 }
 
 static UIColor *timeInk(UILabel *label) {
+    if (SGRThemeEnabled()) return SGRThemeForPage(@"player").secondary;
     if (UIAccessibilityDarkerSystemColorsEnabled()) return [UIColor colorWithWhite:1 alpha:kTimeInkContrastAlpha];
     return SGRInkFor(label, kTimeInkAlpha, kTimeInkLightAlpha, NULL);
 }
@@ -909,7 +933,7 @@ static void deliverInk(UIView *view) {
     if (block) block();
 }
 
-static void notifyInk(void) {
+void SGRRefreshBackdropInk(void) {
     for (UIView *view in sg_inkObservers.allObjects) deliverInk(view);
     [NSNotificationCenter.defaultCenter postNotificationName:SGRBackdropInkDidChangeNotification object:nil];
 }
@@ -1009,7 +1033,7 @@ static InkRead publishInk(const uint8_t *pixels) {
     memcpy(sg_inkRowsRGB, rowsRGB, sizeof rowsRGB);
     memcpy(sg_inkCellsRGB, cellsRGB, sizeof cellsRGB);
     sg_inkHave = YES;
-    notifyInk();
+    SGRRefreshBackdropInk();
     return InkComplete;
 }
 
@@ -1182,6 +1206,10 @@ BOOL SGRInkIsolated(UIView *view) {
 static void noteInkView(UIView *view);
 
 UIColor *SGRInkFor(UIView *view, CGFloat alpha, CGFloat lightAlpha, BOOL *plusL) {
+    if (SGRThemeEnabled()) {
+        if (plusL) *plusL = NO;
+        return SGRThemeForPage(@"player").secondary;
+    }
     // The Music app adds a fixed amount of white to whatever is behind, so over a light backdrop its text goes to white.
     // In Spotify's player plusL does not reach the backdrop, although the ink tree log on 9.2.0 shows no mask, filter or
     // rasterizing between the ink and the field: over a light cover the ink came out as plain white of that alpha (the
@@ -1212,6 +1240,7 @@ CGFloat SGRInkPlainAlpha(UIView *view, CGFloat floorAlpha, CGFloat add) {
 }
 
 UIColor *SGRInkPlainColor(UIView *view, CGFloat floorAlpha, CGFloat add) {
+    if (SGRThemeEnabled()) return SGRThemeForPage(@"player").primary;
     noteInkView(view);
     CGFloat rgb[3];
     if (UIAccessibilityDarkerSystemColorsEnabled() || !SGRBackdropColorBehind(view, rgb)) return [UIColor colorWithWhite:1 alpha:floorAlpha];

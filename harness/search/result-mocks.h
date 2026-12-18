@@ -7,6 +7,9 @@
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Theme/SGRTheme.h"
+SGRThemePalette *(*SGRThemeForView)(UIView *);
+void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGEnabled(NSString *key) { return YES; }

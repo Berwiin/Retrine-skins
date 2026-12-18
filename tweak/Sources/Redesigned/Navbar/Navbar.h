@@ -7,6 +7,7 @@
 #import "Shared/Haptics/Haptics.h"
 
 #define SGRKeyNavbar @"spotifyglass.redesign.navbar"
+void SGRRefreshSearchField(void);
 // Icons only on the glass bar. On unless set; applies as soon as the bar lays out again.
 #define SGRKeyNavbarHideLabels @"spotifyglass.redesign.navbar.hideLabels"
 // The redesign's black fade under the glass bar and the now playing bar (TabBar.x's SGRBarFade). On unless switched

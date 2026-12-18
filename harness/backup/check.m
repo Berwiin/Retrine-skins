@@ -452,7 +452,10 @@ static void checkSongBackups(NSUserDefaults *store, NSString *suite) {
     [store removePersistentDomainForName:suite];
 }
 
+#import "theme-check.inc"
+
 static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
+    checkThemeBackup(store, suite);
     NSDictionary *tints = @{SGRKeyTabTint:@0, SGRKeyMiniTint:@0xFFFFFF, SGRKeyMiniTintMode:@2};
     NSData *json = [NSJSONSerialization dataWithJSONObject:exportSettings(tints) options:0 error:nil];
     importSettings([NSJSONSerialization JSONObjectWithData:json options:0 error:nil], store, @{});

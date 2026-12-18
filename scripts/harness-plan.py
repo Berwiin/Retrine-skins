@@ -99,6 +99,8 @@ HARNESSES = [
      "run": "sh harness/album/build.sh && sh harness/album/faces-more-check.sh"},
     {"name": "Appearance accent", "dir": "appearance-accent", "theos": True,
      "run": "bash harness/appearance-accent/check.sh"},
+    {"name": "Redesigned themes", "dir": "theme", "theos": True,
+     "run": "bash harness/theme/check.sh"},
     {"name": "Appearance rows", "dir": "appearance-page",
      "run": "bash harness/appearance-page/rows-check.sh"},
     {"name": "Motion and haptics", "dir": "motion-policy",

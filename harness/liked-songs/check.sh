@@ -23,12 +23,13 @@ sed '/^%hook/,$d' "$SRC/Shared/LikedSongs/LikedSelection.x" > "$OUT/LikedSelecti
 "${CC[@]}" -c "$SRC/Core/SGViewTree.m" -o "$OUT/SGViewTree.o"
 "${CC[@]}" -c "$SRC/Shared/AdBlock/Protobuf.m" -o "$OUT/Protobuf.o"
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/LikedSearch.m" -o "$OUT/LikedSearch.o"
+"${CC[@]}" -c "$SRC/Redesigned/Theme/SGRThemeStore.m" -o "$OUT/SGRThemeStore.o"
 "${CC[@]}" -I"$OUT" -c "$HERE/check.m" -o "$OUT/check.o"
 xcrun swiftc -target "$TARGET" -sdk "$SDK" -Fsystem "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -warnings-as-errors -parse-as-library "$SRC/Shared/AlbumQueue/AlbumPage.swift" \
     "$SRC/Shared/LikedSongs/LikedTracks.swift" "$HERE/Fixture.swift" \
     "$OUT/ArtistList.o" "$OUT/ArtistControls.o" "$OUT/LikedMarks.o" "$OUT/SGPageStyle.o" "$OUT/SGRAccentContext.o" \
-    "$OUT/LikedSearch.o" "$OUT/Protobuf.o" "$OUT/SGViewTree.o" \
+    "$OUT/LikedSearch.o" "$OUT/Protobuf.o" "$OUT/SGViewTree.o" "$OUT/SGRThemeStore.o" \
     "$OUT/check.o" -Xlinker -dead_strip -framework UIKit -framework QuartzCore \
     -framework CoreGraphics -o "$APP/Contents/MacOS/LikedSongs"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

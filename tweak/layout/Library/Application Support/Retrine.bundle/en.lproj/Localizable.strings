@@ -3913,6 +3913,29 @@
 "settings.tabbar.title" = "Tab bar";
 "settings.tabbar.use_spotify_tabs.title" = "Use Spotify's tabs";
 
+"settings.theme.artwork" = "Artwork tint";
+"settings.theme.base" = "All pages";
+"settings.theme.canvas" = "Background";
+"settings.theme.card" = "Card";
+"settings.theme.choose" = "Choose or edit a theme";
+"settings.theme.confirm" = "Delete this theme?";
+"settings.theme.dark" = "Default dark";
+"settings.theme.delete" = "Delete theme";
+"settings.theme.detail" = "Detail pages";
+"settings.theme.duplicate" = "Duplicate theme";
+"settings.theme.hint" = "Choose a page in the preview. Swipe a color to inherit it. Colors adjust for contrast.";
+"settings.theme.inherit" = "Inherit";
+"settings.theme.light" = "Light";
+"settings.theme.limit" = "Delete a custom theme before creating another.";
+"settings.theme.name" = "Theme name";
+"settings.theme.primary" = "Primary text";
+"settings.theme.rename" = "Rename theme";
+"settings.theme.reset_dark" = "Return to default dark";
+"settings.theme.reset_page" = "Reset page colors";
+"settings.theme.reset_template" = "Restore original theme colors";
+"settings.theme.secondary" = "Secondary text";
+"settings.theme.title" = "Theme";
+
 "settings.translation.ai.claude.footer" = "Translations, pronunciations and notes send the song's lyrics to Anthropic, on your own key from the Claude Console. The key stays on this iPhone.";
 "settings.translation.ai.claude.title" = "Claude";
 "settings.translation.ai.custom" = "your AI service";

@@ -29,6 +29,7 @@
 #define SGRKeyHomeLook @"spotifyglass.redesign.home.look"
 #define SGRKeyHomePlayingColour @"spotifyglass.redesign.home.playingColor"
 BOOL SGRHomeLook(void);
+void SGRInstallHomeThemeAppearance(void);
 // HomeHeader publishes the enclosing Home as object and its active Following list (if any) in userInfo.
 #define SGRHomeFilterResolved @"SGRHomeFilterResolved"
 #define SGRHomeFollowingListKey @"followingList"
@@ -107,6 +108,7 @@ void SGRHomeTintForCover(UIImage *image, BOOL strong, void (^completion)(UIColor
 
 // Styles a shelf card drawn large by Top picks; NO for one at Spotify's own size.
 BOOL SGRHomeStyleLargeCard(UIView *card);
+void SGRHomeResetLargeCard(UIView *card);
 
 // Whether `view` is in the shelf Top picks draws large (HomeTopPicks.x), whose heading goes unless Show Top picks
 // heading is on (HomeHeadings.x).

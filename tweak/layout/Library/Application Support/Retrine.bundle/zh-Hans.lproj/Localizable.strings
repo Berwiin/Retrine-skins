@@ -3906,6 +3906,29 @@
 "settings.tabbar.title" = "标签栏";
 "settings.tabbar.use_spotify_tabs.title" = "使用 Spotify 的标签页";
 
+"settings.theme.artwork" = "封面取色";
+"settings.theme.base" = "所有页面";
+"settings.theme.canvas" = "背景";
+"settings.theme.card" = "卡片";
+"settings.theme.choose" = "选择或编辑主题";
+"settings.theme.confirm" = "要删除此主题吗？";
+"settings.theme.dark" = "默认深色";
+"settings.theme.delete" = "删除主题";
+"settings.theme.detail" = "详情页";
+"settings.theme.duplicate" = "复制主题";
+"settings.theme.hint" = "在预览中选择页面。侧滑颜色项可恢复继承的颜色。系统会自动调整颜色以确保对比度。";
+"settings.theme.inherit" = "继承";
+"settings.theme.light" = "浅色";
+"settings.theme.limit" = "请先删除一个自定义主题，再创建新主题。";
+"settings.theme.name" = "主题名称";
+"settings.theme.primary" = "主要文字";
+"settings.theme.rename" = "重命名主题";
+"settings.theme.reset_dark" = "恢复默认深色主题";
+"settings.theme.reset_page" = "重置页面颜色";
+"settings.theme.reset_template" = "恢复主题原始颜色";
+"settings.theme.secondary" = "次要文字";
+"settings.theme.title" = "主题";
+
 "settings.translation.ai.claude.footer" = "翻译、发音和注释会使用你在 Claude 控制台获取的密钥，将歌曲歌词发送给 Anthropic。密钥仅保留在这台 iPhone 上。";
 "settings.translation.ai.claude.title" = "Claude";
 "settings.translation.ai.custom" = "你的 AI 服务";

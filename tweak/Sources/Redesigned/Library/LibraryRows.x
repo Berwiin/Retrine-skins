@@ -16,6 +16,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
 #import "SGRLikedArtwork.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 
 // What a row leaves between its artwork and its text (03.txt:36 and :39: the artwork ends at 64, the text
@@ -131,6 +132,46 @@ static void restoreDetail(UIView *view, SGRLibraryDetail *detail) {
     }
 }
 
+static void themeRowLabel(UIView *item, UILabel *label, UIColor *ink, UIColor *content) {
+    if (!label) return;
+    SGRThemeStyle(label, ink, nil);
+    for (UIView *v = label.superview; v && v != item; v = v.superview) {
+        if (v.layer.backgroundColor && CGColorGetAlpha(v.layer.backgroundColor) == 1)
+            SGRThemeStyle(v, nil, content);
+    }
+}
+
+static void themeRow(UIView *cell, UIView *item, UILabel *title, UILabel *metadata, BOOL pinned) {
+    if (!SGRThemeStyle || !item.window) return;
+    SGRThemePalette *palette = SGRThemeForPage(@"library");
+    SGRThemeStyle(item, nil, palette.canvas);
+    for (UIView *v = item.superview; v && v != cell.superview; v = v.superview) {
+        if (v.layer.backgroundColor && CGColorGetAlpha(v.layer.backgroundColor) == 1)
+            SGRThemeStyle(v, nil, palette.canvas);
+    }
+    // Only wrappers above the inset pin plate must be transparent.
+    UIColor *content = pinned ? UIColor.clearColor : palette.canvas;
+    themeRowLabel(item, title, palette.primary, content);
+    themeRowLabel(item, metadata, palette.secondary, content);
+    for (UIView *v in item.subviews) {
+        if ([v isMemberOfClass:UIView.class] && CGRectEqualToRect(v.frame, item.bounds) &&
+            v.layer.backgroundColor && CGColorGetAlpha(v.layer.backgroundColor) == 1)
+            SGRThemeStyle(v, nil, content);
+    }
+}
+
+static void themeAction(UIView *cell, UIView *item, UIView *art) {
+    if (!SGRThemeStyle || !item.window) return;
+    __block BOOL first = YES;
+    SGRThemePalette *palette = SGRThemeForPage(@"library");
+    themeRow(cell, item, nil, nil, NO);
+    SGForEachView(item, ^(UIView *view) {
+        if (![view isKindOfClass:UILabel.class] || [view isDescendantOfView:art]) return;
+        themeRowLabel(item, (UILabel *)view, first ? palette.primary : palette.secondary, palette.canvas);
+        first = NO;
+    });
+}
+
 // The status stack carries the second Encore line, even when all its icons are hidden.
 static UIView *styleDetails(UIView *cell, UIView *item) {
     NSMapTable<UIView *, SGRLibraryDetail *> *saved = objc_getAssociatedObject(cell, &kDetailsKey);
@@ -161,6 +202,7 @@ static UIView *styleDetails(UIView *cell, UIView *item) {
     }
     if (!details.count) {
         if (saved) objc_setAssociatedObject(cell, &kDetailsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (SGRThemeEnabled()) themeRow(cell, item, title, metadata, NO);
         return pinIcon;
     }
     if (!saved) {
@@ -177,9 +219,9 @@ static UIView *styleDetails(UIView *cell, UIView *item) {
             if (![metadata.font isEqual:detail.appliedFont]) detail.font = metadata.font;
             if (![metadata.textColor isEqual:detail.appliedColor]) detail.color = metadata.textColor;
             detail.appliedFont = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraExtraExtraLarge);
-            detail.appliedColor = SGRSecondary();
+            detail.appliedColor = SGRThemeEnabled() ? SGRThemeForPage(@"library").secondary : SGRSecondary();
             if (![metadata.font isEqual:detail.appliedFont]) metadata.font = detail.appliedFont;
-            if (![metadata.textColor isEqual:detail.appliedColor]) metadata.textColor = detail.appliedColor;
+            if (!SGRThemeEnabled() && ![metadata.textColor isEqual:detail.appliedColor]) metadata.textColor = detail.appliedColor;
         } else {
             if (![view.tintColor isEqual:detail.appliedColor]) detail.color = view.tintColor;
             detail.appliedColor = SGRAccent();
@@ -201,7 +243,38 @@ static UIView *styleDetails(UIView *cell, UIView *item) {
             }
         }
     }
+    if (SGRThemeEnabled()) themeRow(cell, item, title, metadata, pinIcon && pinIcon.alpha > 0 && SGShownUnder(pinIcon, item));
     return pinIcon;
+}
+
+static UIView *artworkIn(UIView *root);
+
+static void paintRowLayers(UIView *cell, CALayer *group, CALayer *line) {
+    SGRThemePalette *palette = SGRThemeEnabled() && cell.window ? SGRThemeForPage(@"library") : nil;
+    if (group) {
+        CGColorRef fill = (palette.card ?: SGRStockElevated(UIColor.blackColor)).CGColor;
+        if (!CGColorEqualToColor(group.backgroundColor, fill)) group.backgroundColor = fill;
+    }
+    if (line) {
+        CGColorRef fill = (palette.hairline ?: SGRStockHairline()).CGColor;
+        if (!CGColorEqualToColor(line.backgroundColor, fill)) line.backgroundColor = fill;
+    }
+}
+
+void SGRLibraryRefreshRowLayers(UIView *cell) {
+    if (cell.window) {
+        UIView *art = artworkIn(cell);
+        UIView *item = itemAround(cell, art);
+        if (actionRow(item.accessibilityIdentifier)) themeAction(cell, item, art);
+        else if (item) styleDetails(cell, item);
+    }
+    CALayer *group = objc_getAssociatedObject(cell, &kGroupKey);
+    CALayer *line = objc_getAssociatedObject(cell, &kLineKey);
+    if (!group && !line) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    paintRowLayers(cell, group, line);
+    [CATransaction commit];
 }
 
 static void pinnedGroup(UIView *cell, UIView *item, BOOL grid) {
@@ -218,12 +291,13 @@ static void pinnedGroup(UIView *cell, UIView *item, BOOL grid) {
     if (!group) {
         group = [CALayer layer];
         group.cornerCurve = kCACornerCurveContinuous;
-        group.backgroundColor = SGRElevated(UIColor.blackColor).CGColor;
+        if (!SGRThemeEnabled()) paintRowLayers(cell, group, nil);
         objc_setAssociatedObject(cell, &kGroupKey, group, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     // Ride with the swipeable item, above its opaque paint but below its content stack.
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    if (SGRThemeEnabled()) paintRowLayers(cell, group, nil);
     if (item.layer.sublayers.firstObject != group) [item.layer insertSublayer:group atIndex:0];
     group.cornerRadius = grid ? SGRRadiusCover : SGRRadiusArtwork;
     if (!CGRectEqualToRect(group.frame, frame)) group.frame = frame;
@@ -244,8 +318,13 @@ static void hairline(UIView *cell, UIView *thumb) {
     }
     if (!line) {
         line = [CALayer layer];
-        line.backgroundColor = SGRHairline().CGColor;
+        paintRowLayers(cell, nil, line);
         objc_setAssociatedObject(cell, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (SGRThemeEnabled()) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        paintRowLayers(cell, nil, line);
+        [CATransaction commit];
     }
     if (line.superlayer != cell.layer) [cell.layer addSublayer:line];
 
@@ -306,7 +385,8 @@ static BOOL gridArtwork(UIView *art) {
     if (_refreshing || !cell || objc_getAssociatedObject(cell, &kRowWatchKey) != self) return;
     _refreshing = YES;
     NSString *row = item.accessibilityIdentifier;
-    BOOL navigation = actionRow(row) || [row isEqual:@"Folder.Row.Library"] || [row isEqual:@"Category.Row.Library"];
+    BOOL action = actionRow(row);
+    BOOL navigation = action || [row isEqual:@"Folder.Row.Library"] || [row isEqual:@"Category.Row.Library"];
     BOOL attached = [item isDescendantOfView:cell];
     if (attached && !art) art = artworkIn(item);
     BOOL grid = gridArtwork(art);
@@ -338,6 +418,7 @@ static BOOL gridArtwork(UIView *art) {
         }
     } else [self revealImage];
     UIView *pin = styleDetails(cell, attached && !navigation ? item : nil);
+    if (attached && action && SGRThemeStyle) themeAction(cell, item, art);
     if (pin != _pin) {
         if (_pin) SGRObserveVisibilityForKey(_pin, &kPinWatchKey, nil);
         _pin = pin;
@@ -441,6 +522,7 @@ static void style(UIView *cell) {
 
 %hook _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer
 - (void)prepareForReuse {
+    if (SGRThemeStyle) SGForEachView((UIView *)self, ^(UIView *v) { SGRThemeStyle(v, nil, nil); });
     watchRow((UIView *)self, nil, nil);
     actionGlass((UIView *)self, nil);
     [SGRExtraCovers() forget:(UIView *)self];

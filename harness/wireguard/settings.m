@@ -14,6 +14,7 @@
 #import "../timer-lifecycle.h"
 
 UIColor *SGPageBackground(void) { return UIColor.blackColor; }
+id<SGPageTheme> SGPageColors;
 // Settings/SGPageStyle.m pulls in the whole prefs layer, so the fixture carries the few functions the page draws with.
 UIColor *SGGrey(void) { return [UIColor colorWithRed:0xEB / 255.0 green:0xEB / 255.0 blue:0xF5 / 255.0 alpha:0.6]; }
 UIColor *SGGreen(void) { return [UIColor colorWithRed:0x1E / 255.0 green:0xD7 / 255.0 blue:0x60 / 255.0 alpha:1]; }

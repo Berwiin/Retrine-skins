@@ -13,6 +13,7 @@
 #import "SGRPalette.h"
 #import "SGRAccent.h"
 #import "SGRTokens.h"
+#import "Redesigned/Theme/SGRTheme.h"
 
 NSNotificationName const SGRFieldColorDidChangeNotification = @"spotifyglass.redesign.fieldColorDidChange";
 NSNotificationName const SGRFieldPaletteDidChangeNotification = @"spotifyglass.redesign.fieldPaletteDidChange";
@@ -111,7 +112,9 @@ static char kTrackInk;
     [self detach];
 }
 - (void)paint {
+    if (SGRBindThemeTrackTitle && _title.window) SGRBindThemeTrackTitle(_title);
     if (!_title || !SGEnabled(SGRKeyPlayingTrackInPageColour)) { [self clear]; return; }
+    UIColor *accent = SGRThemeEnabled() ? SGRThemeForPage(@"detail").accent : nil;
     BOOL playing = _signal.count != 0;
     for (CALayer *layer in _signal)
         if (layer.hidden || layer.opacity <= .01 || CGRectIsEmpty(layer.bounds)) { playing = NO; break; }
@@ -123,19 +126,20 @@ static char kTrackInk;
         playing = token ? source == token :
             [source getRed:&r green:&g blue:&b alpha:&a] && [SGRAccent() getRed:&ar green:&ag blue:&ab alpha:&a]
             && fabs(r - ar) <= .02 && fabs(g - ag) <= .02 && fabs(b - ab) <= .02;
+        if (accent && source == accent) playing = YES;
     }
     playing |= _bars != nil;
     CGFloat h, s, v, a;
-    if (!playing || ![_color getHue:&h saturation:&s brightness:&v alpha:&a]) {
+    if (!playing || (!accent && ![_color getHue:&h saturation:&s brightness:&v alpha:&a])) {
         [self clear];
         return;
     }
-    UIColor *bright = [UIColor colorWithHue:h saturation:s > 0 ? MIN(.85, MAX(.45, s)) : 0 brightness:MAX(.9, v) alpha:1];
+    UIColor *bright = accent ?: [UIColor colorWithHue:h saturation:s > 0 ? MIN(.85, MAX(.45, s)) : 0 brightness:MAX(.9, v) alpha:1];
     [self setTitleInk:bright];
     NSMutableArray *layers = [NSMutableArray array];
     if (_signal.firstObject) [layers addObject:_signal.firstObject];
     if (_bars) [layers addObjectsFromArray:_bars.layer.sublayers];
-    if ([_applied isEqual:_color] && [_painted isEqual:layers]) return;
+    if ([_applied isEqual:bright] && [_painted isEqual:layers]) return;
     [self clearLayers];
     if (!layers.count) return;
     CGFloat r, g, b;
@@ -149,7 +153,7 @@ static char kTrackInk;
     if (!_filter) return;
     for (CALayer *layer in layers) layer.filters = [(layer.filters ?: @[]) arrayByAddingObject:_filter];
     _painted = layers;
-    _applied = _color;
+    _applied = bright;
 }
 - (void)trackColourChanged:(NSNotification *)note {
     [self paint];

@@ -2,6 +2,7 @@
 #import "SGRGlass.h"
 #import "SGRHeldAlpha.h"
 #import "SGRTokens.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import <objc/message.h>
 
 typedef NS_ENUM(NSInteger, SGRGlassMode) {
@@ -10,6 +11,7 @@ typedef NS_ENUM(NSInteger, SGRGlassMode) {
     SGRGlassModeSolid,
     SGRGlassModeLegacy,
     SGRGlassModeLegacyBlur,
+    SGRGlassModeTheme,
 };
 
 static SGRGlassMode glassMode(void) {
@@ -94,9 +96,27 @@ void SGRGlassRestyle(UIView *view) {
 // simulator, iOS 26.5: a shape that took touches itself left its button without a tap).
 @interface SGRGlassShape : UIVisualEffectView
 @property (nonatomic, weak) UIControl *backedControl;
+@property (nonatomic, strong) SGRThemePalette *palette;
+@property (nonatomic) BOOL effectHidden;
 @end
 
 @implementation SGRGlassShape
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (_palette && !SGRThemeForView) [self themeChanged:nil];
+}
+- (void)themeChanged:(NSNotification *)note {
+    if (!SGRThemeForView) {
+        self.palette = nil;
+        self.contentView.backgroundColor = UIColor.clearColor;
+        self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        self.effect = self.effectHidden ? nil : SGRGlassEffect();
+        [self.superview setNeedsLayout];
+        return;
+    }
+    self.palette = SGRThemeForView(self.superview);
+    if (!self.effectHidden) SGRThemeGlass(self, self.palette);
+}
 - (UIView *)_flexInteractionGestureView {
     UIView *control = self.backedControl ?: self.superview;
     if (!control || ([control isKindOfClass:UIControl.class] && !((UIControl *)control).isEnabled)) return self;
@@ -116,6 +136,10 @@ static UIVisualEffect *shapeEffect(SGRGlassMode mode) {
 static UIView *newShape(SGRGlassMode mode) {
     UIView *shape;
     switch (mode) {
+        case SGRGlassModeTheme:
+            shape = [SGRGlassShape new];
+            [NSNotificationCenter.defaultCenter addObserver:shape selector:@selector(themeChanged:) name:SGPageThemeDidChange object:nil];
+            break;
         case SGRGlassModeLegacy:
         case SGRGlassModeLegacyBlur:
             shape = SGNewLegacyPane();
@@ -183,7 +207,8 @@ static void keepFilm(UIView *shape, SGRGlassFilm level, SGRGlassMode mode) {
 
 static UIView *glassInsideAt(UIView *control, const void *key, CGSize size, SGRGlassFilm film, CGPoint center) {
     if (!control || !key) return nil;
-    SGRGlassMode mode = glassMode();
+    SGRThemePalette *theme = SGRThemeForView ? SGRThemeForView(control) : nil;
+    SGRGlassMode mode = theme ? SGRGlassModeTheme : glassMode();
     UIView *shape = objc_getAssociatedObject(control, key);
     if (shape && [objc_getAssociatedObject(shape, &kInsideModeKey) integerValue] != mode) {
         [shape removeFromSuperview];
@@ -212,7 +237,13 @@ static UIView *glassInsideAt(UIView *control, const void *key, CGSize size, SGRG
         shape.bounds = bounds;
         SGShapeGlass(shape, MIN(size.width, size.height) / 2, YES);
     }
-    keepFilm(shape, film, mode);
+    if (theme) {
+        SGRGlassShape *glass = (id)shape;
+        if (!glass.effectHidden && (glass.palette != theme || SGRReduceTransparency() != (glass.effect == nil))) {
+            glass.palette = theme;
+            SGRThemeGlass(glass, theme);
+        }
+    } else keepFilm(shape, film, mode);
     if (mode == SGRGlassModeLegacy) SGGlassInteractive(control, shape);
     if (!CGPointEqualToPoint(shape.center, center)) shape.center = center;
     return shape;
@@ -437,6 +468,17 @@ CGFloat SGRGlassGroupAlpha(UIView *control) {
 }
 
 void SGRShowGlass(UIView *shape, BOOL shown) {
+    if ([shape isKindOfClass:SGRGlassShape.class] && ((SGRGlassShape *)shape).palette) {
+        SGRGlassShape *glass = (id)shape;
+        if (glass.effectHidden == !shown) return;
+        glass.effectHidden = !shown;
+        if (shown) [glass themeChanged:nil];
+        else {
+            glass.effect = nil;
+            glass.contentView.backgroundColor = UIColor.clearColor;
+        }
+        return;
+    }
     if ([shape isKindOfClass:UIVisualEffectView.class] && ![shape conformsToProtocol:@protocol(SGAdaptiveGlass)]) {
         UIVisualEffectView *glass = (UIVisualEffectView *)shape;
         if ((glass.effect != nil) != shown)
@@ -447,6 +489,10 @@ void SGRShowGlass(UIView *shape, BOOL shown) {
 }
 
 void SGRRefreshGlass(UIView *shape) {
+    if ([shape isKindOfClass:SGRGlassShape.class] && ((SGRGlassShape *)shape).palette) {
+        [(SGRGlassShape *)shape themeChanged:nil];
+        return;
+    }
     if (![shape isKindOfClass:UIVisualEffectView.class] || [shape conformsToProtocol:@protocol(SGAdaptiveGlass)]) return;
     UIVisualEffectView *glass = (UIVisualEffectView *)shape;
     if (!glass.effect || glass.hidden || !glass.window) return;

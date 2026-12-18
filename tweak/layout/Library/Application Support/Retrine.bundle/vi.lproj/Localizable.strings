@@ -3828,6 +3828,29 @@
 "settings.tabbar.title" = "Thanh tab";
 "settings.tabbar.use_spotify_tabs.title" = "Dùng các tab của Spotify";
 
+"settings.theme.artwork" = "Theo màu ảnh bìa";
+"settings.theme.base" = "Tất cả các trang";
+"settings.theme.canvas" = "Nền";
+"settings.theme.card" = "Thẻ";
+"settings.theme.choose" = "Chọn hoặc chỉnh sửa chủ đề";
+"settings.theme.confirm" = "Xóa chủ đề này?";
+"settings.theme.dark" = "Tối mặc định";
+"settings.theme.delete" = "Xóa chủ đề";
+"settings.theme.detail" = "Trang chi tiết";
+"settings.theme.duplicate" = "Nhân bản chủ đề";
+"settings.theme.hint" = "Chọn trang trong phần xem trước. Vuốt một màu để dùng màu kế thừa. Màu sắc sẽ tự điều chỉnh để đảm bảo độ tương phản.";
+"settings.theme.inherit" = "Kế thừa";
+"settings.theme.light" = "Sáng";
+"settings.theme.limit" = "Hãy xóa một chủ đề tùy chỉnh trước khi tạo chủ đề mới.";
+"settings.theme.name" = "Tên chủ đề";
+"settings.theme.primary" = "Văn bản chính";
+"settings.theme.rename" = "Đổi tên chủ đề";
+"settings.theme.reset_dark" = "Quay lại chủ đề tối mặc định";
+"settings.theme.reset_page" = "Đặt lại màu trang";
+"settings.theme.reset_template" = "Khôi phục màu gốc của chủ đề";
+"settings.theme.secondary" = "Văn bản phụ";
+"settings.theme.title" = "Chủ đề";
+
 "settings.translation.ai.claude.footer" = "Bản dịch, phiên âm và ghi chú gửi lời bài hát tới Anthropic, bằng khóa của riêng bạn từ Claude Console. Khóa được lưu trên iPhone này.";
 "settings.translation.ai.claude.title" = "Claude";
 "settings.translation.ai.custom" = "dịch vụ AI của bạn";

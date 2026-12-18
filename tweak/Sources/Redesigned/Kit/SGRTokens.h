@@ -1,7 +1,7 @@
 // The redesign's design tokens: every redesigned screen takes its colors, type, spacing, radii and
 // motion from here, so the screens read as one app and nothing is tuned per screen by hand.
 //
-// Colors are white over the artwork field (SGRField.h), whose color is kept dark enough that
+// Default Dark colors are white over the artwork field (SGRField.h), whose color is kept dark enough that
 // SGRPrimary and SGRSecondary both pass WCAG AA on it. Type is the system font (SF Pro) sized by the
 // text style and capped, since Spotify's pages lay out for a fixed header height. Motion is springs,
 // critically damped for layout and a little bounce for press feedback; under Reduce Motion both
@@ -37,6 +37,10 @@ UIColor *SGRElevated(UIColor *field);
 // The line between two rows of a list, drawn a pixel thick from the text's leading edge: white 12%, 20% with
 // Increase Contrast. Never a border around anything -- the redesign's surfaces are told apart by their fill.
 UIColor *SGRHairline(void);
+// Cached layers leaving a themed window must not take the global palette into the reuse pool.
+UIColor *SGRStockHairline(void);
+UIColor *SGRStockSecondary(void);
+UIColor *SGRStockElevated(UIColor *field);
 
 BOOL SGRReduceMotion(void);
 BOOL SGRReduceTransparency(void);

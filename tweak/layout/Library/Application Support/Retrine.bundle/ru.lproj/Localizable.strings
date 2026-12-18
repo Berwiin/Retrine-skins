@@ -3911,6 +3911,29 @@
 "settings.tabbar.title" = "Панель вкладок";
 "settings.tabbar.use_spotify_tabs.title" = "Вкладки Spotify";
 
+"settings.theme.artwork" = "В тон обложке";
+"settings.theme.base" = "Все страницы";
+"settings.theme.canvas" = "Фон";
+"settings.theme.card" = "Карточка";
+"settings.theme.choose" = "Выбрать или изменить тему";
+"settings.theme.confirm" = "Удалить эту тему?";
+"settings.theme.dark" = "Стандартная тёмная";
+"settings.theme.delete" = "Удалить тему";
+"settings.theme.detail" = "Страницы сведений";
+"settings.theme.duplicate" = "Создать копию темы";
+"settings.theme.hint" = "Выберите страницу в области предпросмотра. Смахните цвет, чтобы унаследовать его. Цвета корректируются для сохранения контраста.";
+"settings.theme.inherit" = "Наследовать";
+"settings.theme.light" = "Светлая";
+"settings.theme.limit" = "Чтобы создать новую тему, удалите одну из своих тем.";
+"settings.theme.name" = "Название темы";
+"settings.theme.primary" = "Основной текст";
+"settings.theme.rename" = "Переименовать тему";
+"settings.theme.reset_dark" = "Вернуть стандартную тёмную тему";
+"settings.theme.reset_page" = "Сбросить цвета страницы";
+"settings.theme.reset_template" = "Восстановить исходные цвета темы";
+"settings.theme.secondary" = "Дополнительный текст";
+"settings.theme.title" = "Тема";
+
 "settings.translation.ai.claude.footer" = "Переводы, произношение и примечания отправляют текст песни в Anthropic с вашим ключом из Claude Console. Ключ остаётся на этом iPhone.";
 "settings.translation.ai.claude.title" = "Claude";
 "settings.translation.ai.custom" = "ваш ИИ-сервис";

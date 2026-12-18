@@ -3,6 +3,9 @@
 #import "Player.h"
 #import "Shared/Player/PlayerState.h"
 #import "Redesigned/Kit/SGRRestyle.h"
+#import "Redesigned/Theme/SGRTheme.h"
+atomic_bool SGRThemeActive;
+SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
 #import "../harness-fail.h"
 #import <objc/runtime.h>
 #import <stdatomic.h>

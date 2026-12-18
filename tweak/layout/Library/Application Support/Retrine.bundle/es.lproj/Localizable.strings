@@ -3906,6 +3906,29 @@
 "settings.tabbar.title" = "Barra de pestañas";
 "settings.tabbar.use_spotify_tabs.title" = "Usar las pestañas de Spotify";
 
+"settings.theme.artwork" = "Tono de la portada";
+"settings.theme.base" = "Todas las páginas";
+"settings.theme.canvas" = "Fondo";
+"settings.theme.card" = "Tarjeta";
+"settings.theme.choose" = "Elegir o editar un tema";
+"settings.theme.confirm" = "¿Eliminar este tema?";
+"settings.theme.dark" = "Oscuro predeterminado";
+"settings.theme.delete" = "Eliminar tema";
+"settings.theme.detail" = "Páginas de detalles";
+"settings.theme.duplicate" = "Duplicar tema";
+"settings.theme.hint" = "Elige una página en la vista previa. Desliza un color para heredarlo. Los colores se ajustan para mantener el contraste.";
+"settings.theme.inherit" = "Heredar";
+"settings.theme.light" = "Claro";
+"settings.theme.limit" = "Elimina un tema personalizado antes de crear otro.";
+"settings.theme.name" = "Nombre del tema";
+"settings.theme.primary" = "Texto principal";
+"settings.theme.rename" = "Cambiar el nombre del tema";
+"settings.theme.reset_dark" = "Volver al tema oscuro predeterminado";
+"settings.theme.reset_page" = "Restablecer los colores de la página";
+"settings.theme.reset_template" = "Restaurar los colores originales del tema";
+"settings.theme.secondary" = "Texto secundario";
+"settings.theme.title" = "Tema";
+
 "settings.translation.ai.claude.footer" = "Las traducciones, pronunciaciones y notas envían la letra de la canción a Anthropic, con tu propia clave de Claude Console. La clave se queda en este iPhone.";
 "settings.translation.ai.claude.title" = "Claude";
 "settings.translation.ai.custom" = "tu servicio de IA";

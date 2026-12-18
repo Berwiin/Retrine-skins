@@ -19,6 +19,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRMotionPolicy.h"
 #import "Redesigned/Navbar/BarTint.h"
+#import "Redesigned/Theme/SGRThemeStore.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Podcast/Podcast.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
@@ -246,7 +247,7 @@ static BOOL barTintSetting(NSString *key) {
 }
 
 static Class settingClass(NSString *key, NSDictionary *registered) {
-    if ([key isEqual:SGKeyArtworkDesigns]) return NSDictionary.class;
+    if ([key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGRKeyTheme]) return NSDictionary.class;
     if ([key isEqual:SGRKeyMotionMode] || [key isEqual:SGRKeyHapticPolicy]) return NSNumber.class;
     if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] ||
         [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] ||
@@ -398,6 +399,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
     if ([key isEqual:SGKeyArtworkDesigns]) return SGArtworkValidDesigns(value);
+    if ([key isEqual:SGRKeyTheme]) return SGRThemeValid(value);
     if ([key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] || [key isEqual:SGRKeyPageAmbient] ||
         [key isEqual:SGRKeyPageAmbientBeat] || [key isEqual:SGRKeyPodcast])
         return [value isEqual:@0] || [value isEqual:@1];

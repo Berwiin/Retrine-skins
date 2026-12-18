@@ -7,6 +7,7 @@
 #import "Core/SGPrefs.h"
 #import "Core/SGTopController.h"
 #import "Settings/SGEffectiveAccent.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import <objc/runtime.h>
 #import <stdatomic.h>
 
@@ -89,6 +90,8 @@ static NSInteger readable(UIColor *color) {
 @property (nonatomic, weak) id<UIViewControllerTransitionCoordinator> transition;
 @property (nonatomic) BOOL navigating;
 @property (nonatomic) NSInteger cover;
+@property (nonatomic, strong) NSNumber *themeAccent;
+@property (nonatomic) NSInteger inheritedAccent;
 @property (nonatomic, strong) UIImage *image;
 @property (nonatomic) NSUInteger generation;
 - (void)refresh;
@@ -114,8 +117,11 @@ static SGRAccentContext *owner(void) {
     // lacks those hooks; a later switch to stock must not revoke their launch-time availability.
     static BOOL availableAtLaunch;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ availableAtLaunch = requested; });
-    BOOL enabled = availableAtLaunch && requested;
+    dispatch_once(&once, ^{
+        if (!requested && ![SGRThemeDocument()[@"active"] isEqual:SGRThemeDark]) self.themeAccent = @(SGSpotifyGreen);
+        availableAtLaunch = requested || self.themeAccent != nil;
+    });
+    BOOL enabled = availableAtLaunch && (requested || self.themeAccent != nil);
     BOOL wasEnabled = atomic_exchange(&substituting, enabled);
     NSInteger rgb = enabled ? SGRPickedAccentRGB() : SGSpotifyGreen;
     if (enabled && SGFlag(SGRKeyAccentAuto, NO)) {
@@ -130,8 +136,13 @@ static SGRAccentContext *owner(void) {
         if (page >= 0) rgb = page;
         else if (self.cover >= 0) rgb = self.cover;
     }
+    BOOL inheritedChanged = self.inheritedAccent != rgb;
+    self.inheritedAccent = rgb;
+    if (enabled && self.themeAccent) rgb = self.themeAccent.integerValue;
     NSInteger before = atomic_exchange(&effective, rgb);
     if (before != rgb || wasEnabled != enabled) [NSNotificationCenter.defaultCenter postNotificationName:SGRAccentDidChangeNotification object:nil];
+    if (inheritedChanged && self.themeAccent)
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRInheritedAccentDidChange object:nil];
 }
 - (void)refresh {
     if (self.navigating || self.transition) return;
@@ -173,6 +184,11 @@ void SGRAccentPublishPageColor(UIView *page, UIColor *color) {
 }
 
 void SGRAccentRefreshContext(void) { [owner() refresh]; }
+NSInteger SGRInheritedAccentRGB(void) { return context ? context.inheritedAccent : SGRPickedAccentRGB(); }
+void SGRSetThemeAccent(NSNumber *rgb) {
+    owner().themeAccent = rgb;
+    [owner() apply];
+}
 void SGRAccentNavigationWillChange(void) { owner().navigating = YES; }
 void SGRAccentNavigationDidChange(id<UIViewControllerTransitionCoordinator> transition) {
     SGRAccentTrackTransition(transition);

@@ -32,6 +32,7 @@ NSArray<SGModSection *> *SGRSearchSections(void);
 
 // The page's list (trees/clean/search/01.txt:24).
 extern NSString *const SGRSearchListIdentifier;
+void SGRRefreshSearchResults(UIView *view);
 
 // The recorded Browse grid and the settings miniature both fit two cards across.
 static const NSInteger SGRSearchColumns = 2;

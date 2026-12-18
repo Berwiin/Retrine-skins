@@ -22,6 +22,7 @@
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "PlayerTheme.h"
 #import "Redesigned/Kit/SGRPress.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "Shared/Haptics/Haptics.h"
@@ -89,6 +90,7 @@ void SGRPlayerPlaceGlyph(UIView *view, UIView *host, CGFloat dy) {
         [host bringSubviewToFront:view];
     }
     view.center = CGPointMake(CGRectGetMidX(host.bounds), CGRectGetMidY(host.bounds) + dy);
+    if (SGRThemeStyle) SGRThemeStyle(view, SGRThemeForPage(@"player").primary, nil);
 }
 
 #pragma mark - previous and next
@@ -119,17 +121,10 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
 static BOOL sg_hideShuffle, sg_hideRepeat;
 // The ordinary player's controls, apart from sg_controlsHost, which the DJ's set too.
 static __weak UIView *sg_buttonsHost;
-static NSString *const kShuffleID = @"Components.UI.ShuffleButton", *const kRepeatID = @"Nowplaying-RepeatButton";
-
 static BOOL isHiddenButton(UIView *view) {
     NSString *identifier = view.accessibilityIdentifier;
-    return (sg_hideShuffle && [identifier isEqualToString:kShuffleID])
-        || (sg_hideRepeat && [identifier isEqualToString:kRepeatID]);
-}
-
-static BOOL isShuffleOrRepeat(UIView *view) {
-    NSString *identifier = view.accessibilityIdentifier;
-    return [identifier isEqualToString:kShuffleID] || [identifier isEqualToString:kRepeatID];
+    return (sg_hideShuffle && [identifier isEqualToString:SGRPlayerShuffleID])
+        || (sg_hideRepeat && [identifier isEqualToString:SGRPlayerRepeatID]);
 }
 
 // Spotify also swaps in a new button a moment after the controls lay out (seen for repeat on 9.1.90: the instance
@@ -146,7 +141,7 @@ static BOOL isShuffleOrRepeat(UIView *view) {
     %orig;
     UIView *view = (UIView *)self;
     UIView *host = sg_buttonsHost;
-    if (!view.window || !isShuffleOrRepeat(view) || !host || ![view isDescendantOfView:host]) return;
+    if (!view.window || !SGRPlayerIsOption(view) || !host || ![view isDescendantOfView:host]) return;
     if (isHiddenButton(view)) SGRSuppress(view);
     [host setNeedsLayout];
 }
@@ -183,8 +178,13 @@ static BOOL shuffleAndRepeatGone(UIView *host, UIStackView *row) {
     sg_buttonsHost = host;
     NSArray<UIView *> *arranged = row.arrangedSubviews;
     UIView *first = arranged.firstObject, *last = arranged.lastObject;
-    UIView *shuffle = SGRFindByIdentifier(first, kShuffleID, &kShuffleKey);
-    UIView *repeat = SGRFindByIdentifier(last, kRepeatID, &kRepeatKey);
+    UIView *shuffle = SGRFindByIdentifier(first, SGRPlayerShuffleID, &kShuffleKey);
+    UIView *repeat = SGRFindByIdentifier(last, SGRPlayerRepeatID, &kRepeatKey);
+    if (SGRThemeStyle) {
+        SPTPlayerOptions *options = SGPlayerState().options;
+        SGRThemePlayerOption(shuffle, options);
+        SGRThemePlayerOption(repeat, options);
+    }
     watchArrivals(shuffle ?: repeat);
     if (!sg_hideShuffle) shuffle = nil;
     if (!sg_hideRepeat) repeat = nil;
@@ -260,9 +260,9 @@ static void quietEnds(UIStackView *row, BOOL quiet) {
 }
 
 static void spreadSkips(UIView *host, UIStackView *row, BOOL endsEmpty) {
-    UIView *play = slotOf(row, SGRFindByIdentifier(host, @"SPTNowPlayingPlayButton", &kPlayKey));
-    UIView *previous = slotOf(row, SGRFindByIdentifier(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey));
-    UIView *next = slotOf(row, SGRFindByIdentifier(host, @"SPTNowPlayingNextTrackButton", &kNextKey));
+    UIView *play = slotOf(row, SGRFindByIdentifier(host, SGRPlayerPlayID, &kPlayKey));
+    UIView *previous = slotOf(row, SGRFindByIdentifier(host, SGRPlayerPreviousID, &kPreviousKey));
+    UIView *next = slotOf(row, SGRFindByIdentifier(host, SGRPlayerNextID, &kNextKey));
     // An iPhone in landscape is compact in height.
     BOOL portrait = row.traitCollection.verticalSizeClass != UIUserInterfaceSizeClassCompact;
     CGFloat previousShift = 0, nextShift = 0;
@@ -345,10 +345,10 @@ static void playTapped(void) {
 void SGRPlayerPlayGlyphIn(UIView *host) {
     // A state that lands after the layout asks this unit to lay out again (the watcher below).
     sg_controlsHost = host;
-    UIView *play = SGRFindByIdentifier(host, @"SPTNowPlayingPlayButton", &kPlayKey);
+    UIView *play = SGRFindByIdentifier(host, SGRPlayerPlayID, &kPlayKey);
     SGRPlayerNoteRhythmLeaf(host, SGRRhythmPlay, play);
     if (!play) {
-        SGLogOnce(&sg_loggedMessages, @"SPTNowPlayingPlayButton", kLogFormat);
+        SGLogOnce(&sg_loggedMessages, SGRPlayerPlayID, kLogFormat);
         return;
     }
     // Before the player has reported a state the glyph could only guess, so the disc stays.
@@ -396,8 +396,8 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
     // The unit lays out before its row does, and the glyphs are centered on the buttons in it.
     UIStackView *row = (UIStackView *)SGFindRemembered(host, &kRowKey, ^BOOL(UIView *v) { return SGIsRow(v); });
     [row layoutIfNeeded];
-    skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.fill", SGRPressNudgeBack);
-    skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill", SGRPressNudgeForward);
+    skipGlyph(host, SGRPlayerPreviousID, &kPreviousKey, @"backward.fill", SGRPressNudgeBack);
+    skipGlyph(host, SGRPlayerNextID, &kNextKey, @"forward.fill", SGRPressNudgeForward);
     SGRPlayerPlayGlyphIn(host);
     BOOL endsEmpty = shuffleAndRepeatGone(host, row);
     if (row) spreadSkips(host, row, endsEmpty);
@@ -420,6 +420,7 @@ static void updateSeek(SPTPlayerState *state);
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (!controlsActive()) return;
+    if (SGRThemeStyle && sg_buttonsHost.window) [sg_buttonsHost setNeedsLayout];
     // The first state can land after the controls laid out, which left the disc for want of one.
     if (!sg_playGlyph) [sg_controlsHost setNeedsLayout];
     refreshPlayGlyph(YES);
@@ -766,10 +767,12 @@ static CGAffineTransform timesDrop(UIView *host) {
 static const CGFloat kBarFillAlpha = 0.6, kBarTrackAlpha = 0.2, kBarFillContrastAlpha = 0.85, kBarTrackContrastAlpha = 0.35;
 
 UIColor *SGRPlayerBarFill(BOOL lit) {
+    if (SGRThemeEnabled()) return lit ? SGRThemeForPage(@"player").accent : SGRThemeForPage(@"player").primary;
     return [UIColor colorWithWhite:1 alpha:lit ? 1 : SGRIncreaseContrast() ? kBarFillContrastAlpha : kBarFillAlpha];
 }
 
 UIColor *SGRPlayerBarTrack(void) {
+    if (SGRThemeEnabled()) return SGRThemeForPage(@"player").hairline;
     return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? kBarTrackContrastAlpha : kBarTrackAlpha];
 }
 
@@ -784,12 +787,13 @@ UIColor *SGRPlayerBarTrack(void) {
 static const CGFloat kBarFillAdd = 0.44, kVolumeFillAdd = 0.55, kBarTrackAdd = 0.175;
 
 UIColor *SGRPlayerBarFillOver(UIView *view, BOOL lit, BOOL volume) {
-    if (lit) return SGRPlayerBarFill(YES);
+    if (lit || SGRThemeEnabled()) return SGRPlayerBarFill(lit);
     CGFloat floorAlpha = CGColorGetAlpha(SGRPlayerBarFill(NO).CGColor);
     return SGRInkPlainColor(view, floorAlpha, volume ? kVolumeFillAdd : kBarFillAdd);
 }
 
 UIColor *SGRPlayerBarTrackOver(UIView *view) {
+    if (SGRThemeEnabled()) return SGRPlayerBarTrack();
     CGFloat floorAlpha = CGColorGetAlpha(SGRPlayerBarTrack().CGColor);
     return SGRInkPlainColor(view, floorAlpha, kBarTrackAdd);
 }
@@ -856,6 +860,7 @@ static void placeRestingRail(UISlider *slider, SGRBarRail *rail);
 static BOOL mountedRail(UISlider *slider, SGRBarRail *rail);
 static void tailVisibilityChanged(SGRBarRail *rail);
 static void tailItemReported(SGRBarRail *rail, SPTPlayerState *state);
+static void colorBar(UISlider *slider);
 
 @interface SGRBarRail : UIView <SGPlayerStateObserver>
 @property (nonatomic, readonly) CALayer *fill, *remaining;
@@ -884,6 +889,12 @@ static BOOL tailAppActive(SGRBarRail *rail) {
     return !rail.appBackground && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
 }
 @implementation SGRBarRail
+- (void)themeChanged:(NSNotification *)note {
+    UISlider *slider = (id)self.superview;
+    if (![slider isKindOfClass:UISlider.class]) return;
+    colorBar(slider);
+    SGRPlayerRepaintHeldVolumeBar(slider);
+}
 - (void)forgetTailScrolls {
     for (UIScrollView *scroll in _tailScrolls)
         [scroll removeObserver:self forKeyPath:@"contentOffset" context:&_tailScrolls];
@@ -981,6 +992,7 @@ static BOOL mountedRail(UISlider *slider, SGRBarRail *rail) {
 }
 
 static void bindSliderModel(UISlider *slider, SGRBarRail *rail) {
+    [NSNotificationCenter.defaultCenter addObserver:rail selector:@selector(themeChanged:) name:SGPageThemeDidChange object:nil];
     NSBundle *app = NSBundle.mainBundle;
     NSString *version = [app objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     NSString *build = [app objectForInfoDictionaryKey:@"CFBundleVersion"];
@@ -1737,7 +1749,7 @@ static void inkBadge(UIView *host) {
     // In the backdrop's hue (SGRBackdropInk.h), as the Music app's badge is over a colored cover.
     BOOL plusL = YES;
     UIColor *ink = SGRInkFor(badge, SGAudioQualityStandardInk(), kBadgeLightInk, &plusL);
-    UIColor *fill = SGRInkFor(badge, SGAudioQualityStandardFill(), 0, &plusL);
+    UIColor *fill = SGRThemeEnabled() ? SGRThemeForPage(@"player").card : SGRInkFor(badge, SGAudioQualityStandardFill(), 0, &plusL);
     SGAudioQualitySetRedesignedInk(host, ink, fill, plusL);
     SGAudioQualitySetRedesignedBackdrop(host, SGRBackdropLightnessBehind(badge));
 }

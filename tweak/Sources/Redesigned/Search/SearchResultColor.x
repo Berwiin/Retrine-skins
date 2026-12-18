@@ -20,6 +20,7 @@
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Search.h"
 
 // The wash fades out this far below the top of the list, drawn in this many stops of the ease per stretch.
@@ -110,6 +111,14 @@ static BOOL filterList(UICollectionView *list) {
 
 static BOOL resultList(UICollectionView *list) {
     return autocomplete(list) || [list.accessibilityIdentifier isEqual:@"search.results"] || filterList(list);
+}
+
+void SGRRefreshSearchResults(UIView *view) {
+    if (![view isKindOfClass:sg_listClass]) return;
+    UICollectionView *list = (UICollectionView *)view;
+    if (!resultList(list)) return;
+    [list setNeedsLayout];
+    for (UICollectionViewCell *cell in list.visibleCells) [cell setNeedsLayout];
 }
 
 static BOOL hasResults(UICollectionView *list) {
@@ -337,7 +346,7 @@ static BOOL canFade(SGRSearchWash *wash) {
 
 static void show(SGRSearchWash *wash, BOOL fade) {
     UICollectionView *list = wash.list;
-    UIColor *color = wash.color;
+    UIColor *color = SGRThemeForView && wash.color ? SGRThemeForView(list).card : wash.color;
     if (!color || !list) {
         hide(wash);
         return;
@@ -489,6 +498,36 @@ static NSArray<UILabel *> *linesIn(UICollectionViewCell *cell) {
     return lines;
 }
 
+static void themeSearchIcons(UIView *root, UIColor *ink) {
+    if (!root) return;
+    SGForEachView(root, ^(UIView *view) {
+        if ([view isKindOfClass:objc_lookUpClass("SPTEncoreIconView")] ||
+            ([view isKindOfClass:UIImageView.class] && !isCover(view)) || [view isKindOfClass:UIButton.class])
+            SGRThemeStyle(view, ink, nil);
+    });
+}
+
+static void themeResultRow(UICollectionViewCell *cell, UIView *query, SGRSearchCard *card, NSArray<UILabel *> *lines) {
+    if (!cell.window) return;
+    SGRThemePalette *palette = SGRThemeForView(cell.superview);
+    SGRThemeStyle(cell, nil, palette.canvas);
+    SGRThemeStyle(cell.contentView, nil, UIColor.clearColor);
+    UIView *row = query ?: SGFirstView(cell.contentView, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier hasSuffix:@"RowSearch"];
+    });
+    if (row) SGRThemeStyle(row, nil, UIColor.clearColor);
+    CGFloat r, g, b;
+    BOOL artwork = card && [card.backgroundColor getRed:&r green:&g blue:&b alpha:NULL] &&
+                   textContrast(UIColor.whiteColor, r, g, b) >= (SGRIncreaseContrast() ? kTextContrastIncreased : kTextContrast);
+    UIColor *primary = artwork ? UIColor.whiteColor : palette.primary;
+    if (query) themeSearchIcons(query, primary);
+    if (sg_color && [query.accessibilityIdentifier isEqual:kSuggestionRow]) return;
+    for (UILabel *line in lines) {
+        UIColor *ink = line == lines.firstObject || artwork ? primary : palette.secondary;
+        SGRThemeStyle(line, ink, nil);
+    }
+}
+
 static void restoreInks(SGRSearchCard *card) {
     for (UILabel *label in card.spotifyInks.keyEnumerator.allObjects) {
         if ([label.textColor isEqual:card.ink]) label.textColor = [card.spotifyInks objectForKey:label];
@@ -589,7 +628,8 @@ static void styleCard(SGRSearchWash *wash) {
     roundCovers(row);
     NSArray<UILabel *> *lines = linesIn(row);
     emboldenTitle(card, lines.firstObject);
-    inkLines(card, lines);
+    if (SGRThemeStyle) themeResultRow(row, nil, card, lines);
+    else inkLines(card, lines);
 }
 
 #pragma mark - suggestions
@@ -599,6 +639,16 @@ static UITextView *searchField(UICollectionView *list) {
     static char fieldKey;
     id field = SGFindIdentifier(headerOf(list), @"SearchBarSearch.TextField", &fieldKey);
     return [field isKindOfClass:UITextView.class] ? field : nil;
+}
+
+static void themeResultList(UICollectionView *list) {
+    if (!list.window) return;
+    SGRThemePalette *palette = SGRThemeForView(list);
+    SGRThemeStyle(list, nil, palette.canvas);
+    UIView *header = headerOf(list);
+    if (!header) return;
+    SGRThemeStyle(searchField(list), palette.primary, nil);
+    themeSearchIcons(header, palette.primary);
 }
 
 static UILabel *suggestionLabel(UIView *query) {
@@ -661,6 +711,11 @@ static void styleRow(UICollectionViewCell *cell) {
     UIView *query = queryRow(cell);
     updateSave(cell);
     if (query || objc_getAssociatedObject(cell, &kHintRow)) updateCompletion((UICollectionView *)cell.superview);
+    if (SGRThemeStyle && (query || resultRow(cell))) {
+        SGRSearchWash *wash = objc_getAssociatedObject(cell, &kRow);
+        if (!(wash.row == cell && wash.card.superview == cell))
+            themeResultRow(cell, query, nil, linesIn(cell));
+    }
     if (!sg_color) return;
     styleSuggestion(cell, query);
     if (resultRow(cell)) roundCovers(cell);
@@ -773,6 +828,7 @@ static void inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
 - (void)layoutSubviews {
     %orig;
     UICollectionView *list = (UICollectionView *)self;
+    if (SGRThemeStyle && resultList(list)) themeResultList(list);
     if (!hasResults(list)) { removeCompletion(list); clear(list); return; }
     updateCompletion(list);
     if (!sg_color) return;
@@ -874,6 +930,9 @@ static void inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
     else resetActions(cell);
 }
 - (void)prepareForReuse {
+    UICollectionViewCell *cell = (id)self;
+    if (SGRThemeStyle && [cell.superview isKindOfClass:sg_listClass] && resultList((id)cell.superview))
+        SGForEachView(cell, ^(UIView *view) { SGRThemeStyle(view, nil, nil); });
     resetActions((UICollectionViewCell *)self);
     SGRSearchWash *wash = objc_getAssociatedObject(self, &kRow);
     if (wash) {

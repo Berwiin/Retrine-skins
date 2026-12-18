@@ -37,6 +37,14 @@ void SGRSetNowPlayingVerifiedArtwork(UIImage *image, NSString *trackURI, NSURL *
 // track's own picture is in, this is the last one unless its owning album's choice was removed or replaced.
 UIImage *SGRNowPlayingArtwork(NSString **trackURI, NSString **identity);
 
+static inline UIImage *SGRCurrentTrackArtwork(NSString **identity) {
+    NSString *owner = nil;
+    UIImage *image = SGRNowPlayingArtwork(&owner, identity);
+    if (image && [owner isEqual:SGURIString(SGPlayerState().track.URI)]) return image;
+    if (identity) *identity = nil;
+    return nil;
+}
+
 #pragma mark - the player's open and close
 
 // While the full screen player opens or closes (Shared/Player/PlayerEvents.x announces it).

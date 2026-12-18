@@ -210,7 +210,7 @@ static SGRSearchCardParts *partsIn(UIView *box, UIView *content, BOOL featured) 
         parts.title.lineBreakMode = NSLineBreakByTruncatingTail;
         parts.title.userInteractionEnabled = NO;
         parts.title.accessibilityElementsHidden = YES;
-        parts.title.textColor = SGRPrimary();
+        parts.title.textColor = UIColor.whiteColor;
         [parts.shade addSubview:parts.title];
         objc_setAssociatedObject(box, &kPartsKey, parts, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         __weak UIView *weakBox = box;

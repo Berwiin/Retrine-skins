@@ -158,7 +158,7 @@ static UITabBar *previewBar(void) {
     // Dark whatever the system is, as TabBar.x's bars are.
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     bar.userInteractionEnabled = NO;
-    bar.tintColor = SGRAccent();
+    bar.tintColor = SGRBarSelectedInk();
     return bar;
 }
 
@@ -398,7 +398,6 @@ static const CGFloat kPictureHeight = 76;
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     _names = names;
     _picture = [UIView new];
-    _picture.backgroundColor = SGCardBackground();
     _picture.layer.cornerRadius = 18;
     _picture.layer.cornerCurve = kCACornerCurveContinuous;
     _picture.userInteractionEnabled = NO;
@@ -408,11 +407,9 @@ static const CGFloat kPictureHeight = 76;
     for (NSUInteger i = 0; i < 3; i++) {
         UIImageView *glyph = [UIImageView new];
         glyph.contentMode = UIViewContentModeScaleAspectFit;
-        glyph.tintColor = UIColor.whiteColor;
         [_picture addSubview:glyph];
         [_glyphs addObject:glyph];
         UIView *bar = [UIView new];
-        bar.backgroundColor = SGGrey();
         bar.layer.cornerRadius = 2;
         bar.hidden = !names;
         [_picture addSubview:bar];
@@ -421,7 +418,6 @@ static const CGFloat kPictureHeight = 76;
     _title = [UILabel new];
     _title.text = title;
     _title.font = SGSubtitleFont();
-    _title.textColor = UIColor.whiteColor;
     _title.textAlignment = NSTextAlignmentCenter;
     _title.adjustsFontSizeToFitWidth = YES;
     _title.minimumScaleFactor = 0.8;
@@ -431,7 +427,17 @@ static const CGFloat kPictureHeight = 76;
     [self addSubview:_check];
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = title;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(pictureThemeChanged:) name:SGPageThemeDidChange object:nil];
+    [self pictureThemeChanged:nil];
     return self;
+}
+
+- (void)pictureThemeChanged:(NSNotification *)note {
+    _picture.backgroundColor = SGCardBackground();
+    for (UIImageView *glyph in _glyphs) glyph.tintColor = SGPagePrimary();
+    for (UIView *bar in _bars) bar.backgroundColor = SGGrey();
+    _title.textColor = SGPagePrimary();
+    if (note) [self setSelected:self.selected];
 }
 
 - (void)showEntries:(NSArray<NSDictionary *> *)entries {
@@ -714,7 +720,7 @@ static BOOL tabSection(NSInteger section) {
     SGFillCell(cell, title, nil, hidden ? SGGrey() : nil, nil);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     content.image = glyphFor(entry, NO);
-    content.imageProperties.tintColor = hidden ? SGGrey() : UIColor.whiteColor;
+    content.imageProperties.tintColor = hidden ? SGGrey() : SGPagePrimary();
     content.imageProperties.maximumSize = CGSizeMake(24, 24);
     content.imageProperties.reservedLayoutSize = CGSizeMake(28, 28);
     content.imageToTextPadding = 12;

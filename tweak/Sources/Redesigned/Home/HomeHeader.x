@@ -24,6 +24,7 @@
 #import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRPlayingColour.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
 #import "SGRPageAmbient.h"
@@ -1656,6 +1657,19 @@ void SGRHomeContentChanged(UIView *view) {
     if (SGRHomeLook() && (isFriday() || legacyFeed())) scheduleFridayProbe(view);
 }
 %end
+
+%group SGRHomeThemeAppearance
+%hook _TtC19Home_FunkisPageImpl20FunkisViewController
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    if (SGRThemeEnabled()) [((UIViewController *)self).viewIfLoaded setNeedsLayout];
+}
+%end
+%end
+
+void SGRInstallHomeThemeAppearance(void) {
+    %init(SGRHomeThemeAppearance);
+}
 
 %hook _TtC19Home_FunkisPageImpl20FunkisViewController
 - (void)viewDidLayoutSubviews {

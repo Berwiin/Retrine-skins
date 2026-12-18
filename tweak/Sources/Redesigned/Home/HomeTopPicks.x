@@ -21,6 +21,7 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "Redesigned/Theme/SGRTheme.h"
 
 static const CGFloat kCardShare = 0.6, kFooter = 76, kSmallest = 80, kHeading = 40;
 static const CGFloat kFooterGap = 2, kWideAspect = 4.0 / 3.0;
@@ -564,7 +565,7 @@ static char kPartsKey, kCoverKey;
 @property (nonatomic, strong) UILabel *eyebrow, *title, *detail;
 @property (nonatomic, strong) CAGradientLayer *shade, *cap;
 @property (nonatomic, strong) SGRHomeCardSample *sample;
-@property (nonatomic) BOOL editorial;
+@property (nonatomic) BOOL editorial, themed;
 @property (nonatomic, copy) NSArray<UILabel *> *theirs;   // Spotify's labels made transparent, to bring back
 @end
 @implementation SGRLargeCardParts
@@ -609,7 +610,7 @@ static void restore(UIView *card, SGRLargeCardParts *parts) {
 }
 
 static void setColor(SGRLargeCardParts *parts, UIColor *color, BOOL animated) {
-    color = color ?: SGRElevated(UIColor.blackColor);
+    color = color ?: SGRStockElevated(UIColor.blackColor);
     if ([parts.surface.backgroundColor isEqual:color]) return;
     if (!animated || !parts.surface.window) {
         parts.surface.backgroundColor = color;
@@ -681,12 +682,29 @@ static CAGradientLayer *textShade(UIImageView *cover, BOOL upper) {
     return shade;
 }
 
+void SGRHomeResetLargeCard(UIView *card) {
+    SGRLargeCardParts *parts = objc_getAssociatedObject(card, &kPartsKey);
+    if (!parts.themed) return;
+    parts.themed = NO;
+    parts.title.textColor = UIColor.whiteColor;
+    parts.eyebrow.textColor = parts.detail.textColor = SGRStockSecondary();
+    setColor(parts, parts.sample.color, NO);
+}
+
 static void layoutCard(UIView *card, SGRLargeCardParts *parts) {
     CGFloat side = CGRectGetWidth(card.bounds), height = CGRectGetHeight(card.bounds);
     UIImage *image = parts.source.image;
     if (parts.cover.image != image) parts.cover.image = image;
     BOOL showcase = parts.editorial && image.CGImage && !image.isSymbolImage &&
         image.size.width >= kWideAspect * image.size.height && image.size.height * image.scale >= height;
+    if (SGRThemeStyle) {
+        parts.themed = YES;
+        SGRThemePalette *palette = SGRThemeForPage(@"home");
+        SGRThemeStyle(parts.surface, nil, palette.card);
+        SGRThemeStyle(parts.title, showcase ? UIColor.whiteColor : palette.primary, nil);
+        SGRThemeStyle(parts.eyebrow, showcase ? UIColor.whiteColor : palette.secondary, nil);
+        SGRThemeStyle(parts.detail, showcase ? UIColor.whiteColor : palette.secondary, nil);
+    } else if (parts.themed) SGRHomeResetLargeCard(card);
     parts.cover.frame = CGRectMake(0, 0, side, showcase ? height : side);
     CGFloat width = MAX(0, side - 2 * kFooterInset);
     CGFloat eyebrow = parts.eyebrow.text.length ? ceil(parts.eyebrow.font.lineHeight) : 0;
@@ -747,10 +765,10 @@ static BOOL styleLargeCard(UIView *card) {
         parts = [SGRLargeCardParts new];
         parts.surface = [UIView new];
         parts.surface.userInteractionEnabled = NO;
-        parts.surface.backgroundColor = SGRElevated(UIColor.blackColor);
-        parts.eyebrow = footerLabel(SGCategoryCappedFont(UIFontTextStyleCaption2, UIFontWeightSemibold, UIContentSizeCategoryLarge), SGRSecondary());
-        parts.title = footerLabel(SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightBold, UIContentSizeCategoryLarge), SGRPrimary());
-        parts.detail = footerLabel(SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge), SGRSecondary());
+        parts.surface.backgroundColor = SGRStockElevated(UIColor.blackColor);
+        parts.eyebrow = footerLabel(SGCategoryCappedFont(UIFontTextStyleCaption2, UIFontWeightSemibold, UIContentSizeCategoryLarge), SGRStockSecondary());
+        parts.title = footerLabel(SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightBold, UIContentSizeCategoryLarge), UIColor.whiteColor);
+        parts.detail = footerLabel(SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge), SGRStockSecondary());
         // The cover drawn by the Kit, edge to edge at the card's top: Spotify keeps its own 2pt in on every side (9.1.90),
         // and a transform scaling its holder out to the edges was reset by the stack's later pass. Spotify's image view
         // goes transparent and keeps everything else (the button's touches, its accessibility label, the image the tint

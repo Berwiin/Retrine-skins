@@ -620,6 +620,10 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 }
 
 - (void)refreshTint:(NSNotification *)note {
+    if ([note.name isEqual:SGPageThemeDidChange]) {
+        self.tintColor = SGRBarSelectedInk();
+        self.unselectedItemTintColor = SGRThemeEnabled() ? SGRBarTextInk(NO) : nil;
+    }
     [self setNeedsLayout];
 }
 
@@ -910,7 +914,8 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
     // the system is, and so is the bar.
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     bar.delegate = bar;
-    for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification])
+    if (SGRThemeEnabled()) bar.unselectedItemTintColor = SGRBarTextInk(NO);
+    for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification, SGPageThemeDidChange])
         [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
     bar.stockBar = stockBar;
     if (SGBelowiOS26()) {
@@ -939,7 +944,7 @@ static void setGlyphs(UITabBarItem *item, UIImage *image, UIImage *selectedImage
 // items handed over bare kept the width of the title alone, which the glyph then took 21 pt of (iPad Pro 11-inch,
 // iOS 26.5: "홈" 4 pt wide for 10.5, "만들기" 19.5 for 31.5, cut to "만…").
 static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideLabels, NSUInteger generation, SGRTabItemPass *pass) {
-    bar.tintColor = SGRAccent();
+    bar.tintColor = SGRBarSelectedInk();
     if (![sources isEqualToArray:bar.sources] || bar.items.count != sources.count) {
         NSMutableArray<UITabBarItem *> *items = [NSMutableArray array];
         for (UIView *source in sources) [items addObject:[[UITabBarItem alloc] initWithTitle:hideLabels ? nil : tabTitle(source, SGRTabViewsFor(source, pass).label) image:nil tag:items.count]];
