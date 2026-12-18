@@ -3331,6 +3331,8 @@
 "settings.player.queue.playing_next" = "Далее";
 "settings.player.queue.sleep" = "Таймер сна";
 "settings.player.queue.sleep.album" = "В конце альбома или плейлиста";
+"settings.player.queue.sleep.deadline" = "Остановка в %@";
+"settings.player.queue.sleep.extend" = "+%ld мин";
 "settings.player.queue.sleep.left" = "Таймер сна, осталось %@";
 "settings.player.queue.sleep.minutes" = "%ld мин";
 "settings.player.queue.sleep.track" = "В конце песни";

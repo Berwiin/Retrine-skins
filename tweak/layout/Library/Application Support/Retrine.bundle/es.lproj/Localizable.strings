@@ -3327,6 +3327,8 @@
 "settings.player.queue.playing_next" = "A continuación";
 "settings.player.queue.sleep" = "Temporizador";
 "settings.player.queue.sleep.album" = "Fin del álbum o playlist";
+"settings.player.queue.sleep.deadline" = "Se detiene a las %@";
+"settings.player.queue.sleep.extend" = "+%ld min";
 "settings.player.queue.sleep.left" = "Temporizador, queda %@";
 "settings.player.queue.sleep.minutes" = "%ld min";
 "settings.player.queue.sleep.track" = "Fin de la canción";

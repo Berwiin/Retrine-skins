@@ -3249,6 +3249,8 @@
 "settings.player.queue.playing_next" = "Phát tiếp theo";
 "settings.player.queue.sleep" = "Hẹn giờ tắt";
 "settings.player.queue.sleep.album" = "Hết album hoặc playlist";
+"settings.player.queue.sleep.deadline" = "Dừng lúc %@";
+"settings.player.queue.sleep.extend" = "+%ld phút";
 "settings.player.queue.sleep.left" = "Hẹn giờ tắt, còn %@";
 "settings.player.queue.sleep.minutes" = "%ld phút";
 "settings.player.queue.sleep.track" = "Hết bài hát";

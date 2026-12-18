@@ -3338,6 +3338,8 @@
 "settings.player.queue.search" = "Search queue";
 "settings.player.queue.sleep" = "Sleep Timer";
 "settings.player.queue.sleep.album" = "End of Album or Playlist";
+"settings.player.queue.sleep.deadline" = "Stops at %@";
+"settings.player.queue.sleep.extend" = "+%ld min";
 "settings.player.queue.sleep.left" = "Sleep Timer, %@ left";
 "settings.player.queue.sleep.minutes" = "%ld min";
 "settings.player.queue.sleep.track" = "End of Song";

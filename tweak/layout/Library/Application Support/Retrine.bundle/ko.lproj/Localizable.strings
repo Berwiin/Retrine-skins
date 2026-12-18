@@ -72,6 +72,8 @@
 "settings.player.queue.playing_next" = "다음 재생";
 "settings.player.queue.sleep" = "수면 타이머";
 "settings.player.queue.sleep.album" = "앨범 또는 플레이리스트가 끝나면";
+"settings.player.queue.sleep.deadline" = "%@에 재생 중지";
+"settings.player.queue.sleep.extend" = "+%ld분";
 "settings.player.queue.sleep.left" = "수면 타이머, %@ 남음";
 "settings.player.queue.sleep.minutes" = "%ld분";
 "settings.player.queue.sleep.track" = "곡이 끝나면";
