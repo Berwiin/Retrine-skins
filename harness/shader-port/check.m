@@ -107,6 +107,11 @@ static void checkBindings(void) {
                                  @{@"id":@"gain",@"default":@.25,@"slot":@15}]);
     SGPortRenderer *r = [[SGPortRenderer alloc] initWithShader:s];
     CHECK(!r.problem && r.feedback && r.wantsAudio && r.wantsSound);
+    id<MTLTexture> sdr = [r reuse:nil width:8 height:8 format:MTLPixelFormatBGRA8Unorm];
+    CHECK(sdr && [r reuse:sdr width:8 height:8 format:MTLPixelFormatBGRA8Unorm] == sdr);
+    id<MTLTexture> hdr = [r reuse:sdr width:8 height:8 format:MTLPixelFormatRGBA16Float];
+    CHECK(hdr.pixelFormat == MTLPixelFormatRGBA16Float);
+    CHECK([r reuse:hdr width:8 height:8 format:MTLPixelFormatBGRA8Unorm].pixelFormat == MTLPixelFormatBGRA8Unorm);
     float spectrum[128] = {}, wave[256] = {};
     spectrum[127] = .25;
     wave[255] = -.125;
@@ -133,16 +138,22 @@ static void checkBindings(void) {
         commands[i] = [r draw:f into:targets[i] opaque:YES];
         CHECK(commands[i]);
     }
+    [r purgeLiveTextures];
     CHECK(![r beginFrame]);
     for (int i=0; i<3; i++) {
         [commands[i] commit]; [commands[i] waitUntilCompleted];
+        CHECK(commands[i].status == MTLCommandBufferStatusCompleted);
         uint8_t pixel[4];
         [targets[i] getBytes:pixel bytesPerRow:4 fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
-        CHECK(pixel[1] == 64+i*32);
+        CHECK(pixel[1] == 64+i*32 && pixel[2] == (i+1)*32);
         CHECK([r beginFrame]);
         [r cancelFrame];
         CHECK(![r draw:f into:nil opaque:NO]);
     }
+    CHECK(![r valueForKey:@"previous"]);
+    spectrum[127] = .25;
+    [r takeSound:spectrum wave:wave];
+    CHECK([first isEqual:render(r,0,NO)]);
     s.source = [[s.source stringByReplacingOccurrencesOfString:@"cloverSoundTexture" withString:@"artwork"]
         stringByReplacingOccurrencesOfString:@"texture(2)" withString:@"texture(3)"];
     SGPortRenderer *silent = [[SGPortRenderer alloc] initWithShader:s];

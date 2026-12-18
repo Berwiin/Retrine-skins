@@ -38,6 +38,7 @@ SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale);
 @property (nonatomic) float headroom;
 - (BOOL)prepareEDR;
 - (void)releaseEDR;
+- (void)purgeLiveTextures;
 // Live surfaces reserve before preparing inputs. Cancel a reservation if skipping draw.
 - (BOOL)beginFrame;
 - (void)cancelFrame;

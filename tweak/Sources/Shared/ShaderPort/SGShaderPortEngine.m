@@ -167,7 +167,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     SGAddPlayerStateObserver(self);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSString *name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
-                             UIApplicationDidEnterBackgroundNotification, NSProcessInfoPowerStateDidChangeNotification,
+                             UIApplicationDidEnterBackgroundNotification, UIApplicationDidReceiveMemoryWarningNotification,
+                             NSProcessInfoPowerStateDidChangeNotification,
                              NSProcessInfoThermalStateDidChangeNotification, SGPerformanceChanged, UIScreenBrightnessDidChangeNotification,
                              UIAccessibilityReduceMotionStatusDidChangeNotification, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
                              UISceneDidActivateNotification, UISceneWillDeactivateNotification, UISceneDidEnterBackgroundNotification,
@@ -265,6 +266,10 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         return;
     }
     NSString *name = note.name;
+    if ([name isEqual:UIApplicationDidReceiveMemoryWarningNotification]) {
+        [_renderer purgeLiveTextures];
+        return;
+    }
     if ([name isEqual:UIApplicationWillResignActiveNotification] || [name isEqual:UIApplicationDidEnterBackgroundNotification]) _inactive = YES;
     if ([name isEqual:UIApplicationDidBecomeActiveNotification]) _inactive = NO;
     if ([name isEqual:UISceneWillDeactivateNotification] || [name isEqual:UISceneDidEnterBackgroundNotification] ||
@@ -301,32 +306,32 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     _newTaps++;
 }
 
-- (void)readInputs:(BOOL)active {
-    if (active == _reading) return;
-    _reading = active;
-    if (_renderer.wantsAudio) SGRNeedSpectrumReader(active);
-    if (active && _shader.spot == SGShaderPortSpotPlayer &&
+- (void)stopInputs {
+    if (_reading && _renderer.wantsAudio) SGRNeedSpectrumReader(NO);
+    _reading = NO;
+    [_tap.view removeGestureRecognizer:_tap];
+    _tap = nil;
+    [_tilt stopDeviceMotionUpdates];
+    [self detachVideo];
+}
+
+- (void)startInputs {
+    _reading = YES;
+    if (_renderer.wantsAudio) SGRNeedSpectrumReader(YES);
+    if (_shader.spot == SGShaderPortSpotPlayer &&
         [_shader.manifest[@"uses"] isKindOfClass:NSArray.class] && [_shader.manifest[@"uses"] containsObject:@"touch"]) {
         _tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(recordTap:)];
         _tap.delegate = self;
         _tap.cancelsTouchesInView = NO;
         _tap.delaysTouchesEnded = NO;
         [self.window addGestureRecognizer:_tap];
-    } else {
-        [_tap.view removeGestureRecognizer:_tap];
-        _tap = nil;
     }
-    if (active) {
-        if (_tilt.deviceMotionAvailable && !UIAccessibilityIsReduceMotionEnabled()) [_tilt startDeviceMotionUpdates];
-    } else {
-        [_tilt stopDeviceMotionUpdates];
-        [self detachVideo];
-    }
+    if (_tilt.deviceMotionAvailable && !UIAccessibilityIsReduceMotionEnabled()) [_tilt startDeviceMotionUpdates];
 }
 
 - (void)freeze {
     if (_started && !_frozenAt) _frozenAt = CACurrentMediaTime();
-    [self readInputs:NO];
+    if (_reading) [self stopInputs];
     [_link invalidate];
 #if SG_DRIVER
     if (_link) SGLog(@"shader port: %@ display link invalidated at frame %u", _shader.identifier, _index);
@@ -346,6 +351,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         refreshPlayers();
     }
     [_backdrop removeFromSuperlayer];
+    _backdrop = nil;
+    [_renderer purgeLiveTextures];
     _canvas = nil;
     self.replacesCover = NO;
     [_page sg_restoreWords];
@@ -438,7 +445,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     _tilt.deviceMotionUpdateInterval = 1. / MIN(_limits.motionHz, rate);
     if (fresh) {
         [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-        [self readInputs:YES];
+        [self startInputs];
     }
 }
 
@@ -804,7 +811,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
 }
 
 - (void)dealloc {
-    [_tap.view removeGestureRecognizer:_tap];
+    [self stopInputs];
     [_backdrop removeFromSuperlayer];
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [_link invalidate];

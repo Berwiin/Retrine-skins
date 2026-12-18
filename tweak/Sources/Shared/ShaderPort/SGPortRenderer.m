@@ -635,7 +635,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
 }
 
 - (id<MTLTexture>)reuse:(id<MTLTexture>)old width:(NSUInteger)w height:(NSUInteger)h format:(MTLPixelFormat)format {
-    if (old && old.width == w && old.height == h) return old;
+    if (old && old.width == w && old.height == h && old.pixelFormat == format) return old;
     MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:w height:h mipmapped:NO];
     d.storageMode = MTLStorageModePrivate;
     d.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
@@ -779,6 +779,11 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     _edr = nil;
     _scene = _sceneBackdrop = nil;
     _headroom = 0;
+}
+
+- (void)purgeLiveTextures {
+    // Feed and lyric keys can outlive a failed upload. Keep their textures paired with them.
+    _scene = _sceneBackdrop = _previous = _background = _map = nil;
 }
 
 - (BOOL)expand:(id<MTLCommandBuffer>)command scene:(id<MTLTexture>)scene into:(id<MTLTexture>)drawable {

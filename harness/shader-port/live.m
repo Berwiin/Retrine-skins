@@ -1,6 +1,7 @@
 #import "Shared/ShaderPort/SGPortHost.h"
 #import "Shared/Player/PlayerState.h"
 #import "../now-playing/artwork.h"
+#import <QuartzCore/QuartzCore.h>
 
 static NSInteger links, readers, drawableRequests;
 static BOOL covered, playerVisible, failEncoding, reducedMotion, reducedTransparency;
@@ -12,7 +13,8 @@ BOOL SGRShaderHostVisible(UIView *host, SGShaderPortSpot spot) {
     return !covered && !(spot == SGShaderPortSpotTabBar && playerVisible);
 }
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"fixture.visibility";
-AVPlayerItem *SGRShaderMotionItem(void) { return nil; }
+static AVPlayerItem *motionItem;
+AVPlayerItem *SGRShaderMotionItem(void) { return motionItem; }
 void SGPortOwnField(UIView *shader, UIView *field) {}
 void SGPortCoverChanged(UIView *field) {}
 
@@ -90,6 +92,11 @@ static __weak SGPortRenderer *drawnRenderer;
     return power;
 }
 @end
+@interface TestLayer : CAMetalLayer
+@property BOOL render;
+@property id<MTLTexture> texture;
+@end
+#define CAMetalLayer TestLayer
 #define NSProcessInfo Power
 #define UIAccessibilityIsReduceMotionEnabled() reducedMotion
 #define UIAccessibilityIsReduceTransparencyEnabled() reducedTransparency
@@ -101,8 +108,11 @@ static __weak SGPortRenderer *drawnRenderer;
 #undef UIAccessibilityIsReduceMotionEnabled
 #undef UIAccessibilityIsReduceTransparencyEnabled
 #undef NSProcessInfo
+#undef CAMetalLayer
 
 @interface Screen : NSObject
+@property CGRect bounds;
+@property UIEdgeInsets safeAreaInsets;
 @property UISceneActivationState activationState;
 @property CGFloat currentEDRHeadroom, potentialEDRHeadroom;
 @end
@@ -112,11 +122,13 @@ static __weak SGPortRenderer *drawnRenderer;
 - (NSInteger)maximumFramesPerSecond { return 120; }
 - (CGFloat)scale { return 2; }
 @end
-@interface TestLayer : CAMetalLayer
-@property BOOL render;
-@property id<MTLTexture> texture;
-@end
 @implementation TestLayer
++ (instancetype)layer {
+    TestLayer *layer = [super layer];
+    layer.render = YES;
+    layer.contentsScale = 2;
+    return layer;
+}
 - (id<CAMetalDrawable>)nextDrawable {
     drawableRequests++;
     if (!_render) return nil;
@@ -143,6 +155,9 @@ static __weak SGPortRenderer *drawnRenderer;
 @implementation TestSurface
 + (Class)layerClass { return TestLayer.class; }
 - (UIWindow *)window { return (id)self.display; }
+- (CGRect)convertRect:(CGRect)rect fromView:(UIView *)view {
+    return view && view == (id)self.display ? rect : [super convertRect:rect fromView:view];
+}
 - (void)removeFromSuperview {
     self.display = nil;
     [super removeFromSuperview];
@@ -307,13 +322,46 @@ static UIView *SGRPlayerField(void) { return nil; }
 }
 @end
 
+static void checkDeallocation(SGPortShader *shader) {
+    SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
+    motionItem = [AVPlayerItem playerItemWithAsset:[AVMutableComposition composition]];
+    __weak TestSurface *released;
+    @autoreleasepool {
+        TestSurface *view = [[TestSurface alloc] initWithFrame:CGRectZero];
+        released = view;
+        [view setValue:renderer forKey:@"renderer"];
+        [view startInputs];
+        [view videoAt:CACurrentMediaTime()];
+        renderer.clip = [renderer.device newTextureWithDescriptor:[MTLTextureDescriptor
+            texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:2 height:2 mipmapped:NO]];
+        HARNESS_CHECK(readers == 1 && motionItem.outputs.count == 1 && renderer.clip);
+    }
+    HARNESS_CHECK(!released && !readers && !motionItem.outputs.count && !renderer.clip);
+    motionItem = nil;
+}
+
 static void checkHDR(void) {
+    NSInteger originalPosition = SGKaraokePositionMs();
+    harnessPosition(1000);
     SGPortShader *shader = [SGPortShader new];
     shader.spot = SGShaderPortSpotPlayer;
     shader.source = @"#include <metal_stdlib>\nusing namespace metal;\n"
         "vertex float4 port_vertex(uint i [[vertex_id]]) {return float4(float2((i<<1)&2u,i&2u)*2-1,0,1);}\n"
-        "fragment float4 port_fragment(float4 p [[position]]) {"
+        "fragment float4 port_fragment(float4 p [[position]],"
+        "texture2d<float> cloverLyricsTexture [[texture(0)]],texture2d<float> cloverTextTexture [[texture(1)]],"
+        "texture2d<float> cloverArtworkTexture [[texture(2)]],"
+        "texture2d<float> cloverImage0 [[texture(12)]],texture2d<float> cloverImage1 [[texture(13)]],"
+        "texture2d<float> cloverImage2 [[texture(14)]],texture2d<float> cloverImage3 [[texture(15)]]) {"
+        "if (min(cloverLyricsTexture.get_width(),min(cloverTextTexture.get_width(),cloverArtworkTexture.get_width())) < 2"
+        " || min(min(cloverImage0.get_width(),cloverImage1.get_width()),"
+        "min(cloverImage2.get_width(),cloverImage3.get_width())) < 2) return float4(0);"
         "return p.x < 1 ? float4(.5,0,0,.5) : float4(.5,.5,.5,1);}";
+    NSURL *file = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    UIGraphicsImageRenderer *image = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(2,2) format:format];
+    HARNESS_CHECK([[image PNGDataWithActions:^(UIGraphicsImageRendererContext *context) {}] writeToURL:file atomically:YES]);
+    shader.imageFiles = @{@0:file,@1:file,@2:file,@3:file};
     UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 8, 8)];
     TestSurface *view = [[TestSurface alloc] initWithShader:shader];
     view.frame = host.bounds;
@@ -325,6 +373,7 @@ static void checkHDR(void) {
     TestLayer *layer = (id)view.layer;
     layer.render = YES;
     HARNESS_AWAIT(layer.texture || shader.problem);
+    HARNESS_CHECK([NSFileManager.defaultManager removeItemAtURL:file error:nil]);
     HARNESS_CHECK(!shader.problem && layer.texture.pixelFormat == MTLPixelFormatBGRA8Unorm && !layer.wantsExtendedDynamicRangeContent);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     NSInteger requests = drawableRequests;
@@ -347,6 +396,33 @@ static void checkHDR(void) {
     __fp16 pixels[8];
     [layer.texture getBytes:pixels bytesPerRow:sizeof(pixels) fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
     HARNESS_CHECK(fabs(pixels[0]-1.5) < .01 && fabs(pixels[3]-.5) < .01 && fabs(pixels[4]-.216) < .005 && pixels[7] == 1);
+    SGPortRenderer *renderer = drawnRenderer;
+    NSArray *keys = @[@"lyrics", @"artwork", @"text"];
+    NSDictionary *inputs = [renderer dictionaryWithValuesForKeys:keys];
+    HARNESS_CHECK(![inputs.allValues containsObject:NSNull.null]);
+    HARNESS_CHECK([renderer valueForKey:@"scene"]);
+    [center postNotificationName:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+    HARNESS_CHECK(![renderer valueForKey:@"scene"] && !view.hidden);
+    HARNESS_CHECK([inputs isEqual:[renderer dictionaryWithValuesForKeys:keys]]);
+    [view requestFrame];
+    drainMain();
+    HARNESS_CHECK([renderer valueForKey:@"scene"]);
+    [layer.texture getBytes:pixels bytesPerRow:sizeof(pixels) fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
+    HARNESS_CHECK(pixels[7] == 1);
+    for (NSString *event in @[UIApplicationDidEnterBackgroundNotification, UISceneDidEnterBackgroundNotification]) {
+        BOOL scene = [event isEqual:UISceneDidEnterBackgroundNotification];
+        [center postNotificationName:event object:scene ? view.display : nil];
+        HARNESS_CHECK(view.hidden && ![renderer valueForKey:@"scene"]);
+        [center postNotificationName:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+        HARNESS_CHECK(view.hidden && [inputs isEqual:[renderer dictionaryWithValuesForKeys:keys]]);
+        [center postNotificationName:scene ? UISceneDidActivateNotification : UIApplicationDidBecomeActiveNotification
+                              object:scene ? view.display : nil];
+        drainMain();
+        HARNESS_CHECK(!view.hidden && [renderer valueForKey:@"scene"] && layer.texture.pixelFormat == MTLPixelFormatRGBA16Float);
+        HARNESS_CHECK([inputs isEqual:[renderer dictionaryWithValuesForKeys:keys]]);
+        [layer.texture getBytes:pixels bytesPerRow:sizeof(pixels) fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
+        HARNESS_CHECK(pixels[7] == 1);
+    }
     for (NSString *name in @[UIScreenBrightnessDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
                               UIAccessibilityReduceTransparencyStatusDidChangeNotification, NSProcessInfoPowerStateDidChangeNotification]) {
         view.display.potentialEDRHeadroom = [name isEqual:UIScreenBrightnessDidChangeNotification] ? 1 : 4;
@@ -368,6 +444,54 @@ static void checkHDR(void) {
     drainMain();
     HARNESS_CHECK(!layer.wantsExtendedDynamicRangeContent && layer.texture.pixelFormat == MTLPixelFormatBGRA8Unorm);
     [view removeFromSuperview];
+    harnessPosition(originalPosition);
+}
+
+static void checkBackdropRecovery(SGPortShader *line) {
+    SGPortShader *stage = [SGPortShader new];
+    stage.spot = SGShaderPortSpotLyrics;
+    stage.linePass = stage.backgroundPass = YES;
+    stage.source = [line.source stringByAppendingString:
+        @"\nvertex float4 cloverBackgroundVertex(uint i [[vertex_id]]) {return float4(float2((i<<1)&2u,i&2u)*2-1,0,1);}"
+        "fragment float4 cloverBackgroundFragment(float4 p [[position]], texture2d<float> cloverLineMapTexture [[texture(6)]],"
+        "texture2d<float> cloverPreviousTexture [[texture(5)]]) {"
+        "return float4(cloverLineMapTexture.read(uint2(p.xy/4)).r,cloverPreviousTexture.read(uint2(p.xy)).g,.5,1);}"];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setBool:YES forKey:SGKeyShaderPortHDR];
+    TestPage *page = [[TestPage alloc] initWithFrame:CGRectMake(0,0,16,16)];
+    TestSurface *view = [page attach:stage];
+    page.shaderCanvas = view;
+    view.display.bounds = page.bounds;
+    view.display.potentialEDRHeadroom = view.display.currentEDRHeadroom = 2;
+    HARNESS_AWAIT([view valueForKey:@"backdrop"] || stage.problem);
+    HARNESS_CHECK(!stage.problem);
+    SGPortRenderer *renderer = [view valueForKey:@"renderer"];
+    NSArray *targets = @[@"scene", @"sceneBackdrop", @"previous", @"background", @"map"];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    for (NSString *event in @[UIApplicationDidReceiveMemoryWarningNotification, UIApplicationDidEnterBackgroundNotification]) {
+        TestLayer *old = [view valueForKey:@"backdrop"];
+        HARNESS_CHECK(old.superlayer == view.layer && old.texture);
+        for (NSString *key in targets) HARNESS_CHECK([renderer valueForKey:key]);
+        [center postNotificationName:event object:nil];
+        for (NSString *key in targets) HARNESS_CHECK(![renderer valueForKey:key]);
+        if ([event isEqual:UIApplicationDidEnterBackgroundNotification]) {
+            HARNESS_CHECK(!old.superlayer && ![view valueForKey:@"backdrop"]);
+            [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+        } else {
+            HARNESS_CHECK(old.superlayer == view.layer && [view valueForKey:@"backdrop"] == old);
+            [view requestFrame];
+        }
+        drainMain();
+        for (NSString *key in targets) HARNESS_CHECK([renderer valueForKey:key]);
+        TestLayer *layer = [view valueForKey:@"backdrop"];
+        HARNESS_CHECK(layer.superlayer == view.layer && layer.wantsExtendedDynamicRangeContent &&
+                      layer.texture.pixelFormat == MTLPixelFormatRGBA16Float);
+        __fp16 pixel[4];
+        [layer.texture getBytes:pixel bytesPerRow:sizeof(pixel) fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
+        HARNESS_CHECK(pixel[2] > 0 && pixel[3] == 1);
+    }
+    [view removeFromSuperview];
+    [defaults removeObjectForKey:SGKeyShaderPortHDR];
 }
 
 static void checkProfiles(void) {
@@ -569,6 +693,7 @@ void checkSurfaces(void) {
     HARNESS_CHECK(!links && !readers && drawableRequests == before + 2);
     [view removeFromSuperview];
     checkProfiles();
+    checkDeallocation(shader);
     SGShaderPortSetPick(SGShaderPortSpotPlayer, nil);
     checkPreparation(SGShaderPortSpotPlayer);
     checkPreparation(SGShaderPortSpotLyrics);
@@ -578,6 +703,7 @@ void checkSurfaces(void) {
     NSURL *here = [[NSURL fileURLWithPath:@(__FILE__)] URLByDeletingLastPathComponent];
     SGPortShader *line = SGShaderPortRead([here URLByAppendingPathComponent:@"fixtures/lyrics/line.metal"], SGShaderPortSpotLyrics);
     HARNESS_CHECK(line.linePass && !line.problem);
+    checkBackdropRecovery(line);
     TestPage *page = [[TestPage alloc] initWithFrame:CGRectMake(0, 0, 240, 320)];
     [page exercise:line];
     [[[TestPage alloc] initWithFrame:page.bounds] exerciseFailure:line];
