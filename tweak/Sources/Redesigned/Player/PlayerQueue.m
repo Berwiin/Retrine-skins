@@ -428,8 +428,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
                                                                                              target:self action:@selector(close)];
     }
-    // The embedded column replaces lyrics; the glass sheet sits over them.
-    self.tableView.backgroundColor = self.embedded ? UIColor.clearColor : UIColor.systemBackgroundColor;
+    self.tableView.backgroundColor = UIColor.clearColor;
     if (_musicStyle) {
         UITableView *table = self.tableView;
         table.separatorStyle = UITableViewCellSeparatorStyleNone;
@@ -1188,6 +1187,15 @@ NSNotificationName const SGRQueueSheetPlacedNotification = @"SGRQueueSheetPlaced
 @interface SGRQueueSheet : UINavigationController
 @end
 @implementation SGRQueueSheet
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    // Partial-height glass sheets can show through a table's system background, even between rows.
+    UIView *backing = [[UIView alloc] initWithFrame:self.view.bounds];
+    backing.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    backing.backgroundColor = UIColor.blackColor;
+    backing.userInteractionEnabled = NO;
+    [self.view insertSubview:backing atIndex:0];
+}
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     if (!self.isBeingDismissed)
