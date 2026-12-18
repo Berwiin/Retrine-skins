@@ -106,7 +106,7 @@ static void checkHeader(UIView *header, UICollectionView *list, BOOL look) {
         if (label.textAlignment == NSTextAlignmentCenter) compact = label;
         else large = label;
     }
-    HARNESS_CHECK(large && large.alpha == 1 && !compact.alpha && !compact.isAccessibilityElement);
+    HARNESS_CHECK(large && large.alpha == 1 && large.isAccessibilityElement && !compact.alpha && !compact.isAccessibilityElement);
     CGFloat rest = -list.adjustedContentInset.top;
     HARNESS_CHECK(list.contentInset.top == (modern ? 8 : 0) && list.contentOffset.y == rest);
     list.contentOffset = CGPointMake(0, rest + large.bounds.size.height / 2);
