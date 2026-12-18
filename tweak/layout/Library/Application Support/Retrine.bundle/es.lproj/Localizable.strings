@@ -1255,6 +1255,10 @@
 "settings.home.previews.title" = "Vistas previas de vídeo y playlist";
 "settings.home.pull_to_refresh.title" = "Deslizar para actualizar";
 "settings.home.shelf.first" = "Primera sección";
+"settings.home.shelf.hide" = "Ocultar sección";
+"settings.home.shelf.reset" = "Volver a la primera sección";
+"settings.home.shelf.restore" = "Restaurar secciones ocultas";
+"settings.home.shelf.use" = "Usar para Selección principal";
 "settings.home.shelves.header" = "Secciones";
 "settings.home.shelves.none" = "Ninguna vista aún";
 "settings.home.shelves.note" = "Las secciones que Inicio ha mostrado en los últimos 30 días. Una sección se identifica por su encabezado, así que una a la que Spotify dé otro nombre en otro idioma vuelve a listarse.";

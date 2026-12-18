@@ -1255,6 +1255,10 @@
 "settings.home.previews.title" = "视频和歌单预览";
 "settings.home.pull_to_refresh.title" = "下拉刷新";
 "settings.home.shelf.first" = "第一个栏目";
+"settings.home.shelf.hide" = "隐藏栏目";
+"settings.home.shelf.reset" = "重置为第一个栏目";
+"settings.home.shelf.restore" = "恢复已隐藏的栏目";
+"settings.home.shelf.use" = "用于“为你精选”";
 "settings.home.shelves.header" = "栏目";
 "settings.home.shelves.none" = "尚未发现";
 "settings.home.shelves.note" = "首页过去 30 天显示过的栏目。栏目以其标题识别，因此 Spotify 在其他语言中命名不同的栏目会被再次列出。";

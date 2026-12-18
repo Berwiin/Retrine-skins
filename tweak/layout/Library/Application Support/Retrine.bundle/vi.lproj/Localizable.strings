@@ -1177,6 +1177,10 @@
 "settings.home.previews.title" = "Xem trước video và danh sách phát";
 "settings.home.pull_to_refresh.title" = "Kéo để làm mới";
 "settings.home.shelf.first" = "Kệ đầu tiên";
+"settings.home.shelf.hide" = "Ẩn kệ";
+"settings.home.shelf.reset" = "Đặt lại về kệ đầu tiên";
+"settings.home.shelf.restore" = "Khôi phục các kệ đã ẩn";
+"settings.home.shelf.use" = "Dùng cho Lựa chọn hàng đầu";
 "settings.home.shelves.header" = "Các kệ";
 "settings.home.shelves.none" = "Chưa ghi nhận kệ nào";
 "settings.home.shelves.note" = "Các kệ mà Trang chủ đã hiển thị trong 30 ngày qua. Kệ được nhận diện theo tiêu đề, nên kệ có tên khác ở ngôn ngữ khác sẽ được liệt kê lại.";

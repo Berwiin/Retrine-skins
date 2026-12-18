@@ -1255,6 +1255,10 @@
 "settings.home.previews.title" = "Видео- и плейлист-превью";
 "settings.home.pull_to_refresh.title" = "Потянуть для обновления";
 "settings.home.shelf.first" = "Первая подборка";
+"settings.home.shelf.hide" = "Скрыть подборку";
+"settings.home.shelf.reset" = "Вернуть первую подборку";
+"settings.home.shelf.restore" = "Восстановить скрытые подборки";
+"settings.home.shelf.use" = "Использовать для «Лучшее для вас»";
 "settings.home.shelves.header" = "Подборки";
 "settings.home.shelves.none" = "Пока не встречались";
 "settings.home.shelves.note" = "Подборки, показанные на Главной за последние 30 дней. Подборка определяется по заголовку, поэтому на другом языке Spotify она появится как отдельная.";

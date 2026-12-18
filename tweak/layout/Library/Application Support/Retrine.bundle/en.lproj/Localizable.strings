@@ -1270,6 +1270,10 @@
 "settings.home.previews.title" = "Video and playlist previews";
 "settings.home.pull_to_refresh.title" = "Pull to refresh";
 "settings.home.shelf.first" = "First shelf";
+"settings.home.shelf.hide" = "Hide shelf";
+"settings.home.shelf.reset" = "Reset to First shelf";
+"settings.home.shelf.restore" = "Restore hidden shelves";
+"settings.home.shelf.use" = "Use for Top Picks";
 "settings.home.shelves.header" = "Shelves";
 "settings.home.shelves.none" = "None seen yet";
 "settings.home.shelves.note" = "The shelves Home has shown in the last 30 days. A shelf is known by its heading, so one Spotify names differently in another language is listed again.";
