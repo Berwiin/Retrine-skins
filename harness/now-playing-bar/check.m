@@ -683,6 +683,42 @@ static void checkConnectButton(void) {
 
 static void checkDurationTracking(UIWindow *window) {
     UIView *host = window.rootViewController.view;
+    UIViewController *container = [UIViewController new];
+    container.view.frame = CGRectMake(21, 10, 348, 56);
+    [host addSubview:container.view];
+    UIView *card = [[UIView alloc] initWithFrame:container.view.bounds];
+    card.backgroundColor = UIColor.grayColor;
+    [container.view addSubview:card];
+    UIView *duration = [[UIView alloc] initWithFrame:CGRectMake(8, 54, 332, 2)];
+    duration.accessibilityIdentifier = @"now-playing-bar-duration";
+    UIView *line = [[UIView alloc] initWithFrame:duration.bounds];
+    [duration addSubview:line];
+    [card addSubview:duration];
+    styleNowPlayingBar(container);
+    CGRect visible = [line convertRect:line.bounds toView:card];
+    HARNESS_CHECK(card.layer.cornerRadius == 24 && CGRectEqualToRect(visible, CGRectMake(24, 53, 300, 2)));
+    for (NSNumber *height in @[@76, @56]) {
+        CGFloat h = height.doubleValue, radius = h / 2;
+        sg_capsule = h == 76;
+        sg_inline = sg_capsule ? nil : container.view;
+        card.frame = CGRectMake(0, 0, 352, h);
+        card.layer.cornerRadius = radius;
+        duration.frame = CGRectMake(8, h - 2, 336, 2);
+        line.bounds = duration.bounds;
+        line.center = CGPointMake(168, 1);
+        SGRDurationFollower *follower = [SGRDurationFollower new];
+        [follower follow:duration glass:card];
+        visible = [line convertRect:line.bounds toView:card];
+        HARNESS_CHECK(CGRectGetHeight(visible) == 2 && CGRectGetWidth(visible) >= 276 &&
+                      CGRectGetMaxY(visible) == h - 1);
+        CGFloat y = CGRectGetMaxY(visible) - radius;
+        HARNESS_CHECK(hypot(CGRectGetMinX(visible) - radius, y) < radius &&
+                      hypot(CGRectGetMaxX(visible) - (352 - radius), y) < radius);
+    }
+    sg_capsule = NO;
+    sg_inline = nil;
+    [container.view removeFromSuperview];
+    sg_durationFollower = nil;
     UIView *pane = [[UIView alloc] initWithFrame:CGRectMake(20, 10, 200, 48)];
     UIView *slot = [[UIView alloc] initWithFrame:host.bounds];
     UIView *track = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 300, 2)];
@@ -692,7 +728,7 @@ static void checkDurationTracking(UIWindow *window) {
     sg_durationFollower = [SGRDurationFollower new];
     [sg_durationFollower follow:slot glass:pane];
     HARNESS_CHECK(CGRectGetMaxY(track.frame) == 57 && CGRectGetMidX(track.frame) == 120);
-    HARNESS_CHECK(fabs(hypot(CGRectGetMinX(track.frame) - 44, CGRectGetMaxY(track.frame) - 34) - 24) < 0.001);
+    HARNESS_CHECK(CGRectGetMinX(track.frame) == 44 && CGRectGetMaxX(track.frame) == 196);
     pane.center = CGPointMake(140, 34);
     [sg_durationFollower follow:slot glass:pane];
     CAFrameRateRange range = sg_durationFollower.link.preferredFrameRateRange;

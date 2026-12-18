@@ -37,7 +37,6 @@
 #import "Redesigned/Navbar/BarTint.h"
 #import "Redesigned/Kit/SGRPlayingColour.h"
 #import "Redesigned/Navbar/TabBarLegacy.h"
-#import "Redesigned/Navbar/TabBarGeometry.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Player/Player.h"
@@ -857,7 +856,8 @@ static BOOL barIsActiveForView(UIView *view) {
     if (!isfinite(CGRectGetMidX(frame)) || !isfinite(CGRectGetMaxY(frame)) || width <= 0 || stroke <= 0 ||
         CGRectGetHeight(frame) < 20 || CGRectGetWidth(frame) < 40) return NO;
     const CGFloat clearance = 1;
-    CGFloat inset = MAX(8, SGRTabProgressInset(MIN(kCardRadius, CGRectGetHeight(frame)/2), clearance));
+    CGFloat halfHeight = CGRectGetHeight(frame)/2;
+    CGFloat inset = sg_inline || sg_capsule ? halfHeight : MIN(kCardRadius, halfHeight);
     CGFloat visible = MIN(width, MAX(1, CGRectGetWidth(frame) - 2*inset));
     CGAffineTransform transform = CGAffineTransformMake(visible/width, 0, 0, 1,
         CGRectGetMidX(frame)-t.position.x, CGRectGetMaxY(frame)-clearance-stroke/2-t.position.y);
@@ -1681,7 +1681,8 @@ static void styleNowPlayingBar(UIViewController *container) {
         frame.size.height = 2*kCardRadius;
     }
     static char durationKey;
-    UIView *duration = legacy ? SGRFindByIdentifier(bar, @"now-playing-bar-duration", &durationKey) : nil;
+    UIView *duration = SGRFindByIdentifier(bar, @"now-playing-bar-duration", &durationKey);
+    if (!duration.subviews.count) duration = nil;
     BOOL roundCard = capsule || compact;
     CGFloat radius = roundCard ? frame.size.height / 2 : MIN(kCardRadius, frame.size.height / 2);
     if (card) {
