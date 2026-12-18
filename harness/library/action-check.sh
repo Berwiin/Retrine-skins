@@ -24,7 +24,8 @@ xcrun clang -target arm64-apple-ios17.0-macabi -isysroot "$sdk" -iframework "$sd
     "$out/SGFolderRows.m" -I"$src/Shared/ArtworkManager" \
     "$src/Shared/AnimatedArtwork/SGCoverMedia.m" -framework PhotosUI -framework UniformTypeIdentifiers \
     -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreVideo \
-    -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -o "$APP/Contents/MacOS/library"
+    -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation \
+    "$here/../catalyst-start.c" -o "$APP/Contents/MacOS/library"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>library</string>
@@ -36,5 +37,7 @@ PLIST
 sh "$here/../catalyst-scene.sh" "$APP" LibraryActionDelegate
 codesign -f -s - "$APP"
 mkdir "$out/native" "$out/redesigned"
-FOLDER_FIXTURE_ROOT="$out/native" LIBRARY_NATIVE=1 "$APP/Contents/MacOS/library"
-FOLDER_FIXTURE_ROOT="$out/redesigned" LIBRARY_NATIVE=0 "$APP/Contents/MacOS/library"
+sh "$here/../launch-catalyst.sh" "$APP" "PASS Library checks: Native" \
+    --env "FOLDER_FIXTURE_ROOT=$out/native" --env LIBRARY_NATIVE=1
+sh "$here/../launch-catalyst.sh" "$APP" "PASS Library checks: Redesigned" \
+    --env "FOLDER_FIXTURE_ROOT=$out/redesigned" --env LIBRARY_NATIVE=0

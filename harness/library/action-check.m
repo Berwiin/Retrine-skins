@@ -470,10 +470,15 @@ static void checkDetails(UICollectionViewCell *cell) {
 }
 
 @interface LibraryActionDelegate : UIResponder <UIWindowSceneDelegate>
+@property (nonatomic, strong) UIWindow *window;
 @end
 @implementation LibraryActionDelegate
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
-    @autoreleasepool {
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    self.window.traitOverrides.displayScale = 2;
+    self.window.rootViewController = [UIViewController new];
+    [self.window makeKeyAndVisible];
+    dispatch_async(dispatch_get_main_queue(), ^{
         Class covers = objc_allocateClassPair(FixtureCovers.class, "SGRAnimatedCovers", 0);
         HARNESS_CHECK(covers);
         objc_registerClassPair(covers);
@@ -536,7 +541,7 @@ static void checkDetails(UICollectionViewCell *cell) {
         checkFilterReuse(cell, (UIWindowScene *)scene);
         checkLikedArtwork(cell);
         checkFolders((UIWindowScene *)scene);
-    }
+    });
 }
 @end
 

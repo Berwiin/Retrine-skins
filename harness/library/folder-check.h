@@ -131,6 +131,7 @@ static void checkFolderMenus(void) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 HARNESS_CHECK([SGFolderCovers titles].count == 0);
                 puts("PASS folder menu subjects, Files replacement and header removal supersede delayed Photos without alerts");
+                printf("PASS Library checks: %s\n", SGRedesignedUI() ? "Redesigned" : "Native");
                 exit(0);
             });
         });
