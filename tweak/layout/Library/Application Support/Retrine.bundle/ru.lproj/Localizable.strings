@@ -658,6 +658,10 @@
 "settings.artist.play.header" = "Воспроизведение";
 "settings.artist.preview.a11y" = "Предпросмотр страницы исполнителя";
 "settings.artist.preview.logos" = "Логотипы исполнителей";
+"settings.artist.profile.busy" = "Подготовка оформления профиля…";
+"settings.artist.profile.edit" = "Изменить фото или видео исполнителя";
+"settings.artist.profile.error" = "Не удалось обновить оформление. Проверьте файл и свободное место.";
+"settings.artist.profile.hint" = "Только для этого аккаунта на этом устройстве. Видео длиной до 30 секунд повторяется без звука.";
 "settings.artist.releases.header" = "Релизы";
 "settings.artist.share_in_header.title" = "Кнопка «Поделиться» в шапке";
 "settings.artist.spotify_own.header" = "Из Spotify";
@@ -2214,6 +2218,11 @@
 "settings.mod.storage.logos.incomplete" = "Выбранные логотипы удалены, но некоторые файлы остались. Нажмите «Удалить все» ещё раз для завершения очистки.";
 "settings.mod.storage.logos.usage" = "Исполнителей: %lu · %@";
 "settings.mod.storage.open" = "Открыть настройки хранилища Spotify";
+"settings.mod.storage.profiles" = "Свои фото и видео исполнителей";
+"settings.mod.storage.profiles.complete" = "Пользовательские фото и видео исполнителей удалены.";
+"settings.mod.storage.profiles.confirm" = "Удалить все пользовательские фото и видео исполнителей для этого аккаунта на этом устройстве?";
+"settings.mod.storage.profiles.incomplete" = "Остались файлы. Нажмите «Удалить всё» ещё раз.";
+"settings.mod.storage.profiles.unavailable" = "Оформление профилей исполнителей недоступно для этого аккаунта.";
 "settings.mod.storage.title" = "Хранилище";
 "settings.mod.support" = "Поддержка и диагностика";
 "settings.mod.capture.title" = "Предлагать сообщить об ошибке";

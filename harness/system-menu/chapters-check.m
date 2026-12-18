@@ -190,6 +190,7 @@ void SGLyricsPiPToggle(UIView *from) {}
 UIMenu *SGRLyricsStyleMenu(NSString *title) { return [UIMenu menuWithTitle:title ?: @"" children:@[]]; }
 void SGRPlayerShowQueue(UIView *from, BOOL fromBar) {}
 void SGAlbumQueueInstall(UIViewController *menu) {}
+void SGArtistProfileInstall(UIViewController *menu) {}
 SGRMirrorButton *SGRPinnedMoreRecentButton(void) { return nil; }
 void SGRPresentBulkTranslation(UIViewController *presenter, NSString *uri) {}
 void SGRPinnedMoreTaken(void) {}

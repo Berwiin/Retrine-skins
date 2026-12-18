@@ -12,6 +12,7 @@
 #import "App/About/About.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
+#import "../shared/no-profile-storage.h"
 UIViewController *SGRArtworkManager(void) { return nil; }
 NSString *SGArtworkCount(void) { return @"0"; }
 NSDictionary *SGAlbumLogoRevisions(NSError **error) { return @{}; }

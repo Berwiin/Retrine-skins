@@ -1,4 +1,5 @@
 #import "storage-fixture.h"
+#import "../shared/no-profile-storage.h"
 #import "../harness-wait.h"
 #import "Core/SGGlass.h"
 #import "Settings/SGPageStyle.h"

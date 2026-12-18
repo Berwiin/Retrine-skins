@@ -673,6 +673,10 @@
 "settings.artist.play.header" = "Play";
 "settings.artist.preview.a11y" = "Preview of an artist";
 "settings.artist.preview.logos" = "Artist logos";
+"settings.artist.profile.busy" = "Preparing artist artwork…";
+"settings.artist.profile.edit" = "Edit artist photo or video";
+"settings.artist.profile.error" = "Couldn’t update artist artwork. Check the file and available storage.";
+"settings.artist.profile.hint" = "Only for this account on this device. Videos loop silently for up to 30 seconds.";
 "settings.artist.releases.header" = "Releases";
 "settings.artist.share_in_header.title" = "Share button in the header";
 "settings.artist.spotify_own.header" = "Spotify's own";
@@ -2235,6 +2239,11 @@
 "settings.mod.storage.logos.incomplete" = "Your logo choices were removed, but some files remain. Use Remove all again to finish cleanup.";
 "settings.mod.storage.logos.usage" = "Artists: %lu · %@";
 "settings.mod.storage.open" = "Open Spotify storage settings";
+"settings.mod.storage.profiles" = "Custom artist photos and videos";
+"settings.mod.storage.profiles.complete" = "Custom artist photos and videos removed.";
+"settings.mod.storage.profiles.confirm" = "Remove all custom artist photos and videos for this account on this device?";
+"settings.mod.storage.profiles.incomplete" = "Some files remain. Use Remove all again to finish cleanup.";
+"settings.mod.storage.profiles.unavailable" = "Artist artwork is unavailable for this account.";
 "settings.mod.storage.title" = "Storage";
 "settings.mod.support" = "Support & diagnostics";
 "settings.mod.title" = "Mod";

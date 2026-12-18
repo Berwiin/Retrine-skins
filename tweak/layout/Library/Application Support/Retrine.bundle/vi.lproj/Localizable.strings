@@ -580,6 +580,10 @@
 "settings.artist.play.header" = "Phát";
 "settings.artist.preview.a11y" = "Xem trước trang nghệ sĩ";
 "settings.artist.preview.logos" = "Logo nghệ sĩ";
+"settings.artist.profile.busy" = "Đang chuẩn bị hình ảnh nghệ sĩ…";
+"settings.artist.profile.edit" = "Đổi ảnh hoặc video nghệ sĩ";
+"settings.artist.profile.error" = "Không thể cập nhật hình ảnh nghệ sĩ. Hãy kiểm tra tệp và dung lượng trống.";
+"settings.artist.profile.hint" = "Chỉ áp dụng cho tài khoản này trên thiết bị này. Video dài tối đa 30 giây được lặp lại không có âm thanh.";
 "settings.artist.releases.header" = "Bản phát hành";
 "settings.artist.share_in_header.title" = "Nút Chia sẻ ở phần đầu";
 "settings.artist.spotify_own.header" = "Mặc định của Spotify";
@@ -2134,6 +2138,11 @@
 "settings.mod.storage.logos.incomplete" = "Lựa chọn logo của bạn đã bị gỡ, nhưng vẫn còn một số tệp. Hãy dùng Gỡ bỏ tất cả một lần nữa để dọn sạch.";
 "settings.mod.storage.logos.usage" = "Nghệ sĩ: %lu · %@";
 "settings.mod.storage.open" = "Mở cài đặt lưu trữ Spotify";
+"settings.mod.storage.profiles" = "Ảnh và video nghệ sĩ tùy chỉnh";
+"settings.mod.storage.profiles.complete" = "Đã xóa ảnh và video nghệ sĩ tùy chỉnh.";
+"settings.mod.storage.profiles.confirm" = "Xóa tất cả ảnh và video nghệ sĩ tùy chỉnh của tài khoản này trên thiết bị này?";
+"settings.mod.storage.profiles.incomplete" = "Vẫn còn một số tệp. Nhấn Xóa tất cả lần nữa để hoàn tất.";
+"settings.mod.storage.profiles.unavailable" = "Hình ảnh nghệ sĩ không khả dụng cho tài khoản này.";
 "settings.mod.storage.title" = "Lưu trữ";
 "settings.mod.support" = "Hỗ trợ & chẩn đoán";
 "settings.mod.capture.title" = "Gợi ý báo lỗi sau khi chụp hoặc quay màn hình";

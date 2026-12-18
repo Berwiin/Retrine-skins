@@ -658,6 +658,10 @@
 "settings.artist.play.header" = "播放";
 "settings.artist.preview.a11y" = "艺人预览";
 "settings.artist.preview.logos" = "艺人标志";
+"settings.artist.profile.busy" = "正在准备艺人资料图片…";
+"settings.artist.profile.edit" = "更改艺人照片或视频";
+"settings.artist.profile.error" = "无法更新艺人资料图片。请检查文件和可用存储空间。";
+"settings.artist.profile.hint" = "仅对此设备上的当前账号生效。视频将静音循环播放，最长 30 秒。";
 "settings.artist.releases.header" = "发行作品";
 "settings.artist.share_in_header.title" = "页头中的分享按钮";
 "settings.artist.spotify_own.header" = "Spotify 自带";
@@ -2212,6 +2216,11 @@
 "settings.mod.storage.logos.incomplete" = "Logo 选择已移除，但仍有部分文件残留。请再次点“全部清除”完成清理。";
 "settings.mod.storage.logos.usage" = "艺人：%lu · %@";
 "settings.mod.storage.open" = "打开 Spotify 存储设置";
+"settings.mod.storage.profiles" = "自定义艺人照片和视频";
+"settings.mod.storage.profiles.complete" = "已移除自定义艺人照片和视频。";
+"settings.mod.storage.profiles.confirm" = "要移除此设备上当前账号的所有自定义艺人照片和视频吗？";
+"settings.mod.storage.profiles.incomplete" = "仍有文件未移除。请再次点按“全部移除”以完成清理。";
+"settings.mod.storage.profiles.unavailable" = "当前账号无法使用艺人资料图片存储空间。";
 "settings.mod.storage.title" = "存储";
 "settings.mod.support" = "支持与诊断";
 "settings.mod.capture.title" = "截屏或录屏后提示报告问题";

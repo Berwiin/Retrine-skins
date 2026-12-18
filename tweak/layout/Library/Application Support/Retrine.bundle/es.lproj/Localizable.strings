@@ -658,6 +658,10 @@
 "settings.artist.play.header" = "Reproducir";
 "settings.artist.preview.a11y" = "Vista previa de un artista";
 "settings.artist.preview.logos" = "Logotipos de artistas";
+"settings.artist.profile.busy" = "Preparando la imagen del artista…";
+"settings.artist.profile.edit" = "Editar foto o vídeo del artista";
+"settings.artist.profile.error" = "No se pudo actualizar la imagen del artista. Comprueba el archivo y el espacio disponible.";
+"settings.artist.profile.hint" = "Solo para esta cuenta en este dispositivo. Se repiten hasta 30 segundos de vídeo sin sonido.";
 "settings.artist.releases.header" = "Lanzamientos";
 "settings.artist.share_in_header.title" = "Botón Compartir en el encabezado";
 "settings.artist.spotify_own.header" = "Propio de Spotify";
@@ -2212,6 +2216,11 @@
 "settings.mod.storage.logos.incomplete" = "Se eliminaron tus selecciones de logotipo, pero quedan algunos archivos. Usa Eliminar todas de nuevo para terminar la limpieza.";
 "settings.mod.storage.logos.usage" = "Artistas: %lu · %@";
 "settings.mod.storage.open" = "Abrir ajustes de almacenamiento de Spotify";
+"settings.mod.storage.profiles" = "Fotos y vídeos personalizados de artistas";
+"settings.mod.storage.profiles.complete" = "Se han eliminado las fotos y los vídeos personalizados de artistas.";
+"settings.mod.storage.profiles.confirm" = "¿Eliminar todas las fotos y vídeos personalizados de artistas de esta cuenta en este dispositivo?";
+"settings.mod.storage.profiles.incomplete" = "Quedan algunos archivos. Pulsa Eliminar todo otra vez para terminar.";
+"settings.mod.storage.profiles.unavailable" = "Las imágenes de artistas no están disponibles para esta cuenta.";
 "settings.mod.storage.title" = "Almacenamiento";
 "settings.mod.support" = "Soporte y diagnósticos";
 "settings.mod.capture.title" = "Sugerir informar de errores tras una captura";
