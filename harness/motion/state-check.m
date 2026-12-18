@@ -10,7 +10,10 @@
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "Shared/Haptics/Haptics.h"
 #import <objc/runtime.h>
+static uint64_t tickNS;
+#define clock_gettime_nsec_np(clock) (tickNS += NSEC_PER_MSEC)
 #import "player-state.inc"
+#undef clock_gettime_nsec_np
 
 #define CHECK(value) do { if (!(value)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #value); exit(1); } } while (0)
 
@@ -93,6 +96,14 @@ static NSUInteger countedMetadataReads;
 @end
 
 static void checkPublications(void) {
+    // Observer dispatch itself allocates; audit only the identity/recording path.
+    NSString *source = [NSString stringWithContentsOfFile:@"../../tweak/Sources/Shared/Player/PlayerState.x"
+                                                encoding:NSUTF8StringEncoding error:nil];
+    NSString *identity = [[source componentsSeparatedByString:@"static BOOL updateStateIdentity("].lastObject
+        componentsSeparatedByString:@"\n}"].firstObject;
+    CHECK(identity.length);
+    for (NSString *operation in @[@" alloc]", @" new]", @"Format:", @"@\"", @"@(", @"malloc(", @"calloc("])
+        CHECK(![identity containsString:operation]);
     NSMutableString *events = [NSMutableString string];
     __weak PublicationProbe *released;
     RatedState *value = [RatedState new];
@@ -152,6 +163,7 @@ static void checkPublications(void) {
         CHECK([deliver() isEqual:@"R"]);
         value.contextURI = nil;
         CHECK([deliver() isEqual:@"RC"]);
+        CHECK([SGPlaybackTransitionDiagnostics() isEqual:@"(none)\n"]);
         value.isPaused = YES;
         CHECK([deliver() isEqual:@"RC"]);
         value.isPlaying = YES;
@@ -184,6 +196,28 @@ static void checkPublications(void) {
             CHECK([deliver() isEqual:@"R"]);
         }
         CHECK(probe.queries == 0);
+        CHECK(tickNS == 10 * NSEC_PER_MSEC);
+        CHECK([SGPlaybackTransitionDiagnostics() isEqual:
+            @"+0ms paused=1 playing=0 loading=0 shuffling=0 speed=1\n"
+             "+1ms paused=1 playing=1 loading=0 shuffling=0 speed=1\n"
+             "+2ms paused=1 playing=1 loading=1 shuffling=0 speed=1\n"
+             "+3ms paused=1 playing=1 loading=1 shuffling=1 speed=1\n"
+             "+4ms paused=1 playing=1 loading=1 shuffling=1 speed=1.25\n"
+             "+5ms paused=1 playing=1 loading=1 shuffling=1 speed=1.2500000000000002\n"
+             "+6ms paused=1 playing=1 loading=1 shuffling=1 speed=-0\n"
+             "+7ms paused=1 playing=1 loading=1 shuffling=1 speed=0\n"
+             "+8ms paused=1 playing=1 loading=1 shuffling=1 speed=nan\n"
+             "+9ms paused=1 playing=1 loading=1 shuffling=1 speed=1\n"]);
+        for (int rate = 2; rate <= 70; rate++) {
+            value.rate = rate;
+            CHECK([deliver() isEqual:@"RC"]);
+        }
+        NSArray *rows = [SGPlaybackTransitionDiagnostics() componentsSeparatedByString:@"\n"];
+        CHECK(rows.count == 65 && [rows.lastObject isEqual:@""]);
+        for (int i = 0; i < 64; i++) {
+            NSString *expected = [NSString stringWithFormat:@"+%dms paused=1 playing=1 loading=1 shuffling=1 speed=%d", i, i + 7];
+            CHECK([rows[i] isEqual:expected]);
+        }
     }
     CHECK(!released);
     [events setString:@""];
@@ -192,7 +226,11 @@ static void checkPublications(void) {
 }
 
 static void checkSupersession(NSString *stage, NSString *expected) {
+    publishFrom(nil, [SPTPlayerState new]);
+    uint64_t before = tickNS;
     SPTPlayerState *outer = [SPTPlayerState new], *inner = [SPTPlayerState new];
+    outer.isPaused = YES;
+    inner.isPlaying = YES;
     outer.track = [SPTPlayerTrack new];
     outer.track.URI = @"spotify:track:outer";
     inner.track = [SPTPlayerTrack new];
@@ -212,6 +250,8 @@ static void checkSupersession(NSString *stage, NSString *expected) {
     }
     publishFrom(nil, outer);
     CHECK([events isEqual:expected] && SGPlayerState() == inner);
+    CHECK(tickNS - before == ([stage isEqual:@"C"] ? 2 : 1) * NSEC_PER_MSEC);
+    CHECK([SGPlaybackTransitionDiagnostics() hasSuffix:@" paused=0 playing=1 loading=0 shuffling=0 speed=1\n"]);
 }
 
 static SPTPlayerState *state;

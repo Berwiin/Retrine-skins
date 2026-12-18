@@ -39,6 +39,8 @@ BOOL SGCurrentPlayerPublication(SPTPlayerState *snapshot, id<SPTPlayer> *source)
 }
 
 #ifndef SG_PLAYER_REPORT_FIXTURE
+#import "Shared/Player/SGPlaybackTransitions.h"
+#import <time.h>
 
 NSString *SGURIString(id uri) {
     if ([uri isKindOfClass:NSString.class]) return uri;
@@ -122,6 +124,31 @@ static BOOL sameURI(NSString *a, NSString *b) {
     return a == b || [a isEqualToString:b];
 }
 
+typedef struct {
+    uint64_t uptimeNS;
+    double speed;
+    BOOL paused, playing, loading, shuffling;
+} PlaybackTransition;
+
+enum { PlaybackTransitionCapacity = 64 };
+static PlaybackTransition transitions[PlaybackTransitionCapacity];
+static uint64_t transitionCount;
+
+NSString *SGPlaybackTransitionDiagnostics(void) {
+    NSCAssert(NSThread.isMainThread, @"Playback diagnostics require the main thread");
+    if (!transitionCount) return @"(none)\n";
+    NSMutableString *text = [NSMutableString string];
+    uint64_t first = transitionCount - MIN(transitionCount, PlaybackTransitionCapacity);
+    uint64_t startNS = transitions[first % PlaybackTransitionCapacity].uptimeNS;
+    for (uint64_t i = first; i < transitionCount; i++) {
+        PlaybackTransition entry = transitions[i % PlaybackTransitionCapacity];
+        [text appendFormat:@"+%llums paused=%d playing=%d loading=%d shuffling=%d speed=%.17g\n",
+            (entry.uptimeNS - startNS) / NSEC_PER_MSEC, entry.paused, entry.playing,
+            entry.loading, entry.shuffling, entry.speed];
+    }
+    return text;
+}
+
 static BOOL updateStateIdentity(SPTPlayerState *state) {
     static NSString *lastTrack, *lastContext;
     static BOOL initialized, lastPaused, lastPlaying, lastLoading, lastShuffling;
@@ -135,9 +162,15 @@ static BOOL updateStateIdentity(SPTPlayerState *state) {
     // Match %a: signed zeros differ, but all NaNs share one identity.
     BOOL sameSpeed = (speed == lastSpeed && signbit(speed) == signbit(lastSpeed)) ||
                      (isnan(speed) && isnan(lastSpeed));
-    if (initialized && sameURI(track, lastTrack) && sameURI(context, lastContext) &&
-        paused == lastPaused && playing == lastPlaying && loading == lastLoading &&
-        shuffling == lastShuffling && sameSpeed) return NO;
+    BOOL sameScalars = paused == lastPaused && playing == lastPlaying && loading == lastLoading &&
+                       shuffling == lastShuffling && sameSpeed;
+    if (initialized && sameScalars && sameURI(track, lastTrack) && sameURI(context, lastContext)) return NO;
+    if (initialized && !sameScalars) {
+        transitions[transitionCount++ % PlaybackTransitionCapacity] = (PlaybackTransition){
+            clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW), isnan(speed) ? NAN : speed,
+            paused, playing, loading, shuffling
+        };
+    }
     initialized = YES;
     lastTrack = [track copy];
     lastContext = [context copy];
