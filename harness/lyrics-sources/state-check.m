@@ -1,5 +1,6 @@
 // The actual keeper and walk, with Spotify's hooks left out and replies held until the check lets
 // them through. This exercises a choice changed while the old request is still out, without a phone.
+#define SG_CLOVER 1
 #import <UIKit/UIKit.h>
 #define SGMusixmatchTranslations fixtureTranslations
 #define SGMusixmatchTranslationsIn fixtureTranslationsIn
@@ -120,6 +121,9 @@ static BOOL optionalForWatcher(BOOL expensive) {
 }
 NSNotificationName const SGLyricsPiPDidChangeNotification = @"spotifyglass.lyrics.pip.didChange";
 static BOOL sg_pipActive;
+static BOOL sg_cardActive;
+NSNotificationName const SGShaderPortDidChangeNotification = @"fixture.shaderChanged";
+BOOL SGShaderPortNeedsLockLyrics(void) { return sg_cardActive; }
 BOOL SGLiveActivityLyricsActive(void) { return sg_backgroundConsumer; }
 BOOL SGLyricsPiPActive(void) { return sg_pipActive; }
 BOOL SGLyricsPiPStarting(void) { return NO; }
@@ -5364,6 +5368,43 @@ static void checkLockedFetch(void) {
     SGKaraokeForgetLyrics(b); [fixture restore];
 }
 
+static void checkLockedCardFetch(void) {
+    RecoveryFixture *fixture = [RecoveryFixture new];
+    SGSetEnabled(SGKeyLyricsOffline, NO);
+    SGLyricsSetOrder(@[@"musixmatch"]);
+    sg_testApplication.applicationState = UIApplicationStateBackground;
+    HarnessLyricsState *state = [HarnessLyricsState new];
+    sg_fixtureState = (id)state;
+    SGKaraokeTrackWatcher *watcher = [SGKaraokeTrackWatcher new];
+    CHECK(!SGLyricsMayStartRequest());
+    sg_cardActive = YES;
+    NSString *track = fixtureTrackID();
+    state.track = (id)admissionTrack(track);
+    [watcher playerStateDidChange:(id)state];
+    SGKaraokeRequestLyrics(track);
+    drainReplies();
+    [fixture reply:@"musixmatch" track:track result:madeUpLyrics(@"Locked lyrics", SGKaraokeTimingWords) failed:NO];
+    CHECK([firstText(track) isEqual:@"Locked lyrics"]);
+
+    NSString *next = fixtureTrackID();
+    state.track = (id)admissionTrack(next);
+    [watcher playerStateDidChange:(id)state];
+    SGKaraokeRequestLyrics(next);
+    drainReplies();
+    sg_cardActive = NO;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:nil];
+    CHECK(!SGLyricsMayStartRequest());
+    [fixture reply:@"musixmatch" track:next result:madeUpLyrics(@"Retired", SGKaraokeTimingWords) failed:NO];
+    CHECK(!SGKaraokeLinesForTrack(next));
+    [NSNotificationCenter.defaultCenter removeObserver:watcher];
+    SGKaraokeForgetLyrics(track);
+    SGKaraokeForgetLyrics(next);
+    sg_fixtureState = nil;
+    sg_testApplication.applicationState = UIApplicationStateActive;
+    [fixture restore];
+    puts("Lock Screen card: background lyrics acquired and retired without other consumers");
+}
+
 static void checkDeferredOwners(void) {
     RecoveryFixture *fixture = [RecoveryFixture new];
     SGSetEnabled(SGKeyLyricsOffline, NO);
@@ -6137,7 +6178,7 @@ static void checkAdmission(void) {
     IMP original = method_setImplementation(taskMethod, (IMP)spotifyMiss);
     NSUInteger before = sg_spotifyAsks; sg_spotifyAsks = 0;
     checkRetainedResolution(); checkOwnerBoundaries();
-    checkDeferredOwners(); checkPausedAdmission(); checkLockedFetch(); checkPageAdmission(); checkDiskAdmission();
+    checkDeferredOwners(); checkPausedAdmission(); checkLockedFetch(); checkLockedCardFetch(); checkPageAdmission(); checkDiskAdmission();
     checkInterruptedPage();
     CHECK(!sg_spotifyAsks);
     checkKeeperFollowOns();

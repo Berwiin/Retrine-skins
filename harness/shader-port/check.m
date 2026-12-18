@@ -1,4 +1,4 @@
-// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+// Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 // Exercise the parser, line atlas builder and Metal pipelines on the host.
 #import "Shared/ShaderPort/SGShaderPortStore.m"
 #import "Shared/ShaderPort/SGPortLine.m"
@@ -205,7 +205,9 @@ int main(int argc, char **argv) { @autoreleasepool {
     NSUInteger player=0, lyrics=0, failed=0, changed=0, feedback=0, backgrounds=0, maps=0, atlases=0;
     SGShaderPortFeed *feed = [SGShaderPortFeed new];
     feed.labels = @[@"Title",@"Artist",@"Album"];
-    feed.artwork = [[UIGraphicsImageRenderer.alloc initWithSize:CGSizeMake(64,64) format:nil] imageWithActions:^(id ctx){
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    feed.artwork = [[UIGraphicsImageRenderer.alloc initWithSize:CGSizeMake(64,64) format:format] imageWithActions:^(id ctx){
         [NSColor.orangeColor setFill]; NSRectFill(NSMakeRect(0,0,64,64));
         [NSColor.blueColor setFill]; NSRectFill(NSMakeRect(0,0,32,32));
     }];

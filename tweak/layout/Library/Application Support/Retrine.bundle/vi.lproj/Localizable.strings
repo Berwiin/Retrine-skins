@@ -95,7 +95,27 @@
 
 "clover.settings.adjust" = "Điều chỉnh shader đã chọn";
 "clover.settings.card" = "Thẻ màn hình khóa đồng bộ";
-"clover.settings.card_intro" = "Khi Spotify đang hoạt động, chỉ thẻ màn hình khóa đồng bộ mới dùng WebKit để tạo sẵn hình ảnh. Trên thiết bị đời cũ, máy có thể chậm đi trong giây lát hoặc dùng nhiều bộ nhớ hay pin hơn khi bắt đầu phát bài hát.";
+"clover.card.interlude" = "Nhạc dạo";
+"clover.card.line" = "LỜI";
+"clover.card.next" = "TIẾP  %@";
+"clover.card.play" = "▶ PHÁT";
+"clover.card.post" = "←   Bài viết";
+"clover.card.rest" = "NGHỈ";
+"clover.design.native" = "Tích hợp";
+"clover.design.original" = "Gốc";
+"clover.design.title" = "Thiết kế thẻ";
+"clover.library.lyrics" = "Lời bài hát đồng bộ (tích hợp)";
+"clover.lock.playback" = "Đang chờ phát nhạc";
+"clover.performance.auto" = "Tự động";
+"clover.performance.balanced" = "Cân bằng";
+"clover.performance.device" = "Trên thiết bị này: %@";
+"clover.performance.full" = "Tối đa %ld FPS · Độ phân giải gốc của shader";
+"clover.performance.note" = "Hiệu ứng trên trình phát và lời bài hát sẽ chậm lại khi thiết bị nóng lên. Một số shader có thể chạy ở tốc độ khung hình thấp hơn.";
+"clover.performance.quality" = "Chất lượng";
+"clover.performance.saver" = "Tiết kiệm pin";
+"clover.performance.scaled" = "Tối đa %ld FPS · Độ phân giải trình phát %ld%%";
+"clover.performance.title" = "Hiệu năng";
+"clover.settings.card_intro" = "Thiết kế tích hợp chỉ vẽ lời bài hát khi cần. Thiết kế gốc dùng WebKit để tái hiện thiết kế trong tệp. Hãy mở Spotify trong lúc chuẩn bị thẻ. Việc này có thể tốn pin hơn. Khi tệp thay đổi, thẻ sẽ trở về thiết kế tích hợp.";
 "clover.settings.count" = "Đã nhập: %lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "Bật Clover";
@@ -113,7 +133,7 @@
 "clover.settings.player_note" = "Vẽ đè lên nền trình phát";
 "clover.settings.hdr" = "Vùng sáng HDR";
 "clover.settings.hdr.subtitle" = "Tăng độ sáng cho các vùng sáng của shader theo thời gian thực trên màn hình được hỗ trợ";
-"clover.settings.power" = "Chế độ nguồn điện thấp sẽ tạm dừng shader.";
+"clover.settings.power" = "Hiệu ứng sẽ tạm dừng ở chế độ nguồn điện thấp hoặc khi thiết bị quá nóng.";
 "clover.settings.redesign" = "Bật Giao diện thiết kế lại và khởi động lại Spotify để dùng shader trong ứng dụng";
 "clover.settings.rescan" = "Quét lại thư viện";
 "clover.settings.reset" = "Đặt lại về mặc định";

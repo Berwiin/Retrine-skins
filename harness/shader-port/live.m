@@ -20,9 +20,10 @@ void SGPortCoverChanged(UIView *field) {}
 @property CAFrameRateRange preferredFrameRateRange;
 @property CFTimeInterval targetTimestamp;
 @end
+static __weak FrameClock *lastClock;
 @implementation FrameClock
 + (instancetype)displayLinkWithTarget:(id)target selector:(SEL)selector { return [self new]; }
-- (void)addToRunLoop:(NSRunLoop *)loop forMode:(NSString *)mode { links++; }
+- (void)addToRunLoop:(NSRunLoop *)loop forMode:(NSString *)mode { links++; lastClock = self; }
 - (void)invalidate { links--; }
 @end
 
@@ -369,6 +370,56 @@ static void checkHDR(void) {
     [view removeFromSuperview];
 }
 
+static void checkProfiles(void) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    SGPortShader *shader = [SGPortShader new];
+    shader.spot = SGShaderPortSpotPlayer;
+    shader.source = SGShaderPortPick(SGShaderPortSpotPlayer).source;
+    UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0,0,100,100)];
+    TestSurface *view = [[TestSurface alloc] initWithShader:shader];
+    view.frame = host.bounds;
+    [host addSubview:view];
+    view.display = [Screen new];
+    view.display.activationState = UISceneActivationStateForegroundActive;
+    TestLayer *layer = (id)view.layer;
+    layer.render = YES;
+    HARNESS_AWAIT(layer.texture || shader.problem);
+    HARNESS_CHECK(!shader.problem);
+    id<MTLTexture> lastFrame = layer.texture;
+    harnessPlaying = YES;
+    [view playerStateDidChange:SGPlayerState()];
+    HARNESS_CHECK(links == 1 && readers == 1);
+    harnessPlaying = NO;
+    [view playerStateDidReport:SGPlayerState()];
+    [view playerStateDidChange:SGPlayerState()];
+    drainMain();
+    HARNESS_CHECK(!links && !readers && !view.hidden && layer.texture == lastFrame);
+    harnessPlaying = YES;
+    [view playerStateDidChange:SGPlayerState()];
+    for (NSArray *profile in @[@[@(SGBatterySaver), @20, @80], @[@(SGBalanced), @30, @110], @[@(SGQuality), @60, @200]]) {
+        [defaults setObject:profile[0] forKey:SGPerformanceKey];
+        [center postNotificationName:SGPerformanceChanged object:nil];
+        [view layoutSubviews];
+        HARNESS_CHECK(lastClock.preferredFrameRateRange.maximum == [profile[1] floatValue]);
+        HARNESS_CHECK(((TestLayer *)view.layer).drawableSize.width == [profile[2] doubleValue]);
+    }
+    Power.processInfo.thermalState = NSProcessInfoThermalStateFair;
+    [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    HARNESS_CHECK(links == 1 && lastClock.preferredFrameRateRange.maximum == 20);
+    Power.processInfo.thermalState = NSProcessInfoThermalStateSerious;
+    [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    HARNESS_CHECK(!links && !readers && view.hidden);
+    Power.processInfo.thermalState = NSProcessInfoThermalStateNominal;
+    [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    HARNESS_CHECK(links == 1 && lastClock.preferredFrameRateRange.maximum == 60);
+    [view removeFromSuperview];
+    [view didMoveToWindow];
+    [defaults removeObjectForKey:SGPerformanceKey];
+    harnessPlaying = NO;
+    HARNESS_CHECK(!links && !readers);
+}
+
 static void checkAmbience(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0,0,200,80)];
@@ -517,6 +568,7 @@ void checkSurfaces(void) {
     drainMain();
     HARNESS_CHECK(!links && !readers && drawableRequests == before + 2);
     [view removeFromSuperview];
+    checkProfiles();
     SGShaderPortSetPick(SGShaderPortSpotPlayer, nil);
     checkPreparation(SGShaderPortSpotPlayer);
     checkPreparation(SGShaderPortSpotLyrics);

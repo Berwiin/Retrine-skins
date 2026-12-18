@@ -1,4 +1,4 @@
-// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+// Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 #import "SGPortRenderer.h"
 #import "Core/SGCore.h"
 #import <CoreText/CoreText.h>
@@ -75,8 +75,8 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     id<MTLTexture> _state, _nextState, _images[4];
     simd_float4 _lyricLines[4], _lyricWords[96];
     float _lyricsTiming, _imageReady[4];
-    BOOL _linePass;
-    float _backgroundScale, _textAspect[4];
+    BOOL _linePass, _prism;
+    float _textAspect[4];
     NSString *_track;
     NSArray *_labels;
     UIImage *_image;
@@ -99,6 +99,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     _samplers = [NSMutableIndexSet indexSet];
     NSError *error = nil;
     _linePass = shader.linePass;
+    _prism = shader.builtInPrism;
     _backgroundScale = shader.backgroundScale ?: 1;
     NSString *source = _linePass ? [shader.source stringByAppendingString:auxiliary] : shader.source;
     id<MTLLibrary> library = [_device newLibraryWithSource:source options:nil error:&error];
@@ -497,6 +498,11 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     float level = (f.bass + f.mid + f.treble) / 3;
 #define PUT(key, ...) [self write:@key values:(const float[4]){__VA_ARGS__}]
     PUT("time", f.time);
+    if (_prism) {
+        PUT("aspect", width / MAX(1.f, height));
+        PUT("bass", f.bass);
+        return;
+    }
     PUT("deltaTime", f.delta);
     PUT("aspect", width / MAX(1.f, height));
     PUT("aspectRatio", width / MAX(1.f, height));

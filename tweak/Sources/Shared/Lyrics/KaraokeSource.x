@@ -12,6 +12,9 @@
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#if SG_CLOVER
+#import "Shared/ShaderPort/SGShaderPort.h"
+#endif
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/Player/PlayerState.h"
@@ -1441,6 +1444,9 @@ void SGKaraokeRememberTrack(SPTPlayerTrack *track, NSString *trackID) {
 // in is what puts the card there. The track is named here, so no walk waits for a name.
 BOOL SGLyricsBackgroundNeeded(void) {
     return SGFlag(SGKeyLockScreenLyrics, NO) || SGLockArtworkShowsLyrics(SGLockScreenArtwork())
+#if SG_CLOVER
+        || SGShaderPortNeedsLockLyrics()
+#endif
         || SGLiveActivityLyricsActive() || SGLyricsPiPActive() || SGLyricsPiPStarting();
 }
 
@@ -1517,10 +1523,13 @@ static BOOL mayLoadAhead(void) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged:) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged:) name:NSProcessInfoThermalStateDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(defaultsChanged:) name:NSUserDefaultsDidChangeNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(pipChanged:) name:SGLyricsPiPDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(consumerChanged:) name:SGLyricsPiPDidChangeNotification object:nil];
+#if SG_CLOVER
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(consumerChanged:) name:SGShaderPortDidChangeNotification object:nil];
+#endif
     return self;
 }
-- (void)pipChanged:(NSNotification *)note {
+- (void)consumerChanged:(NSNotification *)note {
     dispatch_block_t handle = ^{
         if (!SGLyricsBackgroundNeeded()) sg_backgroundDemand = nil;
         SGLyricsOwnersChanged();
@@ -1741,14 +1750,7 @@ void SGLyricsPrefetch(NSString *track) {
 %end
 %end
 
-%ctor {
-    // The sources that search by name learn the name from the player, so the player is caught
-    // whenever one is on, not only for the redesign's lyrics and the lock screen.
-    if (!SGRedesignedUI() && !SGFlag(SGKeyLockScreenLyrics, NO) && !SGLyricsEnabled()
-        && !SGLockArtworkShowsLyrics(SGLockScreenArtwork())) {
-        %init(SGSpclientHeadersOnly);
-        return;
-    }
+static void startKeeper(void) {
     sg_seenTracks = [NSMutableDictionary dictionary];
     sg_lyrics = [NSMutableDictionary dictionary];
     sg_requestMarks = [NSMutableDictionary dictionary];
@@ -1781,6 +1783,33 @@ void SGLyricsPrefetch(NSString *track) {
     // which also follows Control Center, a call or Siri without the background.
     sg_trackWatcher = [SGKaraokeTrackWatcher new];
     SGAddPlayerStateObserver(sg_trackWatcher);
+}
+
+%ctor {
+    // The sources that search by name learn the name from the player, so the player is caught
+    // whenever one is on, not only for the redesign's lyrics and the lock screen.
+    if (!SGRedesignedUI() && !SGFlag(SGKeyLockScreenLyrics, NO) && !SGLyricsEnabled()
+        && !SGLockArtworkShowsLyrics(SGLockScreenArtwork())) {
+        %init(SGSpclientHeadersOnly);
+#if SG_CLOVER
+        if (@available(iOS 26.0, *)) {
+            // A card can be enabled live even without the redesigned player or custom sources.
+            if (SGShaderPortLockPick().lockStyle) startKeeper();
+            else {
+                __block id token;
+                token = [NSNotificationCenter.defaultCenter addObserverForName:SGShaderPortDidChangeNotification object:nil
+                    queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                        if (!token || !SGShaderPortLockPick().lockStyle) return;
+                        [NSNotificationCenter.defaultCenter removeObserver:token];
+                        token = nil;
+                        startKeeper();
+                    }];
+            }
+        }
+#endif
+        return;
+    }
+    startKeeper();
     %init;
     SGLog(@"karaoke: on");
     SGRequireClasses(@[
