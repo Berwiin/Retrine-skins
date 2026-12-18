@@ -9,6 +9,7 @@ NSArray<NSString *> *SGRAlbumMetadataTracks(NSData *json);
 @property (nonatomic, copy, readonly) NSArray<NSString *> *tracks;
 @property (nonatomic, readonly) NSUInteger trackCount;
 @property (nonatomic, readonly) NSNumber *releaseYear;
+@property (nonatomic, readonly) NSDate *releaseDate;
 // The largest number any disc gives a track.
 @property (nonatomic, readonly) NSUInteger highestNumber;
 - (NSNumber *)numberForURI:(NSString *)uri title:(NSString *)title;
@@ -30,6 +31,10 @@ typedef void (^SGRAlbumCountsReply)(NSDictionary<NSString *, NSNumber *> *counts
 - (void)loadExplicitRating:(SGRAlbumTrackIndex *)index completion:(void (^)(NSNumber *explicit))done;
 @end
 SGRAlbumCountsStore *SGRAlbumSpotifyCountsStore(void);
+
+// Main-thread evidence from existing album index requests, keyed by Spotify album URI.
+NSDate *SGRAlbumKnownReleaseDate(NSString *uri);
+extern NSNotificationName const SGRAlbumReleaseDateDidChange;
 
 // A page's identity, not its displayed title, owns the result. A new identity invalidates an old reply.
 @interface SGRAlbumCountPage : NSObject

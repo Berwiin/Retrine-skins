@@ -1136,6 +1136,8 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
 - (UIEdgeInsets)safeAreaInsets { return UIEdgeInsetsMake(48, 0, 34, 0); }
 @end
 
+#import "countdown-check.h"
+
 @interface TallPageHost : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -1146,6 +1148,16 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     window.rootViewController = [UIViewController new];
     self.window = window;
     [window makeKeyAndVisible];
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"countdown"]) {
+        HarnessWhen(@"foreground album", ^BOOL {
+            return scene.activationState == UISceneActivationStateForegroundActive &&
+                   UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+        }, ^{
+            checkCountdown(window);
+            exit(0);
+        });
+        return;
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
         checkTallPage(window, NO);
     });

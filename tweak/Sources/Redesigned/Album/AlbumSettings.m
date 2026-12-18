@@ -142,6 +142,7 @@ UIViewController *SGRAlbumSettingsPage(void) {
         SGNotedSection(nil, @[adaptive], SGL(@"settings.album.adaptive_cover.footer",
                                              @"Picks the page colour from the cover and keeps it sharp under the title.")),
         SGSection(nil, @[artistPicture,
+            SGSwitchRow(SGL(@"settings.album.countdown", @"Countdown to album release"), nil, SGRKeyAlbumCountdown),
             SGOptionRow(SGL(@"settings.album.compact_metadata", @"Compact album metadata"), nil, SGRKeyAlbumCompactMetadata)]),
         SGNotedSection(SGL(@"settings.album.apple_music.header", @"Apple Music"), @[
             motion,

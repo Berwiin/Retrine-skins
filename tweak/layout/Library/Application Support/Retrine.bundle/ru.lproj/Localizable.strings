@@ -412,6 +412,9 @@
 "settings.album.artist_picture.title" = "Фото исполнителя";
 "settings.album.artwork_background.title" = "Фон обложки";
 "settings.album.compact_metadata" = "Краткие сведения об альбоме";
+"settings.album.countdown" = "Обратный отсчёт до выхода альбома";
+"album.countdown.time" = "%ld д · %02ld ч · %02ld мин · %02ld с";
+"album.countdown.released" = "Альбом вышел";
 "settings.album.cover.header" = "Обложка";
 "settings.album.cover_choice.action" = "Выбрать обложку";
 "settings.album.cover_choice.automatic" = "Автоматически";

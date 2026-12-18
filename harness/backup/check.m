@@ -646,6 +646,7 @@ static void runChecks(UIWindowScene *scene) {
             @"spotifyglass.redesign.playerMenuLayout":@{@"main":@[@"queue"], @"more":@[]},
             @"spotifyglass.redesign.albumMenuLayout":@{@"main":@[@"spotify"], @"more":@[@"spotify.id:9"]},
             @"spotifyglass.redesign.album.compactMetadata":@YES, @"spotifyglass.redesign.album.genre":@YES,
+            @"spotifyglass.redesign.album.countdown":@NO,
             @"spotifyglass.redesign.playlistMenuLayout":@{@"main":@[@"spotify.title:Share"], @"more":@[@"spotify"]},
             @"spotifyglass.songMenu.album":@YES,
             @"spotifyglass.visualizer.params":@{@"builtin:poster":@{@"ink":@"#FFFFFF", @"halftone":@NO, @"backdrop":@0.5}},

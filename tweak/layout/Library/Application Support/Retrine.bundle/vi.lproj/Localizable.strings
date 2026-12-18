@@ -334,6 +334,9 @@
 "settings.album.artist_picture.title" = "Ảnh nghệ sĩ";
 "settings.album.artwork_background.title" = "Nền ảnh bìa";
 "settings.album.compact_metadata" = "Thông tin album thu gọn";
+"settings.album.countdown" = "Đếm ngược đến ngày phát hành album";
+"album.countdown.time" = "%ld ngày · %02ld giờ · %02ld phút · %02ld giây";
+"album.countdown.released" = "Đã phát hành";
 "settings.album.cover.header" = "Ảnh bìa";
 "settings.album.cover_choice.action" = "Chọn ảnh bìa";
 "settings.album.cover_choice.automatic" = "Tự động";

@@ -412,6 +412,9 @@
 "settings.album.artist_picture.title" = "艺人照片";
 "settings.album.artwork_background.title" = "封面背景";
 "settings.album.compact_metadata" = "精简专辑信息";
+"settings.album.countdown" = "显示专辑发行倒计时";
+"album.countdown.time" = "%ld天 · %02ld小时 · %02ld分 · %02ld秒";
+"album.countdown.released" = "已发行";
 "settings.album.cover.header" = "封面";
 "settings.album.cover_choice.action" = "选择封面";
 "settings.album.cover_choice.automatic" = "自动";

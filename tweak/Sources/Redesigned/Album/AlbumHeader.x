@@ -43,6 +43,8 @@
 #import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Album.h"
 #import "AlbumNotes.h"
+#import "AlbumCountdown.h"
+#import "AlbumSpotifyCounts.h"
 #import "Redesigned/ContextMenu/PageURI.h"
 #import "SGRCoverBeside.h"
 
@@ -1656,11 +1658,29 @@ static NSArray<NSString *> *metadataParts(UIView *metadata) {
 
 static void applyHeader(UIView *header, UIView *page);
 
+static NSString *headerURI(UIView *header, UIView *page) {
+    return SGRCreativeWorkURI(page) ?: SGRAlbumCoverURI(header);
+}
+
+static NSString *const kPrereleaseHeaderID = @"Components.UI.VideoHeaderPrerelease";
+
+static void applyPrerelease(UIView *header) {
+    static char rowKey, watched;
+    UIView *row = SGRFindByIdentifier(header, @"Components.UI.PrereleaseRowImageCountdown", &rowKey);
+    SGRAlbumPrereleaseUpdate(header, row);
+    __weak UIView *weakHeader = header;
+    watch(row, &watched, ^(UIView *view) {
+        UIView *owner = weakHeader;
+        if (owner && [view isDescendantOfView:owner] && [owner.accessibilityIdentifier isEqual:kPrereleaseHeaderID])
+            SGRAlbumPrereleaseUpdate(owner, view);
+    });
+}
+
 // Redraw open albums when their header settings change.
 // The defaults post their change on the writing thread: taken to main, where the headers are.
 static void followHeaderPrefs(UIView *header) {
     static NSHashTable<UIView *> *headers;
-    static BOOL shown, fullCover, compact, genre;
+    static BOOL shown, fullCover, compact, genre, countdown;
     static SGRAlbumNotesPlace notes;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -1670,6 +1690,15 @@ static void followHeaderPrefs(UIView *header) {
         notes = SGRAlbumNotesWhere();
         compact = SGFlag(SGRKeyAlbumCompactMetadata, NO);
         genre = SGFlag(SGRKeyAlbumGenre, NO);
+        countdown = SGEnabled(SGRKeyAlbumCountdown);
+        [NSNotificationCenter.defaultCenter addObserverForName:SGRAlbumReleaseDateDidChange object:nil queue:nil
+                                                    usingBlock:^(NSNotification *note) {
+            if (!countdown) return;
+            for (UIView *known in headers.allObjects) {
+                UIView *page = SGRAlbumPageOf(known);
+                if (page && [note.object isEqual:headerURI(known, page)]) [page setNeedsLayout];
+            }
+        }];
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -1678,13 +1707,19 @@ static void followHeaderPrefs(UIView *header) {
                 BOOL full = SGRPageFullCover(SGRKeyAlbumFullCover);
                 SGRAlbumNotesPlace place = SGRAlbumNotesWhere();
                 BOOL concise = SGFlag(SGRKeyAlbumCompactMetadata, NO), prefix = SGFlag(SGRKeyAlbumGenre, NO);
-                if (on == shown && full == fullCover && place == notes && compact == concise && genre == prefix) return;
+                BOOL timer = SGEnabled(SGRKeyAlbumCountdown);
+                if (on == shown && full == fullCover && place == notes && compact == concise && genre == prefix && timer == countdown) return;
+                countdown = timer;
                 compact = concise;
                 genre = prefix;
                 shown = on;
                 fullCover = full;
                 notes = place;
                 for (UIView *known in headers.allObjects) {
+                    if ([known.accessibilityIdentifier isEqual:kPrereleaseHeaderID]) {
+                        applyPrerelease(known);
+                        continue;
+                    }
                     UIView *page = SGRAlbumPageOf(known);
                     if (page) applyHeader(known, page);
                 }
@@ -1704,7 +1739,7 @@ static void displayAlbumInfo(SGRHeaderInfo *info, UIView *page, NSString *album,
     });
 }
 
-static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist, NSString **album, NSArray **parts, BOOL measureBeside) {
+static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem, NSString **artist, NSString **album, NSArray **parts, BOOL measureBeside) {
     SGRHeaderInfo *info = objc_getAssociatedObject(header, &kInfoKey);
     if (!info) {
         info = [[SGRHeaderInfo alloc] initWithFrame:CGRectZero];
@@ -1725,10 +1760,11 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     NSString *line = firstText(parent);
     *album = SGRFirstLabelText(title);
     *artist = line ?: trimmed(parent.accessibilityLabel);
-    NSString *uri = SGRCreativeWorkURI(page) ?: SGRAlbumCoverURI(header);
+    NSString *uri = headerURI(header, page);
     BOOL show = [uri hasPrefix:@"spotify:show:"];
     NSString *albumURI = SGSpotifyValidURI(uri, @"album") ? uri : nil;
     SGRAlbumNotesUpdate(header, page, *artist, *album, albumURI);
+    SGRAlbumCountdownUpdate(page, headerItem, uri, *parts, SGRAlbumKnownReleaseDate(albumURI));
     UIFont *font = !measureBeside && SGFlag(SGRKeyAlbumGenre, NO) ?
         SGCategoryCappedFont(UIFontTextStyleCaption1, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge) : nil;
     if (show) [info showTitle:*album creator:*artist length:(*parts).count ? [*parts componentsJoinedByString:@" "] : nil about:nil];
@@ -1963,6 +1999,7 @@ static void applyHeader(UIView *header, UIView *page) {
     CGSize size = header.bounds.size;
     if (!title) {
         clearHeightRequest(header);
+        SGRAlbumCountdownUpdate(page, nil, nil, nil, nil);
         return;
     }
     SGRArtworkField *field = SGRAlbumField(page);
@@ -1973,7 +2010,8 @@ static void applyHeader(UIView *header, UIView *page) {
     BOOL besideEligible = header.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
                           header.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular &&
                           SGEnabled(SGRKeyCoverBeside);
-    SGRHeaderInfo *info = applyInfo(header, page, &artist, &album, &parts, besideEligible);
+    UIView *headerItem = arrangedHeaderItem(header);
+    SGRHeaderInfo *info = applyInfo(header, page, headerItem, &artist, &album, &parts, besideEligible);
 
     // The picture reaches to where the content's top is at rest, plus the title and the artist. The header at
     // rest is the tallest it has been, so the picture does not change size as the header loads or scrolls.
@@ -2009,7 +2047,6 @@ static void applyHeader(UIView *header, UIView *page) {
         CGFloat width = info.sgr_coverBeside ? info.bounds.size.width : available.size.width;
         displayAlbumInfo(info, page, album, artist, parts, font, width);
     }
-    UIView *headerItem = arrangedHeaderItem(header);
     CGFloat artworkAspect = 0;
     // stillAspect must see this pass's placement when returning from Cover Beside.
     if (!info.showActions) existingHero.besideFrame = beside;
@@ -2114,7 +2151,10 @@ static void applyHeader(UIView *header, UIView *page) {
 
 static void applyPage(UIView *page) {
     UIView *header = SGRFindByIdentifier(page, @"CreativeWorkPlatform.Components.UI.CreativeWorkHeader", &kHeaderKey);
-    if (!header) return;
+    if (!header) {
+        SGRAlbumCountdownUpdate(page, nil, nil, nil, nil);
+        return;
+    }
     applyHeader(header, page);
     // The header lays itself out again whenever its cover, its artist or its buttons arrive, which the
     // page's own pass does not hear about. It is a plain UIView, so its pass can be watched.
@@ -2128,6 +2168,16 @@ static void applyPage(UIView *page) {
 - (void)layoutSubviews {
     %orig;
     applyPage((UIView *)self);
+}
+%end
+
+%hook _TtC19LegacyUI_ECMCoreKit12HeaderLayout
+- (void)layoutSubviews {
+    %orig;
+    UIView *header = (UIView *)self;
+    if (![header.accessibilityIdentifier isEqual:kPrereleaseHeaderID]) return;
+    followHeaderPrefs(header);
+    applyPrerelease(header);
 }
 %end
 
@@ -2151,6 +2201,7 @@ static void applyPage(UIView *page) {
     %init;
     SGRequireClasses(@[
         @"_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView",
+        @"_TtC19LegacyUI_ECMCoreKit12HeaderLayout",
         @"_TtC28EncoreConsumerMobile_BaseKit14PlayButtonView",
     ]);
 }

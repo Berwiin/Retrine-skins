@@ -55,6 +55,8 @@ PLIST
     clip=""
     baseline=0
     if [ "$dir" = "$OUT/baseline/hero" ]; then baseline=1; fi
+    countdown=""
+    if [ "$baseline" = 0 ]; then countdown="$SRC/Redesigned/Album/AlbumCountdown.m"; fi
     if [ -f "$SRC/Redesigned/Kit/SGRHeaderClip.m" ]; then clip="$SRC/Redesigned/Kit/SGRHeaderClip.m"; fi
     menu=""
     if [ -f "$SRC/Redesigned/Album/AlbumCoverMenu.m" ]; then
@@ -66,7 +68,7 @@ PLIST
         python3 "$HERE/cover-mutation.py" "$dir/gen/AlbumHeader.m" seams "$baseline"
     fi
     $CC -DSGR_COVER_BASELINE="$baseline" -I"$SRC" -I"$SRC/Redesigned/Album" -I"$SRC/Redesigned/Kit" -I"$dir/gen" \
-        "$HERE/cover-hero-check.m" "$HERE/stubs.m" "$dir"/gen/*.m $cover $clip $menu \
+        "$HERE/cover-hero-check.m" "$HERE/stubs.m" "$dir"/gen/*.m $cover $clip $menu $countdown \
         "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" "$HERE/../shared/bars-player.m" \
         "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SG*Glass*.m "$SRC"/Core/SGFileHash.m \
         "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m "$HERE/../page-style-with-presenter-stubs.m" \
@@ -89,6 +91,7 @@ PLIST
 hero "$OUT/hero"
 export SGR_COVER_ROOT="$OUT/data"
 HERO_BIN="$OUT/hero/CoverHero.app/Contents/MacOS/cover-hero-check"
+"$HERO_BIN" countdown -spotifyglass.redesign.album.motion NO -spotifyglass.language 1
 "$HERO_BIN" tall-window -spotifyglass.redesign.album.fullCover YES -spotifyglass.redesign.album.motion NO
 "$HERO_BIN" tall-window -spotifyglass.redesign.album.fullCover YES -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.hero.scrollVeil YES
 "$HERO_BIN" tall-window -spotifyglass.redesign.album.fullCover NO -spotifyglass.redesign.album.motion NO

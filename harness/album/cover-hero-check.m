@@ -1614,7 +1614,7 @@ int main(int argc, char *argv[]) {
 #if !SGR_COVER_BASELINE
         if ([mode isEqual:@"motion-align"]) { checkMotionAlign(); return 0; }
         if ([mode isEqual:@"tall-page"]) { checkTallPage(nil, NO); return 0; }
-        if ([mode isEqual:@"tall-window"]) return UIApplicationMain(argc, argv, nil, nil);
+        if ([mode isEqual:@"tall-window"] || [mode isEqual:@"countdown"]) return UIApplicationMain(argc, argv, nil, nil);
         if ([mode isEqual:@"motion-verified"]) { checkVerifiedEdition(); return 0; }
         if ([mode isEqual:@"nav-appearance"]) { checkNavigationAppearance(); return 0; }
         if ([mode isEqual:@"row-settle"]) { checkRowSettle(); return 0; }
@@ -1712,6 +1712,10 @@ int main(int argc, char *argv[]) {
 __attribute__((constructor(101))) static void harnessDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
     [NSUserDefaults.standardUserDefaults setInteger:SGRAlbumNotesOff forKey:SGRKeyAlbumNotesPlace];
+#if !SGR_COVER_BASELINE
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"countdown"])
+        setAlbumLaunchFlag(SGRKeyAlbumTrackNumbers, YES, NO);
+#endif
     // The picture-aware cover is the Full screen layout's, which an album no longer has unset.
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign.album.fullCover"];
 }

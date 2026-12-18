@@ -412,6 +412,9 @@
 "settings.album.artist_picture.title" = "Foto del artista";
 "settings.album.artwork_background.title" = "Fondo con portada";
 "settings.album.compact_metadata" = "Metadatos compactos del álbum";
+"settings.album.countdown" = "Cuenta atrás para el lanzamiento del álbum";
+"album.countdown.time" = "%ld d · %02ld h · %02ld min · %02ld s";
+"album.countdown.released" = "Publicado";
 "settings.album.cover.header" = "Portada";
 "settings.album.cover_choice.action" = "Elegir portada";
 "settings.album.cover_choice.automatic" = "Automática";

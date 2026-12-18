@@ -1,5 +1,8 @@
 /* Retrine's English, written by scripts/check-strings.py --sync from SGL(...) and SAPL(...) source calls. Historical license and Pixie lookup keys remain stable. */
 
+"album.countdown.released" = "Released";
+"album.countdown.time" = "%ldd · %02ldh · %02ldm · %02lds";
+
 "album.queue.add_failed" = "Spotify could not add the album to the queue.";
 
 "album.queue.busy" = "An album is already being added to the queue.";
@@ -437,6 +440,7 @@
 "settings.album.artist_picture.title" = "Artist picture";
 "settings.album.artwork_background.title" = "Artwork background";
 "settings.album.compact_metadata" = "Compact album metadata";
+"settings.album.countdown" = "Countdown to album release";
 "settings.album.cover.header" = "Cover";
 "settings.album.cover_choice.action" = "Choose cover";
 "settings.album.cover_choice.automatic" = "Automatic";

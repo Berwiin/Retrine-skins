@@ -27,6 +27,7 @@
 
 // Apple Music's animated cover at the top of an album; on until switched off (AlbumSettings.m).
 #define SGRKeyAlbumMotion @"spotifyglass.redesign.album.motion"
+#define SGRKeyAlbumCountdown @"spotifyglass.redesign.album.countdown"
 #define SGRKeyAlbumCompactMetadata @"spotifyglass.redesign.album.compactMetadata"
 #define SGRKeyAlbumGenre @"spotifyglass.redesign.album.genre"
 // The picture-aware cover (AlbumHeader.x): with the Full screen cover, the page's color is read off what the cover is

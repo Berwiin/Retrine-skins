@@ -1,4 +1,5 @@
 #import "AlbumSpotifyCounts.h"
+#import "AlbumCountdown.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumTracks.h"
 #import "Shared/SpotifyMetadata/SGSpotifyTrack.h"
 #import "Core/SGDataRoot.h"
@@ -42,6 +43,7 @@ NSString *SGRAlbumTrackURIFromMenuIdentifier(NSString *identifier) {
     index->_trackCount = count;
     id year = [album[@"date"] isKindOfClass:NSDictionary.class] ? album[@"date"][@"year"] : nil;
     if ([year isKindOfClass:NSNumber.class] && [year integerValue] > 0) index->_releaseYear = year;
+    index->_releaseDate = SGRAlbumReleaseDate(album[@"date"]);
     index->_highestNumber = highest;
     index->_byURI = uris;
     index->_byTitle = allTitlesKnown ? names : nil;
@@ -173,6 +175,28 @@ static BOOL validCounts(id counts) {
     return YES;
 }
 
+NSNotificationName const SGRAlbumReleaseDateDidChange = @"SGRAlbumReleaseDateDidChange";
+static NSCache<NSString *, NSDate *> *upcoming;
+
+NSDate *SGRAlbumKnownReleaseDate(NSString *uri) {
+    return uri ? [upcoming objectForKey:uri] : nil;
+}
+
+static void rememberRelease(NSString *uri, NSDate *date) {
+    NSDate *previous = SGRAlbumKnownReleaseDate(uri);
+    if (!date || [previous isEqual:date]) return;
+    if (date.timeIntervalSinceNow > 0) {
+        if (!upcoming) {
+            upcoming = [NSCache new];
+            upcoming.countLimit = kMaxCachedAlbums;
+        }
+        [upcoming setObject:date forKey:uri];
+    } else if (previous) {
+        [upcoming removeObjectForKey:uri];
+    } else return;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRAlbumReleaseDateDidChange object:uri];
+}
+
 @implementation SGRAlbumCountsStore {
     NSURL *_url;
     SGRAlbumCountsTransport _transport;
@@ -252,6 +276,7 @@ static BOOL validCounts(id counts) {
                 NSArray *callbacks = self->_pendingIndexes[uri];
                 [self->_pendingIndexes removeObjectForKey:uri];
                 dispatch_async(dispatch_get_main_queue(), ^{
+                    rememberRelease(uri, index.releaseDate);
                     for (void (^callback)(SGRAlbumTrackIndex *) in callbacks) callback(index);
                 });
             });

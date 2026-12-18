@@ -448,6 +448,9 @@
 "settings.album.artist_picture.title" = "아티스트 사진";
 "settings.album.artwork_background.title" = "아트워크 배경";
 "settings.album.compact_metadata" = "앨범 정보 간략히 표시";
+"settings.album.countdown" = "미발매 앨범 카운트다운 표시";
+"album.countdown.time" = "%ld일 · %02ld시간 · %02ld분 · %02ld초";
+"album.countdown.released" = "발매됨";
 "settings.album.cover.header" = "커버";
 "settings.album.cover_layout" = "커버 레이아웃";
 "settings.album.cover_viewer.cover" = "앨범 커버";
