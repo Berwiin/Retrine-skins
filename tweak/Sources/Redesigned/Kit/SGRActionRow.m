@@ -1295,8 +1295,10 @@ void SGRLayoutCompactTitle(UIView *page, SGRHeaderInfo *info, NSString *name, UI
             label.accessibilityElementsHidden = YES;
             label.alpha = 0;
             label.layer.zPosition = 1;
-            // Keep the trailing run of pinned buttons together above the page's loading veil.
-            [page insertSubview:label atIndex:0];
+            // Leave the page backgrounds at the back and the pinned buttons together at the front.
+            UIView *header = info;
+            while (header.superview != page) header = header.superview;
+            [page insertSubview:label belowSubview:header];
             state.compact = label;
             state.info = info;
             info.compactTitle = label;
