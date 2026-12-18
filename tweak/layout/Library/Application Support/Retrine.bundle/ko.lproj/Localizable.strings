@@ -277,6 +277,9 @@
 "studio.keywords" = "사용자 지정 커스텀 앨범 커버 표지 아티스트 로고 이미지 사진 디자인 효과 초점 크기";
 "studio.all" = "전체";
 "studio.album_logos" = "사용자 지정 앨범 로고";
+"studio.folder_covers" = "직접 고른 폴더 커버";
+"folder.cover.edit" = "폴더 커버 변경";
+"folder.cover.error" = "폴더 커버를 변경하지 못했어요. 사진과 남은 저장 공간을 확인해 주세요.";
 "studio.album_logo" = "앨범 로고";
 "studio.edit_cover" = "커버 편집";
 "studio.x" = "가로 초점";

@@ -14,6 +14,7 @@
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
 #import "../shared/no-profile-storage.h"
 UIViewController *SGRArtworkManager(void) { return nil; }
+UIViewController *SGRFolderCoverManager(void) { return nil; }
 NSString *SGArtworkCount(void) { return @"0"; }
 NSDictionary *SGAlbumLogoRevisions(NSError **error) { return @{}; }
 BOOL SGArtistLogosUsage(NSUInteger *count, uint64_t *bytes, NSError **error) { *count = 0; *bytes = 0; return YES; }

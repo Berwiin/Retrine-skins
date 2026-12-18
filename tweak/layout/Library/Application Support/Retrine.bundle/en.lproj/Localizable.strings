@@ -215,6 +215,9 @@
 
 "dj.unavailable" = "Next DJ Set unavailable";
 
+"folder.cover.edit" = "Edit folder cover";
+"folder.cover.error" = "Couldn’t update the folder cover. Check the photo and available storage.";
+
 "liked.all" = "Select All";
 
 "liked.color" = "Multi-select color";
@@ -4351,6 +4354,7 @@
 "studio.edit_cover" = "Edit Cover";
 "studio.effect" = "Design effect";
 "studio.empty" = "Hold an album cover or artist name to add artwork.";
+"studio.folder_covers" = "Custom folder covers";
 "studio.glass" = "Glass Tint";
 "studio.glow" = "Soft Glow";
 "studio.keywords" = "custom album covers artist logos artwork photos design effects focus scale";

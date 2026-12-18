@@ -459,7 +459,7 @@ static void raiseHost(UIView *container) {
     // the sheet has them. Customizable pages retain both end groups even when empty so they can change later.
     NSArray<NSArray<SGRSheetRow *> *> *_groups;
     __weak UITableView *_table;
-    UIControl *_profileSelection;
+    UIControl *_artworkSelection;
     // Run once the rows are read: More's items, a quick pick waiting for its row.
     NSMutableArray<dispatch_block_t> *_deferred, *_whenRead;
     // A quick pick is waiting for the rows, which keeps the poll going after the menu has gone.
@@ -1289,11 +1289,12 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
 
 - (UIAction *)actionFor:(SGRSheetRow *)row identifier:(NSString *)identifier {
     __weak SGRMenuSession *weakSelf = self;
-    UIControl *profile = [row.control.accessibilityIdentifier isEqual:SGArtistProfileRowIdentifier] ? row.control : nil;
+    NSString *controlID = row.control.accessibilityIdentifier;
+    UIControl *artwork = [controlID isEqual:SGArtistProfileRowIdentifier] || [controlID isEqual:SGFolderRowIdentifier] ? row.control : nil;
     UIAction *action = [UIAction actionWithTitle:row.title image:SGRShowMenuIcons() ? row.image : nil identifier:identifier handler:^(UIAction *picked) {
         SGRMenuSession *owner = weakSelf;
         if (!owner || owner.ended || ![owner playerCurrent] || ![owner playerRowCurrent:row]) return;
-        owner->_profileSelection = profile;
+        owner->_artworkSelection = artwork;
         weakSelf.pick = ^{
             SGRMenuSession *session = weakSelf;
             if (session.pageLayoutKey && !row.path) {
@@ -1398,6 +1399,7 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
         _readingRows = YES;
         SGAlbumQueueInstall(sheet);
         SGArtistProfileInstall(sheet);
+        SGFolderMenuInstall(sheet);
         [table layoutIfNeeded];
         NSMutableArray<NSArray<SGRSheetRow *> *> *groups = [NSMutableArray array];
         NSArray<SGRSheetRow *> *header = [self modRows:modRowsIn(table.tableHeaderView)];
@@ -1662,9 +1664,9 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
             self->_dropOnArrival = !pick;
             return;
         }
-        if (pick && self->_profileSelection && !presented.presentingViewController) {
+        if (pick && self->_artworkSelection && !presented.presentingViewController) {
             [self restorePresenterDimmers];
-            [self->_profileSelection sendActionsForControlEvents:UIControlEventTouchUpInside];
+            [self->_artworkSelection sendActionsForControlEvents:UIControlEventTouchUpInside];
             return;
         }
         // The player's menu with no sheet yet: a pick asks for it and waits for its rows; with no pick, a sheet
@@ -1936,7 +1938,7 @@ static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
     // The previous takeover consumed its tap. A row's successor has no claim, but a new tap
     // can have one while sg_firing still watches the previous sheet for a delayed push.
     BOOL create = isCreateSheet(sheet);
-    UIView *button = create ? takeCreateSource() : SGRPinnedMoreRecentButton();
+    UIView *button = create ? takeCreateSource() : SGRFolderMenuButton(sheet) ?: SGRPinnedMoreRecentButton();
     CFTimeInterval touchedAt = 0;
     if (!button) {
         whyNot(via, recent, create ? @"the Library's + was not touched" : @"no page's ⋯ was touched");

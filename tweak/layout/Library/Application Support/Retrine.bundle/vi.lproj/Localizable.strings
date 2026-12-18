@@ -129,6 +129,9 @@
 "studio.keywords" = "tùy chỉnh ảnh bìa album nghệ sĩ logo hình ảnh thiết kế hiệu ứng tiêu điểm tỷ lệ";
 "studio.all" = "Tất cả";
 "studio.album_logos" = "Logo album tùy chỉnh";
+"studio.folder_covers" = "Ảnh bìa thư mục tùy chỉnh";
+"folder.cover.edit" = "Đổi ảnh bìa thư mục";
+"folder.cover.error" = "Không thể cập nhật ảnh bìa thư mục. Hãy kiểm tra ảnh và dung lượng trống.";
 "studio.album_logo" = "Logo album";
 "studio.edit_cover" = "Chỉnh sửa ảnh bìa";
 "studio.x" = "Tiêu điểm ngang";

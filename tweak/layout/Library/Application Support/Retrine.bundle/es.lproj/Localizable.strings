@@ -154,6 +154,9 @@
 "studio.keywords" = "personalizar portadas álbumes artistas logos imágenes fotos diseño efectos enfoque escala";
 "studio.all" = "Todo";
 "studio.album_logos" = "Logos de álbumes personalizados";
+"studio.folder_covers" = "Portadas de carpetas personalizadas";
+"folder.cover.edit" = "Editar portada de la carpeta";
+"folder.cover.error" = "No se pudo actualizar la portada de la carpeta. Comprueba la foto y el espacio disponible.";
 "studio.album_logo" = "Logo del álbum";
 "studio.edit_cover" = "Editar portada";
 "studio.x" = "Enfoque horizontal";
