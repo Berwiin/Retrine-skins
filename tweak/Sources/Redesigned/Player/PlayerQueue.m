@@ -428,10 +428,8 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
                                                                                              target:self action:@selector(close)];
     }
-    // From iOS 26 a sheet short of full height is Liquid Glass the system draws; a fill here would cover it. In the
-    // player's column the player's background shows through.
-    if (self.embedded) self.tableView.backgroundColor = UIColor.clearColor;
-    else if (@available(iOS 26.0, *)) self.tableView.backgroundColor = UIColor.clearColor;
+    // The embedded column replaces lyrics; the glass sheet sits over them.
+    self.tableView.backgroundColor = self.embedded ? UIColor.clearColor : UIColor.systemBackgroundColor;
     if (_musicStyle) {
         UITableView *table = self.tableView;
         table.separatorStyle = UITableViewCellSeparatorStyleNone;

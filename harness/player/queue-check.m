@@ -986,6 +986,7 @@ static void checkSearch(UIView *host) {
     side.view.frame = CGRectMake(0, 0, 320, 360);
     side.traitOverrides.displayScale = 2;
     [host addSubview:side.view];
+    check(CGColorGetAlpha(side.tableView.backgroundColor.CGColor) == 0, @"the embedded queue keeps the player background");
     QueueSnapshot *original = player.currentQueue;
     player.currentQueue = [original copy];
     QueueTrack *match = song(@"match", @"Café 밤하늘 🌙");
@@ -1599,6 +1600,7 @@ static void run(void) {
           [titles(2) isEqual:@[@"First occurrence", @"Second occurrence"]], @"Spotify History appears chronologically above current and Up Next");
     UITableView *table = screen.tableView;
     [table layoutIfNeeded];
+    check(CGColorGetAlpha(table.backgroundColor.CGColor) == 1, @"the modal queue obscures lyrics and controls behind its rows");
     until(@"Up Next section mounted", ^BOOL { return [table headerViewForSection:2].window != nil; });
     UITableViewCell *currentCell = [table cellForRowAtIndexPath:row(1,0)];
     SGRPlayingBarsView *(^indicator)(UIView *) = ^SGRPlayingBarsView *(UIView *parent) {
@@ -1742,12 +1744,14 @@ static void run(void) {
         [table layoutIfNeeded];
         return (id)[table cellForRowAtIndexPath:row(2, 0)].contentConfiguration;
     };
-    for (NSString *key in @[@"is_explicit", @"is_19_plus"]) {
+    for (NSDictionary *metadata in @[@{@"is_explicit":@"true"}, @{@"is_19_plus":@"true"},
+                                      @{@"is_explicit":@"true", @"is_19_plus":@"true"}]) {
+        NSString *key = [metadata.allKeys componentsJoinedByString:@"+"];
         // State still reports the old object. The fetch for the new revision supplies the same
         // occurrence with updated metadata, as it would for other track details.
         [state setValue:player.currentQueue.nextTracks forKey:@"future"];
         QueueTrack *first = song(original.UID, original.trackTitle);
-        [first setValue:@{key: @"true"} forKey:@"metadata"];
+        [first setValue:metadata forKey:@"metadata"];
         player.currentQueue.nextTracks = @[first, player.currentQueue.nextTracks.lastObject];
         report([key stringByAppendingString:@"-marked"]);
         check(firstContent().attributedText.length && [player.fetchedRevision isEqual:state.queueRevision],
@@ -1763,7 +1767,7 @@ static void run(void) {
             NSAttributedString *title = content.attributedText;
             NSTextAttachment *attachment = title.length ? [title attribute:NSAttachmentAttributeName atIndex:title.length - 1 effectiveRange:nil] : nil;
             SGRExplicitBadgeStyle expected = (SGRExplicitBadgeStyle)badgeStyle;
-            if (expected == SGRExplicitBadgeSpotify) expected = [key isEqual:@"is_19_plus"] ? SGRExplicitBadge19 : SGRExplicitBadgeE;
+            if (expected == SGRExplicitBadgeSpotify) expected = metadata[@"is_19_plus"] ? SGRExplicitBadge19 : SGRExplicitBadgeE;
             UIImage *reference = SGRExplicitBadgeImage(expected, attachment.bounds.size.height, SGRSecondary());
             check([title.string hasPrefix:first.trackTitle] && [badgePixels(attachment.image) isEqual:badgePixels(reference)],
                   [NSString stringWithFormat:@"queue style %@ draws the expected glyph for %@", choice, key]);
