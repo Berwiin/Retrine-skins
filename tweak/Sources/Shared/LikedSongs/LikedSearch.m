@@ -72,7 +72,6 @@ static BOOL focusNative(UIViewController *page) {
 - (void)showOn:(UIView *)root playAlbumTrack:(SGAlbumTrackPlayback)play {
     self.playAlbumTrack = play;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.tintColor = UIColor.labelColor;
     self.layer.cornerCurve = kCACornerCurveContinuous;
     self.clipsToBounds = YES;
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:
@@ -84,7 +83,8 @@ static BOOL focusNative(UIViewController *page) {
     self.accessibilityViewIsModal = YES;
     self.field = [UISearchTextField new];
     self.field.backgroundColor = UIColor.clearColor;
-    self.field.textColor = UIColor.labelColor;
+    // Spotify's global green tint reaches subviews that have no tint of their own.
+    self.field.textColor = self.field.tintColor = UIColor.labelColor;
     self.field.keyboardAppearance = UIKeyboardAppearanceDark;
     self.field.placeholder = play ? SGL(@"album.search", @"Track title or artist")
                                        : SGL(@"liked.search", @"Title, artist or album");
@@ -96,6 +96,7 @@ static BOOL focusNative(UIViewController *page) {
     [self.field addTarget:self action:@selector(edit) forControlEvents:UIControlEventEditingChanged];
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
     [close setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
+    close.tintColor = UIColor.secondaryLabelColor;
     close.accessibilityLabel = SGL(@"common.cancel", @"Cancel");
     [close addTarget:self action:@selector(dismiss) forControlEvents:UIControlEventTouchUpInside];
     self.results = [UITableView new];
@@ -113,11 +114,10 @@ static BOOL focusNative(UIViewController *page) {
     UIView *host = play ? root.superview : root;
     [host addSubview:self];
     UILayoutGuide *safe = root.safeAreaLayoutGuide;
-    CGFloat top = 8 + (play ? 44 : 0);
     [NSLayoutConstraint activateConstraints:@[
         [self.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:8],
         [self.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],
-        [self.topAnchor constraintEqualToAnchor:safe.topAnchor constant:top],
+        [self.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],
         [self.field.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:12],
         [self.field.trailingAnchor constraintEqualToAnchor:close.leadingAnchor],
         [self.field.topAnchor constraintEqualToAnchor:self.topAnchor constant:8],

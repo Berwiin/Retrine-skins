@@ -169,6 +169,12 @@ static UITableViewCell *onlyResult(UITableView *table) {
     return [table.dataSource tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
 }
 
+static BOOL neutralTint(UIView *view) {
+    CGFloat r, g, b, a;
+    UIColor *tint = [view.tintColor resolvedColorWithTraitCollection:view.traitCollection];
+    return [tint getRed:&r green:&g blue:&b alpha:&a] && MAX(r, MAX(g, b)) - MIN(r, MIN(g, b)) < 0.02;
+}
+
 static BOOL greenAt(UIWindow *window, CGPoint point) {
     uint8_t pixel[4] = {0};
     CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -188,6 +194,8 @@ static void checks(UIWindowScene *scene) {
     UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
     window.traitOverrides.displayScale = 2;
     window.tintColor = UIColor.greenColor;
+    [UIButton appearance].tintColor = UIColor.greenColor;
+    [UISearchTextField appearance].tintColor = UIColor.greenColor;
     UIViewController *controller = [UIViewController new];
     UIView *page = [[_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView alloc] initWithFrame:window.bounds];
     controller.view = page;
@@ -211,7 +219,8 @@ static void checks(UIWindowScene *scene) {
     [wrapper addSubview:list];
     UICollectionView *shelf = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:[UICollectionViewFlowLayout new]];
     [list addSubview:shelf];
-    window.rootViewController = controller;
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:controller];
+    window.rootViewController = navigation;
     [window makeKeyAndVisible];
     [window layoutIfNeeded];
     Pull *pull = trigger(page);
@@ -236,7 +245,11 @@ static void checks(UIWindowScene *scene) {
     [window layoutIfNeeded];
     UIView *panel = field.superview;
     UIButton *close = (id)SGFirstView(panel, ^BOOL(UIView *v) { return [v.accessibilityLabel isEqual:@"Cancel"]; });
-    HARNESS_CHECK(close && ![field.tintColor isEqual:UIColor.greenColor] && ![close.tintColor isEqual:UIColor.greenColor]);
+    HARNESS_CHECK(close && neutralTint(field) && neutralTint(close));
+    UINavigationBar *bar = navigation.navigationBar;
+    CGFloat barBottom = CGRectGetMaxY([bar convertRect:bar.bounds toView:window]);
+    CGFloat panelTop = CGRectGetMinY([panel convertRect:panel.bounds toView:window]);
+    HARNESS_CHECK(!bar.hidden && barBottom > 0 && panelTop >= barBottom && panelTop - barBottom <= 16);
     HARNESS_CHECK((!panel.backgroundColor || CGColorGetAlpha(panel.backgroundColor.CGColor) < 1) &&
                   panel.bounds.size.height > 0 && panel.layer.cornerRadius == panel.bounds.size.height / 2);
     HARNESS_CHECK(SGFirstView(panel, ^BOOL(UIView *v) { return [v isKindOfClass:UIVisualEffectView.class] && !v.hidden; }));
@@ -320,7 +333,7 @@ static void checks(UIWindowScene *scene) {
 @implementation AlbumSearchScene
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     checks((UIWindowScene *)scene);
-    puts("Album track search: cover/row pulls, gentle/mid-list/shelf rejection, 502 tracks, credits, Unicode, IME, no matches, floating Play pixels and hit testing, clear/cancel, toggle, single, unavailable player, in-album playback and teardown passed");
+    puts("Album track search: cover/row pulls, gentle/mid-list/shelf rejection, neutral tint under green appearance, placement under the top bar, 502 tracks, credits, Unicode, IME, no matches, floating Play pixels and hit testing, clear/cancel, toggle, single, unavailable player, in-album playback and teardown passed");
     exit(0);
 }
 @end
