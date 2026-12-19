@@ -63,7 +63,7 @@ void SGShaderPortChanged(void);
 @property (nonatomic) BOOL linePass, backgroundPass;
 @property (nonatomic, readonly) BOOL drawsBackground;
 @property (nonatomic) float fps, scale, backgroundScale;
-@property (nonatomic, copy) NSString *problem;      // nil while the file is whole
+@property (atomic, copy) NSString *problem;      // nil while the file is whole
 @property (nonatomic, copy) NSString *clipStatus;   // Lock Screen picker, main thread only
 @end
 
@@ -92,14 +92,16 @@ void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier);
 // The folder the files import into, created on first scan.
 NSString *SGShaderPortImportDir(void);
 NSArray<NSURL *> *SGShaderPortFontFiles(void);
-// The imported shaders, scanned once and kept; rescan after files change.
+// Built-ins are always available. Cold reads start a scan; the completed snapshot is announced on main.
 NSArray<SGPortShader *> *SGShaderPortLibrary(void);
+BOOL SGShaderPortLibraryLoading(void);
+void SGShaderPortWhenReady(dispatch_block_t ready);
 void SGShaderPortReloadLibrary(void);
 SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot);
 void SGShaderPortImport(void);
 // The library of one spot, in file-name order.
 NSArray<SGPortShader *> *SGShaderPortShadersForSpot(SGShaderPortSpot spot);
-// The picked shader of a spot: the SGPortShader for the stored identifier, nil for off or gone.
+// The picked shader of a spot, nil for off, pending, broken or gone.
 SGPortShader *SGShaderPortPick(SGShaderPortSpot spot);
 NSString *SGShaderPortPickIdentifier(SGShaderPortSpot spot);
 NSString *SGShaderPortPickName(SGShaderPortSpot spot);

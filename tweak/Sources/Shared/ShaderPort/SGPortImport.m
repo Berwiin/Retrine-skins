@@ -91,9 +91,8 @@ static SGPortShader *installFile(NSURL *url, NSString **problem) {
     NSThread *worker = [[NSThread alloc] initWithBlock:^{ @autoreleasepool {
         NSString *problem = nil;
         SGPortShader *shader = installFile(url, &problem);
-        dispatch_async(dispatch_get_main_queue(), ^{
+        dispatch_block_t showResult = ^{
             self.busy = NO;
-            if (shader) SGShaderPortReloadLibrary();
             NSString *spot = shader.spot == SGShaderPortSpotLyrics ? SGL(@"clover.settings.lyrics", @"Lyrics shader") :
                 shader.spot == SGShaderPortSpotLockScreen ? SGL(@"clover.settings.lock", @"Lock Screen shader") : SGL(@"clover.settings.player", @"Player shader");
             NSString *message = shader ? [NSString stringWithFormat:SGShaderPortOn()
@@ -116,6 +115,11 @@ static SGPortShader *installFile(NSURL *url, NSString **problem) {
                 return;
             }
             present();
+        };
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!shader) return showResult();
+            SGShaderPortReloadLibrary();
+            SGShaderPortWhenReady(showResult);
         });
     }}];
     // Leave room for nested expressions in Naga's recursive WGSL parser.

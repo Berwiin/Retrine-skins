@@ -52,7 +52,7 @@ static NSString *spotSubtitle(SGShaderPortSpot spot) {
     return nil;
 }
 
-static UIViewController *parameters(SGShaderPortSpot spot) {
+static void fillParameters(SGShaderPortSpot spot, SGModPage *page) {
     SGPortShader *shader = SGShaderPortPick(spot);
     NSMutableArray *rows = [NSMutableArray array];
     for (SGPortShaderParam *p in shader.params) {
@@ -88,18 +88,28 @@ static UIViewController *parameters(SGShaderPortSpot spot) {
             [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(spot)];
         })];
     }
-    NSString *title = shader.name ?: spotTitle(spot);
+    page.title = shader.name ?: spotTitle(spot);
     NSString *intro = rows.count ? nil : SGL(@"clover.settings.no_params", @"Select a shader with adjustable parameters first.");
     NSArray *sections = rows.count ? @[SGSection(nil,rows)] : @[];
-    return [[SGModPage alloc] initWithTitle:title intro:intro sections:sections footer:nil];
+    [page updateIntro:intro sections:sections];
+}
+
+static UIViewController *parameters(SGShaderPortSpot spot) {
+    SGModPage *page = [[SGModPage alloc] initWithTitle:spotTitle(spot) intro:nil sections:@[] footer:nil];
+    __weak SGModPage *pending = page;
+    SGShaderPortWhenReady(^{
+        SGModPage *current = pending;
+        if (current) fillParameters(spot, current);
+    });
+    return page;
 }
 
 // The spot's picker: Off, then the imported shaders of that kind with a checkmark against the one
 // in use. A file the store marked broken shows grayed out with the reason, whatever its kind, so
 // an import that did not take says why without leaving the app.
-static UIViewController *pickPage(SGShaderPortSpot spot) {
+static void fillPicker(SGShaderPortSpot spot, SGModPage *page, SGModSection *choices, SGModSection *design) {
     // SGModPage's readValues updates value labels, not checked accessories.
-    __block __weak SGModPage *picker;
+    __weak SGModPage *picker = page;
     void (^select)(SGPortShader *) = ^(SGPortShader *shader) {
         SGShaderPortSetPick(spot, shader.identifier);
         [UIView performWithoutAnimation:^{ [picker.tableView reloadData]; }];
@@ -138,20 +148,36 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         }
         [rows addObject:row];
     }
+    choices.rows = rows;
+    design.rows = designs;
+}
+
+static UIViewController *pickPage(SGShaderPortSpot spot) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
     if (spot != SGShaderPortSpotLockScreen)
         [sections addObject:SGSection(nil,@[SGPageRow(SGL(@"clover.settings.adjust", @"Adjust selected shader"),^{ return parameters(spot); })])];
-    [sections addObject:SGSection(nil, rows)];
-    if (designs.count)
-        [sections addObject:SGNotedSection(SGL(@"clover.design.title", @"Card design"), designs,
-            SGL(@"clover.settings.card_intro", @"Native draws lyrics on demand. Original uses WebKit to reproduce the file’s design. Keep Spotify open while it prepares the cards. This can use more battery. Changing the file resets the design to Native."))];
+    SGModSection *choices = SGSection(nil, @[]);
+    [sections addObject:choices];
+    SGModSection *design = nil;
+    if (spot == SGShaderPortSpotLockScreen) {
+        design = SGNotedSection(SGL(@"clover.design.title", @"Card design"), @[],
+            SGL(@"clover.settings.card_intro", @"Native draws lyrics on demand. Original uses WebKit to reproduce the file’s design. Keep Spotify open while it prepares the cards. This can use more battery. Changing the file resets the design to Native."));
+        [sections addObject:design];
+    }
     SGModPage *page = [[SGModPage alloc] initWithTitle:spotTitle(spot) intro:nil sections:sections footer:nil];
-    picker = page;
+    __weak SGModPage *picker = page;
+    SGShaderPortWhenReady(^{
+        SGModPage *current = picker;
+        if (!current) return;
+        fillPicker(spot, current, choices, design);
+        if (current.isViewLoaded) [current tick];
+    });
     return page;
 }
 
 static SGModRow *pickRow(SGShaderPortSpot spot, NSString *symbol, UIColor *tint) {
     SGModRow *row = SGPageRow(spotTitle(spot), ^UIViewController *{ return pickPage(spot); });
+    row.whenPageReady = ^(dispatch_block_t ready) { SGShaderPortWhenReady(ready); };
     row.subtitle = spotSubtitle(spot);
     row.symbol = symbol;
     row.tint = tint;
@@ -220,7 +246,9 @@ NSArray<SGModSection *> *SGShaderPortSections(void) {
     });
     rescan.value = ^NSString *{
         NSUInteger imported = 0, broken = 0;
-        for (SGPortShader *shader in SGShaderPortLibrary()) {
+        NSArray *library = SGShaderPortLibrary();
+        if (SGShaderPortLibraryLoading()) return @"…";
+        for (SGPortShader *shader in library) {
             if (![shader.identifier hasPrefix:@"builtin:"]) imported++;
             if (shader.problem) broken++;
         }
