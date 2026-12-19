@@ -20,7 +20,6 @@ NSBundle *SGResourceBundle(void) { return resources; }
 NSData *CloverDraftPackage(NSData *zip, NSString **problem) { HARNESS_FAIL(@"unexpected draft"); }
 void SGPresentDark(UIViewController *controller) { HARNESS_FAIL(@"unexpected presentation"); }
 UIViewController *SGTopController(void) { HARNESS_FAIL(@"unexpected presentation"); }
-void SGShaderPortPrepare(SGShaderPortSpot spot, SGPortShader *shader) { HARNESS_FAIL(@"unexpected warmup"); }
 NSURL *SGDataRoot(NSSearchPathDirectory directory) { return root; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 void SGPrefsChanged(void) {}
@@ -169,12 +168,18 @@ int main(int argc, char **argv) { @autoreleasepool {
     HARNESS_CHECK(![manager fileExistsAtPath:SGMotionMadeFile(@"fresh").URLByDeletingLastPathComponent.path]);
     NSURL *leased = clipFor(shader, feed, YES);
     SGPortShader *loop = prism(SGShaderPortSpotLockScreen);
+    SGPortCompileMetrics before = SGPortCompilation();
     HARNESS_CHECK(!clipFor(loop, nil, NO));
+    HARNESS_CHECK(SGPortCompilation().preparations == before.preparations && SGPortCompilation().skipped == before.skipped + 1);
     NSURL *prismFile = clipFor(loop, feed, YES);
+    SGPortCompileMetrics rendered = SGPortCompilation();
+    HARNESS_CHECK(rendered.mainCompiles == before.mainCompiles && rendered.libraries == before.libraries + 1);
     feed.trackURI = @"other";
     HARNESS_CHECK([clipFor(loop, feed, YES) isEqual:prismFile]);
     HARNESS_CHECK([clipFor(loop, nil, NO) isEqual:prismFile]);
+    HARNESS_CHECK(SGPortCompilation().preparations == rendered.preparations);
     HARNESS_CHECK(![clipFor(shader, feed, YES) isEqual:leased]);
+    HARNESS_CHECK(SGPortCompilation().hits == rendered.hits + 1 && SGPortCompilation().pipelines == rendered.pipelines);
     feed.trackURI = @"fresh";
     SGShaderPortFeed *snapshot = [feed movieSnapshotForURI:@"fresh" labels:@[] replacing:nil];
     HARNESS_CHECK(![feed movieSnapshotForURI:@"fresh" labels:@[] replacing:snapshot]);

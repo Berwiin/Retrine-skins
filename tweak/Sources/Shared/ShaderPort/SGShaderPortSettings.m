@@ -101,7 +101,6 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
     // SGModPage's readValues updates value labels, not checked accessories.
     __block __weak SGModPage *picker;
     void (^select)(SGPortShader *) = ^(SGPortShader *shader) {
-        SGShaderPortPrepare(spot, SGShaderPortOn() ? shader : nil);
         SGShaderPortSetPick(spot, shader.identifier);
         [UIView performWithoutAnimation:^{ [picker.tableView reloadData]; }];
     };
@@ -204,11 +203,7 @@ NSArray<SGModSection *> *SGShaderPortSections(void) {
     SGModRow *toggle = SGOptionRow(SGL(@"clover.settings.enable", @"Enable Clover"), SGRedesignedUI()
         ? SGL(@"clover.settings.select", @"Select a shader for each surface below")
         : SGL(@"clover.settings.redesign", @"Enable Redesigned UI and restart Spotify for in-app shaders"), SGKeyShaderPort);
-    toggle.changed = ^(BOOL on) {
-        SGShaderPortPrepare(SGShaderPortSpotPlayer, on ? SGShaderPortPick(SGShaderPortSpotPlayer) : nil);
-        SGShaderPortPrepare(SGShaderPortSpotLyrics, on ? SGShaderPortPick(SGShaderPortSpotLyrics) : nil);
-        SGShaderPortChanged();
-    };
+    toggle.changed = ^(BOOL on) { SGShaderPortChanged(); };
     toggle.symbol = SGCloverSymbol;
     toggle.tint = UIColor.systemGreenColor;
     toggle.tileImage = SGCloverTile();

@@ -109,6 +109,8 @@ static void checkBindings(void) {
     CHECK(!r.problem && r.feedback && r.wantsAudio && r.wantsSound);
     id<MTLTexture> sdr = [r reuse:nil width:8 height:8 format:MTLPixelFormatBGRA8Unorm];
     CHECK(sdr && [r reuse:sdr width:8 height:8 format:MTLPixelFormatBGRA8Unorm] == sdr);
+    CHECK([r reuse:sdr width:16 height:8 format:MTLPixelFormatBGRA8Unorm].width == 16);
+    CHECK([r reuse:sdr width:8 height:16 format:MTLPixelFormatBGRA8Unorm].height == 16);
     id<MTLTexture> hdr = [r reuse:sdr width:8 height:8 format:MTLPixelFormatRGBA16Float];
     CHECK(hdr.pixelFormat == MTLPixelFormatRGBA16Float);
     CHECK([r reuse:hdr width:8 height:8 format:MTLPixelFormatBGRA8Unorm].pixelFormat == MTLPixelFormatBGRA8Unorm);
@@ -178,6 +180,8 @@ static void checkState(NSString *path) {
     // The fixture adds 0.6 to state, then averages state and the preceding frame with four blank inputs.
     int initial = ((const uint8_t *)first.bytes)[2], next = ((const uint8_t *)second.bytes)[2];
     CHECK((initial == 25 || initial == 26) && next == 55);
+    SGPortRenderer *other = [[SGPortRenderer alloc] initWithShader:shader];
+    CHECK([first isEqual:render(other, 0, NO)]);
     NSLog(@"Stateful WGSL red: %d -> %d", initial, next);
 }
 

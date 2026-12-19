@@ -108,6 +108,10 @@ Features that work identically under both Native and Redesigned UI (plus top-lev
 | `SpotifyPrefs/` | Capture and read/write bridge for Spotify's internal playback preferences object. |
 | `WireGuard/` | Optional app-local WireGuard/proxy C ABI bridge, admission/loader policy, credentials/Keychain, transport hooks, and settings UI. |
 
+Live shaders prepare off-main only for a visible, active host. `SGPortCompilation()` reports cumulative preparation, library and pipeline times, skips, cancellations and program-cache hits (also logged by driver builds). Only validated pipelines and binding layouts are shared; textures and uniforms stay local to each surface or Lock Screen movie.
+
+After a successful frame, a shader holds the underlying Fluid renderer. Unless it samples `cloverClipTexture`, it also stops current and next motion requests when the square cover is replaced, hidden by the Lyrics or Queue thumbnail, or shown full-screen in the field. Full-screen mode keeps the native square cover hidden. Static artwork still comes from the normal cover feed. The Lock Screen independently suspends motion and crop work while its shader owns the artwork offer. Releasing either surface restarts its follower on the current track.
+
 ### `Native/`
 Tweaks for Spotify's native UI (iOS 16.1+), active only when Redesigned UI is OFF:
 

@@ -106,8 +106,13 @@ NSString *SGShaderPortPickName(SGShaderPortSpot spot);
 
 // Each host owns its own view. Layout and preference changes are handled on main.
 void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop);
-void SGShaderPortPrepare(SGShaderPortSpot spot, SGPortShader *shader);
 BOOL SGShaderPortReplacesCover(UIView *host);
+// Main only, after the first completed frame. Video consumers still need the player's clip.
+typedef NS_ENUM(NSInteger, SGShaderPortCoverage) {
+    SGShaderPortUncovered, SGShaderPortFieldOnly, SGShaderPortFieldAndCover, SGShaderPortVideo
+};
+extern NSNotificationName const SGShaderPortMotionChanged;
+SGShaderPortCoverage SGShaderPortFieldCoverage(UIView *field);
 SGShaderPortFeed *SGShaderPortCurrentFeed(void);
 // Called on main. A clip is rendered only in the foreground, then reused by MediaPlayer.
 void SGShaderPortLockClip(SGPortShader *shader, SGShaderPortFeed *feed, BOOL allowRender, void (^done)(NSURL *file));

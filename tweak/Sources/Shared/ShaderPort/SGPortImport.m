@@ -103,12 +103,6 @@ static SGPortShader *installFile(NSURL *url, NSString **problem) {
                 message:message preferredStyle:UIAlertControllerStyleAlert];
             if (shader && SGShaderPortOn()) {
                 [alert addAction:[UIAlertAction actionWithTitle:SGL(@"clover.import.use", @"Use now") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-                    for (SGPortShader *entry in SGShaderPortShadersForSpot(shader.spot)) {
-                        if ([entry.identifier isEqual:shader.identifier]) {
-                            SGShaderPortPrepare(shader.spot,entry);
-                            break;
-                        }
-                    }
                     SGShaderPortSetPick(shader.spot,shader.identifier);
                 }]];
             }

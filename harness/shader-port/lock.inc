@@ -114,6 +114,7 @@ static void checkLockedLyrics(void) {
 void cloverChecks(void) {
     supported = @[MPNowPlayingInfoProperty3x4AnimatedArtwork];
     blue = image(UIColor.blueColor);
+    checkLockMotionCoverage();
     liveFeed = SGShaderPortCurrentFeed();
     liveFeed.trackURI = @"prior";
     liveFeed.labels = @[@"Wrong", @"Old Artist"];

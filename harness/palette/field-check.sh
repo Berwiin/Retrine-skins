@@ -9,6 +9,8 @@ sed -n -e '/^static NSString \*imageIDIn(/,/^NSString \*SGRTrackArtworkSource(/{
     -e '/^NSString \*SGRTrackArtworkSource(/,/^}/p' "$SRC/Redesigned/Kit/SGRBridges.x" > "$OUT/artwork-source.inc"
 sed -n '/^static UIImage \*sg_deferredCover;/,/^void SGRPlayerRefreshFieldArtwork(/{ /^void SGRPlayerRefreshFieldArtwork(/!p; }' \
     "$SRC/Redesigned/Player/PlayerField.x" > "$OUT/follow-cover.inc"
+sed -n -e '/^static void updateFieldCoverage(void) {/,/^}/p' -e '/^static void cover(BOOL covering) {/,/^}/p' \
+    "$SRC/Redesigned/Player/PlayerMotion.x" > "$OUT/motion-coverage.inc"
 mkdir -p "$OUT/FieldCheck.app/Contents/MacOS"
 cat > "$OUT/FieldCheck.app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
