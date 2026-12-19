@@ -10,6 +10,7 @@
 #import "Redesigned/Home/SGRPageAmbientSettings.inc"
 #import "SGRLikedArtwork.h"
 #import "Shared/LikedSongs/LikedSearch.h"
+#import "Shared/LikedSongs/ArtistSettings.inc"
 
 // The title row: the large title, the menu's glyph and the avatar, at the sizes of the Kit's title row
 // (SGRPreviewAddTitle), which has no place for a glyph before the avatar.
@@ -131,5 +132,6 @@ SGModSection *SGRLibrarySection(void) {
             liked,
             SGSwitchRow(SGL(@"settings.library.liked.pull", @"Pull down to search playlists and Liked Songs"),
                         SGL(@"settings.library.liked.pull_hint", @"Pull down at the top of the list to search by title, artist or album."), SGKeyLikedPullSearch),
+            SGArtistSearchPinnedRow(),
         ] arrayByAddingObjectsFromArray:SGRPageAmbientRows()], SGL(@"settings.library.compact.note", @"Folders keep their chips. Whenever the menu cannot reach Spotify's controls, the chips stay."));
 }

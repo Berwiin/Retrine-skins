@@ -59,7 +59,10 @@ NSInteger SGInt(NSString *key, NSInteger fallback) {
     if ([key isEqual:@"spotifyglass.accent"]) return 0xFF8800;
     return fallback;
 }
-BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqual:SGRKeyAccentAuto] || fallback; }
+BOOL SGFlag(NSString *key, BOOL fallback) {
+    NSNumber *value = [NSUserDefaults.standardUserDefaults objectForKey:key];
+    return [key isEqual:SGRKeyAccentAuto] || (value ? value.boolValue : fallback);
+}
 void SGPrefsChanged(void) {}
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSURL.class] ? [uri absoluteString] : uri; }
 UIWindow *SGAppWindow(void) { return nil; }
@@ -268,8 +271,11 @@ static void checkArtistControls(void) {
     model.source = @[a, b];
     __block NSArray *displayed;
     SGArtistControls *controls = [[SGArtistControls alloc] initWithList:model changed:^{ displayed = model.displayed; }];
-    [controls installOnTable:table];
+    [controls installOnTable:table page:page];
     [page layoutIfNeeded];
+    expect([controls isDescendantOfView:table.tableHeaderView] &&
+           (!controls.backgroundColor || CGColorGetAlpha(controls.backgroundColor.CGColor) == 0),
+           @"default bar scrolls in the transparent table header");
     expect(table.keyboardDismissMode == UIScrollViewKeyboardDismissModeOnDrag, @"drag dismisses keyboard");
     NSIndexPath *first = [NSIndexPath indexPathForRow:0 inSection:0];
     CGRect firstRow = [table convertRect:[table rectForRowAtIndexPath:first] toView:page];
@@ -337,7 +343,7 @@ static void checkArtistControls(void) {
     table.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     controls = [[SGArtistControls alloc] initWithList:model changed:^{ displayed = model.displayed; }];
     controls.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
-    [controls installOnTable:table];
+    [controls installOnTable:table page:page];
     [page layoutIfNeeded];
     [controls setNeedsLayout];
     [controls layoutIfNeeded];
@@ -363,7 +369,36 @@ static void checkArtistControls(void) {
     [controls detach];
     expect(table.tableHeaderView == header && !controls.superview &&
            table.keyboardDismissMode == UIScrollViewKeyboardDismissModeInteractive, @"restore original native header and preserve interactive dismissal");
-    [controls installOnTable:table];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGKeyArtistSearchPinned];
+    UIView *overlay = [[UIView alloc] initWithFrame:CGRectMake(0, -107, 390, 207)];
+    overlay.accessibilityIdentifier = @"PL.Header";
+    [page addSubview:overlay];
+    [controls installOnTable:table page:page];
+    [page layoutIfNeeded];
+    firstRow = [table convertRect:[table rectForRowAtIndexPath:first] toView:page];
+    expect(controls.superview == page && [header isDescendantOfView:table.tableHeaderView] &&
+           CGRectGetMinY(controls.frame) == 266 && CGRectGetMaxY(controls.frame) == CGRectGetMinY(firstRow),
+           @"pinned bar reserves space after the native header");
+    table.contentOffset = CGPointMake(0, 310);
+    [table layoutIfNeeded];
+    [controls position];
+    expect(controls.frame.origin.y == 100 && controls.backgroundColor && CGColorGetAlpha(controls.backgroundColor.CGColor) == 1 &&
+           [[page hitTest:CGPointMake(100, 122) withEvent:nil] isDescendantOfView:controls],
+           @"opaque pinned bar above tracks stays below the visible PL.Header");
+    overlay.hidden = YES;
+    [controls position];
+    expect(controls.frame.origin.y == 59, @"collapsed header leaves the pinned bar below the safe area");
+    initialHeight = controls.bounds.size.height;
+    overlay.hidden = NO;
+    [NSNotificationCenter.defaultCenter postNotificationName:UIContentSizeCategoryDidChangeNotification object:nil
+        userInfo:@{UIContentSizeCategoryNewValueKey:UIContentSizeCategoryAccessibilityExtraLarge}];
+    expect(controls.frame.origin.y == 100 && controls.bounds.size.height > initialHeight &&
+           table.tableHeaderView.bounds.size.height == 207 + controls.bounds.size.height,
+           @"Dynamic Type repositions the pinned bar and grows its spacer");
+    [controls detach];
+    expect(table.tableHeaderView == header && !controls.superview, @"unpin restores the native header");
+    [NSUserDefaults.standardUserDefaults setBool:NO forKey:SGKeyArtistSearchPinned];
+    [controls installOnTable:table page:page];
     UIView *replacement = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 40)];
     table.tableHeaderView = replacement;
     [controls detach];
@@ -658,11 +693,14 @@ static void checkPull(UIWindowScene *scene) {
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     id saved = [defaults objectForKey:SGKeyArtistOrder];
+    id pinned = [defaults objectForKey:SGKeyArtistSearchPinned];
+    [defaults removeObjectForKey:SGKeyArtistSearchPinned];
     [defaults removeObjectForKey:SGKeyArtistOrder];
     checkList();
     checkPlayback();
     checkArtistControls();
     [defaults setObject:saved forKey:SGKeyArtistOrder];
+    [defaults setObject:pinned forKey:SGKeyArtistSearchPinned];
     checkPlaylist();
     checkSelection();
     checkPull((UIWindowScene *)scene);

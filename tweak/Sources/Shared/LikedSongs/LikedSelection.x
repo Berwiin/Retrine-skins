@@ -89,7 +89,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     UITableView *table = (id)self.list;
     self.controls = SGArtistSearch(table);
     if (!self.controls) return;
-    [self.controls installOnTable:table];
+    [self.controls installOnTable:table page:self.page.viewIfLoaded];
 }
 
 - (void)deferArtistBinding {
@@ -403,7 +403,8 @@ void SGArtistSelectionChanged(UITableView *table, NSArray<id<SGArtistTrack>> *tr
 - (void)layoutSubviews {
     %orig;
     SGLikedSelection *page = objc_getAssociatedObject(self, &pageKey);
-    if (!page.controls) [page deferArtistBinding];
+    if (page.controls) [page.controls position];
+    else [page deferArtistBinding];
     [(SGLikedSelection *)objc_getAssociatedObject(self, &selectionKey) refresh];
 }
 %end

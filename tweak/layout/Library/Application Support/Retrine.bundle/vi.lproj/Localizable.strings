@@ -1441,6 +1441,8 @@
 "settings.library.playing_color.subtitle" = "Dùng màu ảnh bìa bài đang phát phía sau phần đầu Thư viện";
 "settings.library.playing_color.title" = "Màu của bài đang phát";
 "settings.library.liked.title" = "Ảnh bìa Bài hát đã thích";
+"settings.library.liked.pin" = "Ghim thanh tìm kiếm và sắp xếp";
+"settings.library.liked.pin_hint" = "Giữ thanh này ở trên cùng khi cuộn qua danh sách bài hát đã thích của một nghệ sĩ.";
 "settings.library.liked.pull" = "Kéo xuống để tìm trong danh sách phát và Bài hát đã thích";
 "settings.library.liked.pull_hint" = "Kéo xuống ở đầu danh sách để tìm theo tên bài hát, nghệ sĩ hoặc album.";
 "settings.library.liked.default" = "Mặc định";

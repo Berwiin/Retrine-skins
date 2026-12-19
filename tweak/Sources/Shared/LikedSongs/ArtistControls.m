@@ -1,5 +1,7 @@
 #import "ArtistControls.h"
 #import "Core/SGLocalize.h"
+#import "Core/SGPrefs.h"
+#import "Core/SGViewTree.h"
 
 @interface SGArtistHeaderSlot : UIView
 @property (nonatomic, strong) UIView *nativeHeader;
@@ -19,6 +21,8 @@
     dispatch_block_t _changed;
     __weak UITableView *_table;
     __weak SGArtistHeaderSlot *_wrapper;
+    __weak UIView *_overlay;
+    BOOL _pinned;
     BOOL _dismissOnDrag;
 }
 
@@ -95,6 +99,7 @@
     UIView *header = _wrapper ?: self;
     header.frame = CGRectMake(0, 0, table.bounds.size.width, _wrapper.nativeHeader.bounds.size.height + height);
     table.tableHeaderView = header;
+    [self position];
 }
 
 - (void)categoryChanged:(NSNotification *)note {
@@ -103,24 +108,52 @@
     [self sizeHeader:[UITraitCollection traitCollectionWithPreferredContentSizeCategory:category]];
 }
 
-- (void)installOnTable:(UITableView *)table {
+- (void)installOnTable:(UITableView *)table page:(UIView *)page {
     _table = table;
+    _pinned = SGFlag(SGKeyArtistSearchPinned, NO);
     _dismissOnDrag = table.keyboardDismissMode == UIScrollViewKeyboardDismissModeNone;
     if (_dismissOnDrag) table.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     SGArtistHeaderSlot *wrapper = nil;
-    if (table.tableHeaderView) {
+    if (_pinned || table.tableHeaderView) {
         wrapper = [SGArtistHeaderSlot new];
         wrapper.autoresizesSubviews = NO;
         wrapper.nativeHeader = table.tableHeaderView;
-        wrapper.controls = self;
-        [wrapper addSubview:self];
+        if (!_pinned) {
+            wrapper.controls = self;
+            [wrapper addSubview:self];
+        }
+    }
+    if (_pinned) {
+        static char headerKey;
+        _overlay = SGFindIdentifier(page, @"PL.Header", &headerKey);
+        self.backgroundColor = UIColor.systemBackgroundColor;
+        [page addSubview:self];
     }
     _wrapper = wrapper;
     [self sizeHeader:table.traitCollection];
     // UITableView removes its previous header when replacing the slot.
-    if (wrapper) [wrapper insertSubview:wrapper.nativeHeader atIndex:0];
+    if (wrapper.nativeHeader) [wrapper insertSubview:wrapper.nativeHeader atIndex:0];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(categoryChanged:)
         name:UIContentSizeCategoryDidChangeNotification object:nil];
+}
+
+- (void)position {
+    if (!_pinned) return;
+    UITableView *table = _table;
+    UIView *page = self.superview, *header = _overlay;
+    SGArtistHeaderSlot *slot = _wrapper;
+    self.hidden = !slot || table.tableHeaderView != slot;
+    if (self.hidden) return;
+    CGRect viewport = [table convertRect:table.bounds toView:page];
+    CGRect spacer = [table convertRect:slot.frame toView:page];
+    CGFloat nativeHeight = slot.nativeHeader.bounds.size.height;
+    CGFloat top = MAX(CGRectGetMinY(viewport), CGRectGetMinY(page.bounds) + page.safeAreaInsets.top);
+    if (!header.hidden && header.alpha > 0 && [header isDescendantOfView:page] && ![header isDescendantOfView:table]) {
+        CGRect overlay = [header convertRect:header.bounds toView:page];
+        if (CGRectIntersectsRect(viewport, overlay)) top = MAX(top, CGRectGetMaxY(overlay));
+    }
+    self.frame = CGRectMake(viewport.origin.x, MAX(top, spacer.origin.y + nativeHeight),
+                            viewport.size.width, spacer.size.height - nativeHeight);
 }
 
 - (void)detach {
@@ -134,6 +167,12 @@
         table.tableHeaderView = _wrapper.nativeHeader;
     }
     [self removeFromSuperview];
+    if (_pinned) {
+        self.backgroundColor = nil;
+        self.hidden = NO;
+        _overlay = nil;
+        _pinned = NO;
+    }
     _wrapper = nil;
     _table = nil;
 }

@@ -1531,6 +1531,8 @@
 "settings.library.liked.default" = "Default";
 "settings.library.liked.light" = "Light Blue";
 "settings.library.liked.navy" = "Navy";
+"settings.library.liked.pin" = "Pin search and sort";
+"settings.library.liked.pin_hint" = "Keep the bar at the top while scrolling through an artist’s Liked Songs.";
 "settings.library.liked.pull" = "Pull down to search playlists and Liked Songs";
 "settings.library.liked.pull_hint" = "Pull down at the top of the list to search by title, artist or album.";
 "settings.library.liked.title" = "Liked Songs artwork";

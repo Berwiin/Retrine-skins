@@ -9,6 +9,7 @@ typedef NS_ENUM(NSInteger, SGArtistOrder) {
 };
 
 #define SGKeyArtistOrder @"spotifyglass.likedSongs.artistOrder"
+#define SGKeyArtistSearchPinned @"spotifyglass.likedSongs.artistSearchPinned"
 
 static inline BOOL SGArtistOrderValid(id value) {
     return [value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID() &&
