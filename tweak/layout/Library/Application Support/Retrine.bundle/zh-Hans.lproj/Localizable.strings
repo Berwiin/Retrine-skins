@@ -2726,9 +2726,12 @@
 "settings.pixie.backup.off_confirm.message" = "你将无法在此设备上离线播放内容。所有下载内容都将被删除。";
 "settings.pixie.backup.off_confirm.title" = "关闭离线访问？";
 "settings.pixie.backup.open" = "在 Spotify 中打开";
+"settings.pixie.backup.access" = "离线访问";
+"settings.pixie.backup.hide" = "隐藏离线备份";
+"settings.pixie.backup.visibility_error" = "Spotify 无法更新你的音乐库。请重试。";
 "settings.pixie.backup.title" = "离线备份";
 "settings.pixie.backup.unchanged" = "Spotify 未更改离线访问。%@";
-"settings.pixie.footer.backup" = "重新启动 Spotify 后，新歌曲会显示在离线备份中。此开关就是 Spotify 自己的离线访问。";
+"settings.pixie.footer.backup" = "隐藏离线备份会将其从所有设备的音乐库中移除。重新显示时会将其加回。离线访问和下载内容不受影响。";
 "settings.pixie.footer.lyrics" = "为已下载的歌曲下载歌词，并管理已保存的歌词。";
 "settings.pixie.header.download_backup" = "下载与离线备份";
 "settings.pixie.header.lyrics" = "歌词";

@@ -2648,9 +2648,12 @@
 "settings.pixie.backup.off_confirm.message" = "Bạn sẽ không thể phát nội dung khi ngoại tuyến trên thiết bị này. Tất cả nội dung đã tải xuống sẽ bị xóa.";
 "settings.pixie.backup.off_confirm.title" = "Tắt quyền truy cập ngoại tuyến?";
 "settings.pixie.backup.open" = "Mở trong Spotify";
+"settings.pixie.backup.access" = "Quyền truy cập ngoại tuyến";
+"settings.pixie.backup.hide" = "Ẩn Sao lưu ngoại tuyến";
+"settings.pixie.backup.visibility_error" = "Spotify không thể cập nhật Thư viện. Vui lòng thử lại.";
 "settings.pixie.backup.title" = "Sao lưu ngoại tuyến";
 "settings.pixie.backup.unchanged" = "Spotify không thay đổi quyền truy cập ngoại tuyến. %@";
-"settings.pixie.footer.backup" = "Bài mới xuất hiện trong Sao lưu ngoại tuyến sau khi khởi động lại Spotify. Công tắc này là quyền truy cập ngoại tuyến của chính Spotify.";
+"settings.pixie.footer.backup" = "Khi bạn ẩn Sao lưu ngoại tuyến, mục này sẽ biến mất khỏi Thư viện trên mọi thiết bị. Khi hiện lại, mục này sẽ được thêm lại vào Thư viện. Quyền truy cập ngoại tuyến và các bản tải xuống không thay đổi.";
 "settings.pixie.footer.lyrics" = "Tải lời bài hát cho các bài đã tải xuống và quản lý lời đã lưu.";
 "settings.pixie.header.download_backup" = "Tải xuống và sao lưu ngoại tuyến";
 "settings.pixie.header.lyrics" = "Lời bài hát";

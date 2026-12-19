@@ -2729,9 +2729,12 @@
 "settings.pixie.backup.off_confirm.message" = "Вы не сможете воспроизводить контент офлайн на этом устройстве. Все загрузки будут удалены.";
 "settings.pixie.backup.off_confirm.title" = "Выключить офлайн-доступ?";
 "settings.pixie.backup.open" = "Открыть в Spotify";
+"settings.pixie.backup.access" = "Офлайн-доступ";
+"settings.pixie.backup.hide" = "Скрыть офлайн-копию";
+"settings.pixie.backup.visibility_error" = "Spotify не удалось обновить медиатеку. Попробуйте ещё раз.";
 "settings.pixie.backup.title" = "Офлайн-копия";
 "settings.pixie.backup.unchanged" = "Spotify не изменил офлайн-доступ. %@";
-"settings.pixie.footer.backup" = "Новые треки появляются в офлайн-копии после перезапуска Spotify. Переключатель — это собственный офлайн-доступ Spotify.";
+"settings.pixie.footer.backup" = "Скрытая офлайн-копия исчезнет из медиатеки на всех устройствах. Если снова показать её, она вернётся в медиатеку. Офлайн-доступ и скачанные треки не изменятся.";
 "settings.pixie.footer.lyrics" = "Загрузка текстов для скачанных песен и управление сохранёнными текстами.";
 "settings.pixie.header.download_backup" = "Загрузка и офлайн-копия";
 "settings.pixie.header.lyrics" = "Тексты";

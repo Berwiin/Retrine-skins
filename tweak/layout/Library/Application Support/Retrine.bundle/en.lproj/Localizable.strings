@@ -2431,8 +2431,10 @@
 "settings.pixie.audio.snapshot" = "%@\nCallbacks: %llu · Frames: %llu\nPCM: %llu bytes · Nonzero buffers: %llu\n%.0f Hz · %u ch · %u bit · %@\nSource: %@\nOutput: %@";
 "settings.pixie.auto_like.title" = "Add single-track downloads to Liked Songs";
 "settings.pixie.back" = "Back";
+"settings.pixie.backup.access" = "Offline access";
 "settings.pixie.backup.changing" = "Changing…";
 "settings.pixie.backup.count" = "%@ cached tracks · open in Spotify";
+"settings.pixie.backup.hide" = "Hide Offline Backup";
 "settings.pixie.backup.no_answer" = "Spotify did not answer";
 "settings.pixie.backup.off" = "Off";
 "settings.pixie.backup.off_confirm.action" = "Turn off";
@@ -2441,6 +2443,7 @@
 "settings.pixie.backup.open" = "Open in Spotify";
 "settings.pixie.backup.title" = "Offline Backup";
 "settings.pixie.backup.unchanged" = "Spotify did not change Offline access. %@";
+"settings.pixie.backup.visibility_error" = "Spotify couldn't update Your Library. Try again.";
 "settings.pixie.cache.busy" = "Cache clearing is already running.";
 "settings.pixie.cache.clear" = "Clear Spotify cache";
 "settings.pixie.cache.clear_failed" = "Couldn’t clear cache";
@@ -2735,7 +2738,7 @@
 "settings.pixie.export.wait_requested" = "Waiting for Spotify to finish the requested downloads…";
 "settings.pixie.export.wait_selected" = "Waiting for selected files…";
 "settings.pixie.export.zip" = "ZIP archive";
-"settings.pixie.footer.backup" = "New tracks show up in Offline Backup after Spotify is restarted. The switch is Spotify's own Offline access.";
+"settings.pixie.footer.backup" = "Hiding Offline Backup removes it from Your Library across devices. Showing it adds it back. Neither changes Offline access or your downloads.";
 "settings.pixie.footer.diagnostics" = "Enable Diagnostics for detailed passive events.";
 "settings.pixie.footer.download_export" = "Downloads stay in Spotify. Audio export creates files you can save to Files or share.";
 "settings.pixie.footer.export" = "Export downloaded Spotify audio to external apps or Files from Pixie or Spotify’s Share as file option. Choose a destination in the share sheet. The selected format applies to future exports.";

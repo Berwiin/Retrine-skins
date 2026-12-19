@@ -2915,9 +2915,12 @@
 "settings.pixie.backup.off_confirm.message" = "이 기기에서 오프라인일 때 콘텐츠를 재생할 수 없게 됩니다. 다운로드한 항목이 모두 삭제됩니다.";
 "settings.pixie.backup.off_confirm.title" = "오프라인 액세스를 끌까요?";
 "settings.pixie.backup.open" = "Spotify에서 열기";
+"settings.pixie.backup.access" = "오프라인 액세스";
+"settings.pixie.backup.hide" = "오프라인 백업 숨기기";
+"settings.pixie.backup.visibility_error" = "Spotify에서 내 라이브러리를 업데이트하지 못했습니다. 다시 시도해 주세요.";
 "settings.pixie.backup.title" = "오프라인 백업";
 "settings.pixie.backup.unchanged" = "Spotify가 오프라인 액세스를 바꾸지 않았습니다. %@";
-"settings.pixie.footer.backup" = "새 트랙은 Spotify를 다시 시작한 뒤 오프라인 백업에 나타납니다. 이 스위치는 Spotify 자체의 오프라인 액세스입니다.";
+"settings.pixie.footer.backup" = "오프라인 백업을 숨기면 모든 기기의 내 라이브러리에서 사라지고, 숨기기를 해제하면 다시 표시됩니다. 오프라인 액세스나 다운로드에는 영향이 없습니다.";
 "settings.pixie.footer.lyrics" = "다운로드한 곡의 가사를 받고 저장된 가사를 관리합니다.";
 "settings.pixie.header.download_backup" = "다운로드 및 오프라인 백업";
 "settings.pixie.header.lyrics" = "가사";

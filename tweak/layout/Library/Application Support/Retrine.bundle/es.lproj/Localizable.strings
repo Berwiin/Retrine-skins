@@ -2726,9 +2726,12 @@
 "settings.pixie.backup.off_confirm.message" = "No podrás reproducir contenido sin conexión en este dispositivo. Se eliminarán todas tus descargas.";
 "settings.pixie.backup.off_confirm.title" = "¿Desactivar el acceso sin conexión?";
 "settings.pixie.backup.open" = "Abrir en Spotify";
+"settings.pixie.backup.access" = "Acceso sin conexión";
+"settings.pixie.backup.hide" = "Ocultar la copia de seguridad sin conexión";
+"settings.pixie.backup.visibility_error" = "Spotify no ha podido actualizar Tu biblioteca. Inténtalo de nuevo.";
 "settings.pixie.backup.title" = "Copia de seguridad sin conexión";
 "settings.pixie.backup.unchanged" = "Spotify no cambió el acceso sin conexión. %@";
-"settings.pixie.footer.backup" = "Las canciones nuevas aparecen en la copia de seguridad sin conexión después de reiniciar Spotify. El interruptor es el acceso sin conexión de Spotify.";
+"settings.pixie.footer.backup" = "Al ocultar la copia de seguridad sin conexión, se quita de Tu biblioteca en todos tus dispositivos. Al mostrarla, se vuelve a añadir. Esto no afecta al acceso sin conexión ni a tus descargas.";
 "settings.pixie.footer.lyrics" = "Descarga la letra de las canciones descargadas y gestiona las letras guardadas.";
 "settings.pixie.header.download_backup" = "Descarga y copia de seguridad sin conexión";
 "settings.pixie.header.lyrics" = "Letras";
