@@ -1519,7 +1519,7 @@
 "settings.library.playing_color.subtitle" = "Usa el color de portada de la canción actual detrás del encabezado de Tu biblioteca";
 "settings.library.playing_color.title" = "Color de la canción en reproducción";
 "settings.library.liked.title" = "Portada de Canciones que te gustan";
-"settings.library.liked.pull" = "Desliza hacia abajo para buscar en Canciones que te gustan";
+"settings.library.liked.pull" = "Desliza hacia abajo para buscar en playlists y Canciones que te gustan";
 "settings.library.liked.pull_hint" = "Desliza hacia abajo al inicio de la lista para buscar por título, artista o álbum.";
 "settings.library.liked.default" = "Predeterminada";
 "settings.library.liked.light" = "Azul claro";

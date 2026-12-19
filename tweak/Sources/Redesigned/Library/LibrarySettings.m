@@ -129,7 +129,7 @@ SGModSection *SGRLibrarySection(void) {
             SGOptionRow(SGL(@"settings.library.playing_color.title", @"Playing song's color"),
                         SGL(@"settings.library.playing_color.subtitle", @"Use the current song's cover color behind the Library header"), SGRKeyLibraryPlayingColour),
             liked,
-            SGSwitchRow(SGL(@"settings.library.liked.pull", @"Pull down to search Liked Songs"),
+            SGSwitchRow(SGL(@"settings.library.liked.pull", @"Pull down to search playlists and Liked Songs"),
                         SGL(@"settings.library.liked.pull_hint", @"Pull down at the top of the list to search by title, artist or album."), SGKeyLikedPullSearch),
         ] arrayByAddingObjectsFromArray:SGRPageAmbientRows()], SGL(@"settings.library.compact.note", @"Folders keep their chips. Whenever the menu cannot reach Spotify's controls, the chips stay."));
 }

@@ -1520,7 +1520,7 @@
 "settings.library.playing_color.subtitle" = "Использовать цвет обложки текущей песни за шапкой Медиатеки";
 "settings.library.playing_color.title" = "Цвет играющей песни";
 "settings.library.liked.title" = "Обложка «Любимых треков»";
-"settings.library.liked.pull" = "Потяните вниз для поиска в «Любимых треках»";
+"settings.library.liked.pull" = "Потяните вниз для поиска в плейлистах и «Любимых треках»";
 "settings.library.liked.pull_hint" = "Потяните список вниз в самом начале, чтобы искать по названию, исполнителю или альбому.";
 "settings.library.liked.default" = "По умолчанию";
 "settings.library.liked.light" = "Голубая";

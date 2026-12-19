@@ -173,9 +173,10 @@ static void checkPlayback(void) {
     reopened.source = @[a, b];
     state.isPlaying = NO;
     state.isPaused = YES;
-    expect([queue(reopened) headerCommandFor:player state:(id)state] == SGArtistResume, @"reopened page resumes matching playable sequence");
+    expect([queue(reopened) headerCommandFor:player state:(id)state] == SGArtistPlay, @"reopened sorted page differs from original playback");
     [queue(list) submittedTo:player];
-    expect([queue(reopened) headerCommandFor:player state:(id)state] == SGArtistPlay, @"new sorted playback supersedes earlier queue");
+    expect([queue(reopened) headerCommandFor:player state:(id)state] == SGArtistResume, @"reopened page resumes matching sorted playback");
+    reopened.order = SGArtistRecent;
 }
 
 @interface Playlist : UICollectionView
@@ -234,18 +235,11 @@ static void checkPlaylist(void) {
 
 @interface ArtistTable : UITableView
 @property (nonatomic) UIEdgeInsets hostInset;
-@property (nonatomic, weak) SGArtistControls *controls;
 @end
 @implementation ArtistTable
 - (void)layoutSubviews {
     [super layoutSubviews];
     if (!UIEdgeInsetsEqualToEdgeInsets(self.contentInset, self.hostInset)) self.contentInset = self.hostInset;
-    CGPoint offset = self.contentOffset;
-    UIView *slot = self.tableHeaderView;
-    [self.controls position];
-    if (!UIEdgeInsetsEqualToEdgeInsets(self.contentInset, self.hostInset) ||
-        !CGPointEqualToPoint(offset, self.contentOffset) || slot != self.tableHeaderView)
-        HARNESS_FAIL(@"artist positioning changed the host scroll geometry or table header during layout");
 }
 @end
 
@@ -274,21 +268,32 @@ static void checkArtistControls(void) {
     model.source = @[a, b];
     __block NSArray *displayed;
     SGArtistControls *controls = [[SGArtistControls alloc] initWithList:model changed:^{ displayed = model.displayed; }];
-    table.controls = controls;
-    [controls installOn:page table:table header:header];
+    [controls installOnTable:table];
     [page layoutIfNeeded];
+    expect(table.keyboardDismissMode == UIScrollViewKeyboardDismissModeOnDrag, @"drag dismisses keyboard");
     NSIndexPath *first = [NSIndexPath indexPathForRow:0 inSection:0];
     CGRect firstRow = [table convertRect:[table rectForRowAtIndexPath:first] toView:page];
-    expect(CGRectGetMinY(controls.frame) == 207 && CGRectGetMaxY(controls.frame) < 300 &&
-           CGRectGetMinY(firstRow) >= CGRectGetMaxY(controls.frame), @"spacer clears first row below the hero and controls");
-    CGRect rest = controls.frame;
+    CGRect rest = [controls convertRect:controls.bounds toView:page];
+    expect(CGRectGetMinY(rest) == 207 && CGRectGetMaxY(rest) < 300 &&
+           CGRectGetMinY(firstRow) == CGRectGetMaxY(rest), @"controls fill the space between hero and tracks");
     UIView *slot = table.tableHeaderView;
     for (NSInteger i = 0; i < 4; i++) {
         [table setNeedsLayout];
         [table layoutIfNeeded];
         expect(UIEdgeInsetsEqualToEdgeInsets(table.contentInset, table.hostInset) && table.contentOffset.y == -207 &&
-               table.tableHeaderView == slot && CGRectEqualToRect(controls.frame, rest), @"repeated active-host layout leaves geometry unchanged");
+               table.tableHeaderView == slot && CGRectEqualToRect([controls convertRect:controls.bounds toView:page], rest), @"repeated active-host layout leaves geometry unchanged");
     }
+    table.contentOffset = CGPointMake(0, -250);
+    [table layoutIfNeeded];
+    expect(CGRectGetMinY([controls convertRect:controls.bounds toView:page]) == 250, @"controls follow the pull");
+    header.frame = CGRectMake(0, -107, 390, 207);
+    table.contentOffset = CGPointMake(0, 120);
+    [table layoutIfNeeded];
+    expect(CGRectGetMaxY([controls convertRect:controls.bounds toView:page]) < 0 && table.contentOffset.y == 120,
+           @"controls scroll offscreen rather than pin over tracks");
+    header.frame = CGRectMake(0, 0, 390, 207);
+    table.contentOffset = CGPointMake(0, -207);
+    [table layoutIfNeeded];
     for (UIView *target in @[controls.field, controls.sort]) {
         CGPoint center = [target convertPoint:CGPointMake(CGRectGetMidX(target.bounds), CGRectGetMidY(target.bounds)) toView:page];
         UIView *hit = [page hitTest:center withEvent:nil];
@@ -311,19 +316,12 @@ static void checkArtistControls(void) {
     controls.field.text = @"";
     [controls.field sendActionsForControlEvents:UIControlEventEditingChanged];
     expect([displayed isEqual:@[b,a]], @"clearing query keeps order");
-    table.contentOffset = CGPointMake(0, -250);
-    [table setNeedsLayout];
-    [table layoutIfNeeded];
-    expect(CGRectGetMinY(controls.frame) == 250, @"pulling down follows the natural spacer position");
-    header.frame = CGRectMake(0, -107, 390, 207);
-    table.contentOffset = CGPointMake(0, 120);
-    [table setNeedsLayout];
-    [table layoutIfNeeded];
-    expect(CGRectGetMinY(controls.frame) == 100 && table.contentOffset.y == 120, @"controls pin below visible collapsing hero");
-    header.hidden = YES;
-    [table setNeedsLayout];
-    [table layoutIfNeeded];
-    expect(CGRectGetMinY(controls.frame) == 59 && table.contentOffset.y == 120, @"hidden overlay leaves controls at safe top");
+    SGArtistList *fresh = [SGArtistList new];
+    fresh.source = @[a, b];
+    SGArtistControls *reopened = [[SGArtistControls alloc] initWithList:fresh changed:^{}];
+    UIAction *title = (id)reopened.sort.menu.children[1];
+    expect([fresh.displayed isEqual:@[b,a]] && title.state == UIMenuElementStateOn &&
+           [reopened.sort.accessibilityValue isEqual:@"Title"], @"fresh scope restores selected order and menu state");
     controls.field.text = @"한글";
     [controls.field sendActionsForControlEvents:UIControlEventEditingChanged];
     [controls detach];
@@ -338,18 +336,18 @@ static void checkArtistControls(void) {
     table.contentOffset = CGPointMake(0, -59);
     table.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     controls = [[SGArtistControls alloc] initWithList:model changed:^{ displayed = model.displayed; }];
-    table.controls = controls;
     controls.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
-    [controls installOn:page table:table header:header];
+    [controls installOnTable:table];
     [page layoutIfNeeded];
     [controls setNeedsLayout];
     [controls layoutIfNeeded];
     expect([controls.field.text isEqual:@"한글"] && [controls.sort.accessibilityValue isEqual:@"Title"],
            @"re-entry keeps the scope's search and sort");
     firstRow = [table convertRect:[table rectForRowAtIndexPath:first] toView:page];
+    CGRect wrapped = [controls convertRect:controls.bounds toView:page];
     expect([header isDescendantOfView:table.tableHeaderView] &&
-           CGRectGetMaxY([header convertRect:header.bounds toView:page]) == CGRectGetMinY(controls.frame) &&
-           CGRectGetMinY(firstRow) >= CGRectGetMaxY(controls.frame), @"native table header stays above spacer and tracks");
+           CGRectGetMaxY([header convertRect:header.bounds toView:page]) == CGRectGetMinY(wrapped) &&
+           CGRectGetMinY(firstRow) == CGRectGetMaxY(wrapped), @"native table header stays above controls and tracks");
     expect([page hitTest:CGPointMake(310, 229) withEvent:nil] == play, @"wrapped native header play button stays interactive");
     expect(CGRectGetMaxX(controls.sort.frame) <= CGRectGetMinX(controls.field.frame), @"RTL controls mirror without overlap");
     CGFloat initialHeight = controls.bounds.size.height;
@@ -358,18 +356,22 @@ static void checkArtistControls(void) {
     [page layoutIfNeeded];
     firstRow = [table convertRect:[table rectForRowAtIndexPath:first] toView:page];
     expect(controls.bounds.size.height > initialHeight && header.bounds.size.height == 207 &&
-           CGRectGetMinY(firstRow) >= CGRectGetMaxY(controls.frame),
+           CGRectGetMinY(firstRow) == CGRectGetMaxY([controls convertRect:controls.bounds toView:page]),
            [NSString stringWithFormat:@"Dynamic Type: initial %.1f, controls %@, native %@, slot %@, first row %@",
             initialHeight, NSStringFromCGRect(controls.frame), NSStringFromCGRect(header.frame),
             NSStringFromCGRect(table.tableHeaderView.frame), NSStringFromCGRect(firstRow)]);
     [controls detach];
     expect(table.tableHeaderView == header && !controls.superview &&
            table.keyboardDismissMode == UIScrollViewKeyboardDismissModeInteractive, @"restore original native header and preserve interactive dismissal");
-    [controls installOn:page table:table header:nil];
+    [controls installOnTable:table];
     UIView *replacement = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 40)];
     table.tableHeaderView = replacement;
     [controls detach];
     expect(table.tableHeaderView == replacement, @"detach respects a host replacement");
+    for (id value in @[@(-1), @4, @1.5, @YES, @"1", @[]]) {
+        [NSUserDefaults.standardUserDefaults setObject:value forKey:SGKeyArtistOrder];
+        expect([SGArtistList new].order == SGArtistRecent, @"invalid order falls back to recent");
+    }
 }
 
 @interface SGLikedMarks (Input)
@@ -608,6 +610,10 @@ static void checkPull(UIWindowScene *scene) {
     UISearchBar *native = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 100, 300, 44)];
     native.accessibilityIdentifier = @"PL.SearchViewController.SearchBar";
     [header addSubview:native];
+    pullEnabled = NO;
+    pull(80);
+    expect(!native.searchTextField.isFirstResponder, @"disabled pull cannot focus native Find");
+    pullEnabled = YES;
     expect(pull(80) == native.searchTextField && native.searchTextField.isFirstResponder, @"prefer native search");
     [native removeFromSuperview];
     field = pull(80);
@@ -650,9 +656,13 @@ static void checkPull(UIWindowScene *scene) {
 @end
 @implementation LikedScene
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id saved = [defaults objectForKey:SGKeyArtistOrder];
+    [defaults removeObjectForKey:SGKeyArtistOrder];
     checkList();
     checkPlayback();
     checkArtistControls();
+    [defaults setObject:saved forKey:SGKeyArtistOrder];
     checkPlaylist();
     checkSelection();
     checkPull((UIWindowScene *)scene);

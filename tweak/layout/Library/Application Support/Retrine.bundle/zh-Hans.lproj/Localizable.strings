@@ -1519,7 +1519,7 @@
 "settings.library.playing_color.subtitle" = "在音乐库标题背后使用当前歌曲的封面颜色";
 "settings.library.playing_color.title" = "正在播放歌曲的颜色";
 "settings.library.liked.title" = "“已点赞的歌曲”封面";
-"settings.library.liked.pull" = "下拉搜索已点赞的歌曲";
+"settings.library.liked.pull" = "下拉搜索歌单和已点赞的歌曲";
 "settings.library.liked.pull_hint" = "在列表顶部下拉，即可按歌曲名、艺人或专辑搜索。";
 "settings.library.liked.default" = "默认";
 "settings.library.liked.light" = "浅蓝色";

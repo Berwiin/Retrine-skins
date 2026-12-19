@@ -1527,7 +1527,7 @@
 "settings.library.playing_color.subtitle" = "라이브러리 헤더 뒤에 현재 곡의 커버 색상을 사용합니다";
 "settings.library.playing_color.title" = "재생 중인 곡의 색상";
 "settings.library.liked.title" = "좋아요 표시한 곡 커버";
-"settings.library.liked.pull" = "좋아요한 곡 당겨서 즉시 검색";
+"settings.library.liked.pull" = "플레이리스트와 좋아요한 곡에서 당겨서 검색";
 "settings.library.liked.pull_hint" = "목록 맨 위에서 아래로 당기면 제목, 아티스트 또는 앨범으로 검색할 수 있어요.";
 "settings.library.liked.default" = "기본";
 "settings.library.liked.light" = "하늘색";
