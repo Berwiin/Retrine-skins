@@ -101,6 +101,8 @@ HARNESSES = [
      "run": "bash harness/appearance-accent/check.sh"},
     {"name": "Redesigned themes", "dir": "theme", "theos": True,
      "run": "bash harness/theme/check.sh"},
+    {"name": "Search result rows", "dir": "search", "theos": True,
+     "run": "bash harness/search/result-rows.sh"},
     {"name": "Appearance rows", "dir": "appearance-page",
      "run": "bash harness/appearance-page/rows-check.sh"},
     {"name": "Motion and haptics", "dir": "motion-policy",
@@ -345,7 +347,7 @@ SHARED_PREFERENCE_DOMAINS = {
     "check": {
         "adblock", "appearance-page", "driver", "genius-lyrics", "gesture-hold", "home-tiles", "local-files", "lyrics-sources",
         "lyrics-translation", "native-declutter", "player",
-        "prefs", "radio-modes", "spicy-lyrics", "update",
+        "prefs", "radio-modes", "search", "spicy-lyrics", "update",
     },
     "now-playing": {"local-files", "now-playing", "shader-port"},
     "dj-check": {"adblock", "dj-queue"},
