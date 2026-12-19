@@ -488,6 +488,8 @@ static void checkSelection(void) {
 }
 
 static void checkMark(void) {
+    SGArtistControls *native = [[SGArtistControls alloc] initWithList:[SGArtistList new] changed:^{}];
+    expect([native.field.tintColor isEqual:native.tintColor], @"native field retains inherited tint");
     SGLikedMark *mark = [[SGLikedMark alloc] initWithFrame:CGRectMake(0, 0, 320, 48)];
     mark.traitOverrides.displayScale = 2;
     mark.contentScaleFactor = 2;
@@ -497,7 +499,13 @@ static void checkMark(void) {
     front = [UIViewController new];
     front.view.traitOverrides.displayScale = 2;
     SGRAccentStart();
+    SGArtistControls *search = [[SGArtistControls alloc] initWithList:[SGArtistList new] changed:^{}];
+    search.traitOverrides.displayScale = 2;
+    UIColor *sortTint = search.sort.tintColor;
+    expect([search.field.tintColor isEqual:SGColorRGB(0xFF0000)], @"artist caret uses picked accent");
     SGRAccentPublishPageColor(front.view, UIColor.cyanColor);
+    expect([search.field.tintColor isEqual:SGColorRGB(0x00FFFF)] && [search.sort.tintColor isEqual:sortTint],
+           @"automatic page accent updates caret without tinting sort");
     mark = [[SGLikedMark alloc] initWithFrame:CGRectMake(0, 0, 320, 48)];
     mark.traitOverrides.displayScale = 2;
     mark.contentScaleFactor = 2;

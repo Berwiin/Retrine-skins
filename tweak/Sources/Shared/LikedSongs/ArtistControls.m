@@ -2,6 +2,8 @@
 #import "Core/SGLocalize.h"
 #import "Core/SGPrefs.h"
 #import "Core/SGViewTree.h"
+#import "Settings/SGEffectiveAccent.h"
+#import "Settings/SGModPage.h"
 
 @interface SGArtistHeaderSlot : UIView
 @property (nonatomic, strong) UIView *nativeHeader;
@@ -17,7 +19,11 @@
 }
 @end
 
+@interface SGArtistControls () <SGEffectiveAccentConsumer>
+@end
+
 @implementation SGArtistControls {
+    SGAccentReader _accent;
     dispatch_block_t _changed;
     __weak UITableView *_table;
     __weak SGArtistHeaderSlot *_wrapper;
@@ -44,6 +50,7 @@
     _field.delegate = self;
     [_field addTarget:self action:@selector(searchChanged) forControlEvents:UIControlEventEditingChanged | UIControlEventEditingDidEnd];
     [self addSubview:_field];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGEffectiveAccentRequested object:self];
 
     _sort = [UIButton buttonWithType:UIButtonTypeSystem];
     _sort.tintColor = UIColor.labelColor;
@@ -69,6 +76,16 @@
     _sort.showsMenuAsPrimaryAction = YES;
     [self addSubview:_sort];
     return self;
+}
+
+- (void)observeAccent:(SGAccentReader)reader notification:(NSNotificationName)notification {
+    _accent = reader;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(accentChanged:) name:notification object:nil];
+    [self accentChanged:nil];
+}
+
+- (void)accentChanged:(NSNotification *)note {
+    _field.tintColor = SGColorRGB(_accent());
 }
 
 - (void)searchChanged {
