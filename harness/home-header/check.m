@@ -225,6 +225,7 @@ typedef void (^HarnessCellContent)(UIView *content);
     layout.minimumLineSpacing = 0;
     layout.itemSize = CGSizeMake(kFeedCellWidth, kFeedCellHeight);
     self.feedList = [[UICollectionView alloc] initWithFrame:self.feed.view.bounds collectionViewLayout:layout];
+    if (@available(iOS 26.0, *)) self.feedList.topEdgeEffect.style = UIScrollEdgeEffectStyle.softStyle;
     self.feedList.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.feedList registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"cell"];
     self.feedList.dataSource = self.feedSource;
@@ -942,6 +943,47 @@ static void scrollTitle(HarnessHomePage *page, CGFloat share) {
     UILabel *title = objc_getAssociatedObject(page.element.header, &kTitleKey);
     UIScrollView *list = page.feedList;
     list.contentOffset = CGPointMake(0, title.bounds.size.height * share - list.adjustedContentInset.top);
+}
+
+API_AVAILABLE(ios(26.0))
+static void expectTitleEdge(UIView *header, UIScrollView *feed) {
+    NSUInteger count = 0;
+    for (id interaction in header.interactions) {
+        if (![interaction isKindOfClass:UIScrollEdgeElementContainerInteraction.class]) continue;
+        UIScrollEdgeElementContainerInteraction *edge = interaction;
+        HARNESS_CHECK(edge.edge == UIRectEdgeTop && edge.scrollView == feed);
+        count++;
+    }
+    HARNESS_CHECK(count == (feed ? 1 : 0));
+    if (feed) HARNESS_CHECK(feed.topEdgeEffect.style == UIScrollEdgeEffectStyle.softStyle);
+}
+
+static void checkCompactTitleEdge(void) {
+    if (@available(iOS 26.0, *)) {
+        HarnessHomePage *page = openPage(kPortrait, NO);
+        UIView *header = page.element.header;
+        arrive(page, @[]);
+        expectTitleEdge(header, nil);
+        scrollTitle(page, 1);
+        expectTitleEdge(header, page.feedList);
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        id saved = [defaults objectForKey:SGRKeyPageTitleWhenScrolled];
+        SGSetEnabled(SGRKeyPageTitleWhenScrolled, NO);
+        drainMainQueue();
+        [defaults setObject:saved forKey:SGRKeyPageTitleWhenScrolled];
+        expectTitleEdge(header, nil);
+        drainMainQueue();
+        expectTitleEdge(header, page.feedList);
+        [page overlayFeedWithItems:nil];
+        drainMainQueue();
+        expectTitleEdge(header, nil);
+        [page replaceListWithItems:@[]];
+        scrollTitle(page, 1);
+        expectTitleEdge(header, page.feedList);
+        scrollTitle(page, 0);
+        expectTitleEdge(header, nil);
+        closePage(page);
+    }
 }
 
 // The ring at the title's opacity, which has faded to the given alpha.
@@ -1773,6 +1815,7 @@ static void run(void) {
     }
     puts("PASS shelf headings Title3, AX1–AX5, stacked/inline, info, Show all, RTL and reuse");
     checkCardReuse();
+    withPage(^{ checkCompactTitleEdge(); });
     withPage(^{ checkFieldSwitch(); });
     withPage(^{ checkHorizontalInsets(); });
     withPage(^{ checkFriday(); });
