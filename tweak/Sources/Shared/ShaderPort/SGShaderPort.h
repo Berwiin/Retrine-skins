@@ -56,7 +56,6 @@ void SGShaderPortChanged(void);
 @property (nonatomic, copy) NSArray<SGPortShaderParam *> *params;
 @property (nonatomic, copy) NSDictionary *manifest;
 @property (nonatomic, copy) NSDictionary *lockStyle;
-@property (nonatomic, copy) NSString *webLayoutPreference;
 @property (nonatomic) BOOL builtInPrism;
 @property (nonatomic) BOOL workshop;
 @property (nonatomic, copy) NSDictionary<NSNumber *, NSURL *> *imageFiles;
@@ -83,7 +82,6 @@ void SGShaderPortChanged(void);
 @end
 
 BOOL SGShaderPortOn(void);
-BOOL SGPortUsesWebLayout(SGPortShader *pick);
 SGPortShader *SGShaderPortTabAmbience(void);
 SGPortShader *SGShaderPortLockPick(void);
 BOOL SGShaderPortNeedsLockLyrics(void);

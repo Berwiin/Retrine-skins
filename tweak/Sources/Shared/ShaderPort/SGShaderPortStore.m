@@ -4,7 +4,6 @@
 #import "SGShaderPort.h"
 #import "SGPortContract.h"
 #import "Core/SGCore.h"
-#import "Core/SGFileHash.h"
 #import "Headers/SPTPlayer.h"
 
 @implementation SGPortShaderParam
@@ -52,10 +51,6 @@ NSNotificationName const SGShaderPortPaletteReadyNotification = @"SGShaderPortPa
 
 BOOL SGShaderPortOn(void) {
     return SGFlag(SGKeyShaderPort, NO);
-}
-
-BOOL SGPortUsesWebLayout(SGPortShader *pick) {
-    return pick.webLayoutPreference.length && [NSUserDefaults.standardUserDefaults boolForKey:pick.webLayoutPreference];
 }
 
 SGPortShader *SGShaderPortLockPick(void) {
@@ -218,7 +213,6 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
             shader.identifier = [@"style:" stringByAppendingString:style[@"id"]];
             shader.name = [style[@"name"] description] ?: stem;
             shader.lockStyle = style;
-            shader.webLayoutPreference = [SGKeyShaderPortLockScreen @".web." stringByAppendingString:SGDataSHA256(metaData)];
             return shader;
         }
         if (![body[@"msl"] isKindOfClass:NSString.class]) {

@@ -229,7 +229,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     float spectrum[128], wave[256];
     for (int i=0;i<256;i++) { wave[i]=sinf(i*.125); spectrum[i%128]=.5+.4*sinf(i*.33); }
     for (SGPortShader *s in library.allValues) @autoreleasepool {
-        if (s.lockStyle) continue; // WebKit cards are exercised by cards.sh, not Metal.
+        if (s.lockStyle) continue; // Covered by native-cards.sh, not Metal.
         SGPortRenderer *r = s.problem ? nil : [[SGPortRenderer alloc] initWithShader:s];
         if (!r || r.problem) { NSLog(@"FAIL %@: %@",s.name,s.problem ?: r.problem); failed++; continue; }
         [r takeFeed:feed];

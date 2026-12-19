@@ -81,18 +81,14 @@
 
 "clover.lock.cache" = "Проверка кэша…";
 "clover.lock.card" = "Карточка готова";
-"clover.lock.cards" = "Карточки готовы";
 "clover.lock.clip" = "Клип готов";
 "clover.lock.clip_failed" = "Ошибка клипа";
 "clover.lock.encoding" = "Ошибка кодирования карточки";
 "clover.lock.foreground" = "Ожидание активного режима";
-"clover.lock.partial" = "Частичный кэш";
-"clover.lock.preparing_cards" = "Подготовка карточек";
 "clover.lock.preparing_clip" = "Подготовка клипа…";
 "clover.lock.preview" = "Подготовка предпросмотра…";
 "clover.lock.preview_failed" = "Ошибка предпросмотра";
 "clover.lock.support" = "Ожидание поддержки обложек 3:4";
-"clover.lock.unavailable" = "Карточка недоступна";
 
 "clover.metal.background" = "Неподдерживаемые привязки фона текста песни.";
 "clover.metal.binding" = "Неподдерживаемая привязка fragment: %@";
@@ -124,9 +120,6 @@
 "clover.card.play" = "▶ ПУСК";
 "clover.card.post" = "←   Запись";
 "clover.card.rest" = "ПАУЗА";
-"clover.design.native" = "Встроенный";
-"clover.design.original" = "Оригинальный";
-"clover.design.title" = "Дизайн карточки";
 "clover.library.lyrics" = "Синхронный текст (встроенный)";
 "clover.lock.playback" = "Ожидание воспроизведения";
 "clover.performance.auto" = "Автоматически";
@@ -138,7 +131,6 @@
 "clover.performance.saver" = "Экономия заряда";
 "clover.performance.scaled" = "До %ld кадр/с · Разрешение плеера %ld%%";
 "clover.performance.title" = "Производительность";
-"clover.settings.card_intro" = "Встроенный дизайн отображает текст по запросу. Оригинальный воссоздаёт оформление из файла через WebKit. Оставьте Spotify открытым на время подготовки карточек. Это может увеличить расход заряда. При изменении файла вернётся встроенный дизайн.";
 "clover.settings.count" = "Импортировано: %lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "Включить Clover";

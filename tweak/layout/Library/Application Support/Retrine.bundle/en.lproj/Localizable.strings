@@ -79,9 +79,6 @@
 "clover.card.post" = "←   Post";
 "clover.card.rest" = "REST";
 
-"clover.design.native" = "Native";
-"clover.design.original" = "Original";
-"clover.design.title" = "Card design";
 
 "clover.draft.compile" = "WGSL compilation failed.";
 "clover.draft.export" = "This draft needs a Workshop export with generated Metal. Check libraries, images and labels.";
@@ -117,19 +114,15 @@
 
 "clover.lock.cache" = "Checking cache…";
 "clover.lock.card" = "Card ready";
-"clover.lock.cards" = "Cards ready";
 "clover.lock.clip" = "Clip ready";
 "clover.lock.clip_failed" = "Clip failed";
 "clover.lock.encoding" = "Card encoding failed";
 "clover.lock.foreground" = "Waiting for foreground";
-"clover.lock.partial" = "Partial cache";
 "clover.lock.playback" = "Waiting for playback";
-"clover.lock.preparing_cards" = "Preparing cards";
 "clover.lock.preparing_clip" = "Preparing clip…";
 "clover.lock.preview" = "Preparing preview…";
 "clover.lock.preview_failed" = "Preview failed";
 "clover.lock.support" = "Waiting for 3:4 artwork support";
-"clover.lock.unavailable" = "Card unavailable";
 
 "clover.metal.background" = "Unsupported lyrics background bindings.";
 "clover.metal.binding" = "Unsupported fragment binding: %@";
@@ -165,7 +158,6 @@
 
 "clover.settings.adjust" = "Adjust selected shader";
 "clover.settings.card" = "Synced Lock Screen card";
-"clover.settings.card_intro" = "Native draws lyrics on demand. Original uses WebKit to reproduce the file’s design. Keep Spotify open while it prepares the cards. This can use more battery. Changing the file resets the design to Native.";
 "clover.settings.count" = "Imported: %lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "Enable Clover";

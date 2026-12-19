@@ -81,18 +81,14 @@
 
 "clover.lock.cache" = "Comprobando caché…";
 "clover.lock.card" = "Tarjeta lista";
-"clover.lock.cards" = "Tarjetas listas";
 "clover.lock.clip" = "Clip listo";
 "clover.lock.clip_failed" = "Error en el clip";
 "clover.lock.encoding" = "Error al codificar la tarjeta";
 "clover.lock.foreground" = "Esperando primer plano";
-"clover.lock.partial" = "Caché parcial";
-"clover.lock.preparing_cards" = "Preparando tarjetas";
 "clover.lock.preparing_clip" = "Preparando clip…";
 "clover.lock.preview" = "Preparando vista previa…";
 "clover.lock.preview_failed" = "Error en la vista previa";
 "clover.lock.support" = "Esperando compatibilidad con portadas 3:4";
-"clover.lock.unavailable" = "Tarjeta no disponible";
 
 "clover.metal.background" = "Enlaces de fondo de letras no compatibles.";
 "clover.metal.binding" = "Enlace de fragmento no compatible: %@";
@@ -124,9 +120,6 @@
 "clover.card.play" = "▶ REPRODUCIR";
 "clover.card.post" = "←   Publicación";
 "clover.card.rest" = "PAUSA";
-"clover.design.native" = "Nativo";
-"clover.design.original" = "Original";
-"clover.design.title" = "Diseño de tarjeta";
 "clover.library.lyrics" = "Letra sincronizada (incluida)";
 "clover.lock.playback" = "Esperando la reproducción";
 "clover.performance.auto" = "Automático";
@@ -138,7 +131,6 @@
 "clover.performance.saver" = "Ahorro de batería";
 "clover.performance.scaled" = "Hasta %ld FPS · Resolución del reproductor al %ld%%";
 "clover.performance.title" = "Rendimiento";
-"clover.settings.card_intro" = "El diseño nativo dibuja la letra solo cuando hace falta. El original usa WebKit para reproducir el diseño del archivo. Mantén Spotify abierto mientras se preparan las tarjetas. Esto puede consumir más batería. Al cambiar el archivo se restablece el diseño nativo.";
 "clover.settings.count" = "Importados: %lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "Activar Clover";

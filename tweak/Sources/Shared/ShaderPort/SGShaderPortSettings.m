@@ -3,6 +3,7 @@
 #import "SGPortPerformance.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 
 UIImage *SGCloverTile(void) {
     static UIImage *tile;
@@ -107,7 +108,7 @@ static UIViewController *parameters(SGShaderPortSpot spot) {
 // The spot's picker: Off, then the imported shaders of that kind with a checkmark against the one
 // in use. A file the store marked broken shows grayed out with the reason, whatever its kind, so
 // an import that did not take says why without leaving the app.
-static void fillPicker(SGShaderPortSpot spot, SGModPage *page, SGModSection *choices, SGModSection *design) {
+static void fillPicker(SGShaderPortSpot spot, SGModPage *page, SGModSection *choices) {
     // SGModPage's readValues updates value labels, not checked accessories.
     __weak SGModPage *picker = page;
     void (^select)(SGPortShader *) = ^(SGPortShader *shader) {
@@ -122,7 +123,6 @@ static void fillPicker(SGShaderPortSpot spot, SGModPage *page, SGModSection *cho
         return [SGShaderPortPickIdentifier(spot) isEqualToString:@"off"];
     };
     [rows addObject:off];
-    NSMutableArray *designs = [NSMutableArray array];
     for (SGPortShader *shader in SGShaderPortLibrary()) {
         BOOL broken = shader.problem.length > 0;
         if (shader.spot != spot) continue;
@@ -134,42 +134,29 @@ static void fillPicker(SGShaderPortSpot spot, SGModPage *page, SGModSection *cho
             return [SGShaderPortPickIdentifier(spot) isEqualToString:shader.identifier];
         };
         if (broken) row.color = UIColor.secondarySystemFillColor;
-        if (!broken && shader.webLayoutPreference.length) {
-            NSArray *modes = @[SGL(@"clover.design.native", @"Native"), SGL(@"clover.design.original", @"Original")];
-            [designs addObject:SGMenuRow(shader.name, modes, ^{
-                return modes[SGPortUsesWebLayout(shader)];
-            }, ^(NSInteger index) {
-                BOOL original = index == 1;
-                if (original == SGPortUsesWebLayout(shader)) return;
-                SGSetEnabled(shader.webLayoutPreference, original);
-                if (SGShaderPortPick(spot) == shader)
-                    [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(spot)];
-            })];
-        }
         [rows addObject:row];
     }
     choices.rows = rows;
-    design.rows = designs;
 }
 
 static UIViewController *pickPage(SGShaderPortSpot spot) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
     if (spot != SGShaderPortSpotLockScreen)
         [sections addObject:SGSection(nil,@[SGPageRow(SGL(@"clover.settings.adjust", @"Adjust selected shader"),^{ return parameters(spot); })])];
+    else {
+        SGModRow *dim = SGOptionRow(SGL(@"settings.lockscreen.dim_artwork.title", @"Dim the whole artwork"),
+            SGL(@"settings.lockscreen.dim_artwork.subtitle", @"Blurs and darkens the whole artwork, moving artwork included, and floats the lyrics over it instead of shading only around them."), SGKeyLockScreenDimArtwork);
+        dim.changed = ^(BOOL on) { SGShaderPortChanged(); };
+        [sections addObject:SGSection(nil, @[dim])];
+    }
     SGModSection *choices = SGSection(nil, @[]);
     [sections addObject:choices];
-    SGModSection *design = nil;
-    if (spot == SGShaderPortSpotLockScreen) {
-        design = SGNotedSection(SGL(@"clover.design.title", @"Card design"), @[],
-            SGL(@"clover.settings.card_intro", @"Native draws lyrics on demand. Original uses WebKit to reproduce the file’s design. Keep Spotify open while it prepares the cards. This can use more battery. Changing the file resets the design to Native."));
-        [sections addObject:design];
-    }
     SGModPage *page = [[SGModPage alloc] initWithTitle:spotTitle(spot) intro:nil sections:sections footer:nil];
     __weak SGModPage *picker = page;
     SGShaderPortWhenReady(^{
         SGModPage *current = picker;
         if (!current) return;
-        fillPicker(spot, current, choices, design);
+        fillPicker(spot, current, choices);
         if (current.isViewLoaded) [current tick];
     });
     return page;

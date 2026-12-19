@@ -100,7 +100,7 @@ Features that work identically under both Native and Redesigned UI (plus top-lev
 | `PlanLabel/` | Cosmetic customization of the Account settings plan label. |
 | `Player/` | Shared player state observer (`PlayerState`), playback speed/pitch engine (`SpeedPitch`), audio quality badge, DJ queue controls, sleep timer, and track metadata hooks. |
 | `Privacy/` | Telemetry endpoint blocking (`Privacy.x`) and share-link tracking parameter stripping. |
-| `ShaderPort/` | Metal/WGSL shader runtime (`SGShaderPortEngine`), WGSL draft compiler bridge (`Draft.m`), store/import, Lock Screen lyric cards & 6-second shader clips, and thermal/low-power throttling. |
+| `ShaderPort/` | Metal/WGSL shader runtime (`SGShaderPortEngine`), WGSL draft compiler bridge (`Draft.m`), store/import, native Core Graphics/Core Text Lock Screen lyric cards (480×640, bundled designs and basic CSS hints for imports), 6-second shader clips, and thermal/low-power throttling. |
 | `Sing/` | On-device karaoke vocal reduction (`SGSingEngine`, CoreML Mel-Band RoFormer separator, model loader, playback command queue). |
 | `SongDNA/` | Shared SongDNA feature enablement hook. |
 | `SponsorBlock/` | Podcast SponsorBlock hash-prefix API lookup, skip/Ask/Undo state machine, and progress-slider marker renderer. |

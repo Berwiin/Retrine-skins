@@ -81,18 +81,14 @@
 
 "clover.lock.cache" = "正在检查缓存…";
 "clover.lock.card" = "卡片已就绪";
-"clover.lock.cards" = "卡片已就绪";
 "clover.lock.clip" = "片段已就绪";
 "clover.lock.clip_failed" = "片段生成失败";
 "clover.lock.encoding" = "卡片编码失败";
 "clover.lock.foreground" = "等待应用回到前台";
-"clover.lock.partial" = "缓存不完整";
-"clover.lock.preparing_cards" = "正在准备卡片";
 "clover.lock.preparing_clip" = "正在准备片段…";
 "clover.lock.preview" = "正在准备预览…";
 "clover.lock.preview_failed" = "预览失败";
 "clover.lock.support" = "等待 3:4 封面支持";
-"clover.lock.unavailable" = "卡片不可用";
 
 "clover.metal.background" = "不支持的歌词背景绑定。";
 "clover.metal.binding" = "不支持的片段绑定：%@";
@@ -124,9 +120,6 @@
 "clover.card.play" = "▶ 播放";
 "clover.card.post" = "←   帖子";
 "clover.card.rest" = "间奏";
-"clover.design.native" = "原生";
-"clover.design.original" = "原版";
-"clover.design.title" = "卡片设计";
 "clover.library.lyrics" = "同步歌词（内置）";
 "clover.lock.playback" = "正在等待播放";
 "clover.performance.auto" = "自动";
@@ -138,7 +131,6 @@
 "clover.performance.saver" = "省电";
 "clover.performance.scaled" = "最高 %ld FPS · 播放器分辨率 %ld%%";
 "clover.performance.title" = "性能";
-"clover.settings.card_intro" = "原生设计仅在需要时绘制歌词。原版设计使用 WebKit 还原文件中的样式，可能会消耗更多电量。准备卡片时请保持 Spotify 在前台运行。文件更改后会恢复为原生设计。";
 "clover.settings.count" = "已导入：%lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "启用 Clover";

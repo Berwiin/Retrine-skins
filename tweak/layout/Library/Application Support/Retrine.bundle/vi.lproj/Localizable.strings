@@ -58,18 +58,14 @@
 
 "clover.lock.cache" = "Đang kiểm tra bộ nhớ đệm…";
 "clover.lock.card" = "Thẻ đã sẵn sàng";
-"clover.lock.cards" = "Các thẻ đã sẵn sàng";
 "clover.lock.clip" = "Clip đã sẵn sàng";
 "clover.lock.clip_failed" = "Clip thất bại";
 "clover.lock.encoding" = "Mã hóa thẻ thất bại";
 "clover.lock.foreground" = "Đang chờ ở nền trước";
-"clover.lock.partial" = "Bộ nhớ đệm một phần";
-"clover.lock.preparing_cards" = "Đang chuẩn bị thẻ";
 "clover.lock.preparing_clip" = "Đang chuẩn bị clip…";
 "clover.lock.preview" = "Đang chuẩn bị bản xem trước…";
 "clover.lock.preview_failed" = "Xem trước thất bại";
 "clover.lock.support" = "Đang chờ hỗ trợ ảnh bìa 3:4";
-"clover.lock.unavailable" = "Thẻ không khả dụng";
 
 "clover.metal.background" = "Liên kết nền lời bài hát không được hỗ trợ.";
 "clover.metal.binding" = "Liên kết fragment không được hỗ trợ: %@";
@@ -101,9 +97,6 @@
 "clover.card.play" = "▶ PHÁT";
 "clover.card.post" = "←   Bài viết";
 "clover.card.rest" = "NGHỈ";
-"clover.design.native" = "Tích hợp";
-"clover.design.original" = "Gốc";
-"clover.design.title" = "Thiết kế thẻ";
 "clover.library.lyrics" = "Lời bài hát đồng bộ (tích hợp)";
 "clover.lock.playback" = "Đang chờ phát nhạc";
 "clover.performance.auto" = "Tự động";
@@ -115,7 +108,6 @@
 "clover.performance.saver" = "Tiết kiệm pin";
 "clover.performance.scaled" = "Tối đa %ld FPS · Độ phân giải trình phát %ld%%";
 "clover.performance.title" = "Hiệu năng";
-"clover.settings.card_intro" = "Thiết kế tích hợp chỉ vẽ lời bài hát khi cần. Thiết kế gốc dùng WebKit để tái hiện thiết kế trong tệp. Hãy mở Spotify trong lúc chuẩn bị thẻ. Việc này có thể tốn pin hơn. Khi tệp thay đổi, thẻ sẽ trở về thiết kế tích hợp.";
 "clover.settings.count" = "Đã nhập: %lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "Bật Clover";
