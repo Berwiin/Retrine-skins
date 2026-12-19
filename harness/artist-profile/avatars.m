@@ -105,6 +105,34 @@ static void checkClippedAvatar(UIView *page, UIImage *portrait) {
     puts("PASS clipped portrait resize, reuse and Native/Redesign header exclusion");
 }
 
+static void checkHomeShortcut(UIView *page) {
+    UIView *tile = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 175, 48)];
+    tile.accessibilityIdentifier = @"Shortcut.Card.Home";
+    [page addSubview:tile];
+    UIView *clip = [[UIView alloc] initWithFrame:CGRectMake(5, 5, 38, 38)];
+    clip.clipsToBounds = YES;
+    clip.layer.cornerRadius = 7.6;
+    [tile addSubview:clip];
+    UIView *encore = [[UIView alloc] initWithFrame:CGRectMake(-3, -3, 44, 44)];
+    encore.accessibilityIdentifier = @"Encore.ImageView";
+    [clip addSubview:encore];
+    UIImageView *face = [[UIImageView alloc] initWithFrame:encore.bounds];
+    [encore addSubview:face];
+    face.image = deliver(@"https://i.scdn.co/image/ab67616100005174420000000000000000000000?size=44");
+    HARNESS_AWAIT(face.subviews.count);
+    UIImageView *overlay = (id)face.subviews.firstObject;
+    HARNESS_CHECK(CGSizeEqualToSize(overlay.image.size, CGSizeMake(320, 640)) &&
+                  CGRectEqualToRect(overlay.frame, CGRectMake(3, 3, 38, 38)));
+    for (NSString *cover in @[@"https://i.scdn.co/image/ab67616d00005174420000000000000000000000?size=44",
+                               @"spotify:mosaic:ab67616100005174420000000000000000000000",
+                               @"spotify:image:ab67616100005174420000000000000000000000f"]) {
+        face.image = deliver(cover);
+        HARNESS_CHECK(!face.subviews.count);
+    }
+    [tile removeFromSuperview];
+    puts("PASS rounded Home shortcut portrait and non-portrait reuse");
+}
+
 void checkAvatars(UIImageView *liked, NSString *artist, NSURL *file) {
     Method prepare = class_getInstanceMethod(UIImage.class, @selector(imageByPreparingThumbnailOfSize:));
     IMP originalPrepare = method_getImplementation(prepare);
@@ -117,6 +145,7 @@ void checkAvatars(UIImageView *liked, NSString *artist, NSURL *file) {
     UIImageView *sheet = avatarRow(page);
     UIImageView *search = avatarRow(page);
     UIImageView *card = avatarRow(page);
+    card.accessibilityIdentifier = @"Components.UI.HomeCard";
     card.frame = CGRectMake(0, 0, 160, 160);
     search.image = deliver(@"https://i.scdn.co/image/ab67616100005174420000000000000000000000");
     headersReady = YES;
@@ -133,6 +162,7 @@ void checkAvatars(UIImageView *liked, NSString *artist, NSURL *file) {
     UIImageView *poster = (id)liked.subviews.firstObject;
     HARNESS_CHECK(poster.image && poster.image != liked.image && CGSizeEqualToSize(poster.image.size, CGSizeMake(320, 640)));
     HARNESS_CHECK(CGRectEqualToRect(card.subviews.firstObject.frame, card.bounds));
+    checkHomeShortcut(page);
     for (NSString *other in @[@"spotify:image:ab67616d0000b273420000000000000000000000",
                                @"spotify:image:ab6761610000e5eb430000000000000000000000",
                                @"spotify:mosaic:ab6761610000e5eb420000000000000000000000",

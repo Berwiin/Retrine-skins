@@ -85,9 +85,13 @@ static void refresh(UIImageView *host, SGArtistAvatar *binding, UIImage *loaded)
     NSString *uri = artists[binding.key];
     CGRect frame = host.bounds;
     UIView *holder = host.superview;
-    if (holder.clipsToBounds && CGRectGetWidth(holder.bounds) == CGRectGetHeight(holder.bounds) &&
-        CGRectContainsRect(host.frame, holder.bounds))
-        frame = [host convertRect:holder.bounds fromView:holder];
+    UIView *outer = [holder.accessibilityIdentifier isEqual:@"Encore.ImageView"] ? holder.superview : nil;
+    for (UIView *clip = holder; clip; clip = clip == holder ? outer : nil) {
+        if (!clip.clipsToBounds || CGRectIsEmpty(clip.bounds) ||
+            CGRectGetWidth(clip.bounds) != CGRectGetHeight(clip.bounds)) continue;
+        CGRect visible = [host convertRect:clip.bounds fromView:clip];
+        if (CGRectContainsRect(frame, visible)) frame = visible;
+    }
     BOOL eligible = uri.length && account == SGAccountScope.current && host.window && !CGRectIsEmpty(frame) &&
         CGRectGetWidth(frame) == CGRectGetHeight(frame);
     UIImage *image = nil;
