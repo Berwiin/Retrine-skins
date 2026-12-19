@@ -345,6 +345,10 @@
 "player.audio_quality.tier.very_high" = "Muy alta";
 "player.audio_quality.title" = "Calidad de audio";
 "player.audio_quality.yes" = "Sí";
+"player.automix.crossfading" = "Fundido cruzado";
+"player.automix.crossfading.accessibility" = "Fundido cruzado hacia la siguiente canción";
+"player.automix.mixing" = "Mezclando";
+"player.automix.mixing.accessibility" = "Mezclando con la siguiente canción";
 
 "player.grabber.close" = "Cerrar reproductor";
 "player.video.add" = "Añadir vídeo";
@@ -939,7 +943,7 @@
 "settings.automix.blendlength.title" = "Duración de transición";
 "settings.automix.footer.note" = "AutoMix requiere Premium, o Simular Premium en Premium, anuncios y privacidad.";
 "settings.automix.footer.style" = "Al ritmo solo funciona en algunas playlists creadas por Spotify. Para tus propias playlists, activa también Mezcla en la cola de Spotify o en el menú ⋯ de la playlist.";
-"settings.automix.player.footer" = "En el reproductor rediseñado. La barra de progreso y la portada muestran solo fundidos cruzados, ya que Spotify no da tiempos para mezclas al ritmo.";
+"settings.automix.player.footer" = "En ambos reproductores, la barra se ilumina y muestra el tipo de transición al mezclar canciones. El reproductor rediseñado también indica las transiciones en la cola y anticipa los fundidos cruzados en la barra y la portada.";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "Transición de %ld s, al ritmo";
 "settings.automix.preview.beatmatched.title" = "Mezcla al ritmo";

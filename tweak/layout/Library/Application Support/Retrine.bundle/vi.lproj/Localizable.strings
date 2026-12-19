@@ -272,6 +272,10 @@
 "player.audio_quality.tier.very_high" = "Rất cao";
 "player.audio_quality.title" = "Chất lượng âm thanh";
 "player.audio_quality.yes" = "Có";
+"player.automix.crossfading" = "Chuyển mờ";
+"player.automix.crossfading.accessibility" = "Đang chuyển mờ sang bài tiếp theo";
+"player.automix.mixing" = "Đang trộn";
+"player.automix.mixing.accessibility" = "Đang trộn với bài tiếp theo";
 "player.grabber.close" = "Đóng trình phát";
 "player.video.add" = "Thêm video";
 "player.video.confirm" = "Xóa video nhạc này?";
@@ -861,7 +865,7 @@
 "settings.automix.blendlength.title" = "Độ dài chuyển tiếp";
 "settings.automix.footer.note" = "AutoMix cần Premium, hoặc bật Giả lập Premium trong Premium, quảng cáo & quyền riêng tư.";
 "settings.automix.footer.style" = "Khớp nhịp chỉ hoạt động trên một số danh sách phát do Spotify tạo. Với danh sách phát của riêng bạn, hãy bật Mix trong hàng chờ của Spotify hoặc menu ⋯ của danh sách phát.";
-"settings.automix.player.footer" = "Trong trình phát thiết kế lại. Thanh tiến trình và ảnh bìa chỉ hiển thị chuyển tiếp mờ dần (crossfade), vì Spotify không cung cấp thời lượng cho đoạn khớp nhịp.";
+"settings.automix.player.footer" = "Ở cả hai trình phát, thanh tiến trình phát sáng và hiển thị kiểu chuyển tiếp khi các bài hát hòa vào nhau. Trình phát thiết kế lại còn đánh dấu chuyển tiếp trong hàng chờ và cho xem trước hiệu ứng chuyển mờ trên thanh tiến trình và ảnh bìa.";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "Hòa âm %ld giây, đúng nhịp";
 "settings.automix.preview.beatmatched.title" = "Mix khớp nhịp";

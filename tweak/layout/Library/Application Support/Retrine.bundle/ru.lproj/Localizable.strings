@@ -345,6 +345,10 @@
 "player.audio_quality.tier.very_high" = "Очень высокое";
 "player.audio_quality.title" = "Качество звука";
 "player.audio_quality.yes" = "Да";
+"player.automix.crossfading" = "Кроссфейд";
+"player.automix.crossfading.accessibility" = "Кроссфейд со следующим треком";
+"player.automix.mixing" = "Сведение";
+"player.automix.mixing.accessibility" = "Сведение со следующим треком";
 
 "player.grabber.close" = "Закрыть плеер";
 "player.video.add" = "Добавить видео";
@@ -939,7 +943,7 @@
 "settings.automix.blendlength.title" = "Длительность перехода";
 "settings.automix.footer.note" = "Для AutoMix требуется Premium или «Подмена Premium» в разделе «Premium, реклама и конфиденциальность».";
 "settings.automix.footer.style" = "Сведение в бит работает только в некоторых плейлистах, созданных Spotify. Для своих плейлистов также включите «Микс» в очереди Spotify или в меню ⋯ плейлиста.";
-"settings.automix.player.footer" = "В обновлённом плеере. Шкала прогресса и обложка показывают только кроссфейд, так как Spotify не передаёт тайминги для сведения в бит.";
+"settings.automix.player.footer" = "В обоих плеерах при смене треков шкала подсвечивается и показывает тип перехода. В обновлённом плеере переходы также отмечены в очереди, а кроссфейд заранее виден на шкале и обложке.";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "Переход %ld с в ритм";
 "settings.automix.preview.beatmatched.title" = "Сведение в бит";

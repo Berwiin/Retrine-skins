@@ -345,6 +345,10 @@
 "player.audio_quality.tier.very_high" = "极高";
 "player.audio_quality.title" = "音质";
 "player.audio_quality.yes" = "是";
+"player.automix.crossfading" = "交叉淡入淡出";
+"player.automix.crossfading.accessibility" = "正在交叉淡入淡出至下一首歌";
+"player.automix.mixing" = "混音中";
+"player.automix.mixing.accessibility" = "正在与下一首歌混音";
 
 "player.grabber.close" = "关闭播放器";
 "player.video.add" = "添加视频";
@@ -939,7 +943,7 @@
 "settings.automix.blendlength.title" = "混合时长";
 "settings.automix.footer.note" = "AutoMix 需要 Premium，或在“Premium、广告与隐私”中启用伪装 Premium。";
 "settings.automix.footer.style" = "节拍匹配仅适用于 Spotify 制作的部分歌单。对于你自己的歌单，还需在 Spotify 的播放队列或歌单的 ⋯ 菜单中开启“混音”。";
-"settings.automix.player.footer" = "适用于重新设计的播放器。进度条和封面仅显示交叉淡入淡出，因为 Spotify 不提供节拍匹配混合的时间信息。";
+"settings.automix.player.footer" = "两种播放器都会在歌曲衔接时点亮进度条并显示过渡类型。重新设计的播放器还会在队列中标出过渡，并在进度条和封面上预览交叉淡入淡出。";
 "settings.automix.preview.accessibility" = "AutoMix，%@，%@";
 "settings.automix.preview.beatmatched.subtitle" = "%ld 秒混音，与节拍同步";
 "settings.automix.preview.beatmatched.title" = "节拍匹配混音";

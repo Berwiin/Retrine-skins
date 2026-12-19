@@ -388,6 +388,10 @@
 "player.audio_quality.tier.very_high" = "매우 높음";
 "player.audio_quality.title" = "오디오 품질";
 "player.audio_quality.yes" = "예";
+"player.automix.crossfading" = "크로스페이드 중";
+"player.automix.crossfading.accessibility" = "다음 곡으로 크로스페이드 중입니다";
+"player.automix.mixing" = "믹싱 중";
+"player.automix.mixing.accessibility" = "다음 곡으로 믹싱 중입니다";
 "player.grabber.close" = "플레이어 닫기";
 "player.video.add" = "동영상 추가";
 "player.video.confirm" = "이 뮤직비디오를 삭제할까요?";
@@ -971,7 +975,7 @@
 "settings.automix.blendlength.title" = "블렌드 길이";
 "settings.automix.footer.note" = "AutoMix를 사용하려면 Premium이 필요합니다. 무료 계정은 'Premium, 광고 및 개인정보 보호'에서 'Premium 위장'을 켜세요.";
 "settings.automix.footer.style" = "비트 일치는 Spotify가 만든 일부 플레이리스트에만 적용됩니다. 내 플레이리스트는 Spotify 대기열이나 플레이리스트 화면의 ⋯ 메뉴에서 믹스도 켜세요.";
-"settings.automix.player.footer" = "재설계 플레이어에서 적용됩니다. 진행 막대와 커버에는 크로스페이드만 표시됩니다. 비트 일치 전환은 Spotify가 시각을 알려 주지 않기 때문입니다.";
+"settings.automix.player.footer" = "두 플레이어 모두 곡이 이어질 때 진행 막대가 빛나고 전환 방식이 표시됩니다. 재설계 플레이어에서는 대기열에 전환을 표시하고 진행 막대와 커버에서 크로스페이드를 미리 볼 수도 있습니다.";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "%ld초 블렌드, 비트에 맞춤";
 "settings.automix.preview.beatmatched.title" = "비트 매칭 믹스";

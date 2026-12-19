@@ -366,6 +366,10 @@
 "player.audio_quality.tier.very_high" = "Very high";
 "player.audio_quality.title" = "Audio Quality";
 "player.audio_quality.yes" = "Yes";
+"player.automix.crossfading" = "Crossfading";
+"player.automix.crossfading.accessibility" = "Crossfading into the next song";
+"player.automix.mixing" = "Mixing";
+"player.automix.mixing.accessibility" = "Mixing into the next song";
 
 "player.grabber.close" = "Close Player";
 
@@ -957,7 +961,7 @@
 "settings.automix.blendlength.title" = "Blend length";
 "settings.automix.footer.note" = "AutoMix needs Premium, or Spoof Premium under Premium, ads & privacy.";
 "settings.automix.footer.style" = "Beat-matched works only on some playlists Spotify made. For your own playlists, also turn on Mix in Spotify's queue or the playlist's ⋯ menu.";
-"settings.automix.player.footer" = "In the redesigned player. The progress bar and the cover show crossfades only, as Spotify gives no times for a beat-matched blend.";
+"settings.automix.player.footer" = "In both players, the bar glows and shows the transition type as songs blend. The redesigned player also marks transitions in the queue and previews crossfades on the bar and cover.";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "%ld s blend, on the beat";
 "settings.automix.preview.beatmatched.title" = "Beat-matched mix";
