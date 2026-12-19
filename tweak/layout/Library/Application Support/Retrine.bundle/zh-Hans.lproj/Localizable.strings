@@ -1680,7 +1680,7 @@
 "settings.lockscreen.artwork.title" = "全屏封面";
 "settings.lockscreen.dim_artwork.subtitle" = "模糊并调暗整张封面（包括动态封面），让歌词浮于其上，而不是只在歌词周围加深阴影。";
 "settings.lockscreen.dim_artwork.title" = "调暗整个封面";
-"settings.lockscreen.keep_widget_cover.subtitle" = "在锁屏小组件和控制中心保留原始专辑封面。全屏显示的画面或歌词切换时，封面可能会短暂闪现。";
+"settings.lockscreen.keep_widget_cover.subtitle" = "在锁屏小组件、控制中心和灵动岛保留原始专辑封面。全屏显示的画面或歌词切换时，封面可能会短暂闪现。";
 "settings.lockscreen.keep_widget_cover.title" = "保留小组件原始封面";
 "settings.lockscreen.lyrics_layout.choice.centered" = "居中";
 "settings.lockscreen.lyrics_layout.choice.left" = "左";

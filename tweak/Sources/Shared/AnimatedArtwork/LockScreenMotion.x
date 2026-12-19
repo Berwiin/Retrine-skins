@@ -176,7 +176,12 @@ static UIImage *filled(UIImage *image, CGSize size) {
 }
 
 static MPMediaItemArtwork *attachStill(id owner, UIImage *image) {
-    MPMediaItemArtwork *still = [[MPMediaItemArtwork alloc] initWithBoundsSize:image.size requestHandler:^UIImage *(CGSize size) {
+    // Square slots use the bounds' aspect ratio; keep the long edge for portrait transition requests.
+    CGFloat edge = MAX(image.size.width, image.size.height) * image.scale;
+    MPMediaItemArtwork *still = [[MPMediaItemArtwork alloc] initWithBoundsSize:CGSizeMake(edge, edge) requestHandler:^UIImage *(CGSize size) {
+        if (!isfinite(size.width) || !isfinite(size.height) || size.width <= 0 || size.height <= 0) return image;
+        // Subpixel differences can straddle a rounding boundary in filled().
+        if (fabs(size.width - size.height) < 1) size.width = size.height = MAX(size.width, size.height);
         return filled(image, size);
     }];
     objc_setAssociatedObject(owner, &sg_posterStillKey, still, OBJC_ASSOCIATION_RETAIN);

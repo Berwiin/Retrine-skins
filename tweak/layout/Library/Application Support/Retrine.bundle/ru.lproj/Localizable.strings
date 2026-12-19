@@ -1681,7 +1681,7 @@
 "settings.lockscreen.artwork.title" = "Полноэкранная обложка";
 "settings.lockscreen.dim_artwork.subtitle" = "Размывает и затемняет всю обложку, включая движущуюся, и размещает текст поверх неё вместо затемнения только вокруг строк.";
 "settings.lockscreen.dim_artwork.title" = "Затемнять всю обложку";
-"settings.lockscreen.keep_widget_cover.subtitle" = "Сохраняет оригинальную обложку альбома в виджете на экране блокировки и в Пункте управления. При смене изображения или строки песни в полноэкранном режиме обложка может ненадолго появиться.";
+"settings.lockscreen.keep_widget_cover.subtitle" = "Сохраняет оригинальную обложку альбома в виджете на экране блокировки, Пункте управления и Dynamic Island. При смене изображения или строки песни в полноэкранном режиме обложка может ненадолго появиться.";
 "settings.lockscreen.keep_widget_cover.title" = "Исходная обложка в виджете";
 "settings.lockscreen.lyrics_layout.choice.centered" = "По центру";
 "settings.lockscreen.lyrics_layout.choice.left" = "Слева";

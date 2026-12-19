@@ -1602,7 +1602,7 @@
 "settings.lockscreen.artwork.title" = "Ảnh bìa toàn màn hình";
 "settings.lockscreen.dim_artwork.subtitle" = "Làm mờ và tối toàn bộ ảnh bìa, kể cả ảnh động, rồi hiển thị lời nổi lên trên thay vì chỉ tạo bóng quanh chữ.";
 "settings.lockscreen.dim_artwork.title" = "Làm tối toàn bộ ảnh bìa";
-"settings.lockscreen.keep_widget_cover.subtitle" = "Giữ ảnh bìa album gốc trong tiện ích trên màn hình khóa và Trung tâm điều khiển. Ảnh bìa có thể thoáng hiện khi hình ảnh hoặc lời bài hát thay đổi ở chế độ toàn màn hình.";
+"settings.lockscreen.keep_widget_cover.subtitle" = "Giữ ảnh bìa album gốc trong tiện ích trên màn hình khóa, Trung tâm điều khiển và Dynamic Island. Ảnh bìa có thể thoáng hiện khi hình ảnh hoặc lời bài hát thay đổi ở chế độ toàn màn hình.";
 "settings.lockscreen.keep_widget_cover.title" = "Giữ ảnh bìa tiện ích gốc";
 "settings.lockscreen.lyrics_layout.choice.centered" = "Căn giữa";
 "settings.lockscreen.lyrics_layout.choice.left" = "Trái";
