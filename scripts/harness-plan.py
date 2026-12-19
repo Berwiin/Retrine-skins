@@ -115,6 +115,8 @@ HARNESSES = [
      "run": "bash harness/home-podcasts/check.sh"},
     {"name": "Home header", "dir": "home-header", "theos": True,
      "run": "sh harness/home-header/check.sh"},
+    {"name": "Home shortcut tiles", "dir": "home-tiles",
+     "run": "sh harness/home-tiles/check.sh"},
     {"name": "Home Following", "dir": "home", "theos": True,
      "run": "sh harness/home/check.sh"},
     {"name": "Library and page headers", "dir": "library", "theos": True,
