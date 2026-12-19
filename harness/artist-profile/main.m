@@ -507,6 +507,8 @@ static void redesign(ProfileHeader *header, UIImage *poster) {
     [defaults removeVolatileDomainForName:NSArgumentDomain];
     detachProfile(header);
 }
+UIImageView *avatarRow(UIView *parent);
+void checkAvatars(UIImageView *liked, NSString *artist, NSURL *file);
 static void runChecks(UIWindow *window) {
     @autoreleasepool {
         HARNESS_CHECK(!SGAccountScope.current && !begin());
@@ -523,6 +525,7 @@ static void runChecks(UIWindow *window) {
         [header addSubview:more];
         identity(page, header, more);
         NSURL *image = fixture(@"private-name.jpg");
+        UIImageView *liked = avatarRow(page.view);
         SGArtistProfileEdit *older = begin();
         __block BOOL published = NO;
         id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGArtistProfileDidChange object:SGAccountScope.current queue:nil usingBlock:^(NSNotification *note) {
@@ -532,6 +535,7 @@ static void runChecks(UIWindow *window) {
         HARNESS_AWAIT(published);
         [NSNotificationCenter.defaultCenter removeObserver:observer];
         HARNESS_CHECK(![older importFile:image type:UTTypeJPEG]);
+        checkAvatars(liked, uri, image);
         SGArtistProfile *photo = [SGArtistProfile forArtist:uri];
         HARNESS_CHECK(CGSizeEqualToSize(photo.poster.size, CGSizeMake(640, 1280)));
         HARNESS_CHECK(CFEqual(CGColorSpaceGetName(CGImageGetColorSpace(photo.poster.CGImage)), kCGColorSpaceSRGB));
@@ -555,7 +559,9 @@ static void runChecks(UIWindow *window) {
         nativeProfile(nativePage, photo.poster);
         page.spt_pageURI = [NSURL URLWithString:uri];
         SGArtistProfileEdit *conflicted = begin();
+        HARNESS_AWAIT(liked.subviews.count);
         directory = login(@"fixture-B");
+        HARNESS_CHECK(!liked.subviews.count);
         HARNESS_CHECK(!SGAccountScope.current && !begin() && ![SGArtistProfile forArtist:uri] && ![conflicted remove]);
         [auth canonicalUsername];
         HARNESS_CHECK(!SGAccountScope.current);
@@ -583,6 +589,9 @@ static void runChecks(UIWindow *window) {
         directory = login(@"fixture-A");
         auth = authenticate(@"fixture-A");
         NSURL *video = [root URLByAppendingPathComponent:@"rotated.mp4"];
+        liked = avatarRow(page.view);
+        HARNESS_AWAIT(liked.subviews.count);
+        UIImage *previous = [(UIImageView *)liked.subviews.firstObject image];
         makeMovie(video);
         __block BOOL done = NO;
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -590,6 +599,7 @@ static void runChecks(UIWindow *window) {
             dispatch_async(dispatch_get_main_queue(), ^{ done = YES; });
         });
         HARNESS_AWAIT(done);
+        HARNESS_AWAIT(liked.subviews.count && [(UIImageView *)liked.subviews.firstObject image] != previous);
         NSURL *path;
         @autoreleasepool {
             SGArtistProfile *lease = [SGArtistProfile forArtist:uri];
@@ -609,6 +619,7 @@ static void runChecks(UIWindow *window) {
             HARNESS_CHECK(!access(lease.video.fileSystemRepresentation, F_OK) && access(orphan.fileSystemRepresentation, F_OK));
         }
         HARNESS_AWAIT(access(path.fileSystemRepresentation, F_OK) && ![SGArtistProfile forArtist:uri]);
+        HARNESS_AWAIT(!liked.subviews.count);
         [directory invalidate];
         [auth logout];
         puts("PASS artist profiles: account hooks, identity, storage, still/video, leases, native fade and redesigned precedence");

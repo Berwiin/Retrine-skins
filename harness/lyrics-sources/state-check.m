@@ -150,6 +150,10 @@ static void readFixtureStore(NSString *track, StoreReply reply) {
 #define SGLyricsStoreLoad readFixtureStore
 #define SGBoundedRequestTask(request, timeout, ...) [NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:__VA_ARGS__]
 #import "karaoke.inc"
+static SGAccountScope *fixtureAccount;
+@implementation SGAccountScope
++ (instancetype)current { return fixtureAccount; }
+@end
 #undef SGLyricsStoreLoad
 #undef SGBoundedRequestTask
 #undef dispatch_async
@@ -2567,7 +2571,7 @@ static void checkSpotifyAuthPause(void) {
     drainReplies();
     CHECK(sg_spotifyAsks == asks);
     [request setValue:@"fixture-old" forHTTPHeaderField:@"Authorization"];
-    captureHeaders(nil, request);
+    captureHeaders(nil, request, nil);
     pumpUntil(^BOOL { return SGLyricsLoadFailed(track); });
     CHECK(sg_spotifyAsks == asks + 1);
     SGKaraokeAskSpotifyForTiming(track);
@@ -2588,7 +2592,7 @@ static void checkSpotifyAuthPause(void) {
     playing.track = initialTrack; SGLyricsPlaybackChanged(track);
     NSUInteger before = readyCount;
     [request setValue:@"updated-client" forHTTPHeaderField:@"Client-Token"];
-    captureHeaders(nil, request);
+    captureHeaders(nil, request, nil);
     drainReplies();
     SGSpclientHeaders(^(NSDictionary *headers) {
         CHECK([headers[@"client-token"] isEqual:@"updated-client"]);
@@ -2596,7 +2600,7 @@ static void checkSpotifyAuthPause(void) {
     CHECK(readyCount == before);
     sg_spotifyStatus = 404;
     [request setValue:@"fixture-new" forHTTPHeaderField:@"Authorization"];
-    captureHeaders(nil, request);
+    captureHeaders(nil, request, nil);
     pumpUntil(^BOOL { return sg_spotifyAsks == asks + 2; });
     drainReplies();
     CHECK(!SGLyricsLoadFailed(track));
@@ -4690,6 +4694,44 @@ static void checkStockPreferences(void) {
 }
 @end
 
+static HarnessTask *scopedRequest(NSString *value) {
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://spclient.wg.spotify.com/"]];
+    [request setValue:value forHTTPHeaderField:@"Authorization"];
+    HarnessTask *task = [HarnessTask new];
+    task.currentRequest = request;
+    SGSpclientBindTask((id)task, SGSpclientRequestScope(request));
+    return task;
+}
+
+static void checkScopedHeaders(void) {
+    fixtureAccount = [SGAccountScope new];
+    HarnessTask *delayed = scopedRequest(@"fixture-a");
+    fixtureAccount = [SGAccountScope new];
+    HarnessTask *current = scopedRequest(@"fixture-b");
+    __block BOOL renewed = NO;
+    id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGScopedHeadersDidChange
+        object:fixtureAccount queue:nil usingBlock:^(NSNotification *note) {
+            if ([SGSpclientCurrentHeaders()[@"authorization"] isEqual:@"fixture-b-renewed"]) renewed = YES;
+        }];
+    rememberHeaders(nil, (id)current);
+    rememberHeaders(nil, (id)delayed);
+    __block BOOL issued = NO;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        CHECK(SGSpclientHeaderAccount() == fixtureAccount);
+        SGSpclientHeaders(^(NSDictionary *headers) {
+            CHECK([headers[@"authorization"] isEqual:@"fixture-b"]);
+            issued = YES;
+        });
+    });
+    pumpUntil(^BOOL { return issued; });
+    rememberHeaders(nil, (id)scopedRequest(@"fixture-b-renewed"));
+    pumpUntil(^BOOL { return renewed; });
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+    fixtureAccount = nil;
+    headerAccount = nil;
+    puts("PASS spclient account origin: delayed prior response rejected and same-session renewal published");
+}
+
 static void checkHeaderOrigin(void) {
     NSDictionary *previousHeaders = sg_spclientHeaders;
     NSMutableArray *previousWaiting = sg_headersWaiting;
@@ -4782,6 +4824,7 @@ static void checkHeaderOrigin(void) {
     });
     pumpUntil(^BOOL { return delivered; });
     sg_refusedAuthorization = previousRefusal;
+    checkScopedHeaders();
     sg_spclientHeaders = previousHeaders;
     sg_headersWaiting = previousWaiting;
     puts("header origin: exact HTTPS global or regional host, case-insensitivity, malicious hosts and HTTP rejection passed");
