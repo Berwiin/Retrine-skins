@@ -156,11 +156,15 @@ static void watchCard(UIView *host, CGRect card, CGFloat radius) {
     }];
 }
 
+static CGFloat cardRadius(CGFloat height) {
+    return sg_capsule || (SGBelowiOS26() && sg_inline) ? height / 2 : MIN(kCardRadius, height / 2);
+}
+
 CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
     settleCard();
     UIView *glass = sg_cardGlass;
     if (!glass.superview || !glass.window || !host) return CGRectNull;
-    if (radius) *radius = sg_capsule || (SGBelowiOS26() && sg_inline) ? glass.bounds.size.height / 2 : MIN(kCardRadius, glass.bounds.size.height / 2);
+    if (radius) *radius = cardRadius(glass.bounds.size.height);
     return [host convertRect:glass.bounds fromView:glass];
 }
 
@@ -406,7 +410,15 @@ static void restyleCardContent(UIView *card) {
     }
 }
 
-static void placeUnnamedProgress(UIView *card, BOOL legacy) {
+static CGRect progressFrame(CGRect frame, CGFloat stroke, CGFloat radius) {
+    const CGFloat clearance = 1;
+    // Use the chord at the lower edge of the stroke so neither end of the timeline is clipped.
+    CGFloat inset = radius - sqrt(clearance * (2 * radius - clearance));
+    return CGRectMake(CGRectGetMinX(frame) + inset, CGRectGetMaxY(frame) - clearance - stroke,
+                      CGRectGetWidth(frame) - 2 * inset, stroke);
+}
+
+static void placeUnnamedProgress(UIView *card, UIView *host, CGRect frame) {
     __block UIView *progress = sg_progress;
     if (![progress isDescendantOfView:card]) {
         progress = nil;
@@ -417,12 +429,7 @@ static void placeUnnamedProgress(UIView *card, BOOL legacy) {
         });
         sg_progress = progress;
     }
-    // Under the text, 226pt on a full width card, shorter on the one in the minimized tab bar. On the capsule it keeps
-    // off the round ends, a capsule's height in from each side.
-    CGSize cardSize = card.bounds.size;
-    CGRect target = sg_capsule ? CGRectMake(cardSize.height, cardSize.height - 6, MAX(0, cardSize.width - 2 * cardSize.height), 2)
-                               : CGRectMake(52, cardSize.height - 6, MAX(0, cardSize.width - 160), 2);
-    if (legacy && progress.superview) target = [progress.superview convertRect:target fromView:card];
+    CGRect target = [progress.superview convertRect:progressFrame(frame, 2, cardRadius(frame.size.height)) fromView:host];
     if (progress && !CGRectEqualToRect(progress.frame, target)) {
         progress.frame = target;
         [progress setNeedsLayout];
@@ -858,12 +865,9 @@ static BOOL barIsActiveForView(UIView *view) {
     CGFloat width = CGRectGetWidth(t.bounds), stroke = CGRectGetHeight(t.bounds);
     if (!isfinite(CGRectGetMidX(frame)) || !isfinite(CGRectGetMaxY(frame)) || width <= 0 || stroke <= 0 ||
         CGRectGetHeight(frame) < 20 || CGRectGetWidth(frame) < 40) return NO;
-    const CGFloat clearance = 1;
-    CGFloat halfHeight = CGRectGetHeight(frame)/2;
-    CGFloat inset = sg_inline || sg_capsule ? halfHeight : MIN(kCardRadius, halfHeight);
-    CGFloat visible = MIN(width, MAX(1, CGRectGetWidth(frame) - 2*inset));
-    CGAffineTransform transform = CGAffineTransformMake(visible/width, 0, 0, 1,
-        CGRectGetMidX(frame)-t.position.x, CGRectGetMaxY(frame)-clearance-stroke/2-t.position.y);
+    CGRect target = progressFrame(frame, stroke, cardRadius(frame.size.height));
+    CGAffineTransform transform = CGAffineTransformMake(target.size.width/width, 0, 0, 1,
+        CGRectGetMidX(target)-t.position.x, CGRectGetMidY(target)-t.position.y);
     if (!CGAffineTransformEqualToTransform(track.transform, transform))
         [UIView performWithoutAnimation:^{ track.transform = transform; }];
     return YES;
@@ -1832,13 +1836,13 @@ static void styleNowPlayingBar(UIViewController *container) {
     UIView *duration = SGRFindByIdentifier(bar, @"now-playing-bar-duration", &durationKey);
     if (!duration.subviews.count) duration = nil;
     BOOL roundCard = capsule || compact;
-    CGFloat radius = roundCard ? frame.size.height / 2 : MIN(kCardRadius, frame.size.height / 2);
+    CGFloat radius = cardRadius(frame.size.height);
     if (card) {
         roundView(card, radius);
         restyleCardContent(card);
         if (compact) card.layer.cornerCurve = kCACornerCurveCircular;
         if (duration) sg_progress = nil;
-        else placeUnnamedProgress(card, legacy);
+        else placeUnnamedProgress(card, container.view, frame);
     }
     Class pagerClass = NSClassFromString(@"_TtC18NowPlaying_BarImpl25InformationCollectionView");
     UIScrollView *pager = (id)SGFirstView(card, ^BOOL(UIView *v) { return [v isKindOfClass:pagerClass]; });

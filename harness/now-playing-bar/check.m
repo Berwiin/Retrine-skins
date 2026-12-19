@@ -853,6 +853,7 @@ static void checkDurationTracking(UIWindow *window) {
     UIView *host = window.rootViewController.view;
     UIViewController *container = [UIViewController new];
     container.view.frame = CGRectMake(21, 10, 348, 56);
+    container.view.traitOverrides.displayScale = 3;
     [host addSubview:container.view];
     UIView *card = [[UIView alloc] initWithFrame:container.view.bounds];
     card.backgroundColor = UIColor.grayColor;
@@ -864,8 +865,9 @@ static void checkDurationTracking(UIWindow *window) {
     [card addSubview:duration];
     styleNowPlayingBar(container);
     CGRect visible = [line convertRect:line.bounds toView:card];
-    HARNESS_CHECK(card.layer.cornerRadius == 24 && CGRectEqualToRect(visible, CGRectMake(24, 53, 300, 2)));
-    for (NSNumber *height in @[@76, @56]) {
+    HARNESS_CHECK(card.layer.cornerRadius == 24 && fabs(CGRectGetMinX(visible) - 17.144) < 0.001 &&
+                  fabs(CGRectGetMaxX(visible) - 330.856) < 0.001 && CGRectGetMaxY(visible) == 55);
+    for (NSNumber *height in @[@76, @48]) {
         CGFloat h = height.doubleValue, radius = h / 2;
         sg_capsule = h == 76;
         sg_inline = sg_capsule ? nil : container.view;
@@ -880,11 +882,17 @@ static void checkDurationTracking(UIWindow *window) {
         HARNESS_CHECK(CGRectGetHeight(visible) == 2 && CGRectGetWidth(visible) >= 276 &&
                       CGRectGetMaxY(visible) == h - 1);
         CGFloat y = CGRectGetMaxY(visible) - radius;
-        HARNESS_CHECK(hypot(CGRectGetMinX(visible) - radius, y) < radius &&
-                      hypot(CGRectGetMaxX(visible) - (352 - radius), y) < radius);
+        HARNESS_CHECK(fabs(hypot(CGRectGetMinX(visible) - radius, y) - radius) < 0.001 &&
+                      fabs(hypot(CGRectGetMaxX(visible) - (352 - radius), y) - radius) < 0.001);
     }
     sg_capsule = NO;
     sg_inline = nil;
+    [duration removeFromSuperview];
+    UIView *stripe = [[UIView alloc] initWithFrame:CGRectMake(8, 46, 336, 2)];
+    [card addSubview:stripe];
+    styleNowPlayingBar(container);
+    HARNESS_CHECK(fabs(CGRectGetMinX(stripe.frame) - 17.144) < 0.001 &&
+                  fabs(CGRectGetMaxX(stripe.frame) - 334.856) < 0.001 && CGRectGetMaxY(stripe.frame) == 47);
     [container.view removeFromSuperview];
     sg_durationFollower = nil;
     UIView *pane = [[UIView alloc] initWithFrame:CGRectMake(20, 10, 200, 48)];
@@ -896,7 +904,7 @@ static void checkDurationTracking(UIWindow *window) {
     sg_durationFollower = [SGRDurationFollower new];
     [sg_durationFollower follow:slot glass:pane];
     HARNESS_CHECK(CGRectGetMaxY(track.frame) == 57 && CGRectGetMidX(track.frame) == 120);
-    HARNESS_CHECK(CGRectGetMinX(track.frame) == 44 && CGRectGetMaxX(track.frame) == 196);
+    HARNESS_CHECK(fabs(CGRectGetMinX(track.frame) - 37.144) < 0.001 && fabs(CGRectGetMaxX(track.frame) - 202.856) < 0.001);
     pane.center = CGPointMake(140, 34);
     [sg_durationFollower follow:slot glass:pane];
     CAFrameRateRange range = sg_durationFollower.link.preferredFrameRateRange;
