@@ -136,6 +136,11 @@ static char kPageListKey;
 static NSInteger pagesFound;
 static __weak UIView *lastPage;
 
+static UIView *listPage(UICollectionViewCell *cell) {
+    UICollectionView *list = listOf(cell);
+    return list && !listOf(list) ? SGRArtistPageOf(cell) : nil;
+}
+
 // Whether the cell is a row of the page's own list: a card inside a carousel is a cell of the same class, and its row
 // decides. Worked out once the cell is in a window and kept on it, since a cell never leaves its list nor the list its
 // page; every cell of the class asks on every pass, Home's and Search's included. Kept as -1 for YES, or as
@@ -144,8 +149,7 @@ static BOOL onPageList(UICollectionViewCell *cell) {
     NSNumber *known = objc_getAssociatedObject(cell, &kPageListKey);
     if (known.integerValue == -1) return YES;
     if (known && known.integerValue == pagesFound) return NO;
-    UICollectionView *list = listOf(cell);
-    UIView *page = list && ![listOf(list) isKindOfClass:UICollectionView.class] ? SGRArtistPageOf(cell) : nil;
+    UIView *page = listPage(cell);
     if (page && page != lastPage) {
         lastPage = page;
         pagesFound++;
@@ -636,6 +640,13 @@ static void scheduleReleaseFit(UICollectionView *list, SGRReleaseSizes *sizes) {
     });
 }
 
+static BOOL recordCard(SGRReleaseSizes *sizes, NSIndexPath *path, BOOL card) {
+    if (card == [sizes.cards containsObject:path]) return NO;
+    if (card) [sizes.cards addObject:path];
+    else [sizes.cards removeObject:path];
+    return YES;
+}
+
 static void measureRelease(UICollectionView *list, UICollectionViewCell *cell, id row, UICollectionViewLayoutAttributes *result) {
     NSIndexPath *path = result.indexPath;
     CGFloat height = result.size.height;
@@ -663,11 +674,7 @@ static void measureRelease(UICollectionView *list, UICollectionViewCell *cell, i
     sizes.measured[path] = row;
     if (onPageList(cell)) {
         BOOL card = sectionCard(cell) != nil;
-        if (card != [sizes.cards containsObject:path]) {
-            if (card) [sizes.cards addObject:path];
-            else [sizes.cards removeObject:path];
-            changed = YES;
-        }
+        if (recordCard(sizes, path, card)) changed = YES;
         if (newRow || changed) scheduleReleaseFit(list, sizes);
         if (card) return;
     }
@@ -719,6 +726,30 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     result.size = CGSizeMake(result.size.width, 0);
     return result;
 }
+
+// Element can finish loading a mounted ListRow without laying out or fitting its cell again.
+%hook _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow
+- (void)layoutSubviews {
+    %orig;
+    UIView *row = (UIView *)self;
+    if (![row.accessibilityIdentifier isEqual:loadedRowID] &&
+        ![row.accessibilityIdentifier isEqual:@"Components.UI.RetrievalRowElementUI"]) return;
+    UIView *parent = row.superview;
+    while (parent && ![parent isKindOfClass:UICollectionViewCell.class]) parent = parent.superview;
+    UICollectionViewCell *cell = (UICollectionViewCell *)parent;
+    if (![cell isKindOfClass:%c(_TtC12Element_List18CollectionViewCell)] || !onPageList(cell)) return;
+    UIView *card = sectionCard(cell);
+    if (card && card != row) return;
+    UICollectionView *list = listOf(cell);
+    NSIndexPath *path = [list indexPathForCell:cell];
+    if (path && (card || [kindsOf(list)[path] integerValue] == SGRArtistCellLatest)) {
+        SGRReleaseSizes *sizes = objc_getAssociatedObject(list, &kReleaseSizesKey);
+        if (sizes.measured[path] && recordCard(sizes, path, card != nil)) scheduleReleaseFit(list, sizes);
+        recordKind(list, path, card ? SGRArtistCellLatest : SGRArtistCellOther);
+    }
+    styleSection(cell, objc_getAssociatedObject(cell, &kSettledKey) ? nil : card);
+}
+%end
 
 %hook _TtC12Element_List18CollectionViewCell
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
@@ -806,16 +837,20 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         SGRClearCellPaint(cell);
         clearLikedBadge(cell);
     } else SGRForgetBarsRow(cell, SGRBarsArtist);
-    styleSection(cell, onPage && !settled);
+    styleSection(cell, onPage && !settled ? sectionCard(cell) : nil);
 }
 
 - (void)didMoveToWindow {
     %orig;
-    SGRBarsRowMoved((UIView *)self);
+    UICollectionViewCell *cell = (UICollectionViewCell *)self;
+    SGRBarsRowMoved(cell);
+    // A cell laid out before attachment had no page ancestor and no bars watch.
+    if (!cell.window) objc_setAssociatedObject(cell, &kPageListKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    else if (listPage(cell)) [cell setNeedsLayout];
 }
 - (void)prepareForReuse {
     mountShelves((UICollectionViewCell *)self, nil, 0);
-    styleSection((UICollectionViewCell *)self, NO);
+    styleSection((UICollectionViewCell *)self, nil);
     [SGRExtraCovers() forget:(UIView *)self];
     SGRForgetBarsRow((UIView *)self, SGRBarsArtist);
     %orig;
@@ -840,5 +875,5 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         refitReleaseLists(note.object);
     }];
     %init;
-    SGRequireClasses(@[@"_TtC12Element_List18CollectionViewCell"]);
+    SGRequireClasses(@[@"_TtC12Element_List18CollectionViewCell", @"_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow"]);
 }
