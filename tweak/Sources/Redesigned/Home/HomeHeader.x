@@ -23,6 +23,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
+#import "Redesigned/Kit/SGRStretchHero.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRPlayingColour.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -1477,6 +1478,7 @@ static void reconcileHome(UIView *root) {
     if (root == sg_pageView && list) {
         if (SGBelowiOS26()) liftFeed(root, sg_header.superview, list);
         else if (SGRHomeLook()) insetFeed(list);
+        if (SGRHomeLook()) SGRLayoutFeedIndicator(list);
     }
     SGRHomeGlassHolder *holder = holderIn(root);
     if (holder) {

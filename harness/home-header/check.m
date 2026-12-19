@@ -958,6 +958,51 @@ static void expectTitleEdge(UIView *header, UIScrollView *feed) {
     if (feed) HARNESS_CHECK(feed.topEdgeEffect.style == UIScrollEdgeEffectStyle.softStyle);
 }
 
+@interface HarnessScrollingFeed : UICollectionView
+@property BOOL flinging;
+@end
+@implementation HarnessScrollingFeed
+- (BOOL)isDecelerating { return self.flinging || super.isDecelerating; }
+@end
+
+static void checkFeedIndicator(void) {
+    HarnessHomePage *page = openPage(CGSizeMake(390, 800), YES);
+    HarnessScrollingFeed *list = [[HarnessScrollingFeed alloc] initWithFrame:page.feed.view.bounds
+                                                     collectionViewLayout:[UICollectionViewFlowLayout new]];
+    list.traitOverrides.displayScale = 3;
+    list.verticalScrollIndicatorInsets = UIEdgeInsetsMake(12, 0, 8, 0);
+    [page.feed.view addSubview:list];
+    for (NSNumber *right in @[@0, @350, @0]) {
+        page.feed.additionalSafeAreaInsets = UIEdgeInsetsMake(40, 0, 90, right.doubleValue);
+        [page.feed.view setNeedsLayout];
+        [page.feed.view layoutIfNeeded];
+        HARNESS_CHECK(list.safeAreaInsets.right == right.doubleValue);
+        list.contentSize = CGSizeMake(390, 3200);
+        [list flashScrollIndicators];
+        [list layoutIfNeeded];
+        UIView *track = nil;
+        for (UIView *view in list.subviews) {
+            if ([view isKindOfClass:NSClassFromString(@"_UIScrollerImpContainerView")] &&
+                view.bounds.size.height > view.bounds.size.width) track = view;
+        }
+        HARNESS_CHECK(track && CGRectGetMaxX(track.frame) == 390);
+        HARNESS_CHECK(UIEdgeInsetsEqualToEdgeInsets(list.verticalScrollIndicatorInsets, UIEdgeInsetsMake(52, 0, 98, 0)));
+    }
+    // Catalyst exposes the track, not the iOS thumb. Supply the two frames UIKit
+    // proposes at the same offset before and after a shelf estimate changes.
+    UIView *thumb = [UIView new];
+    [list addSubview:thumb];
+    list.flinging = YES;
+    list.contentSize = CGSizeMake(390, 3200);
+    list.contentOffset = CGPointMake(0, 800);
+    CGRect initial = CGRectMake(384, 1020, 3, 140);
+    SGRPageIndicatorFrame(thumb, initial);
+    list.contentSize = CGSizeMake(390, 4000);
+    CGRect resized = CGRectMake(384, 984, 3, 112);
+    HARNESS_CHECK(CGRectEqualToRect(SGRPageIndicatorFrame(thumb, resized), initial));
+    closePage(page);
+}
+
 static void checkCompactTitleEdge(void) {
     if (@available(iOS 26.0, *)) {
         HarnessHomePage *page = openPage(kPortrait, NO);
@@ -1816,6 +1861,7 @@ static void run(void) {
     puts("PASS shelf headings Title3, AX1–AX5, stacked/inline, info, Show all, RTL and reuse");
     checkCardReuse();
     withPage(^{ checkCompactTitleEdge(); });
+    withPage(^{ checkFeedIndicator(); });
     withPage(^{ checkFieldSwitch(); });
     withPage(^{ checkHorizontalInsets(); });
     withPage(^{ checkFriday(); });
