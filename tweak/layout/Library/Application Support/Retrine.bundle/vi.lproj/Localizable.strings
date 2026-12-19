@@ -278,7 +278,8 @@
 "player.video.error" = "Không thể mở video. Hãy chọn tệp MP4, MOV hoặc M4V có thể phát được.";
 "player.video.fill" = "Lấp đầy màn hình";
 "player.video.fit" = "Vừa màn hình";
-"player.video.inline" = "Hiển thị trên ảnh bìa";
+"player.video.hide" = "Ẩn video nhạc";
+"player.video.inline" = "Ảnh bìa album";
 "player.video.remove_error" = "Không thể xóa video nhạc.";
 "player.video.title" = "Video nhạc";
 "player.video.watch" = "Xem toàn màn hình";

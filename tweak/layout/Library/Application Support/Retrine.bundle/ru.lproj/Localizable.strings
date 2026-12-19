@@ -352,7 +352,8 @@
 "player.video.error" = "Не удалось открыть видео. Выберите воспроизводимый файл MP4, MOV или M4V.";
 "player.video.fill" = "Заполнить экран";
 "player.video.fit" = "Вписать в экран";
-"player.video.inline" = "Показывать на обложке";
+"player.video.hide" = "Скрыть клип";
+"player.video.inline" = "Обложка альбома";
 "player.video.remove_error" = "Не удалось удалить клип.";
 "player.video.title" = "Клип";
 "player.video.watch" = "Смотреть на весь экран";

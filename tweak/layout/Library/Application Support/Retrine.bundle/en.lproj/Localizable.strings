@@ -400,7 +400,8 @@
 "player.video.error" = "Couldn’t open the video. Choose a playable MP4, MOV, or M4V file.";
 "player.video.fill" = "Fill Screen";
 "player.video.fit" = "Fit to Screen";
-"player.video.inline" = "Show on Cover";
+"player.video.hide" = "Hide Music Video";
+"player.video.inline" = "Album Cover";
 "player.video.remove_error" = "Couldn’t remove the music video.";
 "player.video.title" = "Music Video";
 "player.video.watch" = "Watch Full Screen";

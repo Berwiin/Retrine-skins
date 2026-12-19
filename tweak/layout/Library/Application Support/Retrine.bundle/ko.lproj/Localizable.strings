@@ -394,7 +394,8 @@
 "player.video.error" = "동영상을 열 수 없습니다. 재생 가능한 MP4, MOV 또는 M4V 파일을 선택하세요.";
 "player.video.fill" = "화면 채우기";
 "player.video.fit" = "화면에 맞추기";
-"player.video.inline" = "커버에 표시";
+"player.video.hide" = "뮤직비디오 숨기기";
+"player.video.inline" = "앨범 커버";
 "player.video.remove_error" = "뮤직비디오를 삭제할 수 없습니다.";
 "player.video.title" = "뮤직비디오";
 "player.video.watch" = "전체 화면으로 보기";
