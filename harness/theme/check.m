@@ -1283,6 +1283,55 @@ static void checkHomeReset(UIView *home) {
     puts("theme: detached glass reset and Light-created radio card stock captions and artwork tint passed");
 }
 
+static void checkArtistControls(UIWindow *window) {
+    SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, 390, 340)];
+    info.traitOverrides.displayScale = 2;
+    info.artistControls = YES;
+    __block BOOL following = YES;
+    info.trailingState = ^BOOL(BOOL *on) { *on = following; return YES; };
+    info.trailingOffSymbol = @"star";
+    info.trailingOnSymbol = @"star.fill";
+    __attribute__((objc_precise_lifetime)) UIControl *source = [UIControl new];
+    [info showLeadingSymbol:@"info" label:@"About" action:^{}];
+    [info showShuffle:nil play:nil trailing:source trailingFallback:nil playColor:nil];
+    [window addSubview:info];
+    [info layoutIfNeeded];
+    UIImageView *about = nil, *follow = nil;
+    for (UIView *button in info.subviews) {
+        if (![button isKindOfClass:SGRMirrorButton.class]) continue;
+        for (UIView *glyph in button.subviews) {
+            if (![glyph isKindOfClass:UIImageView.class] || glyph.hidden) continue;
+            if ([button.accessibilityLabel isEqual:@"About"]) about = (id)glyph;
+            else follow = (id)glyph;
+        }
+    }
+    HARNESS_CHECK([follow.image isEqual:[UIImage systemImageNamed:@"star.fill"]]);
+    HARNESS_CHECK(rgb(follow.tintColor) == rgb(SGRAccent()) && [about.tintColor isEqual:SGRSecondary()]);
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id saved = [defaults objectForKey:SGRKeyAccent];
+    [defaults setInteger:0xCA3478 forKey:SGRKeyAccent];
+    SGRAccentPreferencesChanged();
+    HARNESS_CHECK(rgb(follow.tintColor) == 0xCA3478 && [about.tintColor isEqual:SGRSecondary()]);
+    NSString *key = SGRThemeDuplicate(@"light", @"Artist");
+    HARNESS_CHECK(SGRThemeSetColor(key, @"detail", @"accent", @0x405060));
+    HARNESS_CHECK(rgb(follow.tintColor) == 0x405060 && [about.tintColor isEqual:SGRSecondary()]);
+    following = NO;
+    [info trailingStateChanged];
+    HARNESS_CHECK([follow.image isEqual:[UIImage systemImageNamed:@"star"]]);
+    HARNESS_CHECK([follow.tintColor isEqual:SGRSecondary()]);
+    HARNESS_CHECK(SGRThemeSetColor(key, @"detail", @"accent", @0x203040));
+    HARNESS_CHECK([follow.tintColor isEqual:SGRSecondary()] && [about.tintColor isEqual:SGRSecondary()]);
+    following = YES;
+    [info trailingStateChanged];
+    HARNESS_CHECK(rgb(follow.tintColor) == 0x203040);
+    HARNESS_CHECK(SGRThemeDelete(key));
+    HARNESS_CHECK(rgb(follow.tintColor) == 0xCA3478 && [about.tintColor isEqual:SGRSecondary()]);
+    [defaults setObject:saved forKey:SGRKeyAccent];
+    SGRAccentPreferencesChanged();
+    [info removeFromSuperview];
+    puts("theme: artist Follow tracks user and Detail accents; About and unfollowed star stay muted");
+}
+
 static void checkHeaders(UIWindow *window) {
     static char titleKey;
     UIView *header = [HomeHeaderView new], *search = [UIStackView new];
@@ -1576,6 +1625,7 @@ static void checkLive(UIView *home, UICollectionView *search) {
     checkHeaderScrim(home.window);
     checkLibraryReuse(home.window);
     checkHeaders(home.window);
+    checkArtistControls(home.window);
     checkHomeReset(home);
     checkTrackTitles(home.window);
     checkListCanvasAndSearch(home.window);
