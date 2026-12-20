@@ -3,6 +3,11 @@
 Retrine IPA builds include Pixie's native download manager by default and require a
 [checked-in or discovered target](#supported-targets). Use `PIXIE=0` to build without it.
 
+**Working terms:** `offline download`, `key request mode`, `license`, `offline access`,
+`offline backup`, `export` and `unseal` are names of client features and code paths. This
+guide describes binary layout and patch points as ordinary maintenance; they are not
+claims about rights or policy.
+
 ## Building
 
 ```sh
