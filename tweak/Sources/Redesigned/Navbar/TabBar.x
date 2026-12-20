@@ -351,11 +351,10 @@ static NSString *const kFindURI = @"spotify:find", *const kSearchURI = @"spotify
 static NSString *const kPremiumSymbol = @"crown";
 static NSString *const kOtherTabSymbol = @"square.grid.2x2";
 
-// Apple symbols' SF Symbol for the tab of Spotify's named `title`; nil with the switch off, and for a tab whose page
-// Spotify's list has not named, which keeps Spotify's own glyph.
+// Keep Spotify's glyph with the switch off or when the tab's page is unknown.
 static NSString *stockSymbol(NSString *title) {
-    if (!SGEnabled(SGRKeyNavbarSymbols) || !title) return nil;
-    NSString *uri = SGRNavbarStockURIs()[title];
+    if (!SGEnabled(SGRKeyNavbarSymbols)) return nil;
+    NSString *uri = SGRNavbarStockPage(title);
     if (!uri) return nil;
     if (SGRNavbarPageSymbols()[uri]) return SGRNavbarPageSymbols()[uri];
     if ([uri hasPrefix:@"spotify:upsell:"] || [uri hasPrefix:@"spotify:premium"]) return kPremiumSymbol;

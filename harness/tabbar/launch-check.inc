@@ -366,10 +366,20 @@ static void runOrganizer(UIWindow *window) {
     }, ^{ checkOrganizer(owner); });
 }
 
+// Unrecognized stock labels need Spotify's live URIs or painted glyphs even with Apple symbols on.
+static NSString *const launchHome = @"Home Feed", *const launchSearch = @"Search Music";
+
+static UIStackView *makeRetryRow(UIViewController *owner, BOOL unlabeled) {
+    UIStackView *row = makeLaunchRow(owner);
+    ((UILabel *)row.arrangedSubviews[0].subviews.lastObject).text = unlabeled ? @"" : launchHome;
+    ((UILabel *)row.arrangedSubviews[1].subviews.lastObject).text = unlabeled ? @"" : launchSearch;
+    return row;
+}
+
 static void checkReentrantLayout(UIStackView *row, UITabBar *bar) {
     UIView *home = row.arrangedSubviews[0], *oldSearch = row.arrangedSubviews[1];
     oldSearch.subviews.firstObject.layer.backgroundColor = UIColor.whiteColor.CGColor;
-    UIView *newSearch = tab(oldSearch.class, @"Search", [UIImageView new], YES);
+    UIView *newSearch = tab(oldSearch.class, launchSearch, [UIImageView new], YES);
     UILabel *homeLabel = (id)home.subviews.lastObject;
     SGHarnessGlyphView *glyph = [[NSClassFromString(@"SPTEncoreIconView") alloc]
                                  initWithIcon:[SGHarnessEncoreIcon outlineNamed:@"home" square:NO]];
@@ -411,7 +421,7 @@ static void checkReplacedBar(UIViewController *owner, UIView *stock, UITabBar *b
     NSTimer *pending = [bar valueForKey:@"glyphTimer"];
     HARNESS_CHECK(pending.valid);
     [stock removeFromSuperview];
-    UIStackView *replacement = makeLaunchRow(owner);
+    UIStackView *replacement = makeRetryRow(owner, NO);
     [replacement.arrangedSubviews.firstObject layoutSubviews];
     HARNESS_CHECK(!pending.valid && ![bar valueForKey:@"glyphTimer"]);
     after(.6, ^{
@@ -428,9 +438,9 @@ static void runLaunch(UIWindow *window) {
     SGSetEnabled(SGRKeyNavbar, YES);
     SGSetEnabled(SGRKeyNavbarSymbols, YES);
     SGSetEnabled(SGRKeyNavbarHideLabels, NO);
-    NSArray *titles = @[@"Home", @"Search", @"Your Library", @"Queue"];
+    NSArray *titles = @[launchHome, launchSearch, @"Your Library", @"Queue"];
     SGRSetNavbarSplit(@[]);
-    SGRSetNavbarLayout(@[@{SGRNavbarID: @"Home"}, @{SGRNavbarID: @"Search"}, @{SGRNavbarID: @"Your Library"},
+    SGRSetNavbarLayout(@[@{SGRNavbarID: launchHome}, @{SGRNavbarID: launchSearch}, @{SGRNavbarID: @"Your Library"},
                          @{SGRNavbarID: @"Create", SGRNavbarHidden: @YES},
                          @{SGRNavbarID: @"queue", SGRNavbarTitle: @"Queue", SGRNavbarURI: @"spotify:queue",
                            SGRNavbarIconSet: SGTabIconSetSymbols, SGRNavbarIcon: @"list.bullet"}]);
@@ -438,17 +448,13 @@ static void runLaunch(UIWindow *window) {
     UIViewController *owner = [UIViewController new];
     window.rootViewController = owner;
     [window makeKeyAndVisible];
-    UIStackView *row = makeLaunchRow(owner);
-    UIView *stock = row.superview;
     NSArray *args = NSProcessInfo.processInfo.arguments;
     BOOL unlabeled = [args containsObject:@"unlabeled"];
-    UIView *search = row.arrangedSubviews[1];
-    if (unlabeled) {
-        SGRSetNavbarStock(@[@"Previous launch"]);
-        ((UILabel *)row.arrangedSubviews[0].subviews.lastObject).text = @"";
-        ((UILabel *)search.subviews.lastObject).text = @"";
-    }
+    UIStackView *row = makeRetryRow(owner, unlabeled);
+    UIView *stock = row.superview;
     UIView *home = row.arrangedSubviews.firstObject;
+    UIView *search = row.arrangedSubviews[1];
+    if (unlabeled) SGRSetNavbarStock(@[@"Previous launch"]);
     SGRComposeTabBar(stock, nil);
     CGFloat initialWidth = row.arrangedSubviews.lastObject.bounds.size.width;
     [home layoutSubviews];
@@ -464,10 +470,10 @@ static void runLaunch(UIWindow *window) {
         UITabBar *preview = systemBarIn(page.tableView.tableHeaderView);
         NSArray *partial = @[@"Your Library", @"Queue", NSNull.null, NSNull.null];
         HARNESS_CHECK(([[bar.items valueForKey:@"title"] isEqual:partial] && [[preview.items valueForKey:@"title"] isEqual:partial]));
-        ((UILabel *)home.subviews.lastObject).text = @"Home";
-        ((UILabel *)search.subviews.lastObject).text = @"Search";
+        ((UILabel *)home.subviews.lastObject).text = launchHome;
+        ((UILabel *)search.subviews.lastObject).text = launchSearch;
         [home layoutSubviews];
-        HARNESS_CHECK(([SGRNavbarStock() isEqualToArray:@[@"Home", @"Search", @"Your Library", @"Create"]]));
+        HARNESS_CHECK(([SGRNavbarStock() isEqualToArray:@[launchHome, launchSearch, @"Your Library", @"Create"]]));
         puts("[harness] PASS both unlabeled stock tabs kept until named");
     }
     NSArray *first = [bar.items valueForKey:@"title"];
@@ -497,7 +503,7 @@ static void runLaunch(UIWindow *window) {
         }
         if ([args containsObject:@"replace-search"]) {
             NSTimer *oldTimer = [bar valueForKey:@"glyphTimer"];
-            UIView *replacement = tab(_TtC23NavigationUI_TabBarImpl21TabBarItemElementView.class, @"Search", [UIImageView new], NO);
+            UIView *replacement = tab(_TtC23NavigationUI_TabBarImpl21TabBarItemElementView.class, launchSearch, [UIImageView new], NO);
             [row.arrangedSubviews[1] removeFromSuperview];
             [row insertArrangedSubview:replacement atIndex:1];
             [replacement layoutSubviews];
@@ -508,7 +514,7 @@ static void runLaunch(UIWindow *window) {
             for (UIView *source in @[home, row.arrangedSubviews[1]]) {
                 source.subviews.firstObject.layer.backgroundColor = UIColor.whiteColor.CGColor;
             }
-        } else SGRSetNavbarStockURIs(@{@"Home": @"spotify:home", @"Search": @"spotify:find", @"Your Library": @"spotify:collection"});
+        } else SGRSetNavbarStockURIs(@{launchHome: @"spotify:home", launchSearch: @"spotify:find", @"Your Library": @"spotify:collection"});
         after(.6, ^{
             HARNESS_CHECK(([launchGlyphs(bar) isEqualToArray:@[@YES, @YES, @YES, @YES]]));
             HARNESS_CHECK(![bar valueForKey:@"glyphTimer"] && [[bar valueForKey:@"glyphRetries"] unsignedIntegerValue] == 0);
