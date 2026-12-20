@@ -41,7 +41,10 @@ static NSArray<NSDictionary *> *tabPresets(void) {
 // (SPTStrings.bundle: NavigationUI_TabBarItemsImpl sNavTitleHome, sNavTitleSearch, sNavTitleCollection and
 // CreateMenu_TabBarItemImpl sNavTitleCreate). A saved tab of Spotify's is named by its label then, which outlives a
 // change of Spotify's language: nothing on the bar is named so any more.
-static NSString *stockTitlePage(NSString *title) {
+NSString *SGRNavbarStockPage(NSString *title) {
+    if (!title) return nil;
+    NSString *page = SGRNavbarStockURIs()[title];
+    if (page) return page;
     static NSDictionary<NSString *, NSString *> *pages;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -109,7 +112,7 @@ static NSString *const kUnknownTabSymbol = @"music.note";
 static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
     UIImage *image = SGRNavbarGlyph(entry, active);
     if (image) return image;
-    NSString *uri = entry[SGRNavbarURI] ?: SGRNavbarStockURIs()[entry[SGRNavbarID]] ?: stockTitlePage(entry[SGRNavbarID]);
+    NSString *uri = entry[SGRNavbarURI] ?: SGRNavbarStockPage(entry[SGRNavbarID]);
     NSString *title = SGRNavbarEntryTitle(entry);
     NSDictionary *match = nil;
     for (NSDictionary *preset in tabPresets()) {

@@ -164,14 +164,43 @@ static void runStockObservation(UIWindow *window) {
 static void checkCustomSearch(UIStackView *row, UITabBar *main, SPNavigationController *nav, BOOL split) {
     UIView *home = row.arrangedSubviews.firstObject;
     NSDictionary *preset = @{@"id":@"preset", @"uri":@"spotify:search", @"title":@"Discover", @"icon":@"magnifyingglass", @"iconSet":@"symbols"};
-    SGRSetNavbarLayout(@[@{@"id":@"Home"}, preset, @{@"id":@"검색하기", @"hidden":@YES}]);
+    UILabel *raw = (UILabel *)row.arrangedSubviews[1].subviews.lastObject;
+    if (!split) {
+        raw.text = @"搜索";
+        SGRSetNavbarStockURIs(@{});
+        SGRSetNavbarLayout(@[@{@"id":@"Home"}, preset, @{@"id":@"搜索", @"title":@"Lookup"}]);
+        SGRSetNavbarSplit(@[@{@"id":@"Create"}]);
+        [home layoutSubviews];
+        SGRSetTabBarMinimized(YES, NO);
+        UITabBar *trail = [main valueForKey:@"partner"];
+        HARNESS_CHECK(!trail.hidden && [trail.items.firstObject.accessibilityLabel isEqual:@"Create"]);
+        SGRSetNavbarSplit(@[]);
+        [home layoutSubviews];
+        HARNESS_CHECK(!trail.hidden && [trail.items.firstObject.accessibilityLabel isEqual:@"Lookup"]);
+        SGRSetNavbarStockURIs(@{@"搜索":@"spotify:collection"});
+        [home layoutSubviews];
+        HARNESS_CHECK([trail.items.firstObject.accessibilityLabel isEqual:@"Discover"]);
+        SGRSetTabBarMinimized(NO, NO);
+    }
+    SGRSetNavbarLayout(@[@{@"id":@"Home"}, preset, @{@"id":raw.text, @"hidden":@YES}]);
     SGRSetNavbarSplit(split ? @[preset] : @[]);
     SGSetEnabled(SGRKeyNavbarKeyboard, YES);
     [home layoutSubviews];
     UITabBar *bar = split ? [main valueForKey:@"partner"] : main;
     NSUInteger index = split ? 0 : 1;
     HARNESS_CHECK(!bar.hidden && [bar.items[index].title isEqual:@"Discover"] && row.arrangedSubviews[1].hidden);
-    selectItem(bar, index);
+    if (!split) {
+        HARNESS_CHECK(((UITabBar *)[main valueForKey:@"partner"]).hidden);
+        SGRSetTabBarMinimized(YES, NO);
+        UITabBar *trail = [main valueForKey:@"partner"];
+        HARNESS_CHECK(!trail.hidden && trail.items.count == 1 && [trail.items.firstObject.accessibilityLabel isEqual:@"Discover"]);
+        selectItem(trail, 0);
+        [home layoutSubviews];
+        HARNESS_CHECK(main.items.count == 1 && [main.items.firstObject.accessibilityLabel isEqual:@"Home"]);
+        HARNESS_CHECK(!main.selectedItem && trail.selectedItem == trail.items.firstObject);
+        SGRSetTabBarMinimized(NO, NO);
+        HARNESS_CHECK(trail.hidden && main.selectedItem == main.items[1]);
+    } else selectItem(bar, index);
     UIViewController *page = nav.topViewController;
     if (split) HARNESS_CHECK(nav.viewControllers.count == 1 && sgHarnessSelections == 0);
     else HARNESS_CHECK([page.title isEqual:@"spotify:search"] && sgHarnessSelections == 1);
