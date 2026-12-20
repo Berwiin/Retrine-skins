@@ -168,6 +168,31 @@ static SGModPage *checkPreview(UIWindow *window) {
     return page;
 }
 
+@interface _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer : UIView @end
+@implementation _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer @end
+
+static void checkLibraryActions(UIView *folder) {
+    for (NSString *action in @[@"AddArtist", @"AddPodcast", @"AddEvent", @"ImportMusic"]) {
+        UIButton *card = [[UIButton alloc] initWithFrame:CGRectMake(0, 0, 108, 148)];
+        card.accessibilityIdentifier = [NSString stringWithFormat:@"Components.UI.%@CardLibrary", action];
+        UIView *tile = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 108, 108)];
+        tile.layer.cornerRadius = [action isEqual:@"AddArtist"] ? 54 : 12;
+        [card addSubview:tile];
+        UIStackView *row = [[UIStackView alloc] initWithFrame:CGRectMake(0, 0, 390, 80)];
+        row.accessibilityIdentifier = [action stringByAppendingString:@".Row.Library"];
+        card.backgroundColor = row.backgroundColor = tile.backgroundColor = UIColor.blackColor;
+        [folder addSubview:card];
+        [folder addSubview:row];
+        HARNESS_CHECK(!card.layer.backgroundColor && !row.layer.backgroundColor && tile.layer.backgroundColor);
+        card.layer.backgroundColor = row.layer.backgroundColor = UIColor.blackColor.CGColor;
+        HARNESS_CHECK(!card.layer.backgroundColor && !row.layer.backgroundColor);
+        [card removeFromSuperview];
+        [row removeFromSuperview];
+        HARNESS_CHECK(CGColorEqualToColor(card.layer.backgroundColor, UIColor.blackColor.CGColor));
+        HARNESS_CHECK(CGColorEqualToColor(row.layer.backgroundColor, UIColor.blackColor.CGColor));
+    }
+}
+
 static void photoTest(UIView *home, SGModPage *page) {
     NSURL *dir = [SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:@"Background"];
     NSURL *file = [dir URLByAppendingPathComponent:@"background.jpg"];
@@ -176,7 +201,41 @@ static void photoTest(UIView *home, SGModPage *page) {
         HarnessWhen(@"saved JPEG", ^BOOL{ return SGBackgroundEffectiveMode() == SGBackgroundPhoto; }, ^{
             HARNESS_CHECK(SGBackgroundPhotoImage().size.width == 80);
             HARNESS_CHECK(page.tableView.tableHeaderView.subviews.firstObject.layer.sublayers.firstObject.contents == (__bridge id)SGBackgroundPhotoImage().CGImage);
+            UIView *folder = [[_TtC22YourLibrary_FolderImpl10FolderView alloc] initWithFrame:home.bounds];
+            UIView *cell = [[_TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer alloc]
+                initWithFrame:CGRectMake(0, 0, 120, 170)];
+            cell.backgroundColor = UIColor.blackColor;
+            UIButton *card = [[UIButton alloc] initWithFrame:cell.bounds];
+            card.accessibilityIdentifier = @"Components.UI.CardLibrary";
+            card.backgroundColor = UIColor.blackColor;
+            [cell addSubview:card];
+            NSArray<UIControl *> *controls = @[[UIButton new], [UIControl new]];
+            for (UIControl *control in controls) {
+                control.frame = CGRectMake(0, 0, 44, 44);
+                control.backgroundColor = UIColor.blackColor;
+                UIView *fill = [[UIView alloc] initWithFrame:control.bounds];
+                fill.backgroundColor = UIColor.blackColor;
+                [control addSubview:fill];
+                [card addSubview:control];
+            }
+            [folder addSubview:cell];
+            [home.window addSubview:folder];
+            checkLibraryActions(folder);
+            SGBackgroundSelect(SGBackgroundSolid);
+            checkLibraryActions(folder);
+            SGBackgroundSelect(SGBackgroundPhoto);
+            HARNESS_CHECK(!cell.layer.backgroundColor && !card.layer.backgroundColor);
+            card.layer.backgroundColor = UIColor.blackColor.CGColor;
+            HARNESS_CHECK(!card.layer.backgroundColor);
+            for (UIControl *control in controls) {
+                UIView *fill = control.subviews.lastObject;
+                HARNESS_CHECK(control.layer.backgroundColor && fill.layer.backgroundColor);
+                fill.layer.backgroundColor = UIColor.blackColor.CGColor;
+                HARNESS_CHECK(fill.layer.backgroundColor);
+            }
             HARNESS_CHECK(SGBackgroundRemovePhoto() && !SGBackgroundPhotoImage());
+            HARNESS_CHECK(CGColorEqualToColor(card.layer.backgroundColor, UIColor.blackColor.CGColor));
+            HARNESS_CHECK(CGColorEqualToColor(cell.layer.backgroundColor, UIColor.blackColor.CGColor));
             HARNESS_CHECK(SGBackgroundEffectiveMode() == SGBackgroundDefault);
             HARNESS_CHECK(![NSFileManager.defaultManager fileExistsAtPath:file.path]);
             puts("background: reopen, remove and fallback passed");

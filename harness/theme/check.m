@@ -1811,10 +1811,65 @@ static NSInteger pagePixel(UIView *page, CGFloat y) {
     return (pixel[0] << 16) | (pixel[1] << 8) | pixel[2];
 }
 
+@interface LibraryItemStack : UIView @end
+@implementation LibraryItemStack @end
+@interface InteractableLayoutBackingButton : UIButton @end
+@implementation InteractableLayoutBackingButton @end
+
+static void checkLibraryItemBackground(UIView *page) {
+    UICollectionViewCell *cell = [[_TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer alloc]
+        initWithFrame:CGRectMake(0, 200, 120, 170)];
+    UIView *art = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 64, 64)];
+    UIView *pin = [[UIView alloc] initWithFrame:CGRectMake(0, 64, 12, 12)];
+    pin.accessibilityIdentifier = @"Components.UI.PinIcon";
+    UILabel *title = [UILabel new];
+    title.accessibilityIdentifier = @"Encore.Label-internal";
+    title.text = @"Library";
+    title.textColor = UIColor.whiteColor;
+    for (NSString *name in @[@"Components.UI.CardLibrary", @"Playlist.Row.Library"]) {
+        BOOL grid = [name isEqual:@"Components.UI.CardLibrary"];
+        cell.frame = grid ? CGRectMake(0, 200, 120, 170) : CGRectMake(0, 200, 390, 80);
+        Class backing = grid ? InteractableLayoutBackingButton.class : LibraryItemStack.class;
+        UIView *item = [[backing alloc] initWithFrame:cell.bounds];
+        UIView *wrapper = [[UIView alloc] initWithFrame:item.bounds];
+        wrapper.backgroundColor = UIColor.blackColor;
+        [item addSubview:wrapper];
+        [item addSubview:art];
+        [item addSubview:pin];
+        [item addSubview:title];
+        [cell.contentView addSubview:item];
+        item.accessibilityIdentifier = name;
+        art.accessibilityIdentifier = grid ? @"Components.UI.CardLibrary.Artwork" : @"Artwork.Row.Library";
+        cell.contentView.backgroundColor = item.backgroundColor = art.backgroundColor = UIColor.blackColor;
+        [page addSubview:cell];
+        for (NSNumber *hidden in @[@NO, @YES]) {
+            pin.hidden = hidden.boolValue;
+            [cell setNeedsLayout];
+            [cell layoutIfNeeded];
+            HARNESS_CHECK(!item.layer.backgroundColor && !cell.contentView.layer.backgroundColor);
+            item.layer.backgroundColor = wrapper.layer.backgroundColor = UIColor.blackColor.CGColor;
+            HARNESS_CHECK(!item.layer.backgroundColor && !wrapper.layer.backgroundColor && art.layer.backgroundColor);
+            HARNESS_CHECK(pagePixel(page, 201) == 0x0E3B43);
+        }
+        HARNESS_CHECK(SGRThemeSelect(@"light"));
+        HARNESS_CHECK(!item.layer.backgroundColor && rgb(title.textColor) == 0x15171A);
+        HARNESS_CHECK(SGRThemeSelect(@"dark"));
+        HARNESS_CHECK(!item.layer.backgroundColor && rgb(title.textColor) == 0xFFFFFF);
+        SGBackgroundSelect(SGBackgroundDefault);
+        HARNESS_CHECK(CGColorEqualToColor(item.layer.backgroundColor, UIColor.blackColor.CGColor));
+        [cell removeFromSuperview];
+        [cell prepareForReuse];
+        [item removeFromSuperview];
+        SGBackgroundSelect(SGBackgroundSolid);
+    }
+    puts("background: Library grid/list, pin changes, repaint, theme and Original restoration passed");
+}
+
 static void checkLibraryBackground(UIWindow *window) {
     SGSetInt(SGKeyAppBackgroundRGB, 0x0E3B43);
     SGBackgroundReload();
     UIView *page = [_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView new];
+    page.traitOverrides.displayScale = 1;
     UIView *content = [_TtC21YourLibrary_CommonKit22YourLibraryContentView new];
     UICollectionView *list = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:[UICollectionViewFlowLayout new]];
     list.backgroundView = [UIView new];
@@ -1827,6 +1882,7 @@ static void checkLibraryBackground(UIWindow *window) {
     list.frame = content.bounds;
     [page layoutIfNeeded];
     HARNESS_CHECK(pagePixel(page, 300) == 0x0E3B43);
+    checkLibraryItemBackground(page);
 
     UIView *underlap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 180)];
     underlap.backgroundColor = UIColor.redColor;
