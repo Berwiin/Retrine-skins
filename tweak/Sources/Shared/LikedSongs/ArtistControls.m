@@ -28,6 +28,7 @@
     __weak UITableView *_table;
     __weak SGArtistHeaderSlot *_wrapper;
     __weak UIView *_overlay;
+    __weak NSLayoutConstraint *_emptyTop;
     BOOL _pinned;
     BOOL _dismissOnDrag;
 }
@@ -155,12 +156,22 @@
 }
 
 - (void)position {
-    if (!_pinned) return;
     UITableView *table = _table;
-    UIView *page = self.superview, *header = _overlay;
     SGArtistHeaderSlot *slot = _wrapper;
-    self.hidden = !slot || table.tableHeaderView != slot;
-    if (self.hidden) return;
+    BOOL installed = table.tableHeaderView == (slot ?: self);
+    if (_pinned) self.hidden = !installed;
+    UIView *footer = table.tableFooterView;
+    if (!installed || _emptyTop.firstItem != footer) _emptyTop.active = NO;
+    if (!installed) return;
+    // Spotify constrains the empty footer horizontally and sizes it from its child, but leaves y free.
+    if (footer && footer.superview == table && !_emptyTop.active && [_wrapper ?: self isDescendantOfView:table] &&
+        [footer.subviews.firstObject.accessibilityIdentifier isEqualToString:@"EmptyState.CollectionArtist"]) {
+        NSLayoutConstraint *top = [footer.topAnchor constraintEqualToAnchor:self.bottomAnchor];
+        _emptyTop = top;
+        top.active = YES;
+    }
+    if (!_pinned) return;
+    UIView *page = self.superview, *header = _overlay;
     CGRect viewport = [table convertRect:table.bounds toView:page];
     CGRect spacer = [table convertRect:slot.frame toView:page];
     CGFloat nativeHeight = slot.nativeHeader.bounds.size.height;
@@ -176,6 +187,7 @@
 - (void)detach {
     [NSNotificationCenter.defaultCenter removeObserver:self name:UIContentSizeCategoryDidChangeNotification object:nil];
     [_field resignFirstResponder];
+    _emptyTop.active = NO;
     UITableView *table = _table;
     if (_dismissOnDrag && table.keyboardDismissMode == UIScrollViewKeyboardDismissModeOnDrag)
         table.keyboardDismissMode = UIScrollViewKeyboardDismissModeNone;
