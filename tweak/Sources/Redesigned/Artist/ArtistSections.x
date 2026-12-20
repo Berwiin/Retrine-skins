@@ -19,7 +19,7 @@
 // A dropped cell is 0 tall but what it holds keeps the height it measured at, hidden and cut off by the
 // cell: content squeezed to 0 breaks Spotify's required constraints on every pass (Album/AlbumSections.x).
 //
-// A release the user hid from an artist (ArtistHiddenReleases.h) is dropped the same way, alone, from that artist's
+// A release the user hid from an artist (ArtistHiddenReleases.h) drops with its section if it's the last one in the
 // Music list and from the Show all page opened from it. Which release a cell is comes from the model it renders
 // (ArtistReleaseRow.swift), read again on every pass, so a reused or reloaded cell answers for what it shows now.
 // Holding a release row offers to hide it (SGRArtistAddReleaseHold).
@@ -234,6 +234,7 @@ static void updateSuppression(UICollectionView *list, NSIndexPath *path) {
 @property (nonatomic, copy) NSString *hostAlbum, *scan;
 @property (nonatomic, strong) NSDictionary<NSIndexPath *, NSString *> *slots;
 @property (nonatomic, strong) NSMutableDictionary<NSIndexPath *, NSNumber *> *natural;
+@property (nonatomic, strong) NSMutableSet<NSIndexPath *> *emptySectionItems;
 @property (nonatomic, strong) NSMutableSet<NSArray *> *failures;
 @property (nonatomic) BOOL loggedMount;
 @property (nonatomic, strong) NSMutableSet<NSIndexPath *> *cards;
@@ -251,10 +252,12 @@ static void recordKind(UICollectionView *list, NSIndexPath *path, SGRArtistCell 
     if (kinds[path] && previous == kind) return;
     kinds[path] = @(kind);
     updateSuppression(list, path);
-    if (kind == SGRArtistCellHeading || previous == SGRArtistCellHeading ||
+    SGRReleaseSizes *sizes = objc_getAssociatedObject(list, &kReleaseSizesKey);
+    if (!sizes.rows || kind == SGRArtistCellHeading || previous == SGRArtistCellHeading ||
         kind == SGRArtistCellLatest || previous == SGRArtistCellLatest ||
-        kind == SGRArtistCellNavigation || previous == SGRArtistCellNavigation)
-        scheduleReleaseFit(list, objc_getAssociatedObject(list, &kReleaseSizesKey));
+        kind == SGRArtistCellNavigation || previous == SGRArtistCellNavigation ||
+        kind == SGRArtistCellSpacer || previous == SGRArtistCellSpacer)
+        scheduleReleaseFit(list, sizes);
 }
 
 static void forgetKinds(UICollectionView *list, NSIndexPath *first) {
@@ -265,6 +268,7 @@ static void forgetKinds(UICollectionView *list, NSIndexPath *first) {
         objc_setAssociatedObject(list, &kReleaseSizesKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     else if (sizes) {
         sizes.rows = nil;
+        [sizes.emptySectionItems removeAllObjects];
         for (NSIndexPath *path in sizes.measured.allKeys) {
             if ([path compare:first] == NSOrderedAscending) continue;
             [sizes.measured removeObjectForKey:path];
@@ -273,7 +277,7 @@ static void forgetKinds(UICollectionView *list, NSIndexPath *first) {
         for (NSIndexPath *path in sizes.natural.allKeys)
             if ([path compare:first] != NSOrderedAscending) [sizes.natural removeObjectForKey:path];
         // An offscreen Show all update may not fit another cell to trigger a new snapshot.
-        if (sizes.shelves || showAllController(list)) scheduleReleaseFit(list, sizes);
+        scheduleReleaseFit(list, sizes);
     }
     if (!objc_getAssociatedObject(list, &kKindsKey)) return;
     if (first) {
@@ -491,6 +495,24 @@ static BOOL activateDiscography(UICollectionView *list, SGRReleaseSizes *sizes) 
     return NO;
 }
 
+// Snapshot gaps are non-release items. Without a snapshot a gap could still be a visible album.
+static BOOL hiddenRun(UICollectionView *list, SGRReleaseSizes *sizes, NSIndexPath *heading,
+                      NSDictionary *rows, NSDictionary *hiddenAlbums, NSDictionary *kinds) {
+    BOOL found = NO;
+    for (NSIndexPath *p = neighbor(list, heading, 1); p; p = neighbor(list, p, 1)) {
+        id row = rows[p];
+        if (row == NSNull.null) break;
+        if (kinds && !row) {
+            NSInteger kind = [kinds[p] integerValue];
+            return found && (kind == SGRArtistCellNavigation || kind == SGRArtistCellSpacer || kind == SGRArtistCellHeading);
+        }
+        if (!row && sizes.rows) continue;
+        if (!row || !hiddenAlbums[row]) return NO;
+        found = YES;
+    }
+    return found;
+}
+
 static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDictionary *rows, NSString *artist, NSDictionary *hiddenAlbums) {
     NSDictionary *kinds = kindsOf(list);
     NSIndexPath *heading = nil, *latest = nil, *host = nil, *footer = nil;
@@ -563,6 +585,22 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
         if (footer) [owned addObject:footer];
         [sizes.shelves filterHidden:hiddenAlbums ?: @{}];
     }
+    for (NSIndexPath *title in kinds) {
+        if ([kinds[title] integerValue] != SGRArtistCellHeading) continue;
+        BOOL replaced = ready && [title isEqual:heading];
+        if (replaced && sizes.shelves.height > 0) continue;
+        if (!hiddenRun(list, sizes, title, rows, hiddenAlbums, kinds)) continue;
+        if (!replaced) {
+            [sizes.emptySectionItems addObject:title];
+            if ([title isEqual:heading] && footer) [sizes.emptySectionItems addObject:footer];
+        }
+        NSIndexPath *spacer = neighbor(list, title, -1);
+        if (spacer && [kinds[spacer] integerValue] == SGRArtistCellSpacer)
+            [sizes.emptySectionItems addObject:spacer];
+    }
+    [owned unionSet:sizes.emptySectionItems];
+    for (NSIndexPath *card in sizes.cards)
+        if (rows[card] && hiddenAlbums[rows[card]]) [owned addObject:card];
     UICollectionViewLayout *layout = list.collectionViewLayout;
     BOOL compositional = [layout isKindOfClass:UICollectionViewCompositionalLayout.class];
     for (NSIndexPath *path in sizes.natural.allKeys) {
@@ -577,13 +615,13 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
     }
     for (NSIndexPath *path in owned) {
         if (!sizes.natural[path]) {
-            CGFloat natural = rows[path] ? sizes.height : [layout layoutAttributesForItemAtIndexPath:path].size.height;
+            CGFloat natural = ordinarySlot(rows, kinds, sizes, path) ? sizes.height : [layout layoutAttributesForItemAtIndexPath:path].size.height;
             sizes.natural[path] = @(natural);
         }
-        if ([path isEqual:host]) {
+        if ([path isEqual:sizes.host]) {
             if (cell) applyHost(cell, list, sizes, path);
             if (compositional) SGRFitHeight(layout, path, sizes.shelves.height);
-        } else if (!slots[path]) {
+        } else if (!sizes.slots[path]) {
             UICollectionViewCell *native = [list cellForItemAtIndexPath:path];
             if (native) SGRCollapseCell(native, [sizes.natural[path] doubleValue], &kSettledKey);
             if (compositional) SGRFitHeight(layout, path, 0);
@@ -617,7 +655,13 @@ static void scheduleReleaseFit(UICollectionView *list, SGRReleaseSizes *sizes) {
             sizes.rows = rows;
         }
         NSDictionary *rows = sizes.rows ?: sizes.measured;
+        [sizes.emptySectionItems removeAllObjects];
         if (SGRArtistPageOf(current)) fitDiscography(current, sizes, rows, artist, hiddenAlbums);
+        else if (hiddenAlbums.count) {
+            for (NSIndexPath *path in rows)
+                if (rows[path] == NSNull.null && hiddenRun(current, sizes, path, rows, hiddenAlbums, nil))
+                    [sizes.emptySectionItems addObject:path];
+        }
         if (![layout isKindOfClass:UICollectionViewCompositionalLayout.class]) {
             SGRRefitItems(current, sizes.measured.allKeys);
             return;
@@ -625,17 +669,17 @@ static void scheduleReleaseFit(UICollectionView *list, SGRReleaseSizes *sizes) {
         for (NSIndexPath *path in rows) {
             if ([sizes.host isEqual:path] || [kindsOf(current)[path] integerValue] == SGRArtistCellLatest) continue;
             id album = rows[path];
-            if (album == NSNull.null) {
-                if (sizes.headingHeight) SGRFitHeight(layout, path, sizes.headingHeight);
-            } else if (sizes.height && SGSpotifyValidURI(album, @"album") && ![sizes.cards containsObject:path]) {
-                BOOL collapse = hiddenAlbums[album] || [sizes.slots[path] isEqual:album];
-                UICollectionViewCell *cell = [current cellForItemAtIndexPath:path];
-                if (cell && [album isEqual:releaseRow(cell)]) {
-                    if (collapse) SGRCollapseCell(cell, sizes.height, &kSettledKey);
-                    else if (objc_getAssociatedObject(cell, &kSettledKey)) SGRRestoreCell(cell, &kSettledKey);
-                }
-                SGRFitHeight(layout, path, collapse ? 0 : sizes.height);
+            BOOL title = album == NSNull.null;
+            CGFloat height = title ? sizes.headingHeight : sizes.height;
+            if (!height || (!title && !ordinarySlot(rows, kindsOf(current), sizes, path))) continue;
+            BOOL collapse = title ? [sizes.emptySectionItems containsObject:path] :
+                hiddenAlbums[album] || [sizes.slots[path] isEqual:album];
+            UICollectionViewCell *cell = [current cellForItemAtIndexPath:path];
+            if (cell && [album isEqual:releaseRow(cell)]) {
+                if (collapse) SGRCollapseCell(cell, height, &kSettledKey);
+                else if (objc_getAssociatedObject(cell, &kSettledKey)) SGRRestoreCell(cell, &kSettledKey);
             }
+            SGRFitHeight(layout, path, collapse ? 0 : height);
         }
     });
 }
@@ -658,6 +702,7 @@ static void measureRelease(UICollectionView *list, UICollectionViewCell *cell, i
         sizes.measured = [NSMutableDictionary dictionary];
         sizes.cards = [NSMutableSet set];
         sizes.natural = [NSMutableDictionary dictionary];
+        sizes.emptySectionItems = [NSMutableSet set];
         sizes.failures = [NSMutableSet set];
         objc_setAssociatedObject(list, &kReleaseSizesKey, sizes, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [releaseLists addObject:list];
@@ -672,10 +717,10 @@ static void measureRelease(UICollectionView *list, UICollectionViewCell *cell, i
     BOOL changed = sizes.rows && ![sizes.rows[path] isEqual:row];
     if (changed) sizes.rows = nil;
     sizes.measured[path] = row;
+    if (changed || (newRow && !sizes.rows)) scheduleReleaseFit(list, sizes);
     if (onPageList(cell)) {
         BOOL card = sectionCard(cell) != nil;
-        if (recordCard(sizes, path, card)) changed = YES;
-        if (newRow || changed) scheduleReleaseFit(list, sizes);
+        if (recordCard(sizes, path, card) || newRow) scheduleReleaseFit(list, sizes);
         if (card) return;
     }
     if (![list.collectionViewLayout isKindOfClass:UICollectionViewCompositionalLayout.class]) return;
@@ -759,11 +804,21 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     UICollectionView *list = listOf(cell);
     UIView *owner = !attributes.indexPath ? nil : page ? SGRArtistPageOf(cell) : showAllOrigin(list);
     id row = owner ? releaseRow(cell) : nil;
+    NSIndexPath *path = attributes.indexPath;
+    SGRReleaseSizes *sizes = owner ? objc_getAssociatedObject(list, &kReleaseSizesKey) : nil;
+    if (!row && sizes.measured[path]) {
+        [sizes.measured removeObjectForKey:path];
+        [sizes.cards removeObject:path];
+        sizes.rows = nil;
+        scheduleReleaseFit(list, sizes);
+    }
     BOOL release = row && row != NSNull.null && SGRArtistReleaseHidden(SGRArtistPageArtist(owner, NULL), row);
     if (!page) {
-        if (!release && objc_getAssociatedObject(cell, &kSettledKey)) SGRRestoreCell(cell, &kSettledKey);
+        BOOL empty = row == NSNull.null && [sizes.emptySectionItems containsObject:path];
+        if (!release && !empty && objc_getAssociatedObject(cell, &kSettledKey)) SGRRestoreCell(cell, &kSettledKey);
         UICollectionViewLayoutAttributes *result = %orig;
         if (row) measureRelease(list, cell, row, result);
+        if (empty) return dropCell(cell, result);
         if (release) {
             SGLogOnce(&sg_loggedMessages, @"a hidden release dropped from Show all", kLogFormat);
             return dropCell(cell, result);
@@ -771,7 +826,6 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         return result;
     }
     UICollectionViewLayoutAttributes *result = %orig;
-    NSIndexPath *path = attributes.indexPath;
     static BOOL recognized;
     static NSMutableSet<NSString *> *shapes;
     if (!recognized) {
@@ -786,14 +840,9 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     if (kind >= SGRArtistCellVideos && !hide) kind = SGRArtistCellOther;
     recordKind(list, path, kind);
 
-    SGRReleaseSizes *sizes = objc_getAssociatedObject(list, &kReleaseSizesKey);
-    if (!row && sizes.measured[path]) {
-        [sizes.measured removeObjectForKey:path];
-        [sizes.cards removeObject:path];
-        sizes.rows = nil;
-        scheduleReleaseFit(list, sizes);
-    }
-    if (sizes.natural[path] && result.size.height > 0) sizes.natural[path] = @(result.size.height);
+    if (!sizes) sizes = objc_getAssociatedObject(list, &kReleaseSizesKey);
+    if ((sizes.natural[path] || (release && [sizes.cards containsObject:path])) && result.size.height > 0)
+        sizes.natural[path] = @(result.size.height);
     if (applyHost(cell, list, sizes, path)) {
         result.size = CGSizeMake(result.size.width, sizes.shelves.height);
         return result;
@@ -808,7 +857,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         SGLogOnce(&sg_loggedMessages, [dropped[kind] stringByAppendingString:@" dropped from the Music list"], kLogFormat);
     }
     if (release) SGLogOnce(&sg_loggedMessages, @"a hidden release dropped from the Music list", kLogFormat);
-    if (!hide && !release && ![droppedOf(list) containsObject:path]) {
+    if (!hide && !release && ![droppedOf(list) containsObject:path] && ![sizes.emptySectionItems containsObject:path]) {
         if (objc_getAssociatedObject(cell, &kSettledKey)) SGRRestoreCell(cell, &kSettledKey);
         return result;
     }
