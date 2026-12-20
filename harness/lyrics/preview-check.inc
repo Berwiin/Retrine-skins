@@ -83,10 +83,14 @@ static void vocalChecks(UIWindow *window) {
     other.align = SGKaraokeAlignTrailing;
     NSArray *lines = @[lead, sungLine(1000, @"I look away"), other, sungLine(3000, @"나의 chain"),
                        sungLine(4000, @"I hear you"), sungLine(5000, @"We hear you"), sungLine(6000, @"the rain")];
-    SGRKaraokeStyle *style = [[SGRKaraokeStyle alloc] initWithSize:30 order:@[@(SGRLyricsTextLyrics)] pronunciation:NO translation:NO romanised:NO];
-    style.highlightRhymes = YES;
-    NSArray *rooms;
-    SGRKaraokeLineTops(lines, 360, style, 16, NO, &rooms);
+    SGRKaraokeStyle *(^measure)(NSArray *) = ^SGRKaraokeStyle *(NSArray *song) {
+        SGRKaraokeStyle *style = [[SGRKaraokeStyle alloc] initWithSize:30 order:@[@(SGRLyricsTextLyrics)] pronunciation:NO translation:NO romanised:NO];
+        style.highlightRhymes = YES;
+        NSArray *rooms;
+        SGRKaraokeLineTops(song, 360, style, 16, NO, &rooms);
+        return style;
+    };
+    SGRKaraokeStyle *style = measure(lines);
     SGRKaraokeLineView *(^render)(SGKaraokeLine *) = ^SGRKaraokeLineView *(SGKaraokeLine *line) {
         SGRKaraokeLineView *row = [[SGRKaraokeLineView alloc] initWithLine:line width:360 style:style under:nil blurred:NO sweepsEstimates:YES];
         row.traitOverrides.displayScale = 2;
@@ -128,16 +132,20 @@ static void vocalChecks(UIWindow *window) {
         }
     }
     SGHarnessContrast = SGHarnessTransparency = nil;
+    SGRKaraokeStyle *soloStyle = measure(@[lead, lines[1]]);
+    check(!soloStyle.duet, @"backing vocals alone do not make a duet");
     void (^checkPalette)(NSInteger, NSInteger, NSInteger, NSInteger) =
         ^(NSInteger solo, NSInteger main, NSInteger reply, NSInteger backing) {
-            style.duet = NO;
-            SGRKaraokeLineView *single = render(lines[1]);
-            style.duet = YES;
-            SGRKaraokeLineView *a = render(lead), *b = render(other), *echo = [a valueForKey:@"backing"];
+            SGRKaraokeLineView *single = [[SGRKaraokeLineView alloc] initWithLine:lead width:360 style:soloStyle under:nil blurred:NO sweepsEstimates:YES];
+            single.traitOverrides.displayScale = 2;
+            SGRKaraokeLineView *soloEcho = [single valueForKey:@"backing"];
             check(lyricInk(ink(single, @"lit"), solo, 1) && lyricInk(ink(single, @"dim"), solo, 0.3) &&
-                  lyricInk(ink(a, @"lit"), main, 1) && lyricInk(ink(b, @"lit"), reply, 1) &&
+                  lyricInk(ink(soloEcho, @"lit"), backing, 1) && lyricInk(ink(soloEcho, @"dim"), backing, 0.49),
+                  [NSString stringWithFormat:@"solo and backing ink in mode %ld", (long)SGRLyricsColorModeNow()]);
+            SGRKaraokeLineView *a = render(lead), *b = render(other), *echo = [a valueForKey:@"backing"];
+            check(lyricInk(ink(a, @"lit"), main, 1) && lyricInk(ink(b, @"lit"), reply, 1) &&
                   lyricInk(ink(echo, @"lit"), backing, 1) && lyricInk(ink(echo, @"dim"), backing, 0.49),
-                  [NSString stringWithFormat:@"solo, duet and backing ink in mode %ld", (long)SGRLyricsColorModeNow()]);
+                  [NSString stringWithFormat:@"duet and backing ink in mode %ld", (long)SGRLyricsColorModeNow()]);
         };
     checkPalette(0xFFFFFF, 0xFFE0B8, 0x7DF5FF, 0xE8C2FF);
     SGRSetLyricsColorMode(SGRLyricsColorWhite);
