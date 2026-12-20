@@ -59,6 +59,18 @@ static BOOL excluded(UIView *view) {
     return [(UIViewController *)owner presentingViewController] != nil;
 }
 
+static BOOL searchSwitcher(UIView *view) {
+    return [view.accessibilityIdentifier isEqual:@"SearchViewSwitcherViewController"];
+}
+
+static BOOL searchContent(UIView *view) {
+    for (UIView *v = view; v; v = v.superview) {
+        if ([v isKindOfClass:UICollectionReusableView.class] || [v isKindOfClass:UITableViewCell.class]) return NO;
+        if (searchSwitcher(v)) return YES;
+    }
+    return NO;
+}
+
 static BOOL candidate(UIView *view, CGColorRef color) {
     if (!color || view.layer.cornerRadius > 0) return NO;
     if (objc_getAssociatedObject((__bridge id)color, SGBackgroundCanvasKey())) return YES;
@@ -69,7 +81,7 @@ static BOOL candidate(UIView *view, CGColorRef color) {
         [view isKindOfClass:objc_lookUpClass("_TtC21YourLibrary_CommonKit22YourLibraryContentView")] ||
         SGClassNamed(view.class, @"ListRow") || SGClassNamed(view.class, @"Shelf") ||
         [view.accessibilityIdentifier hasPrefix:@"Components.UI.RetrievalRowElementUI"] ||
-        [view.accessibilityIdentifier isEqual:@"Encore.ListRow"];
+        [view.accessibilityIdentifier isEqual:@"Encore.ListRow"] || searchContent(view);
 }
 
 static BOOL participating(UIView *view) {
@@ -180,13 +192,16 @@ static void moved(UIView *view) {
     updating = YES;
     restore(view);
     if (view.window && !excluded(view)) {
-        if (SGBrowsingPage(view) && ![view isKindOfClass:UIScrollView.class]) {
+        // A switcher child arrives with its list already painted, without a fresh UIView callback for every descendant.
+        if (searchSwitcher(view.superview) && participating(view.superview)) {
+            scan(view, YES);
+        } else if (SGBrowsingPage(view) && ![view isKindOfClass:UIScrollView.class]) {
             BOOL allowed = YES;
             for (UIView *v = view.superview; v; v = v.superview) {
                 if (excluded(v) || SGBrowsingPage(v)) { allowed = NO; break; }
             }
             if (allowed) scan(view, NO);
-            else if (participating(view.superview)) bind(view);
+            else if (participating(view.superview)) scan(view, YES);
         } else if ((decoration(view) || candidate(view, view.layer.backgroundColor)) && participating(view.superview)) bind(view);
     }
     updating = NO;
