@@ -740,7 +740,7 @@ static void markIfWatched(UIControl *control) {
         return;
     }
     if (SGRAlbumUsesSpotifyCounts()) {
-        SGRAlbumPlaysMarkSpotifyMenu(SGRAlbumTrackURIFromMenuIdentifier(control.accessibilityIdentifier), spotifyCountsForPage(page));
+        SGRAlbumPlaysMarkSpotifyMenu(SGSpotifyTrackFromMenu(control.accessibilityIdentifier), spotifyCountsForPage(page));
     } else SGRAlbumPlaysMarkMenu(album, title.text);
 }
 
@@ -825,7 +825,7 @@ static void applyCount(UIView *cell, UIView *row, UIView *page, UIView *containe
     NSString *text;
     if (spotify) {
         SGRAlbumCountPage *state = spotifyCountsForPage(page);
-        NSString *uri = SGRAlbumTrackURIFromMenuIdentifier(menu.accessibilityIdentifier);
+        NSString *uri = SGSpotifyTrackFromMenu(menu.accessibilityIdentifier);
         text = SGRAlbumSpotifyPlaysText(uri ? state.counts[uri] : nil);
     } else text = SGRAlbumPlaysText(SGRAlbumPlayCount(album, title.text));
     if (!text) return;
@@ -1255,7 +1255,7 @@ static SGROrdinal *applyOrdinal(UIView *cell, UIView *row, UIView *page, BOOL ba
     UILabel *title = titleOf(row);
     if (!title.text.length || !CGAffineTransformIsIdentity(title.transform)) return nil;
     UIView *menu = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", &kMenuKey);
-    NSString *uri = SGRAlbumTrackURIFromMenuIdentifier(menu.accessibilityIdentifier);
+    NSString *uri = SGSpotifyTrackFromMenu(menu.accessibilityIdentifier);
     NSNumber *position = sg_trackNumbers ? [index numberForURI:uri title:title.text] : nil;
     bars = bars && [uri isEqual:SGURIString(SGPlayerState().track.URI)] &&
         (indicator || ([objc_getAssociatedObject(page, &kIndexAlbum) isEqual:pageAlbumURI(page)] &&
