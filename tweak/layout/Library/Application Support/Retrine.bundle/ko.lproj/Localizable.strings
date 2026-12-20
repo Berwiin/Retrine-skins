@@ -550,6 +550,8 @@
 "settings.album.queue.songs_format" = "노래 %lu곡";
 "settings.album.title" = "앨범";
 "album.search" = "곡 제목 또는 아티스트";
+"album.search.like" = "좋아요한 곡에 추가";
+"album.search.menu_failed" = "곡 옵션을 열 수 없어요. 앨범에서 곡 옆의 ⋯을 눌러 보세요.";
 "settings.album.search" = "아래로 당겨 곡 검색";
 "settings.album.search_hint" = "앨범이나 EP 맨 위에서 아래로 당기면 곡 제목이나 피처링을 포함한 참여 아티스트 이름으로 검색할 수 있어요.";
 "settings.album.tracks.header" = "트랙";
@@ -1525,7 +1527,7 @@
 "settings.library.playing_color.title" = "재생 중인 곡의 색상";
 "settings.library.liked.title" = "좋아요 표시한 곡 커버";
 "settings.library.liked.pin" = "검색·정렬 바 고정";
-"settings.library.liked.pin_hint" = "아티스트별 좋아요한 곡 목록을 스크롤해도 검색창과 정렬 버튼이 상단에 고정돼요.";
+"settings.library.liked.pin_hint" = "앨범, EP, 아티스트별 좋아요한 곡 목록을 스크롤해도 검색창이 상단에 고정돼요.";
 "settings.library.liked.pull" = "플레이리스트와 좋아요한 곡에서 당겨서 검색";
 "settings.library.liked.pull_hint" = "목록 맨 위에서 아래로 당기면 제목, 아티스트 또는 앨범으로 검색할 수 있어요.";
 "settings.library.liked.default" = "기본";

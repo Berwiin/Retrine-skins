@@ -512,6 +512,8 @@
 "settings.album.title" = "专辑";
 "settings.album.track_numbers" = "曲目编号";
 "album.search" = "歌曲名或艺人";
+"album.search.like" = "添加到已点赞的歌曲";
+"album.search.menu_failed" = "无法打开歌曲选项。请在专辑中轻点歌曲旁的 ⋯。";
 "settings.album.search" = "下拉搜索歌曲";
 "settings.album.search_hint" = "在专辑或 EP 顶部下拉，即可按歌曲名或艺人名搜索，也能搜到合作艺人。";
 "settings.album.tracks.header" = "曲目";
@@ -1517,7 +1519,7 @@
 "settings.library.playing_color.title" = "正在播放歌曲的颜色";
 "settings.library.liked.title" = "“已点赞的歌曲”封面";
 "settings.library.liked.pin" = "固定搜索和排序栏";
-"settings.library.liked.pin_hint" = "滚动浏览某位艺人的已点赞歌曲时，搜索和排序栏会固定在顶部。";
+"settings.library.liked.pin_hint" = "滚动浏览专辑、EP 或某位艺人的已点赞歌曲时，搜索栏会固定在顶部。";
 "settings.library.liked.pull" = "下拉搜索歌单和已点赞的歌曲";
 "settings.library.liked.pull_hint" = "在列表顶部下拉，即可按歌曲名、艺人或专辑搜索。";
 "settings.library.liked.default" = "默认";

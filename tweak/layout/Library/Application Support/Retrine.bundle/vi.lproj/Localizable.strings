@@ -434,6 +434,8 @@
 "settings.album.title" = "Album";
 "settings.album.track_numbers" = "Số thứ tự bài hát";
 "album.search" = "Tên bài hát hoặc nghệ sĩ";
+"album.search.like" = "Thêm vào Bài hát đã thích";
+"album.search.menu_failed" = "Không thể mở tùy chọn bài hát. Hãy nhấn ⋯ bên cạnh bài hát trong album.";
 "settings.album.search" = "Kéo xuống để tìm bài hát";
 "settings.album.search_hint" = "Kéo xuống ở đầu album hoặc EP để tìm theo tên bài hát hoặc tên nghệ sĩ, kể cả nghệ sĩ góp giọng.";
 "settings.album.tracks.header" = "Bài hát";
@@ -1439,7 +1441,7 @@
 "settings.library.playing_color.title" = "Màu của bài đang phát";
 "settings.library.liked.title" = "Ảnh bìa Bài hát đã thích";
 "settings.library.liked.pin" = "Ghim thanh tìm kiếm và sắp xếp";
-"settings.library.liked.pin_hint" = "Giữ thanh này ở trên cùng khi cuộn qua danh sách bài hát đã thích của một nghệ sĩ.";
+"settings.library.liked.pin_hint" = "Giữ thanh tìm kiếm ở trên cùng khi cuộn qua album, EP hoặc các bài hát đã thích của một nghệ sĩ.";
 "settings.library.liked.pull" = "Kéo xuống để tìm trong danh sách phát và Bài hát đã thích";
 "settings.library.liked.pull_hint" = "Kéo xuống ở đầu danh sách để tìm theo tên bài hát, nghệ sĩ hoặc album.";
 "settings.library.liked.default" = "Mặc định";

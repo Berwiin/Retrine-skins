@@ -23,6 +23,8 @@
 
 "album.queue.unconfirmed" = "Spotify did not confirm the album was queued. Check the queue before trying again.";
 "album.search" = "Track title or artist";
+"album.search.like" = "Add to Liked Songs";
+"album.search.menu_failed" = "Can’t open track options. Try ⋯ next to the track on the album.";
 
 "bulk.all_saved" = "All songs already have a saved translation in this language.";
 
@@ -1529,7 +1531,7 @@
 "settings.library.liked.light" = "Light Blue";
 "settings.library.liked.navy" = "Navy";
 "settings.library.liked.pin" = "Pin search and sort";
-"settings.library.liked.pin_hint" = "Keep the bar at the top while scrolling through an artist’s Liked Songs.";
+"settings.library.liked.pin_hint" = "Keep the search bar at the top when scrolling through albums, EPs or an artist’s Liked Songs.";
 "settings.library.liked.pull" = "Pull down to search playlists and Liked Songs";
 "settings.library.liked.pull_hint" = "Pull down at the top of the list to search by title, artist or album.";
 "settings.library.liked.title" = "Liked Songs artwork";

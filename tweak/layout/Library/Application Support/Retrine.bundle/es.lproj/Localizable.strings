@@ -512,6 +512,8 @@
 "settings.album.title" = "Álbumes";
 "settings.album.track_numbers" = "Números de pista";
 "album.search" = "Título de la canción o artista";
+"album.search.like" = "Añadir a Canciones que te gustan";
+"album.search.menu_failed" = "No se pueden abrir las opciones. Pulsa ⋯ junto a la canción en el álbum.";
 "settings.album.search" = "Desliza hacia abajo para buscar canciones";
 "settings.album.search_hint" = "Desliza hacia abajo al inicio de un álbum o EP para buscar por título o artista, incluidos los artistas invitados.";
 "settings.album.tracks.header" = "Pistas";
@@ -1517,7 +1519,7 @@
 "settings.library.playing_color.title" = "Color de la canción en reproducción";
 "settings.library.liked.title" = "Portada de Canciones que te gustan";
 "settings.library.liked.pin" = "Fijar la barra de búsqueda y ordenación";
-"settings.library.liked.pin_hint" = "La barra se mantiene arriba al desplazarte por las canciones de un artista que te gustan.";
+"settings.library.liked.pin_hint" = "Mantén la barra de búsqueda arriba al desplazarte por álbumes, EP o las canciones de un artista que te gustan.";
 "settings.library.liked.pull" = "Desliza hacia abajo para buscar en playlists y Canciones que te gustan";
 "settings.library.liked.pull_hint" = "Desliza hacia abajo al inicio de la lista para buscar por título, artista o álbum.";
 "settings.library.liked.default" = "Predeterminada";
