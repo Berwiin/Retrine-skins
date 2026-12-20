@@ -608,6 +608,7 @@
 "settings.artist.artist_facts.title" = "艺人信息";
 "settings.artist.cut_out_play.footer" = "按钮中的三角形被镂空。";
 "settings.artist.cut_out_play.title" = "镂空播放";
+"settings.artist.follow_heart.title" = "将关注按钮显示为爱心";
 "settings.artist.header.header" = "页头";
 "settings.artist.hidden_releases.empty" = "没有隐藏的发行作品";
 "settings.artist.hidden_releases.footer" = "在艺人页面或其“显示全部”列表里长按一项发行作品即可隐藏。在这里滑动即可恢复显示。";
@@ -673,7 +674,6 @@
 "settings.artist.motion.title" = "动态艺人图片";
 "settings.artist.native.hide.music_videos.title" = "音乐视频";
 "settings.artist.native.hide_on_page.header" = "在页面上隐藏";
-"settings.artist.photo.header" = "照片";
 "settings.artist.photo_fade.title" = "渐隐为模糊效果";
 "settings.artist.play.header" = "播放";
 "settings.artist.preview.a11y" = "艺人预览";

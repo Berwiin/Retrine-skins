@@ -608,6 +608,7 @@
 "settings.artist.artist_facts.title" = "Факты об исполнителе";
 "settings.artist.cut_out_play.footer" = "Треугольник вырезан внутри кнопки.";
 "settings.artist.cut_out_play.title" = "Вырезанная кнопка Play";
+"settings.artist.follow_heart.title" = "Сердце вместо кнопки «Подписаться»";
 "settings.artist.header.header" = "Шапка";
 "settings.artist.hidden_releases.empty" = "Нет скрытых релизов";
 "settings.artist.hidden_releases.footer" = "Удерживайте релиз на странице исполнителя или в списке «Показать все», чтобы скрыть его. Смахните здесь, чтобы вернуть.";
@@ -673,7 +674,6 @@
 "settings.artist.motion.title" = "Анимированное фото исполнителя";
 "settings.artist.native.hide.music_videos.title" = "Музыкальные видео";
 "settings.artist.native.hide_on_page.header" = "Скрыть на странице";
-"settings.artist.photo.header" = "Фото";
 "settings.artist.photo_fade.title" = "Растворение в размытии";
 "settings.artist.play.header" = "Воспроизведение";
 "settings.artist.preview.a11y" = "Предпросмотр страницы исполнителя";

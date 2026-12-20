@@ -530,6 +530,7 @@
 "settings.artist.artist_facts.title" = "Thông tin thú vị về nghệ sĩ";
 "settings.artist.cut_out_play.footer" = "Hình tam giác được khoét rỗng trong nút.";
 "settings.artist.cut_out_play.title" = "Nút Phát khoét rỗng";
+"settings.artist.follow_heart.title" = "Biểu tượng trái tim cho nút Theo dõi";
 "settings.artist.header.header" = "Phần đầu";
 "settings.artist.hidden_releases.empty" = "Không có bản phát hành nào bị ẩn";
 "settings.artist.hidden_releases.footer" = "Chạm và giữ một bản phát hành trên trang nghệ sĩ hoặc danh sách Hiển thị tất cả để ẩn tại đó. Vuốt một mục tại đây để hiện lại.";
@@ -595,7 +596,6 @@
 "settings.artist.motion.title" = "Ảnh nghệ sĩ động";
 "settings.artist.native.hide.music_videos.title" = "Video âm nhạc";
 "settings.artist.native.hide_on_page.header" = "Ẩn trên trang";
-"settings.artist.photo.header" = "Ảnh";
 "settings.artist.photo_fade.title" = "Làm mờ dần vào nền";
 "settings.artist.play.header" = "Phát";
 "settings.artist.preview.a11y" = "Xem trước trang nghệ sĩ";

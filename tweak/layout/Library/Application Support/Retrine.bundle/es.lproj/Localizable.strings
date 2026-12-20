@@ -608,6 +608,7 @@
 "settings.artist.artist_facts.title" = "Datos del artista";
 "settings.artist.cut_out_play.footer" = "El triángulo queda recortado en el botón.";
 "settings.artist.cut_out_play.title" = "Reproducir recortado";
+"settings.artist.follow_heart.title" = "Corazón en el botón Seguir";
 "settings.artist.header.header" = "Encabezado";
 "settings.artist.hidden_releases.empty" = "No hay lanzamientos ocultos";
 "settings.artist.hidden_releases.footer" = "Mantén pulsado un lanzamiento en la página de un artista o en Ver todo para ocultarlo allí. Desliza uno aquí para mostrarlo de nuevo.";
@@ -673,7 +674,6 @@
 "settings.artist.motion.title" = "Portada animada del artista";
 "settings.artist.native.hide.music_videos.title" = "Vídeos musicales";
 "settings.artist.native.hide_on_page.header" = "Ocultar en la página";
-"settings.artist.photo.header" = "Foto";
 "settings.artist.photo_fade.title" = "Fundir en un desenfoque";
 "settings.artist.play.header" = "Reproducir";
 "settings.artist.preview.a11y" = "Vista previa de un artista";
