@@ -2326,6 +2326,7 @@
 "settings.nowplayingbar.hold_drag_resize.title" = "Удерживайте и тяните для изменения размера";
 "settings.nowplayingbar.inline_artist.subtitle" = "Вторая строка на панели между вкладками, если помещается";
 "settings.nowplayingbar.inline_artist.title" = "Исполнитель под названием при сворачивании";
+"settings.nowplayingbar.listening_banner.title" = "Баннер «Вы слушаете на»";
 "settings.nowplayingbar.minimize.subtitle" = "Между двумя вкладками при прокрутке страницы вниз";
 "settings.nowplayingbar.minimize.title" = "Сворачивать при прокрутке";
 "settings.nowplayingbar.miniplayer_transition_animations.title" = "Анимации перехода мини-плеера";

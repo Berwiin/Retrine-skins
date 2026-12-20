@@ -2324,6 +2324,7 @@
 "settings.nowplayingbar.hold_drag_resize.title" = "Mantener y arrastrar para cambiar tamaño";
 "settings.nowplayingbar.inline_artist.subtitle" = "Una segunda línea en la barra entre las pestañas, cuando cabe";
 "settings.nowplayingbar.inline_artist.title" = "Artista bajo el título al minimizar";
+"settings.nowplayingbar.listening_banner.title" = "Aviso «Escuchando en»";
 "settings.nowplayingbar.minimize.subtitle" = "Entre dos pestañas al desplazar una página hacia abajo";
 "settings.nowplayingbar.minimize.title" = "Minimizar al desplazarse";
 "settings.nowplayingbar.miniplayer_transition_animations.title" = "Animaciones de transición del minirreproductor";

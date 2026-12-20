@@ -2246,6 +2246,7 @@
 "settings.nowplayingbar.hold_drag_resize.title" = "Nhấn giữ và kéo để đổi kích thước";
 "settings.nowplayingbar.inline_artist.subtitle" = "Hiển thị dòng thứ hai trên thanh giữa các tab khi đủ chỗ";
 "settings.nowplayingbar.inline_artist.title" = "Nghệ sĩ dưới tiêu đề khi thu nhỏ";
+"settings.nowplayingbar.listening_banner.title" = "Biểu ngữ “Đang nghe trên”";
 "settings.nowplayingbar.minimize.subtitle" = "Nằm giữa hai tab khi cuộn trang xuống";
 "settings.nowplayingbar.minimize.title" = "Thu nhỏ khi cuộn";
 "settings.nowplayingbar.miniplayer_transition_animations.title" = "Hiệu ứng chuyển trình phát thu nhỏ";

@@ -2324,6 +2324,7 @@
 "settings.nowplayingbar.hold_drag_resize.title" = "长按并拖动以调整大小";
 "settings.nowplayingbar.inline_artist.subtitle" = "空间足够时，在标签页之间的播放条上再显示一行";
 "settings.nowplayingbar.inline_artist.title" = "收起时在标题下显示艺人";
+"settings.nowplayingbar.listening_banner.title" = "“正在收听”横幅";
 "settings.nowplayingbar.minimize.subtitle" = "页面向下滚动时，在两个标签页之间显示";
 "settings.nowplayingbar.minimize.title" = "滚动时最小化";
 "settings.nowplayingbar.miniplayer_transition_animations.title" = "迷你播放器过渡动画";
