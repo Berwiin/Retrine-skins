@@ -170,6 +170,7 @@ static void bindBarPlay(UIView *page) {
 // above the title, and on none of Spotify's controls or the block's buttons. A drag still scrolls the page.
 @interface SGRPlaylistHero : UIView <UIGestureRecognizerDelegate>
 @property(nonatomic, weak) SGRPlaylistHeaderInfo *info;
+@property (nonatomic, readonly) BOOL squareOnly;
 @property (nonatomic, copy) NSString *playlistURI;
 @property(nonatomic, weak) UIScrollView *list;
 @property (nonatomic, readonly) UIImageView *picture;
@@ -197,7 +198,7 @@ static void bindBarPlay(UIView *page) {
     UIView *_surface;
     __weak UIView *_container;
     SGRPlaylistBesideCover *_concealed;
-    BOOL _requestedCard, _squareOnly;
+    BOOL _requestedCard;
     UITapGestureRecognizer *_tap;
     UILongPressGestureRecognizer *_hold;
     SGRHeaderClip *_clip;
@@ -432,6 +433,7 @@ static void bindBarPlay(UIView *page) {
     _picture.hidden = _squareOnly;
     _veil.art = _squareOnly ? @[] : _clip ? @[_picture.layer, _clip.layer] : @[_picture.layer];
     _veil.surface = _squareOnly ? _cover : _surface;
+    [_info sgr_updateHeroStatus];
     [self setNeedsLayout];
 }
 
@@ -1432,7 +1434,7 @@ static void applyHeader(UIView *layout) {
     if (cover) [hero openFrom:layout];
     layout.accessibilityElements = hero && info.sgr_coverBeside ? @[hero, info] : nil;
     if (info.sgr_coverBeside || wasBeside) info.alpha = info.sgr_coverBeside ? plane.superview.alpha : 1;
-    [info clipUnderTopBarFollowing:scroll onPage:page];
+    [info clipUnderTopBarFollowing:scroll onPage:page hero:hero];
     SGRHeroVeil *veil = hero.veil;
     if (veil) {
         [veil followScroll:scroll];

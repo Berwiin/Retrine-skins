@@ -156,6 +156,7 @@ static char kExtrasGlassKey;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sourceChosen:) name:SGLyricsSourceChosenNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookChanged) name:SGRLyricsLookDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGRLyricsStyleDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerPaletteChanged:) name:SGPageThemeDidChange object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(offerExtras) name:SGRPlayerElementChanged object:SGRKeyLyricsOptionsStyle];
@@ -257,6 +258,16 @@ static char kExtrasGlassKey;
     _anchor = look.anchor;
     _contextRadius = look.context == SGRLyricsContextCompact ? 1 : look.context == SGRLyricsContextBalanced ? 3 : NSIntegerMax;
     SGRKaraokeSetWordScales(look.glow, look.wave);
+}
+
+- (void)playerPaletteChanged:(NSNotification *)note {
+    if (_sizePlace != SGRLyricsPlacePlayer) return;
+    UIColor *ink = playerLyricsPalette(self).primary ?: UIColor.whiteColor;
+    _browseTime.textColor = ink;
+    [_dots setInk:ink];
+    if (_pressPlate) [self applyPlateInk:_pressPlate];
+    [self updateTimestampStyle];
+    [self restyle];
 }
 
 // A view without lines yet takes the place's size into the font its first build makes.

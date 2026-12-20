@@ -182,12 +182,14 @@ void SGSetEnabled(NSString *key, BOOL on) {
 }
 void SGPresentDark(UIViewController *controller) { controller.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; }
 UIViewController *SGTopController(void) { return window.rootViewController; }
-UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
+static BOOL lightPlayer;
+UIColor *SGRPrimary(void) { return lightPlayer ? UIColor.blackColor : UIColor.whiteColor; }
 UIColor *SGRAccent(void) { return UIColor.greenColor; }
 CGRect SGRSettledPlayerRect(UIWindow *window) { return CGRectNull; }
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"FixturePlayerVisibility";
 NSNotificationName const SGRAccentDidChangeNotification = @"FixtureAccentChange";
-UIColor *SGRSecondary(void) { return UIColor.grayColor; }
+UIColor *SGRStockSecondary(void) { return [UIColor colorWithWhite:1 alpha:0.65]; }
+UIColor *SGRSecondary(void) { return lightPlayer ? UIColor.darkGrayColor : SGRStockSecondary(); }
 const CGFloat SGRGrid = 8;
 const NSTimeInterval SGRCrossfade = 0;
 BOOL SGRIncreaseContrast(void) { return NO; }
@@ -1637,6 +1639,7 @@ static void prepareQueue(void) {
     player.currentQueue.nextTracks = @[song(@"one", @"First occurrence"), song(@"two", @"Second occurrence")];
     state = [QueueState new]; state.playbackId = @"playback"; state.queueRevision = @"100";
     [state setValue:player.currentQueue.track forKey:@"track"];
+    lightPlayer = YES;
     screen = [NSClassFromString(@"SGRPlayerQueueController") new];
     window.rootViewController = [[NSClassFromString(@"SGRQueueSheet") alloc] initWithRootViewController:screen];
     SGPresentDark(window.rootViewController);
@@ -1671,6 +1674,11 @@ static void run(void) {
           @"the queue sheet obscures the player from the navigation bar to the bottom inset");
     until(@"Up Next section mounted", ^BOOL { return [table headerViewForSection:2].window != nil; });
     UITableViewCell *currentCell = [table cellForRowAtIndexPath:row(1,0)];
+    UIListContentConfiguration *currentInk = (id)currentCell.contentConfiguration;
+    check([currentInk.textProperties.color isEqual:UIColor.whiteColor] &&
+          [currentInk.secondaryTextProperties.color isEqual:[UIColor colorWithWhite:1 alpha:0.65]],
+          @"light player keeps white track and artist ink on its black queue sheet");
+    lightPlayer = NO;
     SGRPlayingBarsView *(^indicator)(UIView *) = ^SGRPlayingBarsView *(UIView *parent) {
         for (UIView *view in parent.subviews) if ([view isKindOfClass:SGRPlayingBarsView.class]) return (id)view;
         return nil;

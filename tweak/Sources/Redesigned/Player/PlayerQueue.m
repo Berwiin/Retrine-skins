@@ -117,11 +117,11 @@ static SGRExplicitBadgeStyle shownBadge(SPTPlayerTrack *track) {
     return style == SGRExplicitBadgeSpotify ? source : style;
 }
 
-static NSAttributedString *markedTitle(SPTPlayerTrack *track, UIFont *font, SGRExplicitBadgeStyle shown) {
+static NSAttributedString *markedTitle(SPTPlayerTrack *track, UIFont *font, SGRExplicitBadgeStyle shown, UIColor *ink) {
     if (!track.trackTitle.length || shown == SGRExplicitBadgeHidden) return nil;
     CGFloat side = ceil(font.capHeight * 1.1);
     NSTextAttachment *attachment = [NSTextAttachment new];
-    attachment.image = SGRExplicitBadgeImage(shown, side, SGRSecondary());
+    attachment.image = SGRExplicitBadgeImage(shown, side, ink);
     attachment.bounds = CGRectMake(0, (font.capHeight - side) / 2, side, side);
     NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:[track.trackTitle stringByAppendingString:@" "]];
     [title appendAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
@@ -452,7 +452,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     [self installSearch];
     _empty = [UILabel new];
     _empty.font = SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
-    _empty.textColor = SGRSecondary();
+    _empty.textColor = self.embedded ? SGRSecondary() : SGRStockSecondary();
     _empty.textAlignment = NSTextAlignmentCenter;
     _empty.numberOfLines = 0;
     if (_musicStyle) {
@@ -460,6 +460,8 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         _empty.textColor = [UIColor colorWithWhite:1 alpha:kMusicEmptyAlpha];
     }
     _upNext = [[SGRQueueUpNextHeader alloc] initWithReuseIdentifier:nil];
+    if (!self.embedded) _upNext.title.textColor = SGRStockSecondary();
+    [_upNext.blend setInk:_upNext.title.textColor];
     _covers = [NSCache new];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(coversChanged:) name:SGAlbumCoverChanged object:nil];
     _coming = [NSMutableDictionary dictionary];
@@ -785,7 +787,7 @@ static char kCellBadgeKey;
 }
 
 - (void)setTitleIn:(UIListContentConfiguration *)content cell:(UITableViewCell *)cell track:(SPTPlayerTrack *)track shown:(SGRExplicitBadgeStyle)shown {
-    NSAttributedString *marked = markedTitle(track, content.textProperties.font, shown);
+    NSAttributedString *marked = markedTitle(track, content.textProperties.font, shown, content.secondaryTextProperties.color);
     if (marked) content.attributedText = marked;
     else content.text = track.trackTitle;
     objc_setAssociatedObject(cell, &kCellBadgeKey, @(shown), OBJC_ASSOCIATION_RETAIN_NONATOMIC);

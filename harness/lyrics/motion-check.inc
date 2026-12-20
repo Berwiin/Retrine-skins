@@ -1,4 +1,14 @@
 #import "Redesigned/Lyrics/SGRKaraokeInternal.h"
+#import "Redesigned/Theme/SGRTheme.h"
+#import "Shared/LyricsMeanings/Meanings.h"
+
+@interface MotionPlayerPalette : NSObject
+@end
+@implementation MotionPlayerPalette
+- (UIUserInterfaceStyle)style { return UIUserInterfaceStyleLight; }
+- (UIColor *)primary { return UIColor.blackColor; }
+- (UIColor *)secondary { return UIColor.darkGrayColor; }
+@end
 
 extern NSNumber *SGHarnessReducedMotion;
 
@@ -104,6 +114,7 @@ static void wordMotionChecks(void) {
 
 static void cueChecks(UIView *host) {
     SGRKaraokeBreakView *cue = [[SGRKaraokeBreakView alloc] initWithFont:[UIFont systemFontOfSize:32]];
+    [cue setInk:UIColor.whiteColor];
     cue.traitOverrides.displayScale = 2;
     cue.frame = CGRectMake(0, 0, 320, 44);
     [host addSubview:cue];
@@ -148,7 +159,7 @@ static void motionChecks(UIWindow *window) {
     extern void SGHarnessPause(BOOL);
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSArray *keys = @[SGRKeyLyricsTranslation, SGRKeyLyricsTextOrder, SGRKeyLyricsPronunciation, SGKeyLyricsRomanised, SGRKeyLyricsLook,
-                      SGRKeyLyricsOptionsStyle, SGRKeyLyricsTimestampStyle];
+                      SGRKeyLyricsOptionsStyle, SGRKeyLyricsTimestampStyle, SGRKeyLyricsBreakLabels];
     NSDictionary *saved = [defaults dictionaryWithValuesForKeys:keys];
     [defaults removeObjectForKey:SGRKeyLyricsOptionsStyle];
     [defaults removeObjectForKey:SGRKeyLyricsTimestampStyle];
@@ -469,6 +480,76 @@ static void motionChecks(UIWindow *window) {
     [scroll.delegate scrollViewWillBeginDragging:scroll];
     check(!time.alpha, @"plain lyrics have no browse timestamp");
     [view removeFromSuperview];
+    [defaults setBool:YES forKey:SGRKeyLyricsTranslation];
+    [defaults setBool:YES forKey:SGRKeyLyricsPronunciation];
+    SGHarnessReducedMotion = @YES;
+    SGHarnessPlayingTrack = @"light-ink";
+    first.backing = sungLine(84000, @"Echo");
+    SGKaraokeKeepLines(SGHarnessPlayingTrack, @[first, sungLine(86000, @"Next")]);
+    [defaults setBool:YES forKey:SGRKeyLyricsBreakLabels];
+    SGHarnessStartClock(82000, 0, -1, 0);
+    SGRSetTokenTheme(@{@"player": (id)[MotionPlayerPalette new]});
+    SGRKaraokeView *player = [[SGRKaraokeView alloc] initWithFrame:CGRectMake(0, 0, 390, 600)];
+    player.traitOverrides.displayScale = 2;
+    player.sizePlace = SGRLyricsPlacePlayer;
+    [root.view addSubview:player];
+    autoTick(player);
+    HARNESS_AWAIT([[player valueForKey:@"dots"] superview]);
+    SGRKaraokeBreakView *cue = [player valueForKey:@"dots"];
+    CATextLayer *caption = [cue valueForKey:@"word"];
+    BOOL (^cueInk)(UIColor *) = ^BOOL(UIColor *color) {
+        for (CALayer *dot in [cue valueForKey:@"dots"])
+            if (!CGColorEqualToColor(dot.backgroundColor, color.CGColor) || [dot animationForKey:@"backgroundColor"]) return NO;
+        return CGColorEqualToColor(caption.foregroundColor, color.CGColor) && ![caption animationForKey:@"foregroundColor"];
+    };
+    check(!caption.hidden && cueInk(UIColor.blackColor), @"Light instrumental dots and caption use dark ink");
+    SGHarnessStartClock(84100, 0, -1, 0);
+    autoTick(player);
+    UIView *(^firstRow)(void) = ^UIView * { return [player valueForKey:@"shown"][@0]; };
+    HARNESS_AWAIT(firstRow() && extrasLabel(firstRow(), @"Uno"));
+    UIView *litRow = firstRow();
+    for (NSString *text in @[@"First", @"Reading", @"Echo", @"Uno"]) {
+        UILabel *glyph = extrasLabel(litRow, text);
+        check([glyph.textColor isEqual:UIColor.darkGrayColor] || [glyph.textColor isEqual:UIColor.blackColor],
+              [@"light player ink for " stringByAppendingString:text]);
+    }
+    UIView *word = firstMotionWord((id)litRow);
+    check([[(UILabel *)[word valueForKey:@"lit"] textColor] isEqual:UIColor.blackColor] &&
+          [[(UILabel *)[word valueForKey:@"dim"] textColor] isEqual:UIColor.darkGrayColor], @"sung and waiting ink differ on light canvas");
+    UIScrollView *lyrics = [player valueForKey:@"scroll"];
+    void (^checkMarks)(UIColor *) = ^(UIColor *ink) {
+        SGRKaraokeLineView *line = (id)firstRow();
+        SGLyricsMeaning *meaning = [SGLyricsMeaning new];
+        meaning.author = SGLyricsMeaningByEditors;
+        [line markMeaning:@[meaning]];
+        CAShapeLayer *underline = [line valueForKey:@"underline"];
+        check(underline && CGColorEqualToColor(underline.strokeColor, [ink colorWithAlphaComponent:0.35].CGColor),
+              @"meaning underline follows lyrics ink at 35 percent");
+        [CATransaction flush];
+        SGHarnessTap *press = [SGHarnessTap new];
+        press.point = [line convertPoint:CGPointMake(CGRectGetMidX(line.bounds), CGRectGetMidY(line.bounds)) toView:nil];
+        id originalTap = [player valueForKey:@"tap"];
+        [player setValue:press forKey:@"tap"];
+        [player showPress:YES];
+        CALayer *highlight = [player valueForKey:@"pressPlate"];
+        check(highlight && CGColorEqualToColor(highlight.backgroundColor, [ink colorWithAlphaComponent:0.08].CGColor),
+              @"pressed lyric follows lyrics ink at 8 percent");
+        [player showPress:NO];
+        [player setValue:originalTap forKey:@"tap"];
+    };
+    checkMarks(UIColor.blackColor);
+    [lyrics.delegate scrollViewWillBeginDragging:lyrics];
+    UILabel *stamp = [player valueForKey:@"browseTime"];
+    check([stamp.textColor isEqual:UIColor.blackColor] && stamp.text.length, @"light timestamp has dark ink");
+    SGRSetTokenTheme(nil);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:nil];
+    HARNESS_AWAIT(firstRow() && firstRow() != litRow);
+    word = firstMotionWord((id)firstRow());
+    check([stamp.textColor isEqual:UIColor.whiteColor] && [[(UILabel *)[word valueForKey:@"lit"] textColor] isEqual:UIColor.whiteColor],
+          @"Dark restores white timestamp and karaoke ink");
+    check(cueInk(UIColor.whiteColor), @"Dark restores the existing instrumental dots and caption without a color animation");
+    checkMarks(UIColor.whiteColor);
+    [player removeFromSuperview];
     SGHarnessReducedMotion = nil;
     SGHarnessPause(NO);
     for (NSString *key in keys) {

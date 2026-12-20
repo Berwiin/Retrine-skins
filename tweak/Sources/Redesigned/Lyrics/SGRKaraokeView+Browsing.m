@@ -26,7 +26,7 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
             _browseTime = [UILabel new];
             _browseTime.alpha = 0;
             _browseTime.textAlignment = NSTextAlignmentCenter;
-            _browseTime.textColor = UIColor.whiteColor;
+            _browseTime.textColor = playerLyricsPalette(self).primary ?: UIColor.whiteColor;
             _browseTime.clipsToBounds = YES;
             _browseTime.isAccessibilityElement = NO;
             _browseTime.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
@@ -63,7 +63,7 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
             } else {
                 [_browsePlate removeFromSuperview];
                 _browsePlate = nil;
-                _browseTime.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1];
+                _browseTime.backgroundColor = playerLyricsPalette(self).card ?: [UIColor colorWithWhite:0.14 alpha:1];
             }
         }
     }

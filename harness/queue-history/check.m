@@ -101,6 +101,7 @@ CGRect SGRSettledPlayerRect(UIWindow *window) { return CGRectNull; }
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"FixturePlayerVisibility";
 NSNotificationName const SGRAccentDidChangeNotification = @"FixtureAccentChange";
 UIColor *SGRSecondary(void) { return UIColor.grayColor; }
+UIColor *SGRStockSecondary(void) { return [UIColor colorWithWhite:1 alpha:0.65]; }
 const CGFloat SGRGrid = 8;
 const NSTimeInterval SGRCrossfade = 0;
 BOOL SGRIncreaseContrast(void) { return NO; }
