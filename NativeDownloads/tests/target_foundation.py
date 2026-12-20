@@ -34,6 +34,8 @@ def test_ipa(version):
 from generate_target import generate_headers, validate_headers
 from build_retrine_9190 import prepare_foundation, verify_caves, reject_native_overlay, offline_backup
 from patch_native_restrictions import layout
+from patch_offline_access_default import reject_existing as reject_access
+from patch_offline_backup_default import patch as patch_backup
 from patch_lyrics_offline_cache import patch as patch_offline_lyrics
 import patch_export
 import patch_imports
@@ -268,10 +270,27 @@ int main(void) {
                 with self.assertRaisesRegex(ValueError, "partial overlay"):
                     reject_native_overlay(patched, layout(patched)[2])
 
+    def assert_access_subsets_rejected(self, base, sites):
+        reject_access(base)
+        for mask in range(1, 1 << len(sites)):
+            chosen = [site for n, site in enumerate(sites) if mask >> n & 1]
+            if len(chosen) == len(sites):
+                continue
+            with self.subTest(access_sites=[site["address"] for site in chosen]):
+                existing = bytearray(base)
+                for site in chosen:
+                    existing[site["file_offset"]:site["file_offset"] + 4] = bytes.fromhex(site["new_bytes"])
+                with self.assertRaisesRegex(ValueError, "Existing Pixie Offline access patch or partial overlay"):
+                    reject_access(bytes(existing))
+                with self.assertRaisesRegex(ValueError, "partial overlay"):
+                    reject_native_overlay(bytes(existing), layout(existing)[2])
+
     def test_offline_backup_defaults(self):
-        # 9.2.6 takes both patches. 9.2.0 has no automatic Offline access default and 9.2.10 drops the
-        # core-offline.offline_playable_cache flag and the access-default block, so neither is applied there.
-        expected = {V9200.version: False, V9206.version: True, V9210.version: False}
+        # 9.2.6 and 9.2.10 take both patches. 9.2.0 has no automatic Offline access default. 9.2.10's access-default
+        # reason store goes through a register, and its Offline Backup default helper is shared with
+        # always_allow_key_cache with no default-true twin, so its fragments go to default-true caves instead.
+        expected = {V9200.version: False, V9206.version: True, V9210.version: True}
+        backup_sites = {V9206.version: 2, V9210.version: 4}
         for profile in (V9200, V9206, V9210):
             path = test_ipa(profile.version)
             if path is None:
@@ -284,19 +303,55 @@ int main(void) {
                 self.assertEqual(report["applied"], expected[profile.version], report)
                 if not report["applied"]:
                     self.assertIs(patched, base)
+                    self.assertFalse(report["access_default"]["applied"] or report["backup_default"]["applied"], report)
                     continue
-                sites = report["access_default"]["sites"] + report["backup_default"]["sites"]
-                self.assertEqual((len(report["access_default"]["sites"]), len(report["backup_default"]["sites"])), (3, 2))
+                access, backup = report["access_default"]["sites"], report["backup_default"]["sites"]
+                self.assertEqual((len(access), len(backup)), (3, backup_sites[profile.version]))
+                if profile is V9210:
+                    self.assertEqual([s["address"] for s in access], ["0x109f6bee0", "0x109f6beec", "0x109f6bef0"])
+                    self.assertEqual([(s.get("cave"), s.get("address"), s["to"]) for s in backup],
+                                     [("0x10d923ff0", None, "0x109a61488"), ("0x10d923fe0", None, "0x109a61398"),
+                                      (None, "0x109f3193c", "0x10d923ff0"), (None, "0x109f319a4", "0x10d923fe0")])
+                    self.assertTrue(all(int(s["cave"], 16) >= 0x10d923d00 for s in backup if "cave" in s))
+                    # A default that matched while the other cannot apply ships nothing and is not reported applied.
+                    occupied = bytearray(base)
+                    occupied[backup[0]["file_offset"]] = 1
+                    unchanged, withheld = offline_backup(bytes(occupied))
+                    self.assertFalse(withheld["applied"] or withheld["access_default"]["applied"]
+                                     or withheld["backup_default"]["applied"], withheld)
+                    self.assertEqual(unchanged, bytes(occupied))
+                    # Registration and read fragments go together; a malformed helper withholds the patch too.
+                    preferred = V9210.preferred
+                    for label, address, word, reason in (
+                            ("read fragment", 0x109f319a0, "1f2003d5", "registration and read"),
+                            ("registration fragment", 0x109f31938, "1f2003d5", "registration and read"),
+                            ("read helper", 0x10adefb90, "45008052", "another shape"),
+                            ("helper branch", 0x10adefba4, "1f2003d5", "another shape")):
+                        with self.subTest(broken=label):
+                            broken = bytearray(base)
+                            broken[address - preferred:address - preferred + 4] = bytes.fromhex(word)
+                            broken = bytes(broken)
+                            same, alone = patch_backup(broken)
+                            self.assertIs(same, broken)
+                            self.assertFalse(alone["applied"], alone)
+                            self.assertIn(reason, alone["reason"])
+                            same, combined = offline_backup(broken)
+                            self.assertIs(same, broken)
+                            self.assertFalse(combined["applied"] or combined["access_default"]["applied"]
+                                             or combined["backup_default"]["applied"], combined)
+                self.assert_access_subsets_rejected(base, access)
+                sites = access + backup
                 for site in sites:
-                    at = site["file_offset"]
-                    self.assertEqual(base[at:at + 4].hex(), site["old_bytes"])
-                    self.assertEqual(patched[at:at + 4].hex(), site["new_bytes"])
-                for kind in ("access_default", "backup_default", "both"):
-                    with self.subTest(existing=kind):
+                    at, size = site["file_offset"], len(site["new_bytes"]) // 2
+                    self.assertEqual(base[at:at + size].hex(), site["old_bytes"])
+                    self.assertEqual(patched[at:at + size].hex(), site["new_bytes"])
+                kinds = [[site] for site in backup] + [access, backup, sites]
+                for chosen in kinds:
+                    with self.subTest(existing=[site.get("address") or site.get("cave") for site in chosen]):
                         existing = bytearray(base)
-                        for site in sites if kind == "both" else report[kind]["sites"]:
-                            at = site["file_offset"]
-                            existing[at:at + 4] = patched[at:at + 4]
+                        for site in chosen:
+                            at, size = site["file_offset"], len(site["new_bytes"]) // 2
+                            existing[at:at + size] = patched[at:at + size]
                         with self.assertRaisesRegex(ValueError, "partial overlay"):
                             reject_native_overlay(existing, layout(existing)[2])
                 with self.assertRaisesRegex(ValueError, "partial overlay"):

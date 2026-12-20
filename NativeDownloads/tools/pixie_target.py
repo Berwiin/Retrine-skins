@@ -69,6 +69,8 @@ class Profile(Target):
     # 9.2.10's wrapper ivar points at a holder object that keeps the offline manager at this offset;
     # 0 means the ivar points at the manager itself.
     manager_holder_offset: int = 0
+    # 9.2.10 keeps each queue flag behind its own pointer slot from queue_flags_offset.
+    queue_flags_indirect: bool = False
     # Target provenance owns the evidence required to admit these layouts.
     @property
     def unverified_fields(self):

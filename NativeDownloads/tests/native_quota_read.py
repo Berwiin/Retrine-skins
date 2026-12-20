@@ -3,8 +3,8 @@
 Only the production sections are extracted (the enclosing file links private iOS UI hooks).
 A holder profile (9.2.10) follows wrapper+8 to the holder and then the manager at its holder
 offset; older profiles use wrapper+8 directly. Inline profiles read one contiguous block plus
-the queue flags; pointer-indirected profiles dereference each field fail-closed and have no
-verified queue-flag block.
+the queue flags; pointer-indirected profiles dereference each quota field and each queue flag
+fail-closed.
 """
 from pathlib import Path
 import subprocess
@@ -54,7 +54,16 @@ int main(void) {@autoreleasepool {
             memcpy(managerBytes+SAPProfileQuotaBlockOffset+i*8,&cell,8);
         } else memcpy(managerBytes+SAPProfileQuotaBlockOffset+inlineOffsets[i],&values[i],widths[i]);
     }
-    if(!SAPProfileQuotaIndirect){managerBytes[SAPProfileQueueFlagsOffset+1]=1;managerBytes[SAPProfileQueueFlagsOffset+2]=1;}
+    // 9.2.10 flag slots from the 0xc0 base (static proof in profiles.py:StaticProfile9210).
+    const uint8_t flagSlots[8]={0x08,0x10,0x20,0x28,0x48,0x80,0x88,0xa0};
+    static uint32_t flagCells[8];const uint32_t flagValues[8]={1,1,0,0,0,7,1,1};
+    if(SAPProfileQueueFlagsIndirect) {
+        for(int i=0;i<8;i++){
+            // Garbage above each one-byte flag: the read must honor the field width.
+            flagCells[i]=i==5?flagValues[i]:(0xabcdef00u|flagValues[i]);
+            uintptr_t cell=(uintptr_t)&flagCells[i];memcpy(managerBytes+SAPProfileQueueFlagsOffset+flagSlots[i],&cell,8);
+        }
+    } else {managerBytes[SAPProfileQueueFlagsOffset+1]=1;managerBytes[SAPProfileQueueFlagsOffset+2]=1;}
     Wrapper *wrapper=[Wrapper new];NSMutableDictionary *failure=[NSMutableDictionary dictionary];uintptr_t resolved=0;
     if(SAPProfileManagerHolderOffset) {
         if(SAPProfileManagerHolderOffset+8>sizeof(holderBytes))return fail("holder fixture too small");
@@ -72,8 +81,29 @@ int main(void) {@autoreleasepool {
     NSArray *keys=@[@"current_tracks",@"current_episodes",@"music_limit",@"music_duration_seconds",
                     @"episode_limit",@"episode_duration_seconds",@"abp_duration_seconds"];
     for(int i=0;i<7;i++)if([out[keys[i]]longLongValue]!=values[i])return fail([keys[i] UTF8String]);
-    if([out[@"queue_flags_valid"]boolValue]!=!SAPProfileQuotaIndirect)return fail("queue_flags_valid");
-    if(SAPProfileQuotaIndirect ? out[@"online"]!=nil : ![out[@"online"]boolValue])return fail("online flag");
+    if(![out[@"queue_flags_valid"]boolValue]||![out[@"online"]boolValue]||![out[@"connection_allows_offlining"]boolValue])return fail("queue flags");
+    if(SAPProfileQueueFlagsIndirect) {
+        if([out[@"sync_level"]intValue]!=7||![out[@"allow_spotify_tracks"]boolValue]||[out[@"track_license_expired"]boolValue]||
+           [out[@"disk_full"]boolValue]||![out[@"token_flag"]boolValue])return fail("indirect queue flag values");
+        uintptr_t saved;memcpy(&saved,managerBytes+SAPProfileQueueFlagsOffset+flagSlots[0],8);
+        const uintptr_t broken[2]={0,8};
+        for(int n=0;n<2;n++) {
+            memcpy(managerBytes+SAPProfileQueueFlagsOffset+flagSlots[0],&broken[n],8);
+            NSMutableDictionary *flags=[NSMutableDictionary dictionary];
+            if(!quotaState(base,&manager,flags))return fail("broken flag pointer rejected the quota read");
+            if([flags[@"queue_flags_valid"]boolValue]||flags[@"online"]!=nil)return fail("null/unreadable flag pointer admitted");
+        }
+        memcpy(managerBytes+SAPProfileQueueFlagsOffset+flagSlots[0],&saved,8);
+        // connection_allows_offlining, episode_license_expired, disk_full and token_flag, each alone.
+        const int invalidCells[4]={1,3,4,7};
+        for(int n=0;n<4;n++) {
+            uint32_t kept=flagCells[invalidCells[n]];flagCells[invalidCells[n]]=2;
+            NSMutableDictionary *flags=[NSMutableDictionary dictionary];
+            if(!quotaState(base,&manager,flags)||flags[@"music_limit"]==nil)return fail("out-of-range flag rejected the quota read");
+            if([flags[@"queue_flags_valid"]boolValue]||flags[@"online"]!=nil)return fail("out-of-range flag admitted");
+            flagCells[invalidCells[n]]=kept;
+        }
+    }
     if(SAPProfileQuotaIndirect) {
         uintptr_t saved;memcpy(&saved,managerBytes+SAPProfileQuotaBlockOffset+3*8,8);
         const uintptr_t broken[2]={0,8};

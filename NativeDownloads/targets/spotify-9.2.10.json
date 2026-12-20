@@ -21,7 +21,9 @@
         "owner_descriptor": "0x120, as on 9.2.6; the success callback's descriptor load moved into its leaf helper."
       },
       "manager_holder": "SPTOfflineManagerImplementation's ivar at +8 (^{OfflineManager=^^?}) points at a holder object (vtable 0x10e228a60), not the offline manager. The holder's constructor builds the manager (bl 0x109f53ce4 at 0x109f6b998; vtable 0x10e228288) and stores it with str x25, [x19, #0xf38] at 0x109f6b9a0; holder methods read it back with ldr x0, [x0, #0xf38] (0x109f6c714). runtime-1.3.json manager_holder_offset 3896 (0xf38) makes the adapter follow it before the vtable, setter and quota checks. Found by device instrumentation (native_failure=manager_vtable_mismatch, observed vtable 0x10e228a60).",
-      "queue_flags": "Unavailable: the inline-layout queue-flag offset 0x220 is the episode_count pointer slot in 9.2.10 and no replacement block is verified, so runtime-1.3.json sets queue_flags_offset null and the adapter reports queue_flags_valid=NO without reading it. Pixie mode changes that need the online/connection flags stay blocked (fail closed).",
+      "queue_flags": "Pointer-indirected like the quota fields: runtime-1.3.json queue_flags_offset 0xc0 with queue_flags_indirect, each flag dereferenced fail-closed. The sync-level updater 0x109f553e4 logs online from *[m+0xc8], connection_allows_offlining *[m+0xd0], has_device_token *[m+0x160] and allow_spotify_tracks *[m+0x148], and stores sync_level through *[m+0x140]; wantToSyncTrack reads the track/episode token-expired flags *[m+0xe0]/*[m+0xe8] (0x109f5b078/0x109f5b0fc); the disk-full setter 0x109f60240 reads *[m+0x108]; the allow-offline-spotify-tracks setter 0x109f552b8 writes *[m+0x148]. The same setters sit at 9.2.6 manager vtable slots 71/74/75/92 with inline 0x2d4/0x239/0x23a/0x241. Not yet read on a phone.",
+      "offline_backup_defaults": "Applied, both defaults. patch_offline_access_default.py changes the access-default block at 0x109f6bee0 (reason stored through x28 = x19+0x2d8 set at 0x109f6b790). The core-offline.offline_playable_cache fragments (0x109f3192c register, 0x109f31994 read) tail-branch to helpers 0x10adefb98/0x10adefb88 (mov w2,#12; mov w4,#22; mov w5,#0; b T) shared with always_allow_key_cache, and no default-true twin exists, so patch_offline_backup_default.py redirects each fragment to a 16-byte cave in the last bytes of the __TEXT tail padding (0x10d923ff0 for T=0x109a61488, 0x10d923fe0 for T=0x109a61398) holding the same helper with mov w5,#1. Pixie profile caves end at 0x10d923d00. Not yet checked on a phone.",
+      "provider_context_register": "19: the provider prologue calls the outlined helper 0x10adce694 at 0x109dd323c, which saves x8 with mov x19,x8 at 0x10adce69c before returning; provider+0x28 is mov x26,x3. 9.1.90 to 9.2.6 save x8 into x23/x28 at provider+0x28.",
       "runtime_adapter": "NativeOfflineAdapter.m resolves the manager through the holder (SAPProfileManagerHolderOffset) and reads the quota/counter block through the pointer fields when SAPProfileQuotaIndirect; the setter clamp and key-request-mode patches are layout-independent.",
       "device_check": "iPhone 13 Pro, iOS 27.2.1, 2026-12-20: admission passed; after the holder fix the quota read 1/1000000 (music duration 2147483647) through the pointer fields with manager vtable 0x10e228288; a single-track download worked and offline playback advanced in Airplane Mode. Queue flags read unavailable and the key-mode restore was refused (connection disallowed), as designed. Not yet verified: offline playback after a cold start, export, and queue-flag-dependent mode changes."
     }
@@ -50,7 +52,7 @@
     "dlsym_stub_head": "50a301f0106241f900021fd6",
     "render_callback": "0x0",
     "manager_field_shift": 0,
-    "provider_context_register": 26
+    "provider_context_register": 19
   },
   "trace_points": [
     {

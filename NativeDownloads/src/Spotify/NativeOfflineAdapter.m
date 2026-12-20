@@ -290,8 +290,29 @@ static BOOL nativeState(id wrapper,void **manager,uintptr_t *image,NSMutableDict
     out[@"episode_limit"]=@(episodes);out[@"episode_duration_seconds"]=@(episodeDuration);out[@"abp_duration_seconds"]=@(abpDuration);
     out[@"supported_build"]=@YES;*manager=(void *)pointer;
     // Queue field layout is verified separately from its target-owned offset; 0 means the
-    // profile has no verified queue-flag block (9.2.10's 0x220 is a quota pointer slot).
+    // profile has no verified queue-flag block.
     out[@"queue_flags_valid"]=@NO;
+    if(SAPProfileQueueFlagsOffset&&SAPProfileQueueFlagsIndirect) {
+        // 9.2.10 keeps each flag behind its own pointer. Slots are relative to the 0xc0 base:
+        // online, connection_allows_offlining, track/episode license expired, disk_full,
+        // sync_level (u32), allow_spotify_tracks, has_device_token.
+        static const struct{uint8_t slot,width;}flagFields[8]=
+            {{0x08,1},{0x10,1},{0x20,1},{0x28,1},{0x48,1},{0x80,4},{0x88,1},{0xa0,1}};
+        uint32_t v[8];BOOL readable=YES;
+        for(int i=0;i<8&&readable;i++){
+            uintptr_t field=0;v[i]=0;
+            readable=readMemory(pointer+SAPProfileQueueFlagsOffset+flagFields[i].slot,&field,sizeof(field))&&field&&
+                readMemory(field,&v[i],flagFields[i].width);
+        }
+        if(readable&&v[0]<=1&&v[1]<=1&&v[2]<=1&&v[3]<=1&&v[4]<=1&&v[5]<=64&&v[6]<=1&&v[7]<=1) {
+            out[@"queue_flags_valid"]=@YES;
+            out[@"online"]=@(v[0]);out[@"connection_allows_offlining"]=@(v[1]);
+            out[@"track_license_expired"]=@(v[2]);out[@"episode_license_expired"]=@(v[3]);
+            out[@"disk_full"]=@(v[4]);out[@"sync_level"]=@(v[5]);
+            out[@"allow_spotify_tracks"]=@(v[6]);out[@"token_flag"]=@(v[7]);
+        }
+        return YES;
+    }
     uint8_t flags[0x30];
     if(SAPProfileQueueFlagsOffset&&readMemory(pointer+SAPProfileQueueFlagsOffset,flags,sizeof(flags))) {
         uint32_t syncLevel;memcpy(&syncLevel,flags+0x18,4);

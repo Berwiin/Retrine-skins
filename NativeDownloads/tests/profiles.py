@@ -176,11 +176,20 @@ class StaticProfile9210(unittest.TestCase):
             0x109f55ca8:"680241f9",0x109f55cb0:"6a0a41f9",
             # The wrapper ivar's holder stores the manager (str x25,[x19,#0xf38]) and reads it back (ldr x0,[x0,#0xf38]).
             0x109f6b9a0:"799e07f9",0x109f6c714:"009c47f9",
+            # Queue flags sit behind pointer slots from 0xc0. The sync-level updater logs online
+            # (ldr x8,[x0,#0xc8]), connection_allows_offlining (#0xd0), has_device_token (#0x160) and
+            # allow_spotify_tracks (ldp x12,x10,[x19,#0x140]), and stores sync_level through #0x140.
+            0x109f553f8:"086440f9",0x109f55408:"696a40f9",0x109f55418:"69b240f9",
+            0x109f55424:"6c2a54a9",0x109f554a8:"68a240f9",
+            # wantToSyncTrack's track/episode token-expired checks (#0xe0/#0xe8), the disk-full
+            # setter (#0x108) and the allow-offline-spotify-tracks setter (#0x148).
+            0x109f5b078:"a97240f9",0x109f5b0fc:"a87640f9",0x109f60240:"088440f9",0x109f552b8:"08a440f9",
         }.items():
             start=address-0x100000000
             self.assertEqual(raw[start:start+4].hex(),expected)
         self.assertEqual(V9210.quota_block,0x200)
         self.assertEqual((V9210.manager_holder_offset,V9206.manager_holder_offset),(0xf38,0))
+        self.assertEqual((V9210.queue_flags_offset,V9210.queue_flags_indirect,V9206.queue_flags_indirect),(0xc0,True,False))
         result=prepare_native(raw,V9210)[0]
         for address,cave in [(V9210.setter,V9210.caves[4])]+[(p[1],p[2]) for p in V9210.trace_points]:
             word=struct.unpack_from("<I",result,address-0x100000000)[0]
@@ -249,6 +258,15 @@ class DiscoveredProfile9210(unittest.TestCase):
     def test_discovery_reproduces_checked_in_profile(self):
         with self.unlisted:
             self.assertEqual(select_profile(self.info,self.main,self.shared,native=self.raw),replace(V9210,primary=False))
+
+    def test_provider_context_register_follows_outlined_helper(self):
+        # provider+0x28 is mov x26,x3; the prologue's first call (0x10adce694) saves x8 with mov x19,x8 and returns.
+        self.assertEqual(V9210.provider_context_register,19)
+        start=0x10adce69c-V9210.preferred
+        self.assertEqual(self.raw[start:start+4].hex(),"f30308aa")
+        changed=bytearray(self.raw);changed[start:start+4]=bytes.fromhex("f30303aa")  # mov x19,x3
+        with self.unlisted,self.assertRaisesRegex(ValueError,"Key provider context register changed"):
+            select_profile(self.info,self.main,self.shared,native=bytes(changed))
 
     def test_changed_dereference_fails_closed(self):
         for name,address,original,mutated in (

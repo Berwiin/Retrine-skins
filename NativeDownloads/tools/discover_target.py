@@ -102,6 +102,30 @@ class Caves:
         raise ValueError(f"No branch-reachable cave for {site:#x} ({size:#x} bytes)")
 
 
+def provider_context_register(text, provider):
+    """The register the key provider keeps its x8 context in: `mov xN, x8` at +0x28 (9.1.90 to 9.2.6), or in 9.2.10
+    inside the outlined prologue helper its first call reaches, before that helper returns."""
+    def saved(word):
+        return word & 0x1f if word & 0xffffffe0 == 0xaa0803e0 else None
+    def keeps_x8(word):  # mov xD, xM with D != x8
+        return word & 0xffe0ffe0 == 0xaa0003e0 and word & 0x1f != 8
+    register = saved(text.word(provider + 0x28))
+    if register is not None:
+        return register
+    cursor = provider + 0x28
+    while cursor < provider + 0x40 and keeps_x8(text.word(cursor)):
+        cursor += 4
+    if text.word(cursor) & 0xfc000000 == BL:
+        helper = branch_target(cursor, text.word(cursor))
+        for offset in range(0, 0x20, 4):
+            word = text.word(helper + offset)
+            if (register := saved(word)) is not None:
+                return register
+            if not keeps_x8(word):
+                break
+    raise ValueError("Key provider context register changed")
+
+
 def share_guards(text):
     """mov x0,x20; bl; mov x1,#0; mov x20,x24; bl, and the constructor call 0x60 into its second callee."""
     wrappers = [address - 8 for address in text.find(bytes.fromhex("010080d2f40318aa"))
@@ -139,10 +163,7 @@ def discover(native, info, shared_uuid):
     reservation_entry = reservation - (0x90 if indirect else 0x7c)
     table = one("manager vtable", patterns.manager_vtable_candidates(native, setter, reservation_entry))
     provider = one("key provider", patterns.provider_candidates(native))
-    context_instruction = text.word(provider["provider"] + 0x28)
-    if context_instruction & 0xffe0ffe0 != 0xaa0003e0:
-        raise ValueError("Key provider context register changed")
-    register = context_instruction & 0x1f
+    register = provider_context_register(text, provider["provider"])
     window = one("key request window", text.find(REFERENCE.request_bytes))
     request = one("key request function", patterns.request_function_candidates(native, window))
     success = one("success callback", context["trace_success_body"])

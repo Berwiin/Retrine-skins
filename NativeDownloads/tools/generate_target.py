@@ -27,7 +27,8 @@ def data_header(p):
         ("CallOffset", p.call_site-p.preferred), ("ProviderOffset", p.provider-p.preferred),
         ("QuotaBlockOffset", p.quota_block), ("QuotaIndirect", p.quota_indirect),
         ("WrapperManagerOffset", p.wrapper_manager_offset), ("ManagerHolderOffset", p.manager_holder_offset),
-        ("QueueFlagsOffset", p.queue_flags_offset or 0), ("ManagerProviderOffset", p.provider_offset),
+        ("QueueFlagsOffset", p.queue_flags_offset or 0), ("QueueFlagsIndirect", p.queue_flags_indirect),
+        ("ManagerProviderOffset", p.provider_offset),
         ("TraceOwnerOffset", p.trace_owner_offset), ("TraceDescriptorOffset", p.trace_descriptor_offset),
         ("DescriptorFileOffset", p.descriptor_file_offset),
     ):
