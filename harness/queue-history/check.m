@@ -12,6 +12,7 @@
 #import "Redesigned/Player/PlayerQueue.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "../harness-fail.h"
 
 NSNotificationName const SGDJQueueDidChangeNotification = @"fixture.djQueue";
@@ -96,6 +97,7 @@ void SGSetEnabled(NSString *key, BOOL on) {}
 void SGPresentDark(UIViewController *controller) { controller.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; }
 UIViewController *SGTopController(void) { return window.rootViewController; }
 UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
+SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
 UIColor *SGRAccent(void) { return UIColor.greenColor; }
 CGRect SGRSettledPlayerRect(UIWindow *window) { return CGRectNull; }
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"FixturePlayerVisibility";

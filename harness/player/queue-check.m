@@ -16,6 +16,7 @@ void SGFixtureTag(UIImage *, NSString *);
 #import "Redesigned/Player/PlayerQueue.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Player/PlayerElements.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "../harness-fail.h"
@@ -183,6 +184,18 @@ void SGSetEnabled(NSString *key, BOOL on) {
 void SGPresentDark(UIViewController *controller) { controller.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; }
 UIViewController *SGTopController(void) { return window.rootViewController; }
 static BOOL lightPlayer;
+@interface QueuePlayerPalette : NSObject
+@property (nonatomic) UIUserInterfaceStyle style;
+@property (nonatomic, strong) UIColor *primary, *secondary;
+@end
+@implementation QueuePlayerPalette
+@end
+static QueuePlayerPalette *playerPalette;
+#ifndef EXTRA_COVERS_FIXTURE
+SGRThemePalette *SGRThemeForPage(NSString *page) {
+    return [page isEqual:@"player"] ? (id)playerPalette : nil;
+}
+#endif
 UIColor *SGRPrimary(void) { return lightPlayer ? UIColor.blackColor : UIColor.whiteColor; }
 UIColor *SGRAccent(void) { return UIColor.greenColor; }
 CGRect SGRSettledPlayerRect(UIWindow *window) { return CGRectNull; }
@@ -1009,16 +1022,44 @@ static void checkSearch(UIView *host) {
         [side.view layoutIfNeeded];
     };
     UIView *strip = [side valueForKey:@"searchBar"];
+    UITextBorderStyle initialBorder = ((UISearchTextField *)[music valueForKey:@"search"]).borderStyle;
     for (UIView *search in @[bar, strip]) {
         check([search.subviews.firstObject isKindOfClass:UIVisualEffectView.class] == !UIAccessibilityIsReduceTransparencyEnabled(),
               @"default search material respects Reduce Transparency");
     }
+    void (^checkInk)(UIUserInterfaceStyle, UIColor *, UIColor *) = ^(UIUserInterfaceStyle appearance, UIColor *primary, UIColor *secondary) {
+        for (SGRPlayerQueueController *list in @[side, music]) {
+            UISearchTextField *field = [list valueForKey:@"search"];
+            UIButton *jump = [list valueForKey:@"jump"];
+            UIColor *placeholder = [field.attributedPlaceholder attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:nil];
+            check(field.traitCollection.userInterfaceStyle == appearance, @"search clear button follows its surface appearance");
+            check([field.textColor isEqual:primary] &&
+                  [field.tintColor isEqual:primary] && [jump.tintColor isEqual:primary] &&
+                  [placeholder isEqual:secondary] && [field.leftView.tintColor isEqual:secondary],
+                  @"queue search text, cursor, controls and placeholder contrast with their surface");
+        }
+    };
+    playerPalette = [QueuePlayerPalette new];
+    playerPalette.style = UIUserInterfaceStyleLight;
+    playerPalette.primary = UIColor.blackColor;
+    playerPalette.secondary = UIColor.darkGrayColor;
     style(1);
-    for (UIView *search in @[bar, strip]) {
-        check(![search.subviews.firstObject isKindOfClass:UIVisualEffectView.class] && CGColorGetAlpha(search.backgroundColor.CGColor) == 1,
-              @"No Glass search is opaque without blur");
-    }
+    checkInk(UIUserInterfaceStyleLight, UIColor.blackColor, UIColor.darkGrayColor);
     for (SGRPlayerQueueController *list in @[side, music]) {
+        UISearchTextField *field = [list valueForKey:@"search"];
+        UIView *search = field.superview;
+        check(![search.subviews.firstObject isKindOfClass:UIVisualEffectView.class] && CGColorGetAlpha(search.backgroundColor.CGColor) == 0 &&
+              CGColorGetAlpha(field.backgroundColor.CGColor) == 0 && field.borderStyle == UITextBorderStyleNone &&
+              field.placeholder.length && field.leftView && field.clearButtonMode == UITextFieldViewModeAlways,
+              @"No Glass leaves only the search controls without a strip or field border");
+        [field layoutIfNeeded];
+        HARNESS_CHECK(!CGRectIsEmpty(field.bounds));
+        uint8_t alpha = 0;
+        CGContextRef sample = CGBitmapContextCreate(&alpha, 1, 1, 8, 1, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
+        CGContextTranslateCTM(sample, -CGRectGetMidX(field.bounds), -2);
+        [field.layer renderInContext:sample];
+        CGContextRelease(sample);
+        check(!alpha, @"UIKit draws no search pill above the placeholder");
         UITableView *table = list.tableView;
         [table layoutIfNeeded];
         UIButton *jump = [list valueForKey:@"jump"];
@@ -1029,11 +1070,18 @@ static void checkSearch(UIView *host) {
             check(!jump.hidden, @"the jump button is available in History and deep in Up Next");
             if (list == side && !history.boolValue) {
                 UIView *strip = jump.superview;
-                UISearchTextField *field = [list valueForKey:@"search"];
                 strip.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
                 table.contentOffset = CGPointMake(0, table.contentOffset.y - 100);
                 [table layoutIfNeeded];
                 check(CGRectGetMaxX(jump.frame) <= CGRectGetMinX(field.frame), @"RTL places jump left of search");
+                BOOL clipped = NO;
+                for (UITableViewCell *cell in table.visibleCells) {
+                    if (CGRectIntersectsRect(strip.frame, [cell convertRect:cell.bounds toView:table])) {
+                        clipped = cell.layer.mask != nil;
+                        break;
+                    }
+                }
+                check(clipped, @"scrolled queue rows are clipped behind bare search");
                 for (UIView *control in @[field, jump]) {
                     CGPoint center = [strip convertPoint:control.center toView:table];
                     UIView *hit = [table hitTest:center withEvent:nil];
@@ -1069,7 +1117,26 @@ static void checkSearch(UIView *host) {
     for (SGRPlayerQueueController *list in @[side, music]) searchQueue(list, @"unmatched");
     UISearchTextField *editor = [music valueForKey:@"search"];
     HARNESS_CHECK(editor.window && [editor becomeFirstResponder] && editor.isFirstResponder);
+    playerPalette.style = UIUserInterfaceStyleDark;
+    playerPalette.primary = UIColor.yellowColor;
+    playerPalette.secondary = UIColor.lightGrayColor;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:nil];
+    [page.view layoutIfNeeded];
+    [side.view layoutIfNeeded];
+    checkInk(UIUserInterfaceStyleDark, UIColor.yellowColor, UIColor.lightGrayColor);
+    for (SGRPlayerQueueController *list in @[side, music]) {
+        UISearchTextField *field = [list valueForKey:@"search"];
+        check([field.text isEqual:@"unmatched"] &&
+              [[field.attributedText attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:nil] isEqual:UIColor.yellowColor],
+              @"live player theme recolors existing search text without clearing the query");
+    }
+    check(editor.isFirstResponder, @"live theme changes preserve search focus");
+    style(0);
+    checkInk(UIUserInterfaceStyleDark, UIColor.whiteColor, SGRStockSecondary());
+    style(1);
+    checkInk(UIUserInterfaceStyleDark, UIColor.yellowColor, UIColor.lightGrayColor);
     style(2);
+    playerPalette = nil;
     check(!editor.isFirstResponder && !editor.isEditing, @"hiding an active queue search closes editing");
     check(bar.hidden && strip.hidden && CGRectGetHeight(music.tableView.bounds) == fullHeight &&
           !side.tableView.contentInset.top && !side.tableView.verticalScrollIndicatorInsets.top,
@@ -1084,6 +1151,14 @@ static void checkSearch(UIView *host) {
     check(!bar.hidden && !strip.hidden && side.tableView.contentInset.top == 48 &&
           CGRectGetHeight(music.tableView.bounds) == fullHeight - 48, @"invalid style restores default search layout");
     style(0);
+    for (SGRPlayerQueueController *list in @[side, music]) {
+        UISearchTextField *field = [list valueForKey:@"search"];
+        BOOL reduced = UIAccessibilityIsReduceTransparencyEnabled();
+        check(field.borderStyle == initialBorder && CGColorGetAlpha(field.backgroundColor.CGColor) > 0 &&
+              [field.superview.subviews.firstObject isKindOfClass:UIVisualEffectView.class] == !reduced &&
+              CGColorGetAlpha(field.superview.backgroundColor.CGColor) == (reduced ? 1 : 0),
+              @"restoring Glass brings back search chrome and the appropriate material");
+    }
     check([editor becomeFirstResponder] && editor.isFirstResponder && !editor.text.length,
           @"restored search accepts focus with a clean field");
     [editor insertText:@"Café"];

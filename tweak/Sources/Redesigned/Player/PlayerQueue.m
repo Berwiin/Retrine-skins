@@ -13,6 +13,7 @@
 // Threading: main thread only; Spotify delivers fetches on main.
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/DJQueue.h"
@@ -316,6 +317,8 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     BOOL _badgeRefreshPending;
     UILabel *_empty;
     UISearchTextField *_search;
+    UITextBorderStyle _searchBorderStyle;
+    BOOL _bareSearch;
     UIVisualEffectView *_searchMaterial;
     UIButton *_jump;
     NSString *_query;

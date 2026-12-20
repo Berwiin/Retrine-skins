@@ -204,10 +204,13 @@ static void motionChecks(UIWindow *window) {
     check(SGRIsGlassShape(box.subviews.firstObject) && [view.accessibilityElements containsObject:box],
           @"lyrics options default to accessible glass");
     style(SGRKeyLyricsOptionsStyle, 1);
-    check(!SGRIsGlassShape(box.subviews.firstObject) && CGColorGetAlpha(options.backgroundColor.CGColor) == 1 &&
-          options.menu && box.userInteractionEnabled, @"solid options keep the menu active");
+    [view refreshGlass];
+    check(!SGRIsGlassShape(box.subviews.firstObject) && CGColorGetAlpha(options.backgroundColor.CGColor) == 0 &&
+          options.menu && options.showsMenuAsPrimaryAction && options.accessibilityLabel.length &&
+          [view.accessibilityElements containsObject:box] && [view hitTest:box.center withEvent:nil] == options,
+          @"bare options keep the accessible menu active after refreshing glass");
     view.extrasHidden = YES;
-    check(!options.alpha && !box.userInteractionEnabled, @"solid options tuck with playback controls");
+    check(!options.alpha && !box.userInteractionEnabled, @"bare options tuck with playback controls");
     CGPoint formerOptionsCenter = box.center;
     style(SGRKeyLyricsOptionsStyle, 2);
     view.extrasHidden = NO;
@@ -217,6 +220,8 @@ static void motionChecks(UIWindow *window) {
     check([scrollHit isDescendantOfView:scroll],
           [NSString stringWithFormat:@"scrolling can start where hidden options were: %@ hit %@", NSStringFromCGPoint(formerOptionsCenter), scrollHit]);
     style(SGRKeyLyricsOptionsStyle, 0);
+    check(!box.hidden && options.alpha == 1 && box.userInteractionEnabled && SGRIsGlassShape(box.subviews.firstObject),
+          @"glass options return after hiding");
     CGFloat top = CGRectGetMinY(row(0).frame);
     CGFloat departingTop = CGRectGetMinY(row(2).frame);
     CFTimeInterval held = [scroll.layer convertTime:CACurrentMediaTime() fromLayer:nil];
@@ -283,12 +288,14 @@ static void motionChecks(UIWindow *window) {
     check(SGRIsGlassShape(timestampPlate.subviews.firstObject) && CGRectEqualToRect(timestampPlate.frame, time.frame) && !timestampPlate.userInteractionEnabled,
           @"passive glass follows the timestamp in RTL");
     style(SGRKeyLyricsTimestampStyle, 1);
-    check(!timestampPlate.superview && CGColorGetAlpha(time.backgroundColor.CGColor) == 1 && time.alpha == 1,
-          @"solid timestamp replaces glass during browsing");
+    check(!timestampPlate.superview && CGColorGetAlpha(time.backgroundColor.CGColor) == 0 && time.alpha == 1 &&
+          CGRectEqualToRect(timestampPlate.frame, time.frame), @"bare timestamp stays aligned during browsing");
     style(SGRKeyLyricsTimestampStyle, 2);
     check(!time.alpha && !box.hidden, @"hiding a visible timestamp leaves options alone");
     style(SGRKeyLyricsTimestampStyle, 0);
-    check(time.alpha == 1 && [time.text isEqual:@"1:24"], @"glass timestamp returns on the same verse");
+    timestampPlate = [view valueForKey:@"browsePlate"];
+    check(time.alpha == 1 && [time.text isEqual:@"1:24"] && SGRIsGlassShape(timestampPlate.subviews.firstObject),
+          @"glass timestamp returns on the same verse");
     SGHarnessReducedMotion = @YES;
     [defaults setBool:NO forKey:SGRKeyLyricsTranslation];
     [view restyle];
