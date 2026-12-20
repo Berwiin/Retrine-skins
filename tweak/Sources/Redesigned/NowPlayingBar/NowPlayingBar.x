@@ -1558,6 +1558,11 @@ static void placeTexts(UIView *bar) {
     else placeBarChildren(bar, bar);
 }
 
+static void layoutBarText(SGRBarText *text, CGRect frame) {
+    if (!CGRectEqualToRect(text.frame, frame)) text.frame = frame;
+    [text layoutIfNeeded];
+}
+
 static void placeText(UIView *page) {
     ensureBarActivityObserver();
     BOOL active = barIsActiveForView(page);
@@ -1573,9 +1578,15 @@ static void placeText(UIView *page) {
     UIView *unit = SGFirstView(page, ^BOOL(UIView *v) {
         return isBarInfoUnit(v);
     });
-    // A replaced unit has neither the overlay nor its masks. Populate it from
-    // its own labels even offscreen, without scanning the player's queue.
-    if (!unit || (!foreground && text.superview == unit && text.title.text.length)) return;
+    if (!unit) return;
+    // The overlay slides with the unit but centers on the page. A device-line
+    // change can move the unit even while metadata updates are suspended.
+    CGRect frame = CGRectMake(0, -SGFrameIn(unit, page).origin.y, unit.bounds.size.width, page.bounds.size.height);
+    if (!foreground && text.superview == unit && text.title.text.length) {
+        [UIView performWithoutAnimation:^{ layoutBarText(text, frame); }];
+        return;
+    }
+    // A replaced unit still needs the overlay and masks, even offscreen.
     // Spotify lays a page out two ways. With a device line under it, the unit's first marquee is "title • artists"
     // and a later one, hidden, holds the artists alone. Without one, the first is the title and the next one in
     // sight is the artists. A promotional line, held at no alpha, is never the artists.
@@ -1641,15 +1652,11 @@ static void placeText(UIView *page) {
         text.artistsFamily = artistsFamily;
         [text applyFonts];
     }
-    // Inside Spotify's unit, so the text moves and fades with it as Spotify slides a page's in and out: the page's
-    // height, which the card shows whole, and a line of text wide.
-    CGRect frame = CGRectMake(0, -SGFrameIn(unit, page).origin.y, unit.bounds.size.width, page.bounds.size.height);
     BOOL inRow = sg_inline != nil;
     [UIView performWithoutAnimation:^{
         if (text.superview != unit) [unit addSubview:text];
         else if (unit.subviews.lastObject != text) [unit bringSubviewToFront:text];
         BOOL inlineArtist = SGHidden(SGRKeyBarInlineArtist);
-        if (!CGRectEqualToRect(text.frame, frame)) text.frame = frame;
         if (![text.title.text isEqual:title] || ![text.artists.text isEqual:artists ?: @""] ||
             text.inRow != inRow || text.artistInRow != inlineArtist) {
             text.title.text = title;
@@ -1658,7 +1665,7 @@ static void placeText(UIView *page) {
             text.artistInRow = inlineArtist;
             [text setNeedsLayout];
         }
-        [text layoutIfNeeded];
+        layoutBarText(text, frame);
     }];
 }
 

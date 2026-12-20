@@ -482,13 +482,14 @@ static void checkForegroundText(void) {
         [page.layer renderInContext:context];
         CGContextRelease(context);
         CGColorSpaceRelease(space);
-        BOOL ink = NO;
+        BOOL upper = NO, lower = NO;
         for (int y = 0; y < 40; y++) for (int x = 0; x < 200; x++) {
             BarPixel p = pixels[y][x];
             if (p.r == 255 && p.g == 0) HARNESS_FAIL(@"Native bar visible at %d,%d", x, y);
-            if (p.a) ink = YES;
+            if (p.a && y < 20) upper = YES;
+            if (p.a && y >= 20) lower = YES;
         }
-        HARNESS_CHECK(ink == expectInk);
+        HARNESS_CHECK(upper == expectInk && lower == expectInk);
     };
     void (^onlyOverlay)(void) = ^{
         checkPixels(YES);
@@ -510,7 +511,15 @@ static void checkForegroundText(void) {
     };
     resetNativeMasks();
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    // Spotify repositions the same stack by one line before the switcher captures the page.
+    unit.frame = CGRectOffset(unit.frame, 0, 18);
+    placeText(page);
+    onlyOverlay();
     [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+    unit.frame = CGRectOffset(unit.frame, 0, -18);
+    placeText(page);
+    onlyOverlay();
     title.alpha = artist.alpha = device.alpha = 0;
     [UIView animateWithDuration:0.25 animations:^{
         title.alpha = artist.alpha = device.alpha = 1;
