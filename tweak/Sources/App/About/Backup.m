@@ -19,6 +19,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRMotionPolicy.h"
 #import "Redesigned/Navbar/BarTint.h"
+#import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Theme/SGRThemeStore.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Podcast/Podcast.h"
@@ -320,7 +321,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
         [@[@"artistBlock.list", @"navbar.layout", @"redesign.navbar.layout", @"redesign.navbar.apart"] containsObject:name]) return NSArray.class;
     if ([@[@"lyrics.sourceTypes", @"lyrics.trackLanguages", @"lyrics.trackOffsets",
            @"gestures.zones", @"blockedSongs", @"lyrics.languageRules", @"lyrics.pins", @"lyrics.alsongPins",
-           @"redesign.lyricsLook", @"speedPitch.songs", @"visualizer.params", @"redesign.artist.hiddenReleases"] containsObject:name]) return NSDictionary.class;
+           @"redesign.lyricsLook", @"redesign.lyricsColors", @"speedPitch.songs", @"visualizer.params", @"redesign.artist.hiddenReleases"] containsObject:name]) return NSDictionary.class;
     if ([numbers containsObject:name] || [name hasPrefix:@"hide."] || [name hasPrefix:@"sponsorblock.behavior."] ||
         [name hasPrefix:@"sponsorblock.category."] || ([name hasPrefix:@"redesign."] && [name containsString:@".hide."])) return NSNumber.class;
     return Nil;
@@ -403,6 +404,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     }
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
+    if ([key isEqual:SGRKeyLyricsColors]) return SGRLyricsColorsValid(value);
     if ([key isEqual:SGKeyArtworkDesigns]) return SGArtworkValidDesigns(value);
     if ([key isEqual:SGRKeyTheme]) return SGRThemeValid(value);
     if ([key isEqual:SGKeyArtistOrder]) return SGArtistOrderValid(value);

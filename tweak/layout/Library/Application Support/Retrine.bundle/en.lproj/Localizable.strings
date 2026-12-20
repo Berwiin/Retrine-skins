@@ -1773,6 +1773,14 @@
 "settings.lyrics.card.share" = "Share";
 "settings.lyrics.card.share.label" = "Share lyric card";
 "settings.lyrics.card.title" = "Lyric Card";
+"settings.lyrics.colors.backing" = "Backing vocals";
+"settings.lyrics.colors.custom" = "Custom colors";
+"settings.lyrics.colors.lead" = "Duet · lead";
+"settings.lyrics.colors.reset" = "Reset custom colors";
+"settings.lyrics.colors.second" = "Duet · second voice";
+"settings.lyrics.colors.solo" = "Solo lyrics";
+"settings.lyrics.colors.title" = "Lyric colors";
+"settings.lyrics.colors.white" = "All white";
 "settings.lyrics.credit.from" = "Lyrics from %@";
 "settings.lyrics.delay.format" = "%ld ms";
 "settings.lyrics.delay.title" = "Delay";

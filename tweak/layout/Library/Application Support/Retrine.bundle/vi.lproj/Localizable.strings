@@ -1843,6 +1843,14 @@
 "settings.lyricslook.adjust.hint.a11y" = "Mở các thanh trượt";
 "settings.lyricslook.adjust.value.custom" = "Tùy chỉnh";
 "settings.lyricslook.blur.title" = "Độ mờ";
+"settings.lyrics.colors.title" = "Màu lời bài hát";
+"settings.lyrics.colors.white" = "Tất cả màu trắng";
+"settings.lyrics.colors.custom" = "Màu tùy chỉnh";
+"settings.lyrics.colors.solo" = "Đơn ca";
+"settings.lyrics.colors.lead" = "Song ca · giọng chính";
+"settings.lyrics.colors.second" = "Song ca · giọng thứ hai";
+"settings.lyrics.colors.backing" = "Hát bè";
+"settings.lyrics.colors.reset" = "Đặt lại màu tùy chỉnh";
 "settings.lyrics.rhymes.title" = "Làm nổi bật vần tiếng Anh";
 "settings.lyrics.study.actions" = "Thao tác với dòng";
 "settings.lyrics.study.loading" = "Đang tra từ…";

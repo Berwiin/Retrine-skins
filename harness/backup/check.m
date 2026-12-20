@@ -730,6 +730,7 @@ static void runChecks(UIWindowScene *scene) {
             @"spotifyglass.redesign.fluid.renderer":@1, @"spotifyglass.redesign.haptics.controls.strength":@2,
             @"spotifyglass.redesign.lyricsLook":@{@"size":@30.5, @"blur":@1}, @"spotifyglass.redesign.lyricsTextLook.translation.scale":@110,
             @"spotifyglass.redesign.lyrics.rhymes":@YES,
+            @"spotifyglass.redesign.lyricsColors":@{@"mode":@2, @"solo":@0, @"lead":@0xFFFFFF, @"second":@0x55FFAA, @"backing":@0xAACCEE},
             @"spotifyglass.redesign.lyrics.study":@YES,
             @"spotifyglass.redesign.lyricsSize.player":@2, @"spotifyglass.redesign.lyricsStyle":@"neon", @"spotifyglass.lockscreen.background.blur":@40,
             @"spotifyglass.lyrics.pip.background.mode":@2, @"spotifyglass.redesign.lyrics.autoTranslationOrder":@[@1, @0],
@@ -799,6 +800,7 @@ static void runChecks(UIWindowScene *scene) {
         importSettings(changedWeights, store, choices);
         for (NSString *key in boolWeights) HARNESS_CHECK([[store objectForKey:key] isEqual:choices[key]]);
         NSDictionary *invalidRoles = @{@"spotifyglass.lyrics.pip.original.size":@23, @"spotifyglass.lyrics.pip.translation.size":@49,
+            @"spotifyglass.redesign.lyricsColors":@{@"mode":@2, @"solo":@0x1000000},
             @"spotifyglass.redesign.lyricsLook":@{@"size":@"big"}, @"spotifyglass.redesign.playerMenuLayout":@{@"main":@[@"spotify"], @"more":@[@"queue"], @"hidden":@[@"queue"]},
             @"spotifyglass.redesign.albumMenuLayout":@{@"main":@[@"spotify"], @"more":@[@"spotify.id:"]},
             @"spotifyglass.redesign.playlistMenuLayout":@{@"main":@[@"spotify"], @"more":@[@"spotify"]},

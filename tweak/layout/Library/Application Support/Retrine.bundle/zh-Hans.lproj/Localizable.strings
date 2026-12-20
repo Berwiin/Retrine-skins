@@ -1921,6 +1921,14 @@
 "settings.lyricslook.adjust.hint.a11y" = "打开滑块设置";
 "settings.lyricslook.adjust.value.custom" = "自定义";
 "settings.lyricslook.blur.title" = "模糊";
+"settings.lyrics.colors.title" = "歌词颜色";
+"settings.lyrics.colors.white" = "全部白色";
+"settings.lyrics.colors.custom" = "自定义颜色";
+"settings.lyrics.colors.solo" = "独唱歌词";
+"settings.lyrics.colors.lead" = "对唱 · 第一人声";
+"settings.lyrics.colors.second" = "对唱 · 第二人声";
+"settings.lyrics.colors.backing" = "和声";
+"settings.lyrics.colors.reset" = "重置自定义颜色";
 "settings.lyrics.rhymes.title" = "突出显示英文歌词中的押韵词";
 "settings.lyrics.study.actions" = "歌词行操作";
 "settings.lyrics.study.loading" = "正在查词…";

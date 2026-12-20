@@ -1921,6 +1921,14 @@
 "settings.lyricslook.adjust.hint.a11y" = "Abre los controles deslizantes";
 "settings.lyricslook.adjust.value.custom" = "Personalizado";
 "settings.lyricslook.blur.title" = "Desenfoque";
+"settings.lyrics.colors.title" = "Colores de la letra";
+"settings.lyrics.colors.white" = "Todo en blanco";
+"settings.lyrics.colors.custom" = "Colores personalizados";
+"settings.lyrics.colors.solo" = "Voz solista";
+"settings.lyrics.colors.lead" = "Dúo · voz principal";
+"settings.lyrics.colors.second" = "Dúo · segunda voz";
+"settings.lyrics.colors.backing" = "Coros";
+"settings.lyrics.colors.reset" = "Restablecer colores personalizados";
 "settings.lyrics.rhymes.title" = "Resaltar rimas en inglés";
 "settings.lyrics.study.actions" = "Acciones del verso";
 "settings.lyrics.study.loading" = "Buscando palabras…";

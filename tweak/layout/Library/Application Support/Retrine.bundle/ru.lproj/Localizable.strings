@@ -1922,6 +1922,14 @@
 "settings.lyricslook.adjust.hint.a11y" = "Открывает ползунки";
 "settings.lyricslook.adjust.value.custom" = "Своё";
 "settings.lyricslook.blur.title" = "Размытие";
+"settings.lyrics.colors.title" = "Цвета текста песни";
+"settings.lyrics.colors.white" = "Всё белым";
+"settings.lyrics.colors.custom" = "Свои цвета";
+"settings.lyrics.colors.solo" = "Сольный вокал";
+"settings.lyrics.colors.lead" = "Дуэт · первый голос";
+"settings.lyrics.colors.second" = "Дуэт · второй голос";
+"settings.lyrics.colors.backing" = "Бэк-вокал";
+"settings.lyrics.colors.reset" = "Сбросить свои цвета";
 "settings.lyrics.rhymes.title" = "Выделять рифмы на английском";
 "settings.lyrics.study.actions" = "Действия со строкой";
 "settings.lyrics.study.loading" = "Поиск слов…";

@@ -1918,6 +1918,14 @@
 "settings.lyricslook.adjust.hint.a11y" = "슬라이더 열기";
 "settings.lyricslook.adjust.value.custom" = "사용자 지정";
 "settings.lyricslook.blur.title" = "흐림";
+"settings.lyrics.colors.title" = "가사 색상";
+"settings.lyrics.colors.white" = "모두 흰색";
+"settings.lyrics.colors.custom" = "사용자 지정 색상";
+"settings.lyrics.colors.solo" = "솔로 가사";
+"settings.lyrics.colors.lead" = "듀엣 · 첫 번째 보컬";
+"settings.lyrics.colors.second" = "듀엣 · 두 번째 보컬";
+"settings.lyrics.colors.backing" = "코러스";
+"settings.lyrics.colors.reset" = "사용자 지정 색상 초기화";
 "settings.lyrics.rhymes.title" = "영어 가사 라임 강조";
 "settings.lyrics.study.actions" = "가사 줄 메뉴";
 "settings.lyrics.study.loading" = "단어를 찾는 중…";
