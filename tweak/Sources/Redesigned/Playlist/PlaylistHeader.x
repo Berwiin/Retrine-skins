@@ -182,6 +182,7 @@ static void bindBarPlay(UIView *page) {
 - (void)openFrom:(UIView *)layout;
 - (void)bindContainer:(UIView *)container requestedCard:(BOOL)card playlistURI:(NSString *)uri;
 @property (nonatomic) CGFloat restHeight;
+@property (nonatomic, readonly) CGFloat dissolveHeight;
 @property (nonatomic) CGRect besideFrame;
 // The scroll veil over the picture (Kit/SGRHeroVeil.h); nil while it is off. The plane already stretches the hero
 // with a pull, so the veil adds no zoom. Over Spotify's own square (squareOnly) it blurs and dims that square's
@@ -474,6 +475,10 @@ static void bindBarPlay(UIView *page) {
     _veil.color = SGRPlaylistFieldColor(self);
 }
 
+- (CGFloat)dissolveHeight {
+    return round(_restHeight * SGRStretchHeroDissolve);
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     [self sgr_publishCoverIfNeeded];
@@ -485,7 +490,7 @@ static void bindBarPlay(UIView *page) {
     _picture.frame = _surface.bounds;
     [_clip setFrame:_picture.frame];
     SGRHeroTopScrim(_scrim, bounds);
-    SGRHeroDissolve(_dissolve, bounds, round(_restHeight * SGRStretchHeroDissolve));
+    SGRHeroDissolve(_dissolve, bounds, self.dissolveHeight);
     self.layer.mask = CGRectIsEmpty(_besideFrame) ? _dissolve : nil;
     _scrim.hidden = _squareOnly || !CGRectIsEmpty(_besideFrame);
     SGRHeroTitleScrim(_titleShade, bounds, SGRHeaderInfoTitleRise, UIColor.blackColor, _scrim.hidden ? 0 : SGRHeroTitleShade);

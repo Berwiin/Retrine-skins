@@ -257,6 +257,7 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 
 @interface SGRPlaylistHero : UIView
 @property (nonatomic, readonly) BOOL squareOnly;
+@property (nonatomic, readonly) CGFloat dissolveHeight;
 @end
 
 static BOOL fullBleed(UIView *hero) {
@@ -268,7 +269,10 @@ BOOL SGRHeroCoversStatusBar(UIView *hero) {
     UIWindow *window = hero.window;
     if (!window || hero.hidden || hero.alpha <= 0 || !fullBleed(hero)) return NO;
     CGRect frame = [hero convertRect:hero.bounds toView:window];
-    return CGRectGetMinY(frame) <= 0 && CGRectGetMaxY(frame) >= window.safeAreaInsets.top;
+    // Converting through the playlist's fractional header offsets can leave a positive residue at y=0.
+    CGFloat scale = hero.traitCollection.displayScale;
+    return !CGRectIsEmpty(frame) && round(CGRectGetMinY(frame) * scale) <= 0 &&
+        CGRectGetMaxY(frame) >= window.safeAreaInsets.top;
 }
 
 static UIView *fullBleedBehind(UIView *info) {
@@ -400,9 +404,12 @@ static UIView *fullBleedBehind(UIView *info) {
     if (palette) {
         UIView *hero = _beside || self.artistControls ? nil : fullBleedBehind(self);
         CGRect cover = hero && !hero.hidden && hero.alpha > 0 ? [hero convertRect:hero.bounds toView:self] : CGRectNull;
-        // The last title-rise of a dissolving cover is the page field, not the opaque artwork.
-        if (palette.style == UIUserInterfaceStyleLight && !CGRectIsNull(cover) && fullBleed(hero))
-            cover.size.height = MAX(0, cover.size.height - SGRHeaderInfoTitleRise);
+        if (palette.style == UIUserInterfaceStyleLight && !CGRectIsNull(cover) && fullBleed(hero)) {
+            // The page field dominates below the midpoint of the playlist's symmetric dissolve.
+            CGFloat fade = [hero isKindOfClass:objc_lookUpClass("SGRPlaylistHero")]
+                ? MIN(cover.size.height, ((SGRPlaylistHero *)hero).dissolveHeight) / 2 : SGRHeaderInfoTitleRise;
+            cover.size.height = MAX(0, cover.size.height - fade);
+        }
         for (UILabel *line in @[_title, _creator, _length, _about]) {
             BOOL overArt = CGRectContainsPoint(cover, line.center);
             UIColor *ink = line == _title ? (overArt ? UIColor.whiteColor : palette.primary)

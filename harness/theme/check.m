@@ -40,6 +40,7 @@
 @implementation _TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton @end
 @interface SGRPlaylistHero : UIView
 @property (nonatomic) BOOL squareOnly;
+@property (nonatomic) CGFloat dissolveHeight;
 @end
 @implementation SGRPlaylistHero @end
 @interface SPTEncoreIconView : UIView
@@ -1472,9 +1473,14 @@ static void checkHeaders(UIWindow *window) {
     [info setNeedsLayout];
     [info layoutIfNeeded];
     HARNESS_CHECK(rgb(name.textColor) == 0xFFFFFF && [creator.textColor isEqual:[UIColor colorWithWhite:1 alpha:0.65]]);
-    hero.frame = CGRectMake(0, 0, 390, CGRectGetMinY(name.frame) + 56);
+    hero.frame = CGRectMake(0, 0, 390, 335 + 2.0 / 3);
+    hero.dissolveHeight = 147;
+    info.frame = CGRectMake(0, 278.5 - CGRectGetMidY(name.frame), 390, 340);
     [info sgr_refreshTheme];
     HARNESS_CHECK(rgb(name.textColor) == 0x203040 && rgb(creator.textColor) == 0x515865);
+    info.frame = CGRectOffset(info.frame, 0, -100);
+    [info sgr_refreshTheme];
+    HARNESS_CHECK(rgb(name.textColor) == 0xFFFFFF);
     HARNESS_CHECK(SGRThemeSelect(@"dark"));
     HARNESS_CHECK(rgb(homeTitle.textColor) == 0xFFFFFF && rgb(searchTitle.textColor) == 0xFFFFFF);
     HARNESS_CHECK(!returning.window && rgb(returning.textColor) == 0xFFFFFF);
@@ -1528,14 +1534,24 @@ static void checkHeroStatus(_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedP
     HARNESS_CHECK(host.statusUpdates == 4 && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
     hero.dissolves = YES;
     HARNESS_CHECK(host.statusUpdates == 5 && host.preferredStatusBarStyle == UIStatusBarStyleLightContent);
-    SGRPlaylistHero *artwork = [[SGRPlaylistHero alloc] initWithFrame:hero.frame];
+    CGRect entry = CGRectMake(0, 8.526512829121202e-14, 390, 335 + 2.0 / 3);
+    SGRPlaylistHero *artwork = [[SGRPlaylistHero alloc] initWithFrame:entry];
     [scroll addSubview:artwork];
     [info clipUnderTopBarFollowing:scroll onPage:detail hero:artwork];
     [hero removeFromSuperview];
-    HARNESS_CHECK(host.statusUpdates == 5);
+    HARNESS_CHECK(host.statusUpdates == 5 && host.preferredStatusBarStyle == UIStatusBarStyleLightContent);
+    scroll.contentOffset = CGPointMake(0, 358);
+    HARNESS_CHECK(host.statusUpdates == 6 && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    scroll.contentOffset = CGPointZero;
+    HARNESS_CHECK(host.statusUpdates == 7 && host.preferredStatusBarStyle == UIStatusBarStyleLightContent);
+    artwork.frame = CGRectOffset(entry, 0, 0.5);
+    [info sgr_updateHeroStatus];
+    HARNESS_CHECK(host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    artwork.frame = entry;
+    [info sgr_updateHeroStatus];
     artwork.squareOnly = YES;
     [info sgr_updateHeroStatus];
-    HARNESS_CHECK(host.statusUpdates == 6 && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    HARNESS_CHECK(host.statusUpdates == 10 && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
     [detail removeFromSuperview];
     puts("theme: late hero, scroll, dissolve and playlist card status transitions passed");
 }
