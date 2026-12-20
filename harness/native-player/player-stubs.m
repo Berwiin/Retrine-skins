@@ -3,6 +3,8 @@
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/AppBackground/SGAppBackground.h"
+CGColorRef (*SGBackgroundPaint)(CALayer *, CGColorRef);
 
 id SGPlayer(void) { return nil; }
 id SGPlayerAdvanceRepeat(id<SPTPlayer> player, SPTPlayerOptions *options) { return nil; }

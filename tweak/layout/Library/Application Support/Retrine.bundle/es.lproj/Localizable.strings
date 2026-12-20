@@ -597,6 +597,15 @@
 "settings.appearance.theme.header" = "Tema";
 "settings.appearance.title" = "Apariencia";
 
+"settings.appbackground.artwork" = "Portada de la canción actual";
+"settings.appbackground.failed" = "No se pudo actualizar la foto de fondo";
+"settings.appbackground.keywords" = "fondo pantalla foto portada carátula color sólido";
+"settings.appbackground.note" = "Los cambios se aplican al instante al navegar. Los colores y las fotos se ajustan para facilitar la lectura. El reproductor a pantalla completa conserva su propio fondo.";
+"settings.appbackground.photo" = "Foto personalizada";
+"settings.appbackground.remove" = "Eliminar foto";
+"settings.appbackground.replace" = "Reemplazar foto";
+"settings.appbackground.solid" = "Color sólido";
+
 "settings.appicon.choice.default" = "Predeterminado";
 "settings.appicon.error.alert.title" = "El icono no cambió";
 "settings.appicon.title" = "Icono de la app";

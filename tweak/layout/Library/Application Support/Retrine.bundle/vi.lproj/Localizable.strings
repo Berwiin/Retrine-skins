@@ -519,6 +519,15 @@
 "settings.appearance.theme.header" = "Giao diện";
 "settings.appearance.title" = "Giao diện";
 
+"settings.appbackground.artwork" = "Ảnh bìa bài đang phát";
+"settings.appbackground.failed" = "Không thể cập nhật ảnh nền";
+"settings.appbackground.keywords" = "hình nền ảnh bìa màu trơn đơn sắc";
+"settings.appbackground.note" = "Thay đổi áp dụng ngay trên các trang duyệt nhạc. Màu và ảnh được điều chỉnh để dễ đọc. Trình phát toàn màn hình vẫn dùng cài đặt nền riêng.";
+"settings.appbackground.photo" = "Ảnh tùy chọn";
+"settings.appbackground.remove" = "Xóa ảnh";
+"settings.appbackground.replace" = "Thay ảnh";
+"settings.appbackground.solid" = "Màu trơn";
+
 "settings.appicon.choice.default" = "Mặc định";
 "settings.appicon.error.alert.title" = "Biểu tượng không thay đổi";
 "settings.appicon.title" = "Biểu tượng ứng dụng";

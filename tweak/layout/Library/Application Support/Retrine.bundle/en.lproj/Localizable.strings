@@ -536,6 +536,15 @@
 "settings.album.track_numbers" = "Track numbers";
 "settings.album.tracks.header" = "Tracks";
 
+"settings.appbackground.artwork" = "Now Playing Artwork";
+"settings.appbackground.failed" = "Couldn’t update the background photo";
+"settings.appbackground.keywords" = "wallpaper background photo artwork solid colour color";
+"settings.appbackground.note" = "Changes apply immediately to browsing pages. Colours and photos adjust for readability. Full-screen Now Playing keeps its own background settings.";
+"settings.appbackground.photo" = "Custom Photo";
+"settings.appbackground.remove" = "Remove Photo";
+"settings.appbackground.replace" = "Replace Photo";
+"settings.appbackground.solid" = "Solid Colour";
+
 "settings.appearance.accent.choice.custom" = "Custom";
 "settings.appearance.accent.header" = "Accent";
 "settings.appearance.accent.mode.automatic" = "Automatic";

@@ -105,6 +105,8 @@ HARNESSES = [
      "run": "bash harness/appearance-accent/check.sh"},
     {"name": "Redesigned themes", "dir": "theme", "theos": True,
      "run": "bash harness/theme/check.sh"},
+    {"name": "Browsing backgrounds", "dir": "app-background", "theos": True,
+     "run": "bash harness/app-background/check.sh"},
     {"name": "Search result rows", "dir": "search", "theos": True,
      "run": "bash harness/search/result-rows.sh"},
     {"name": "Appearance rows", "dir": "appearance-page",

@@ -597,6 +597,15 @@
 "settings.appearance.theme.header" = "主题";
 "settings.appearance.title" = "外观";
 
+"settings.appbackground.artwork" = "当前播放歌曲的封面";
+"settings.appbackground.failed" = "无法更新背景照片";
+"settings.appbackground.keywords" = "壁纸 背景 照片 封面 纯色 颜色";
+"settings.appbackground.note" = "更改会立即应用到浏览页面。颜色和照片会自动调整，方便阅读。全屏播放器仍使用单独的背景设置。";
+"settings.appbackground.photo" = "自定义照片";
+"settings.appbackground.remove" = "移除照片";
+"settings.appbackground.replace" = "更换照片";
+"settings.appbackground.solid" = "纯色";
+
 "settings.appicon.choice.default" = "默认";
 "settings.appicon.error.alert.title" = "图标未更改";
 "settings.appicon.title" = "App 图标";

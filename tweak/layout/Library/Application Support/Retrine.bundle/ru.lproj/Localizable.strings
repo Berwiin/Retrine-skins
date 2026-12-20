@@ -597,6 +597,15 @@
 "settings.appearance.theme.header" = "Тема";
 "settings.appearance.title" = "Внешний вид";
 
+"settings.appbackground.artwork" = "Обложка текущего трека";
+"settings.appbackground.failed" = "Не удалось обновить фоновое фото";
+"settings.appbackground.keywords" = "обои фон фото обложка сплошной цвет";
+"settings.appbackground.note" = "Изменения сразу применяются на страницах просмотра. Цвета и фото корректируются для удобства чтения. У полноэкранного плеера свои настройки фона.";
+"settings.appbackground.photo" = "Своё фото";
+"settings.appbackground.remove" = "Удалить фото";
+"settings.appbackground.replace" = "Заменить фото";
+"settings.appbackground.solid" = "Сплошной цвет";
+
 "settings.appicon.choice.default" = "По умолчанию";
 "settings.appicon.error.alert.title" = "Не удалось сменить иконку";
 "settings.appicon.title" = "Иконка приложения";

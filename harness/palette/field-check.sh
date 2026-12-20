@@ -5,8 +5,9 @@ SRC=$(cd "$HERE/../../tweak/Sources" && pwd)
 OUT=$(mktemp -d /tmp/retrine-field-check.XXXXXX)
 trap 'rm -rf "$OUT"' EXIT
 SDK=$(xcrun --sdk macosx --show-sdk-path)
-sed -n -e '/^static NSString \*imageIDIn(/,/^NSString \*SGRTrackArtworkSource(/{ /^NSString \*SGRTrackArtworkSource(/!p; }' \
-    -e '/^NSString \*SGRTrackArtworkSource(/,/^}/p' "$SRC/Redesigned/Kit/SGRBridges.x" > "$OUT/artwork-source.inc"
+sed -n -e '/^static NSString \*imageIDIn(/,/^NSString \*SGPlayingArtworkSource(/{ /^NSString \*SGPlayingArtworkSource(/!p; }' \
+    -e '/^NSString \*SGPlayingArtworkSource(/,/^}/p' "$SRC/Shared/Player/SGPlayingArtwork.m" > "$OUT/artwork-source.inc"
+sed -n '/^NSString \*SGRTrackArtworkSource(/,/^}/p' "$SRC/Redesigned/Kit/SGRBridges.x" >> "$OUT/artwork-source.inc"
 sed -n '/^static UIImage \*sg_deferredCover;/,/^void SGRPlayerRefreshFieldArtwork(/{ /^void SGRPlayerRefreshFieldArtwork(/!p; }' \
     "$SRC/Redesigned/Player/PlayerField.x" > "$OUT/follow-cover.inc"
 sed -n -e '/^static void updateFieldCoverage(void) {/,/^}/p' -e '/^static void cover(BOOL covering) {/,/^}/p' \
