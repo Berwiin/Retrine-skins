@@ -83,6 +83,7 @@ extern char SGRHomeHeadingAsideKey;                // transparent by Top picks, 
 NSString *SGRHomeShelfIdentityFrom(NSString *small, NSString *title);
 NSString *SGRHomeShelfTitle(UIView *shelf);        // the heading's title alone ("Chief Keef" under "More like")
 void SGRHomeNoteShelf(NSString *identity);         // seen on Home now
+void SGRHomeNoteShelves(NSArray<NSString *> *identities);
 NSArray<NSString *> *SGRHomeShelvesSeen(void);     // recent shelves plus hidden and selected ones
 NSArray<NSString *> *SGRHomeHiddenShelves(void);
 void SGRHomeSelectShelf(NSString *identity);
