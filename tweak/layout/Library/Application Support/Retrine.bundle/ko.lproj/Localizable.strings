@@ -327,6 +327,7 @@
 "liked.all" = "전체 선택";
 "liked.search" = "제목, 아티스트 또는 앨범";
 "liked.search.loading" = "검색 중…";
+"liked.search.no_results" = "‘%@’에 대한 검색 결과가 없어요.";
 "liked.search.partial" = "일부 곡을 검색할 수 없어요.";
 "liked.none" = "전체 선택 해제";
 "liked.color" = "다중 선택 색상";

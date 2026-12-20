@@ -204,6 +204,7 @@
 "liked.all" = "Seleccionar todo";
 "liked.search" = "Título, artista o álbum";
 "liked.search.loading" = "Buscando…";
+"liked.search.no_results" = "No se encontraron resultados para «%@».";
 "liked.search.partial" = "No se pudo buscar en algunas canciones.";
 "liked.none" = "Deseleccionar todo";
 "liked.color" = "Color de selección múltiple";

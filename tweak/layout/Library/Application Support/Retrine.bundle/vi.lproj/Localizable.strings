@@ -173,6 +173,7 @@
 "liked.all" = "Chọn tất cả";
 "liked.search" = "Tên bài hát, nghệ sĩ hoặc album";
 "liked.search.loading" = "Đang tìm…";
+"liked.search.no_results" = "Không tìm thấy kết quả nào cho “%@”.";
 "liked.search.partial" = "Không thể tìm kiếm trong một số bài hát.";
 "liked.none" = "Bỏ chọn tất cả";
 "liked.color" = "Màu khi chọn nhiều bài";

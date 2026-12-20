@@ -204,6 +204,7 @@
 "liked.all" = "全选";
 "liked.search" = "歌曲名、艺人或专辑";
 "liked.search.loading" = "正在搜索…";
+"liked.search.no_results" = "未找到与“%@”相关的结果。";
 "liked.search.partial" = "部分歌曲无法搜索。";
 "liked.none" = "取消全选";
 "liked.color" = "多选颜色";

@@ -273,24 +273,37 @@ static void checkArtistEmpty(UIWindowScene *scene, BOOL pinned) {
     SGArtistList *model = [SGArtistList new];
     model.source = @[song(@"spotify:track:a", @"Alpha", @"Artist", @"Album")];
     UILabel *empty = [UILabel new];
-    empty.accessibilityIdentifier = @"EmptyState.CollectionArtist";
-    empty.text = @"No matches";
+    empty.text = @"You haven’t saved anything by Artist.";
+    UIView *state = empty;
+    if (pinned) {
+        NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
+        paragraph.alignment = NSTextAlignmentCenter;
+        empty.attributedText = [[NSAttributedString alloc] initWithString:empty.text attributes:@{
+            NSFontAttributeName: [UIFont boldSystemFontOfSize:18],
+            NSForegroundColorAttributeName: UIColor.orangeColor,
+            NSParagraphStyleAttributeName: paragraph
+        }];
+        state = [[UIStackView alloc] initWithArrangedSubviews:@[empty]];
+    }
+    NSAttributedString *original = empty.attributedText;
+    state.accessibilityIdentifier = @"EmptyState.CollectionArtist";
+    state.translatesAutoresizingMaskIntoConstraints = NO;
     empty.translatesAutoresizingMaskIntoConstraints = NO;
     SGArtistControls *controls = [[SGArtistControls alloc] initWithList:model changed:^{
         rows.empty = !model.displayed.count;
-        table.tableFooterView = nil;
-        if (rows.empty) {
+        if (!rows.empty) table.tableFooterView = nil;
+        else if (!table.tableFooterView) {
             UIView *footer = [UIView new];
             table.tableFooterView = footer;
             footer.translatesAutoresizingMaskIntoConstraints = NO;
-            [footer addSubview:empty];
+            [footer addSubview:state];
             [NSLayoutConstraint activateConstraints:@[
                 [footer.leadingAnchor constraintEqualToAnchor:page.readableContentGuide.leadingAnchor],
                 [footer.trailingAnchor constraintEqualToAnchor:page.readableContentGuide.trailingAnchor],
-                [empty.leadingAnchor constraintEqualToAnchor:footer.leadingAnchor],
-                [empty.trailingAnchor constraintEqualToAnchor:footer.trailingAnchor],
-                [empty.topAnchor constraintEqualToAnchor:footer.topAnchor constant:24],
-                [empty.bottomAnchor constraintEqualToAnchor:footer.bottomAnchor],
+                [state.leadingAnchor constraintEqualToAnchor:footer.leadingAnchor],
+                [state.trailingAnchor constraintEqualToAnchor:footer.trailingAnchor],
+                [state.topAnchor constraintEqualToAnchor:footer.topAnchor constant:24],
+                [state.bottomAnchor constraintEqualToAnchor:footer.bottomAnchor],
             ]];
         }
         [table reloadData];
@@ -317,15 +330,36 @@ static void checkArtistEmpty(UIWindowScene *scene, BOOL pinned) {
                [NSString stringWithFormat:@"Clear button reachable at %@, hit %@", NSStringFromCGRect(clear), hit.class]);
         expect(!table.layer.needsLayout, @"empty layout settled without another table pass pending");
     };
-    for (NSString *query in @[@"Alpha", @"zzz", @"zzzz", @"Alpha", @"", @"zzz"]) {
+    void (^checkNative)(void) = ^{
+        expect([empty.text isEqualToString:@"You haven’t saved anything by Artist."] && empty.numberOfLines == 1 &&
+               (!pinned || [empty.attributedText isEqualToAttributedString:original]), @"native artist message restored");
+    };
+    for (NSString *query in @[@"Alpha", @"zzz", @"  zzzz  ", @"Alpha", @"", @"zzz"]) {
         controls.field.text = query;
         [controls.field sendActionsForControlEvents:UIControlEventEditingChanged];
-        if ([query hasPrefix:@"z"]) checkEmpty();
+        if ([query containsString:@"z"]) {
+            checkEmpty();
+            NSString *expected = [query isEqualToString:@"zzz"] ? @"No results found for “zzz”." : @"No results found for “zzzz”.";
+            expect([empty.text isEqualToString:expected], @"artist message follows the trimmed query");
+            if (pinned) expect([[empty.attributedText attributesAtIndex:0 effectiveRange:NULL]
+                isEqual:[original attributesAtIndex:0 effectiveRange:NULL]], @"artist message preserves native styling");
+        }
         else {
             [window layoutIfNeeded];
             expect(!table.tableFooterView && [table numberOfRowsInSection:0] > 0, @"matching or clearing restores tracks");
         }
     }
+    model.source = @[];
+    for (NSString *query in @[@"  \t", @"zzz", @""]) {
+        controls.field.text = query;
+        [controls.field sendActionsForControlEvents:UIControlEventEditingChanged];
+        [window layoutIfNeeded];
+        if (![query isEqualToString:@"zzz"]) checkNative();
+    }
+    controls.field.text = @"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz";
+    [controls.field sendActionsForControlEvents:UIControlEventEditingChanged];
+    checkEmpty();
+    expect(empty.bounds.size.height > empty.font.lineHeight * 1.5, @"long unmatched query wraps below the bar");
     table.contentOffset = CGPointMake(0, -180);
     checkEmpty();
     [NSNotificationCenter.defaultCenter postNotificationName:UIContentSizeCategoryDidChangeNotification object:nil
@@ -333,7 +367,8 @@ static void checkArtistEmpty(UIWindowScene *scene, BOOL pinned) {
     checkEmpty();
     [controls detach];
     [window layoutIfNeeded];
-    expect(!table.tableHeaderView && empty.superview == table.tableFooterView &&
+    checkNative();
+    expect(!table.tableHeaderView && state.superview == table.tableFooterView &&
            CGRectGetMinY([empty convertRect:empty.bounds toView:table]) == 24, @"detach restores native footer");
     window.hidden = YES;
 }

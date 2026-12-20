@@ -255,6 +255,7 @@
 
 "liked.search" = "Title, artist or album";
 "liked.search.loading" = "Searching…";
+"liked.search.no_results" = "No results found for “%@”.";
 "liked.search.partial" = "Some songs couldn’t be searched.";
 
 "liked.selected" = "Selected: %lu";

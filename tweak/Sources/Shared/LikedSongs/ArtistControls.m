@@ -29,6 +29,11 @@
     __weak SGArtistHeaderSlot *_wrapper;
     __weak UIView *_overlay;
     __weak NSLayoutConstraint *_emptyTop;
+    __weak UILabel *_emptyLabel;
+    NSString *_nativeText;
+    NSAttributedString *_nativeAttributedText;
+    NSInteger _nativeLines;
+    NSString *_searchMessage;
     BOOL _pinned;
     BOOL _dismissOnDrag;
 }
@@ -155,17 +160,57 @@
         name:UIContentSizeCategoryDidChangeNotification object:nil];
 }
 
+- (void)updateEmptyMessage:(UIView *)state {
+    NSString *query = state && SGLikedNormalized(_list.query).length
+        ? [_list.query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : nil;
+    UILabel *label = query ? (UILabel *)SGFirstView(state, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UILabel.class];
+    }) : nil;
+    UILabel *previous = _emptyLabel;
+    if (_searchMessage && (previous != label || ![previous.text isEqualToString:_searchMessage])) {
+        previous.numberOfLines = _nativeLines;
+        if ([previous.text isEqualToString:_searchMessage]) {
+            if (_nativeAttributedText) previous.attributedText = _nativeAttributedText;
+            else previous.text = _nativeText;
+        }
+        _emptyLabel = nil;
+        _nativeText = nil;
+        _nativeAttributedText = nil;
+        _searchMessage = nil;
+    }
+    if (!label) return;
+    NSString *message = [NSString stringWithFormat:SGL(@"liked.search.no_results", @"No results found for “%@”."), query];
+    if ([_searchMessage isEqualToString:message]) return;
+    if (!_searchMessage) {
+        _emptyLabel = label;
+        _nativeText = label.text;
+        _nativeAttributedText = label.attributedText;
+        _nativeLines = label.numberOfLines;
+        label.numberOfLines = 0;
+    }
+    _searchMessage = message;
+    if (_nativeAttributedText.length) {
+        NSDictionary *attributes = [_nativeAttributedText attributesAtIndex:0 effectiveRange:NULL];
+        label.attributedText = [[NSAttributedString alloc] initWithString:message attributes:attributes];
+    } else {
+        label.text = message;
+    }
+}
+
 - (void)position {
     UITableView *table = _table;
     SGArtistHeaderSlot *slot = _wrapper;
     BOOL installed = table.tableHeaderView == (slot ?: self);
     if (_pinned) self.hidden = !installed;
     UIView *footer = table.tableFooterView;
-    if (!installed || _emptyTop.firstItem != footer) _emptyTop.active = NO;
+    UIView *state = footer.subviews.firstObject;
+    BOOL artistEmpty = installed && footer.superview == table &&
+        [state.accessibilityIdentifier isEqualToString:@"EmptyState.CollectionArtist"];
+    if (!artistEmpty || _emptyTop.firstItem != footer) _emptyTop.active = NO;
+    [self updateEmptyMessage:artistEmpty ? state : nil];
     if (!installed) return;
     // Spotify constrains the empty footer horizontally and sizes it from its child, but leaves y free.
-    if (footer && footer.superview == table && !_emptyTop.active && [_wrapper ?: self isDescendantOfView:table] &&
-        [footer.subviews.firstObject.accessibilityIdentifier isEqualToString:@"EmptyState.CollectionArtist"]) {
+    if (artistEmpty && !_emptyTop.active && [_wrapper ?: self isDescendantOfView:table]) {
         NSLayoutConstraint *top = [footer.topAnchor constraintEqualToAnchor:self.bottomAnchor];
         _emptyTop = top;
         top.active = YES;
@@ -188,6 +233,7 @@
     [NSNotificationCenter.defaultCenter removeObserver:self name:UIContentSizeCategoryDidChangeNotification object:nil];
     [_field resignFirstResponder];
     _emptyTop.active = NO;
+    [self updateEmptyMessage:nil];
     UITableView *table = _table;
     if (_dismissOnDrag && table.keyboardDismissMode == UIScrollViewKeyboardDismissModeOnDrag)
         table.keyboardDismissMode = UIScrollViewKeyboardDismissModeNone;
