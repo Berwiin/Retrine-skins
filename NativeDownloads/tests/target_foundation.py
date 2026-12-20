@@ -7,6 +7,7 @@ No output artifact is published; every compiler input belongs to a tempdir.
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import os
 import struct
 import subprocess
 import sys
@@ -16,7 +17,20 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from pixie_target import V9190, V9200, V9202, V9204, V9206
+from pixie_target import V9190, V9200, V9202, V9204, V9206, V9210
+
+# Clean IPAs live outside the worktree; prefer RETRINE_TEST_IPA, then worktree, then the Vitrine path.
+VITRINE_IPA = Path("/Users/oneul/Workspace/vitrine/ipa")
+
+
+def test_ipa(version):
+    name = f"Spotify-{version}.ipa"
+    candidates = []
+    env = os.environ.get("RETRINE_TEST_IPA")
+    if env:
+        candidates += [Path(env) / name, Path(env)]
+    candidates += [ROOT.parent / "ipa" / name, VITRINE_IPA / name]
+    return next((c for c in candidates if c.is_file()), None)
 from generate_target import generate_headers, validate_headers
 from build_retrine_9190 import prepare_foundation, verify_caves, reject_native_overlay, offline_backup
 from patch_native_restrictions import layout
@@ -37,6 +51,9 @@ ENTRIES = {
               0x10643c2c8, 0x105fbd35c, 0x1053ad598, 0x105fbd3ec, 0x1064eca88),
     "9.2.6": (0x10732ab3c, 0x10211fb8c, 0x107fe823c, 0x107601458,
               0x104b38340, 0x1003841c4, 0x109fc2d90, 0x100384254, 0x106053588),
+    # tools/discover_target.py on the clean 9.2.10 IPA (pointer-indirected manager layout).
+    "9.2.10": (0x1099804c0, 0x10a402844, 0x109a18be8, 0x109a18f3c,
+               0x109f44eac, 0x109fadaac, 0x109a0ef24, 0x109fadb3c, 0x109a103fc),
 }
 # Eevee tools/port/caves_9.2.2.json: tail-padding caves, in ENTRIES order.
 # 9.2.4 and 9.2.6 use header padding where a site is within branch range of it, else the text tail.
@@ -47,10 +64,12 @@ CAVES = {
               0x1000207c0, 0x100020960, 0x100020b00, 0x100020ca0, 0x100020e40),
     "9.2.6": (0x1000202b0, 0x100020450, 0x1000205f0, 0x100020790,
               0x100020930, 0x100020ad0, 0x10d5d6ae0, 0x100020c70, 0x100020e10),
+    "9.2.10": (0x10d922e60, 0x10d923000, 0x10d9231a0, 0x10d923340,
+               0x10d9234e0, 0x10d923680, 0x10d923820, 0x10d9239c0, 0x10d923b60),
 }
 DLSYM = {"9.1.90": 0x109b65b68, "9.2.0": 0x10a7bc268, "9.2.2": 0x10a868de0,
-         "9.2.4": 0x10aab7640, "9.2.6": 0x10abe6eb4}
-PROFILES = (V9190, V9200, V9202, V9204, V9206)
+         "9.2.4": 0x10aab7640, "9.2.6": 0x10abe6eb4, "9.2.10": 0x10af51a64}
+PROFILES = (V9190, V9200, V9202, V9204, V9206, V9210)
 
 
 def branch_target(word, pc):
@@ -65,7 +84,12 @@ def branch_target(word, pc):
 class Foundation(unittest.TestCase):
     def test_every_export_image(self):
         for profile in PROFILES:
-            with self.subTest(version=profile.version), ZipFile(ROOT.parent / f"ipa/Spotify-{profile.version}.ipa") as z:
+            path = test_ipa(profile.version)
+            if path is None:
+                with self.subTest(version=profile.version):
+                    self.skipTest(f"Spotify-{profile.version}.ipa not available (set RETRINE_TEST_IPA)")
+                continue
+            with self.subTest(version=profile.version), ZipFile(path) as z:
                 raw = z.read("Payload/Spotify.app/Spotify")
                 imported, imports = patch_imports.patch(raw)
                 patched, report = prepare_foundation(raw, profile)
@@ -147,7 +171,12 @@ class Foundation(unittest.TestCase):
 
     def test_export_rejections_preserve_input(self):
         for profile in PROFILES:
-            with ZipFile(ROOT.parent / f"ipa/Spotify-{profile.version}.ipa") as z:
+            path = test_ipa(profile.version)
+            if path is None:
+                with self.subTest(version=profile.version):
+                    self.skipTest(f"Spotify-{profile.version}.ipa not available (set RETRINE_TEST_IPA)")
+                continue
+            with ZipFile(path) as z:
                 raw = z.read("Payload/Spotify.app/Spotify")
             imported = patch_imports.patch(raw)[0]
             # Last byte, not just the beginning, must be within a zero-filled cave.
@@ -222,7 +251,12 @@ int main(void) {
 
     def test_offline_lyrics_patch(self):
         for profile in PROFILES:
-            with self.subTest(version=profile.version), ZipFile(ROOT.parent / f"ipa/Spotify-{profile.version}.ipa") as z:
+            path = test_ipa(profile.version)
+            if path is None:
+                with self.subTest(version=profile.version):
+                    self.skipTest(f"Spotify-{profile.version}.ipa not available (set RETRINE_TEST_IPA)")
+                continue
+            with self.subTest(version=profile.version), ZipFile(path) as z:
                 raw = z.read("Payload/Spotify.app/Spotify")
                 base, _ = prepare_foundation(raw, profile)
                 patched, report = patch_offline_lyrics(base, profile.version)
@@ -235,10 +269,16 @@ int main(void) {
                     reject_native_overlay(patched, layout(patched)[2])
 
     def test_offline_backup_defaults(self):
-        # The primary target takes both patches; 9.2.0 has no automatic Offline access default, so neither is applied.
-        expected = {V9200.version: False, V9206.version: True}
-        for profile in (V9200, V9206):
-            with self.subTest(version=profile.version), ZipFile(ROOT.parent / f"ipa/Spotify-{profile.version}.ipa") as z:
+        # 9.2.6 takes both patches. 9.2.0 has no automatic Offline access default and 9.2.10 drops the
+        # core-offline.offline_playable_cache flag and the access-default block, so neither is applied there.
+        expected = {V9200.version: False, V9206.version: True, V9210.version: False}
+        for profile in (V9200, V9206, V9210):
+            path = test_ipa(profile.version)
+            if path is None:
+                with self.subTest(version=profile.version):
+                    self.skipTest(f"Spotify-{profile.version}.ipa not available (set RETRINE_TEST_IPA)")
+                continue
+            with self.subTest(version=profile.version), ZipFile(path) as z:
                 base = z.read("Payload/Spotify.app/Spotify")
                 patched, report = offline_backup(base)
                 self.assertEqual(report["applied"], expected[profile.version], report)

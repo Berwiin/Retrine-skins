@@ -18,9 +18,10 @@ build. Run `python3 tools/discover_target.py Spotify.ipa` to print the profile.
 | 9.2.0 | 920002054 | Compatibility IPA enabled | Runtime admitted using pinned Eevee layout and static setter proofs below |
 | 9.2.2 | 920202587 | Compatibility IPA enabled | Runtime admitted using pinned Eevee `8c08046` layout (field shift 136, tail-padding caves) and static setter proofs; downloads, persistence, offline play, export and deletion checked on a phone |
 | 9.2.4 | 920402656 | Compatibility IPA enabled | Sites from upstream Vitrine `f4cb858` discovery, Retrine caves, field shift 144 from setter loads; a download checked on a phone |
-| 9.2.6 | 920602785 | Primary IPA enabled | As 9.2.4 with field shift 152 and the outlined descriptor helper guarded; downloads, persistence, offline play, export and sustained power/CPU checked on a phone |
+| 9.2.6 | 920602785 | Compatibility IPA enabled | As 9.2.4 with field shift 152 and the outlined descriptor helper guarded; downloads, persistence, offline play, export and sustained power/CPU checked on a phone |
+| 9.2.10 | 921003040 | Primary IPA enabled | Limit and reservation fields moved behind pointers (`runtime-1.3.json`, `quota_indirect`); setter `0x109f5f9bc`, reservation track block and provider discovered by data flow; owner descriptor `0x120` as on 9.2.6. The wrapper's manager ivar now points at a holder that keeps the offline manager at `+0xf38` (`manager_holder_offset`). Queue flags are unavailable (`queue_flags_offset` null; the old `0x220` is a quota pointer slot), so Pixie mode changes that need the connection flags stay blocked. The Offline Backup/access defaults are not applied (the `core-offline.offline_playable_cache` flag and access-default block are absent), leaving Spotify's own defaults. Quota read (1/1000000), admission, setter clamp, a single-track download and offline playback in Airplane Mode checked on a phone; cold-start offline playback and export not yet checked |
 
-IPA packaging may patch a 9.2.0, 9.2.2, 9.2.4 or 9.2.6 executable, or one with a discovered profile. Jailbreak remains 9.1.90-only.
+IPA packaging may patch a 9.2.0, 9.2.2, 9.2.4, 9.2.6 or 9.2.10 executable, or one with a discovered profile. Jailbreak remains 9.1.90-only.
 Changing the profile's enabled flag is not runtime-layout verification.
 
 **Minimum companion for Retrine’s offline delegates:** the bundled Pixie 1.4
@@ -30,7 +31,7 @@ transformer alone does not enable the delegates, even on a supported Spotify
 version. Install the matching tweak and companion together, as shipped in the IPA.
 
 IPA builds include Pixie by default and require an enabled exact or discovered profile.
-The primary 9.2.6 artifact is
+The primary 9.2.10 artifact is
 `out/retrine-<version>-pixie.ipa`; the compatibility artifacts are
 `out/retrine-<version>-pixie-spotify-<spotify-version>.ipa`. Make's Pixie default input follows
 the JSON primary target if present, then the first `ipa/*.ipa`; an explicit `IPA` overrides discovery.
@@ -61,7 +62,7 @@ Run under the repository build lock, for example:
 ```
 
 Other focused scripts: `tests/profiles.py`, `tests/track_api_binary.py`,
-`tests/profile_runtime.py`, `tests/native_admission.py`,
+`tests/profile_runtime.py`, `tests/native_admission.py`, `tests/native_quota_read.py`,
 `tests/runtime_effects.py`, `tests/packaging_admission.py`, `tests/golden_mutation.py`,
 `tests/key_mode_runtime.py`, `tests/native_trace_patch.py`, and
 `tests/build_guard.py ipa/Spotify-9.1.90.ipa`. `tests/jailbreak_support.py` checks

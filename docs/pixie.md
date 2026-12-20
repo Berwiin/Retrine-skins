@@ -6,8 +6,8 @@ Retrine IPA builds include Pixie's native download manager by default and requir
 ## Building
 
 ```sh
-make release                                # primary Spotify 9.2.6
-make release IPA=ipa/Spotify-9.1.90.ipa     # compatibility lane
+make release                                # primary Spotify 9.2.10
+make release IPA=ipa/Spotify-9.2.6.ipa      # compatibility lane
 make release IPA=ipa/Spotify-9.2.0.ipa      # compatibility lane
 ```
 
@@ -20,9 +20,9 @@ The direct pipeline includes Pixie unless given `--no-pixie` or `PIXIE=0`.
 
 ## Supported targets
 
-Packaging accepts the exact decrypted Spotify **9.2.0** (`920002054`), **9.2.2**
-(`920202587`), **9.2.4** (`920402656`), **9.2.6** (`920602785`) and **9.1.90**
-(`919002269`) profiles. Main and SpotifyShared UUIDs are
+Packaging accepts the exact decrypted Spotify **9.2.10** (`921003040`), **9.2.0**
+(`920002054`), **9.2.2** (`920202587`), **9.2.4** (`920402656`), **9.2.6**
+(`920602785`) and **9.1.90** (`919002269`) profiles. Main and SpotifyShared UUIDs are
 recorded in `NativeDownloads/targets/spotify-<version>.json`.
 Version, build, both UUIDs, instruction windows, import bindings and unused executable
 padding are checked before the base build; requested Pixie mismatches fail closed.
@@ -31,7 +31,7 @@ padding are checked before the base build; requested Pixie mismatches fail close
 executable's UUID, `NativeDownloads/tools/discover_target.py` builds one from the IPA the
 same way the 9.2.4 and 9.2.6 profiles were made, and the patchers check it like a checked-in
 one. A site the discovery cannot prove stops the build with its reason; nothing is guessed.
-Discovery on the clean 9.2.4 and 9.2.6 IPAs reproduces their checked-in profiles (discovered profiles are always marked non-primary).
+Discovery on the clean 9.2.4, 9.2.6 and 9.2.10 IPAs reproduces their checked-in profiles (discovered profiles are always marked non-primary).
 
 **Downloads work on the supported 9.2.0 IPA.** Its profile admits the runtime
 using the verified Eevee `0d9feaa` manager layout, including the eight-byte
@@ -54,11 +54,28 @@ profile adds `layout_entry` and `layout_helper` windows: the header generator re
 descriptor offset through the helper, and the key observer checks both windows at runtime.
 On a phone, a single track downloaded on both builds; on 9.2.6 (iOS 27.2.1), download persistence across cold restart, offline playback in both Spotify's offline mode and 100% packet loss, export, and sustained foreground/background CPU and thermal checks all passed.
 
-The queue flags (online, sync level and the like) keep the unshifted base on every target.
-They read `online=0` or invalid on the phone under 9.1.90, 9.2.0 and 9.2.2 alike. Downloads
-do not depend on them, but the compatibility check behind restoring key request mode 0
+**9.2.10 is the primary target.** It restructured the offline manager so the setter
+and reservation compares load each limit/counter through a pointer field and dereference
+it, instead of reading inline integers. Its profile uses `runtime-1.3.json` with
+`quota_indirect`, moving the quota block to the pointer-array base `0x200`; the runtime
+adapter dereferences each quota/counter field accordingly, while the layout-independent
+setter clamp and key-request-mode patches are unchanged. The `SPTOfflineManagerImplementation`
+ivar at `+8` now points at a holder object that keeps the offline manager at `+0xf38`;
+`manager_holder_offset` makes the adapter follow it before checking the manager's vtable. `discover_target` proves the
+setter (`0x109f5f9bc`), the reservation track block and the provider by data flow, and the
+owner descriptor is `0x120` as on 9.2.6. On a phone (iOS 27.2.1), 9.2.10 passed
+admission, read the quota through the holder and pointer fields (1/1000000 after the
+setter clamp), downloaded a single track and played it offline in Airplane Mode. Offline
+playback after a cold start and export are not yet verified on 9.2.10.
+
+The queue flags (online, sync level and the like) keep the unshifted base `0x220` on the
+inline-layout targets (9.1.90 through 9.2.6). They read `online=0` or invalid on the phone
+under 9.1.90, 9.2.0 and 9.2.2 alike. On 9.2.10 `0x220` is a quota pointer slot and no
+queue-flag base is verified yet, so `runtime-1.3.json` sets `queue_flags_offset` to null and
+the adapter reports the queue flags unavailable without reading them. Downloads do not depend
+on them, but the compatibility check behind restoring key request mode 0
 (`SAPModeChangeBlockReason`) still requires `online` and `connection_allows_offlining`, so
-that restore stays refused while they read this way.
+that restore stays refused while they read this way or are unavailable.
 
 All builds reject existing Pixie
 payloads, partial overlays, malformed inputs and encrypted executables.

@@ -18,7 +18,9 @@
 #define SAPProfileCallOffset 0x3594f60
 #define SAPProfileProviderOffset 0x83de7b0
 #define SAPProfileQuotaBlockOffset 0x2b0
+#define SAPProfileQuotaIndirect 0x0
 #define SAPProfileWrapperManagerOffset 0x8
+#define SAPProfileManagerHolderOffset 0x0
 #define SAPProfileQueueFlagsOffset 0x220
 #define SAPProfileManagerProviderOffset 0x290
 #define SAPProfileTraceOwnerOffset 0x8
