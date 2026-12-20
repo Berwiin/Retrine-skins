@@ -3271,6 +3271,14 @@
 "settings.player.device_symbols.subtitle" = "Show the connected device instead of the AirPlay icon.";
 "settings.player.device_symbols.title" = "Audio output icons";
 "settings.player.disable_canvas.title" = "Disable Canvas";
+"settings.player.elements.header" = "Player elements";
+"settings.player.elements.hidden" = "Hidden";
+"settings.player.elements.options" = "Lyrics options button";
+"settings.player.elements.options.keywords" = "Translate menu";
+"settings.player.elements.queue" = "Queue search bar";
+"settings.player.elements.solid" = "No Glass";
+"settings.player.elements.timestamp" = "Lyrics scroll timestamp";
+"settings.player.elements.timestamp.keywords" = "Time while scrolling";
 "settings.player.expand_sticky_header.title" = "Expand the sticky header on tap";
 "settings.player.fluid.blur" = "Blur";
 "settings.player.fluid.brightness" = "Brightness";

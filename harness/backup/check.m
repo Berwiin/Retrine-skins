@@ -657,6 +657,7 @@ static void runChecks(UIWindowScene *scene) {
         checkSongBackups(store, suite);
         checkAppearanceBackups(store, suite);
         NSDictionary *switches = @{@"spotifyglass.speed.remember":@NO, @"spotifyglass.redesign.player.litDevice":@NO,
+                                   SGRKeyQueueSearchStyle:@1, SGRKeyLyricsOptionsStyle:@2, SGRKeyLyricsTimestampStyle:@0,
                                    @"spotifyglass.nowPlayingBar.hideListeningBanner":@YES,
                                    @"spotifyglass.redesign.player.landscape.cinema":@1, @"spotifyglass.redesign.player.landscape.right":@1,
                                    @"spotifyglass.redesign.player.landscape.clock":@YES, @"spotifyglass.redesign.player.landscape.progress":@YES,
@@ -676,6 +677,8 @@ static void runChecks(UIWindowScene *scene) {
         incoming[SGKeyDJQueueSession] = @{@"currentUID":@"foreign"};
         importSettings(incoming, store, sliders);
         HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:player]);
+        HARNESS_CHECK(!exportSettings(@{SGRKeyQueueSearchStyle:@3, SGRKeyLyricsOptionsStyle:@(-1),
+                                        SGRKeyLyricsTimestampStyle:@1.5}).count);
         NSString *wg = @"spotifyglass.wireguard", *server = SGKeySponsorBlockServer;
         NSString *ordinary = SGKeySponsorBlock;
         NSDictionary *local = @{wg: @{@"host": @"local.example"}, server: @"https://local.example", ordinary: @NO};

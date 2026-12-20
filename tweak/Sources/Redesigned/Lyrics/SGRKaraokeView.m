@@ -101,6 +101,7 @@ static char kExtrasGlassKey;
     __weak SGRKaraokeView *weakStatusOwner = self;
     _status.retry = ^(NSString *track, NSString *language) { [weakStatusOwner retryTranslationOf:track language:language]; };
     [_statusBox addSubview:_status];
+    [self updateStatusInteraction];
     [self addSubview:_statusBox];
     _loadFailure = [UIButton buttonWithType:UIButtonTypeSystem];
     [_loadFailure setTitle:SGL(@"settings.lyrics.load_failed", @"Couldn't load lyrics · Retry") forState:UIControlStateNormal];
@@ -157,6 +158,9 @@ static char kExtrasGlassKey;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGRLyricsStyleDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(offerExtras) name:SGRPlayerElementChanged object:SGRKeyLyricsOptionsStyle];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateTimestampStyle) name:SGRPlayerElementChanged object:SGRKeyLyricsTimestampStyle];
+    _timestampStyle = SGRPlayerElement(SGRKeyLyricsTimestampStyle);
     // The menu says the song's offsets and whether its lyrics were picked by hand.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(offerExtras) name:SGLyricsOffsetsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(stir) name:SGLyricsOffsetsDidChangeNotification object:nil];
@@ -291,7 +295,7 @@ static char kExtrasGlassKey;
 - (BOOL)gestureOverControls:(UIGestureRecognizer *)gesture {
     CGPoint point = [gesture locationInView:self];
     return (cornerControlShown(_extrasBox) && CGRectContainsPoint(_extrasBox.frame, point)) ||
-        (_status.showsNote && _statusBox.userInteractionEnabled && CGRectContainsPoint(_statusBox.frame, point)) ||
+        (_statusBox.userInteractionEnabled && CGRectContainsPoint(_statusBox.frame, point)) ||
         (cornerControlShown(_sing) && [_sing pointInside:[gesture locationInView:_sing] withEvent:nil]);
 }
 
@@ -302,8 +306,22 @@ static char kExtrasGlassKey;
     return bottom;
 }
 
+- (void)updateTimestampStyle {
+    _timestampStyle = SGRPlayerElement(SGRKeyLyricsTimestampStyle);
+    _browseTimeLine = nil;
+    [self updateBrowseTime];
+}
+
 - (void)updateExtrasGlass {
-    UIView *shape = SGRGlassInside(_extrasBox, &kExtrasGlassKey, _sizePlace == SGRLyricsPlacePlayer ? kPlayerExtrasSide : kExtrasSide);
+    CGFloat side = _sizePlace == SGRLyricsPlacePlayer ? kPlayerExtrasSide : kExtrasSide;
+    if (SGRPlayerElement(SGRKeyLyricsOptionsStyle) != SGRPlayerElementGlass) {
+        [objc_getAssociatedObject(_extrasBox, &kExtrasGlassKey) removeFromSuperview];
+        _extras.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1];
+        _extras.layer.cornerRadius = side / 2;
+        return;
+    }
+    _extras.backgroundColor = UIColor.clearColor;
+    UIView *shape = SGRGlassInside(_extrasBox, &kExtrasGlassKey, side);
     SGRGlassBacks(shape, _extras);
     SGRShowGlass(shape, !_extrasHidden);
 }
@@ -324,7 +342,7 @@ static char kExtrasGlassKey;
         _extrasBox.userInteractionEnabled = !hidden;
     }
     _statusBox.alpha = hidden ? 0 : 1;
-    _statusBox.userInteractionEnabled = !hidden;
+    [self updateStatusInteraction];
     _sing.tucked = hidden && !_keepsSing;
     [self clearBottomRow];
 }
@@ -468,7 +486,7 @@ static char kExtrasGlassKey;
     BOOL player = _sizePlace == SGRLyricsPlacePlayer;
     CGFloat side = player ? kPlayerExtrasSide : kExtrasSide, bottom = player ? kPlayerExtrasBottom : kExtrasBottom;
     if (!_empty.hidden) {
-        CGFloat inset = !_sing.hidden || (_extrasBox && !_extrasBox.hidden) ? side + bottom : 0;
+        CGFloat inset = (_sing && !_sing.hidden) || (_extrasBox && !_extrasBox.hidden) ? side + bottom : 0;
         CGFloat width = MAX(0, self.bounds.size.width - 2 * _margin);
         CGFloat height = MAX(0, self.bounds.size.height - inset);
         _empty.frame = CGRectMake(_margin, 0, width, height);
@@ -483,7 +501,7 @@ static char kExtrasGlassKey;
         [self updateExtrasGlass];
     }
     if (_statusBox) {
-        CGFloat left = _margin + side + 8;
+        CGFloat left = _margin + (_extrasBox && !_extrasBox.hidden ? side + 8 : 0);
         CGFloat right = _sing && !_sing.hidden ? CGRectGetMinX(_sing.frame) - 8 : self.bounds.size.width - _margin;
         _statusBox.frame = CGRectMake(left, self.bounds.size.height - side - bottom, MAX(0, right - left), side);
     }
@@ -677,7 +695,7 @@ static char kTranslationCoverContext;
         [elements addObject:_shown[key]];
         if (_study && key.integerValue == _study.index) [elements addObject:_study];
     }
-    if (_extrasBox && !_extrasBox.hidden) [elements addObject:_extrasBox];
+    if (cornerControlShown(_extrasBox)) [elements addObject:_extrasBox];
     if (_status.showsNote && _statusBox.alpha > 0) [elements addObject:_status];
     if (!_credit.hidden) [elements addObject:_credit];
     if (_sing && !_sing.hidden) [elements addObject:_sing];

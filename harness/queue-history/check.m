@@ -91,6 +91,7 @@ BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
+UIVisualEffect *SGRGlassEffect(void) { return [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]; }
 void SGSetEnabled(NSString *key, BOOL on) {}
 void SGPresentDark(UIViewController *controller) { controller.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; }
 UIViewController *SGTopController(void) { return window.rootViewController; }

@@ -1,4 +1,5 @@
 #import "SGRKaraokeView.h"
+#import "Redesigned/Player/PlayerElements.h"
 #import "SGRKaraokeInternal.h"
 #import "AutoTranslation.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
@@ -62,6 +63,8 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
     SGRLyricTap *_tap;
     CALayer *_pressPlate;
     UILabel *_browseTime;
+    UIView *_browsePlate;
+    SGRPlayerElementStyle _timestampStyle;
     __weak SGKaraokeLine *_browseTimeLine;
     NSNumber *_pinnedVerse;
     CGFloat _pinnedBaselineY, _pinnedOffset;
@@ -289,6 +292,7 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
 - (void)loadSavedTranslationThen:(void (^)(void))done;
 - (void)countTranslations;
 - (void)refreshTranslationStatus;
+- (void)updateStatusInteraction;
 - (void)translationProgressChanged:(NSNotification *)note;
 - (void)retryTranslationOf:(NSString *)track language:(NSString *)language;
 - (void)queueAutomaticTranslation;

@@ -23,6 +23,7 @@
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Theme/SGRThemeStore.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Player/PlayerElements.h"
 #import "Redesigned/Podcast/Podcast.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
@@ -364,9 +365,11 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     NSString *textLook = @"spotifyglass.redesign.lyricsTextLook.";
     NSString *pipBackground = @"spotifyglass.lyrics.pip.background.";
     NSString *lockBackground = SGLyricsBackgroundLockScreen @".";
-    if ([key hasPrefix:textLook] || [key hasPrefix:pipBackground] || [key hasPrefix:lockBackground]) {
+    BOOL element = [key isEqual:SGRKeyQueueSearchStyle] || [key isEqual:SGRKeyLyricsOptionsStyle] || [key isEqual:SGRKeyLyricsTimestampStyle];
+    if (element || [key hasPrefix:textLook] || [key hasPrefix:pipBackground] || [key hasPrefix:lockBackground]) {
         if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
         double n = [value doubleValue];
+        if (element) return n >= SGRPlayerElementGlass && n <= SGRPlayerElementHidden && n == floor(n);
         if ([key hasPrefix:textLook]) {
             NSArray *parts = [[key substringFromIndex:textLook.length] componentsSeparatedByString:@"."];
             if (parts.count != 2 || ![@[@"lyrics", @"pronunciation", @"translation"] containsObject:parts[0]]) return NO;

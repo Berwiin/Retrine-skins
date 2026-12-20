@@ -3254,6 +3254,14 @@
 "settings.player.connect_sheet_switcher.title" = "从视频切换器打开 Connect 面板";
 "settings.player.controls.footer" = "音量会在控件下方显示滑块：在此 iPhone 上播放时控制本机音量，在其他设备上播放时控制扬声器音量。跟随封面会以正在播放歌曲的颜色为喜欢、随机播放和循环按钮着色。音乐 App 图标和“为设备按钮着色”会立即生效。其他一些控件需要重启 Spotify。";
 "settings.player.controls.header" = "控制";
+"settings.player.elements.header" = "播放器元素";
+"settings.player.elements.hidden" = "隐藏";
+"settings.player.elements.options" = "歌词选项按钮";
+"settings.player.elements.options.keywords" = "翻译 菜单";
+"settings.player.elements.queue" = "队列搜索栏";
+"settings.player.elements.solid" = "无玻璃效果";
+"settings.player.elements.timestamp" = "滚动歌词时的时间戳";
+"settings.player.elements.timestamp.keywords" = "滚动 时间";
 "settings.player.cover_cd.subtitle" = "在专辑封面旁旋转的 CD";
 "settings.player.cover_cd.title" = "带 CD";
 "settings.player.disable_canvas.title" = "禁用 Canvas";

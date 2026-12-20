@@ -3176,6 +3176,14 @@
 "settings.player.connect_sheet_switcher.title" = "Bảng kết nối từ nút chuyển video";
 "settings.player.controls.footer" = "Âm lượng đặt thanh trượt dưới các nút điều khiển cho iPhone này, hoặc của loa khi Spotify phát trên thiết bị khác. Theo ảnh bìa sẽ tô màu nút thích, trộn bài và lặp lại theo màu bài đang phát. Biểu tượng ứng dụng Nhạc và Tô màu nút thiết bị áp dụng ngay lập tức. Một số nút điều khiển khác yêu cầu khởi động lại Spotify.";
 "settings.player.controls.header" = "Điều khiển";
+"settings.player.elements.header" = "Thành phần trình phát";
+"settings.player.elements.hidden" = "Ẩn";
+"settings.player.elements.options" = "Nút tùy chọn lời bài hát";
+"settings.player.elements.options.keywords" = "Dịch menu";
+"settings.player.elements.queue" = "Thanh tìm kiếm hàng đợi";
+"settings.player.elements.solid" = "Không dùng kính";
+"settings.player.elements.timestamp" = "Thời gian khi cuộn lời bài hát";
+"settings.player.elements.timestamp.keywords" = "Mốc thời gian cuộn";
 "settings.player.cover_cd.subtitle" = "Đĩa CD xoay bên cạnh ảnh bìa album";
 "settings.player.cover_cd.title" = "Kèm đĩa CD";
 "settings.player.disable_canvas.title" = "Tắt Canvas";

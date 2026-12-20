@@ -64,6 +64,11 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
         if (!untranslated) progress = nil;
     }
     [_status showProgress:progress track:_track language:language];
+    [self updateStatusInteraction];
+}
+
+- (void)updateStatusInteraction {
+    _statusBox.userInteractionEnabled = _status.showsNote && !_extrasHidden;
 }
 
 - (void)translationProgressChanged:(NSNotification *)note {

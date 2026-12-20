@@ -3254,6 +3254,14 @@
 "settings.player.connect_sheet_switcher.title" = "Hoja de Connect desde el selector de vídeo";
 "settings.player.controls.footer" = "Volumen pone un deslizador bajo los controles para este iPhone, o el del altavoz mientras Spotify suena en otro dispositivo. Seguir portada pinta Me gusta, Aleatorio y Repetir con el color de la canción. Iconos de la app Música y Colorear botón de dispositivo se aplican al instante. Otros controles requieren reiniciar Spotify.";
 "settings.player.controls.header" = "Controles";
+"settings.player.elements.header" = "Elementos del reproductor";
+"settings.player.elements.hidden" = "Ocultar";
+"settings.player.elements.options" = "Botón de opciones de letras";
+"settings.player.elements.options.keywords" = "Traducir menú";
+"settings.player.elements.queue" = "Barra de búsqueda de la cola";
+"settings.player.elements.solid" = "Sin cristal";
+"settings.player.elements.timestamp" = "Tiempo al desplazar la letra";
+"settings.player.elements.timestamp.keywords" = "Marca de tiempo desplazamiento";
 "settings.player.cover_cd.subtitle" = "CD girando junto a la portada del álbum";
 "settings.player.cover_cd.title" = "Con CD";
 "settings.player.disable_canvas.title" = "Desactivar Canvas";

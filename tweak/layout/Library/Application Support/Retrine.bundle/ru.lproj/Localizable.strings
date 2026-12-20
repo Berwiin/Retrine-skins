@@ -3258,6 +3258,14 @@
 "settings.player.connect_sheet_switcher.title" = "Панель подключения из переключателя видео";
 "settings.player.controls.footer" = "«Громкость» добавляет ползунок под элементами управления для этого iPhone или динамика при воспроизведении на другом устройстве. «В цвете обложки» окрашивает кнопки лайка, перемешивания и повтора в цвет играющей песни. Значки приложения «Музыка» и цвет кнопки устройств применяются сразу. Некоторые другие элементы требуют перезапуска Spotify.";
 "settings.player.controls.header" = "Управление";
+"settings.player.elements.header" = "Элементы плеера";
+"settings.player.elements.hidden" = "Скрыть";
+"settings.player.elements.options" = "Кнопка параметров текста";
+"settings.player.elements.options.keywords" = "Перевод меню";
+"settings.player.elements.queue" = "Строка поиска в очереди";
+"settings.player.elements.solid" = "Без стекла";
+"settings.player.elements.timestamp" = "Время при прокрутке текста";
+"settings.player.elements.timestamp.keywords" = "Метка времени прокрутка";
 "settings.player.cover_cd.subtitle" = "Вращающийся диск рядом с обложкой альбома";
 "settings.player.cover_cd.title" = "С CD-диском";
 "settings.player.disable_canvas.title" = "Отключить Canvas";

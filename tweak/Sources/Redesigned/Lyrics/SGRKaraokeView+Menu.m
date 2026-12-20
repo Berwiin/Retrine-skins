@@ -32,7 +32,8 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
     // Sync and Search LRCLIB are there for every song with lines, so the button is too; its glyph says
     // translate only while it has a pronunciation or a translation to offer.
     BOOL pipOffered = SGRedesignedUI() && SGLyricsPiPEnabled() && !_sample;
-    BOOL offered = (_lines || pipOffered) && !_sample && _track.length;
+    BOOL offered = (_lines || pipOffered) && !_sample && _track.length &&
+        SGRPlayerElement(SGRKeyLyricsOptionsStyle) != SGRPlayerElementHidden;
     BOOL languages = _hasSpoken || _hasTranslation || translatable;
     if (!offered) {
         _extrasBox.hidden = YES;

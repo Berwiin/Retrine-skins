@@ -1,5 +1,7 @@
 #import "SGRKaraokeViewPrivate.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Kit/SGRGlass.h"
+#import <objc/runtime.h>
 
 static const NSTimeInterval kBrowseFade = 0.18;
 static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how long until it follows the song again
@@ -11,9 +13,10 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
 // Lines are placed for a content offset of 0, so following the song means scrolling back to 0.
 // While the user browses, placement stands still and every line is sharp.
 - (void)updateBrowseTime {
+    static char glassKey;
     if (!_browsing && !_browseTime.alpha) return;
     CGFloat y;
-    NSNumber *key = !_plain && !_sample && !_renderingSuspended ? [self browseAnchorAt:&y] : nil;
+    NSNumber *key = _timestampStyle != SGRPlayerElementHidden && !_plain && !_sample && !_renderingSuspended ? [self browseAnchorAt:&y] : nil;
     SGKaraokeLine *line = key ? _shown[key].line : nil;
     if (line && line == _browseTimeLine) return;
     _browseTimeLine = line;
@@ -36,7 +39,6 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
         _browseTime.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCaption1]
             scaledFontForFont:[UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightSemibold]
             compatibleWithTraitCollection:self.traitCollection];
-        _browseTime.backgroundColor = [UIColor colorWithWhite:0 alpha:SGRReduceTransparency() ? 1 : 0.78];
         CGRect safe = self.safeAreaLayoutGuide.layoutFrame;
         CGFloat left = MAX(_margin, CGRectGetMinX(safe)), right = MIN(self.bounds.size.width - _margin, CGRectGetMaxX(safe));
         CGFloat top = CGRectGetMinY(safe) + 8, bottom = [self bottomAboveControls:CGRectGetMaxY(safe)];
@@ -47,12 +49,31 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
             BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
             _browseTime.frame = CGRectMake(rtl ? left : right - width, top, width, height);
             _browseTime.layer.cornerRadius = height / 2;
+            if (_timestampStyle == SGRPlayerElementGlass) {
+                if (!_browsePlate) {
+                    _browsePlate = [UIView new];
+                    _browsePlate.userInteractionEnabled = NO;
+                    _browsePlate.accessibilityElementsHidden = YES;
+                    [self insertSubview:_browsePlate belowSubview:_browseTime];
+                }
+                _browsePlate.frame = _browseTime.frame;
+                UIView *shape = SGRGlassCapsuleInside(_browsePlate, &glassKey, _browsePlate.bounds.size, NO);
+                SGRShowGlass(shape, _browseTime.alpha > 0);
+                _browseTime.backgroundColor = UIColor.clearColor;
+            } else {
+                [_browsePlate removeFromSuperview];
+                _browsePlate = nil;
+                _browseTime.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1];
+            }
         }
     }
     if (!_browseTime || _browseTime.alpha == visible) return;
     [UIView animateWithDuration:SGRReduceMotion() ? 0 : kBrowseFade delay:0
                         options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-                     animations:^{ self->_browseTime.alpha = visible; } completion:nil];
+                     animations:^{
+        self->_browseTime.alpha = visible;
+        if (self->_browsePlate) SGRShowGlass(objc_getAssociatedObject(self->_browsePlate, &glassKey), visible);
+    } completion:nil];
 }
 
 - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView {
