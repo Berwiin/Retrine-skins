@@ -318,6 +318,8 @@ SGModRow *SGRLyricsHideRow(void);
 // switch existed; applies at once.
 #define SGRKeyLyricsKeepMic @"spotifyglass.redesign.lyrics.keepMic"
 SGModRow *SGRLyricsKeepMicRow(void);
+#define SGRKeyLyricsBehindMic @"spotifyglass.redesign.lyrics.behindMic"
+SGModRow *SGRLyricsBehindMicRow(void);
 
 // A volume slider under the controls (PlayerVolume.m), the system's: this iPhone's, or the Connect device's.
 // On until switched off. Placed by the footer's layout, between the controls (`controls`) and the footer row
