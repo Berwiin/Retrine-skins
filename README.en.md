@@ -62,7 +62,7 @@
 | **Custom Covers, Local Library & FLAC** | Pick alternate Apple Music animated editions or photos/videos from Photos as custom album covers, import and browse local audio files, replace Spotify streams with local FLAC/ALAC files, customize `⋯` menus, and use the **Open in Retrine** Safari extension. |
 | **Audio Engine, Gestures & Haptics** | Graphic EQ, AutoEq, Convolver, reverb, crossfeed, Liveprog (EEL2), speed & pitch, unified Automix/Crossfade controls, double-tap zones, AirPods head gestures, and background-capable iOS Music Haptics. |
 | **Privacy & Transparent Builds** | Listening stats stay on device and API keys stay in the iOS Keychain. Includes telemetry blocking, tracking-parameter stripping on shared links, ad/upsell hiding, optional app-local WireGuard/proxy, and experimental Pixie native downloads. |
-| **6 Built-in Languages** | Full localization in English, 한국어, Español, Tiếng Việt, Русский, and 简体中文 across the UI, settings, and Safari extension. |
+| **7 Built-in Languages** | Full localization in English, 한국어, Español, Tiếng Việt, Русский, 简体中文, and Čeština across the UI, settings, and Safari extension. |
 
 ## Two looks
 
@@ -150,9 +150,9 @@ Imported lyrics (LRC, TTML, XML, TXT), BiniLyrics, Open Lyrics, LyricsPlus, Musi
 
 ## Supported languages
 
-Retrine’s interface, Mod Settings, and the **Open in Retrine** Safari extension ship with full localization in 6 languages:
+Retrine’s interface, Mod Settings, and the **Open in Retrine** Safari extension ship with full localization in 7 languages:
 
-`English` · `한국어` · `Español` · `Tiếng Việt` · `Русский` · `简体中文`
+`English` · `한국어` · `Español` · `Tiếng Việt` · `Русский` · `简体中文` · `Čeština`
 
 ## Requirements
 

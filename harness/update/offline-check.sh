@@ -46,5 +46,7 @@ done
 "$APP/Contents/MacOS/Language" absent es es-MX
 "$APP/Contents/MacOS/Language" 0 vi vi-VN
 "$APP/Contents/MacOS/Language" absent ru ru-RU
-"$APP/Contents/MacOS/Language" 7 es es-MX
+"$APP/Contents/MacOS/Language" 7 cs ko
+"$APP/Contents/MacOS/Language" absent cs cs-CZ
+"$APP/Contents/MacOS/Language" 8 es es-MX
 "$APP/Contents/MacOS/Language" 0 en fr-FR
