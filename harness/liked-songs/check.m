@@ -1093,6 +1093,7 @@ static void checkPull(UIWindowScene *scene) {
     checkMark();
     checkSongStats((UIWindowScene *)scene);
     printf("Liked Songs: %d checks passed\n", checks);
+    puts("PASS Liked Songs");
     exit(0);
 }
 @end

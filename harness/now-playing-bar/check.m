@@ -1292,18 +1292,30 @@ static void checkShownTitle(dispatch_block_t next) {
     });
 }
 
+static void finishBarCheck(void) {
+    puts("PASS now playing bar");
+    exit(0);
+}
+
+static void runCapsuleCheck(void) {
+    checkCapsule();
+#if TARGET_OS_MACCATALYST
+    finishBarCheck();
+#endif
+}
+
 static void runSplits(void);
 static void run(void) {
     if (getenv("HARNESS_CAPSULE")) {
         if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
-            checkCapsule();
+            runCapsuleCheck();
         } else {
             NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
             __block id active = [center addObserverForName:UIApplicationDidBecomeActiveNotification
                 object:nil queue:nil usingBlock:^(NSNotification *note) {
                     [NSNotificationCenter.defaultCenter removeObserver:active];
                     active = nil;
-                    checkCapsule();
+                    runCapsuleCheck();
                 }];
         }
         return;
@@ -1483,8 +1495,7 @@ static void runDisabled(void) {
     checkPlatterInvalidation(^{
         checkArtworkTint(^{
             printf("[harness] now-playing-bar: %lu checks passed\n", (unsigned long)sg_checks);
-            fflush(stdout);
-            exit(0);
+            finishBarCheck();
         });
     });
 }

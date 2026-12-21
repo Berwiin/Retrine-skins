@@ -222,6 +222,11 @@ static void observeStoreState(id self, SEL command, id state) {
 @property id generation;
 @property BOOL unavailableCase;
 @end
+static void finishShelves(void) {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
+    puts("PASS Home shelves");
+    exit(0);
+}
 @implementation Home_EvoPageImplShelvesController
 @synthesize collectionViewRenderer = collectionViewRenderer;
 - (void)viewDidLoad {
@@ -338,8 +343,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:a].size.height == 200);
     waitUntil(^BOOL{ return [list.collectionViewLayout layoutAttributesForItemAtIndexPath:path].size.height == 200; }, @"replacement epoch geometry");
     NSLog(@"[harness] PASS off-main receipt race and same-identifier replacement");
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
-    exit(0);
+    finishShelves();
 }
 - (void)checkMissingTransaction {
     HARNESS_CHECK(!class_getInstanceMethod(self.bareSource.class, @selector(currentTransaction)));
@@ -381,8 +385,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     method_setImplementation(invalidate, originalInvalidate);
     HARNESS_CHECK(!stateForList(list).link);
     NSLog(@"[harness] PASS autonomous heading refit after the held update");
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
-    exit(0);
+    finishShelves();
 }
 - (void)checkReplacement {
     UICollectionView *list = self.list;
@@ -438,8 +441,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         HARNESS_CHECK(SGRHomeArtworkSlots(list, &live, NULL, NULL) == epoch && [live isEqual:friday]);
         HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:first].size.height == 200);
         NSLog(@"[harness] PASS delayed A1 and displaced source A leave live geometry and banner alone");
-        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
-        exit(0);
+        finishShelves();
     });
 }
 - (void)applyPhase {
@@ -528,8 +530,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
             return;
         }
         NSLog(@"[harness] PASS next snapshot retries previously unavailable extraction");
-        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
-        exit(0);
+        finishShelves();
     }
     if (self.phase == 2) {
         for (NSNumber *offset in @[@0, @224, @448, @544, @448, @224, @0]) {
@@ -571,8 +572,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     }
     HARNESS_CHECK(fittings == previousFits && provisions == previousProvisions);
     if (self.phase == 4) {
-        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
-        exit(0);
+        finishShelves();
     }
     NSLog(@"[harness] PASS %@", self.phase == 0 ? @"all hidden shelves preserve the snapshot and settle without visible cells"
                                                : @"committed hidden previews are not constructed");

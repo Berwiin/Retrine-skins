@@ -328,7 +328,7 @@ static void checkThemeAccent(UIView *host) {
     checkArtworkReuse();
     checkThemeAccent(self.view);
     checkGlass(self.view);
-    NSLog(@"[harness] done");
+    puts("PASS Home tiles");
     exit(0);
 }
 @end

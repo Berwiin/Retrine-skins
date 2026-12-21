@@ -33,12 +33,14 @@ if [ "${SIMULATOR:-0}" = 1 ]; then
     FRAMEWORKS=
     SWIFT_FRAMEWORKS=
     SWIFT_PLATFORM=iphonesimulator
+    set --
 else
     SDK=$(xcrun --sdk macosx --show-sdk-path)
     TARGET=$(uname -m)-apple-ios17.0-macabi
     FRAMEWORKS="-iframework $SDK/System/iOSSupport/System/Library/Frameworks"
     SWIFT_FRAMEWORKS="-F $SDK/System/iOSSupport/System/Library/Frameworks"
     SWIFT_PLATFORM=maccatalyst
+    set -- "$HERE/../catalyst-start.c"
 fi
 xcrun swiftc -target "$TARGET" -sdk "$SDK" $SWIFT_FRAMEWORKS -parse-as-library -emit-object -wmo -module-name BarTooltip \
     "$SRC/Shared/Connect/ListeningTooltip.swift" "$HERE/Tooltip.swift" -o "$OUT/tooltip.o"
@@ -46,7 +48,7 @@ xcrun clang -target "$TARGET" -fobjc-arc -g -O0 -DSG_MEDIA_CLOCK=SGBarFixtureClo
     -I"$SRC" -I"$SRC/Redesigned/NowPlayingBar" -I"$OUT" -Wall -Werror -Wno-unused-parameter -Wno-unused-function -Wno-deprecated-declarations \
     -I"$SRC/Shared/Haptics" -I"$SRC/Shared/Player" "$OUT/ControlHaptics.gen.m" "$OUT/PlayerEvents.gen.m" \
     "$SRC/Redesigned/NowPlayingBar/BarSwipe.m" "$SRC/Redesigned/NowPlayingBar/BarSwipeArtwork.m" \
-    "$HERE/check.m" "$HERE/../scene.m" "$HERE/stubs.m" "$OUT/BarConnect.gen.m" \
+    "$@" "$HERE/check.m" "$HERE/../scene.m" "$HERE/stubs.m" "$OUT/BarConnect.gen.m" \
     "$SRC/Shared/Connect/ListeningBanner.m" "$OUT/tooltip.o" \
     -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/$SWIFT_PLATFORM" -L"$SDK/usr/lib/swift" \
     "$SRC/Settings/SGMarquee.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" \
@@ -60,6 +62,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>now-playing-bar-check</string>
+<key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIdentifier</key><string>com.retrine.nowplayingbar.check</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
@@ -82,4 +85,9 @@ if [ "${SIMULATOR:-0}" = 1 ]; then
     exit 0
 fi
 codesign -f -s - "$APP" >/dev/null 2>&1
-"$APP/Contents/MacOS/now-playing-bar-check"
+sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS now playing bar' \
+    ${NPB_SHOTS+--env "NPB_SHOTS=$NPB_SHOTS"} \
+    ${HARNESS_CAPSULE+--env "HARNESS_CAPSULE=$HARNESS_CAPSULE"} \
+    ${HARNESS_COMPACT+--env "HARNESS_COMPACT=$HARNESS_COMPACT"} \
+    ${HARNESS_RTL+--env "HARNESS_RTL=$HARNESS_RTL"} \
+    ${HARNESS_OPTIONS_ACTIVE+--env "HARNESS_OPTIONS_ACTIVE=$HARNESS_OPTIONS_ACTIVE"}

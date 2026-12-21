@@ -247,6 +247,11 @@ static void readingClocks(void) {
         winner.pronunciation.words.firstObject.start == 1100, @"native word-timed reading wins over AI");
 }
 
+static void finishTranslationCheck(void) {
+    printf("%d failed\n", sg_failed);
+    exit(sg_failed);
+}
+
 void SGHarnessRunTranslationCheck(UIWindow *window) {
 #if defined(SG_HARNESS_LYRICS_TOOLS) && defined(SGRKeyLyricsRhymes)
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"previewOnly"]) {
@@ -257,44 +262,38 @@ void SGHarnessRunTranslationCheck(UIWindow *window) {
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"progressiveBackingOnly"]) {
         [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
             progressiveBackingChecks(window);
-            exit(sg_failed);
+            finishTranslationCheck();
         }];
         return;
     }
     if (getenv("SG_LYRICS_TIMED_IDLE_ONLY")) {
         [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
             timedIdleChecks(window);
-            exit(sg_failed);
+            finishTranslationCheck();
         }];
         return;
     }
     modelBudgetChecks();
     if (getenv("SG_LYRICS_MODEL_BUDGET_ONLY")) {
-        exit(sg_failed ? 1 : 0);
+        finishTranslationCheck();
     }
     if (getenv("SG_LYRICS_ROUND_ONE_ONLY")) {
         [NSTimer scheduledTimerWithTimeInterval:0.1 repeats:NO block:^(NSTimer *timer) {
             roundOneChecks(window);
-            printf("%d failed\n", sg_failed);
-            fflush(stdout);
-            exit(sg_failed);
+            finishTranslationCheck();
         }];
         return;
     }
     if (getenv("SG_LYRICS_WRAP_ONLY")) {
         wrapChecks();
-        printf("%d failed\n", sg_failed);
-        fflush(stdout);
-        exit(sg_failed);
+        finishTranslationCheck();
     }
     readingClocks();
     addToLookupChecks();
     if (getenv("SG_LYRICS_REVIEW_ONLY")) {
         [NSTimer scheduledTimerWithTimeInterval:0.1 repeats:NO block:^(NSTimer *timer) {
             reviewChecks(window);
-            printf("%d failed\n", sg_failed);
-            fflush(stdout);
-            exit(sg_failed);
+            finishTranslationCheck();
         }];
         return;
     }
@@ -487,8 +486,6 @@ void SGHarnessRunTranslationCheck(UIWindow *window) {
         previewChecks(window);
 #endif
 #endif
-        printf("%d failed\n", sg_failed);
-        fflush(stdout);
-        exit(sg_failed);
+        finishTranslationCheck();
     }];
 }
