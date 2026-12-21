@@ -73,7 +73,7 @@ static id transportSharedApplication(id self, SEL _cmd) { return transportApp; }
 @property (nonatomic) NSTimeInterval resourceTimeout;
 + (instancetype)sharedSession;
 + (instancetype)sessionWithConfiguration:(NSURLSessionConfiguration *)configuration delegate:(id)delegate delegateQueue:(NSOperationQueue *)queue;
-- (TransportTask *)dataTaskWithRequest:(NSURLRequest *)request;
+- (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request;
 - (void)finishTasksAndInvalidate;
 - (TransportTask *)dataTaskWithRequest:(NSURLRequest *)request
                     completionHandler:(void (^)(NSData *, NSURLResponse *, NSError *))done;
@@ -90,7 +90,7 @@ static id transportSharedApplication(id self, SEL _cmd) { return transportApp; }
     return session;
 }
 - (void)finishTasksAndInvalidate { self.delegate = nil; }
-- (TransportTask *)dataTaskWithRequest:(NSURLRequest *)request {
+- (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request {
     if (SGLyricsProviderURLAllowed(request.URL)) CHECK(SGLyricsRequestIsMarked(request));
     if (SGLyricsBiniFileURLAllowed(request.URL) && [request.URL.path hasPrefix:@"/s/"]) {
         if ([request.URL.path hasSuffix:@"/sync"]) {
@@ -130,7 +130,7 @@ static id transportSharedApplication(id self, SEL _cmd) { return transportApp; }
             }];
         }];
     };
-    return task;
+    return (NSURLSessionDataTask *)task;
 }
 - (TransportTask *)dataTaskWithRequest:(NSURLRequest *)request
                     completionHandler:(void (^)(NSData *, NSURLResponse *, NSError *))done {
