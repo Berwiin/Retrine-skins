@@ -396,12 +396,31 @@ static SGArtistScope *artistScope(UITableView *table, NSURL *page) {
     return available;
 }
 
-SGArtistControls *SGArtistSearch(UITableView *table) {
-    SGArtistScope *scope = artistScope(table, nil) ?: artistScope(table, [SGLikedTracks artistContextIn:table.dataSource]);
-    if (!scope.list) return nil;
-    if ([scope.list reloadOrder]) [scope publishTracks:scope.list.displayed];
-    __weak SGArtistScope *weakScope = scope;
-    return [[SGArtistControls alloc] initWithList:scope.list changed:^{ [weakScope publishTracks:weakScope.list.displayed]; }];
+BOOL SGArtistSearchBound(UITableView *table, SGArtistControls *controls) {
+    return [controls matchesTable:table] && artistScope(table, nil).list == controls.list;
+}
+
+SGArtistControls *SGArtistSearch(UITableView *table, SGArtistControls *existing) {
+    SGArtistScope *scope = artistScope(table, nil);
+    if (!scope && table.dataSource) scope = artistScope(table, [SGLikedTracks artistContextIn:table.dataSource]);
+    // The query belongs to the page, not to a disposable loader subscription.
+    SGArtistList *list = existing.list ?: scope.list;
+    if (!list) return nil;
+    BOOL rebound = scope && scope.list != list;
+    if (rebound) {
+        list.source = scope.list.source;
+        scope.list = list;
+    }
+    BOOL reordered = [list reloadOrder];
+    if (reordered || (rebound && list.query.length)) [scope publishTracks:list.displayed];
+    if (!reordered && [existing matchesTable:table]) return existing;
+    __weak UITableView *weakTable = table;
+    return [[SGArtistControls alloc] initWithList:list changed:^{
+        UITableView *table = weakTable;
+        if (!table) return;
+        SGArtistScope *current = artistScope(table, nil);
+        [current publishTracks:current.list.displayed];
+    }];
 }
 
 static void observeArtistCommand(id<SGPlaybackCommand> task, NSString *command, id player, SGArtistQueue *queue) {

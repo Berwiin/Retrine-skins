@@ -20,7 +20,8 @@ done
 "${CC[@]}" -c "$SRC/Settings/SGPageStyle.m" -o "$OUT/SGPageStyle.o"
 "${CC[@]}" -c "$SRC/Redesigned/Kit/SGRAccentContext.m" -o "$OUT/SGRAccentContext.o"
 sed '/^%hook/,$d' "$SRC/Shared/LikedSongs/LikedSelection.x" > "$OUT/LikedSelection.inc"
-sed '/^%hook/,$d' "$SRC/Shared/LikedSongs/ArtistTracks.x" > "$OUT/ArtistTracks.inc"
+sed '/^%hook/,/^%end/d; /^@interface SGLikedTracks /,/^@end/d; /^static void observeArtistCommand/,$d' \
+    "$SRC/Shared/LikedSongs/ArtistTracks.x" > "$OUT/ArtistTracks.inc"
 "${CC[@]}" -c "$SRC/Core/SGViewTree.m" -o "$OUT/SGViewTree.o"
 "${CC[@]}" -c "$SRC/Shared/AdBlock/Protobuf.m" -o "$OUT/Protobuf.o"
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/LikedSearch.m" -o "$OUT/LikedSearch.o"

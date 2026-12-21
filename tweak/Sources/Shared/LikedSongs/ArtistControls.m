@@ -131,6 +131,11 @@
     [self sizeHeader:[UITraitCollection traitCollectionWithPreferredContentSizeCategory:category]];
 }
 
+- (BOOL)matchesTable:(UITableView *)table {
+    return table == _table && table.tableHeaderView == (_wrapper ?: self) &&
+        _pinned == SGFlag(SGKeyArtistSearchPinned, NO);
+}
+
 - (void)installOnTable:(UITableView *)table page:(UIView *)page {
     _table = table;
     _pinned = SGFlag(SGKeyArtistSearchPinned, NO);
