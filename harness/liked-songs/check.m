@@ -263,19 +263,28 @@ static void checkPlaylist(void) {
 - (BOOL)isBeingDismissed { return self.dismissing; }
 @end
 
+@interface ArtistController : UIViewController
+@end
+@implementation ArtistController
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    prepareSelection(self, YES);
+}
+@end
+
 static void waitFor(BOOL (^condition)(void), NSString *reason);
 static void checkArtistResubscribe(UIViewController *page, ArtistTable *table, SGArtistControls *controls);
 
 static void checkArtistTransition(UIWindowScene *scene, BOOL pinned) {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyArtistOrder];
     [NSUserDefaults.standardUserDefaults setBool:pinned forKey:SGKeyArtistSearchPinned];
     UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
     window.traitOverrides.displayScale = 2;
-    UIViewController *tabs = [UIViewController new], *entry = [UIViewController new], *page = [UIViewController new];
+    UIViewController *tabs = [UIViewController new], *entry = [UIViewController new], *page = [ArtistController new];
     ArtistNavigation *nav = [[ArtistNavigation alloc] initWithRootViewController:[UIViewController new]];
     [entry addChildViewController:page];
     [entry.view addSubview:page.view];
     [page didMoveToParentViewController:entry];
-    [nav pushViewController:entry animated:NO];
     window.rootViewController = tabs;
     [tabs addChildViewController:nav];
     [tabs.view addSubview:nav.view];
@@ -287,22 +296,58 @@ static void checkArtistTransition(UIWindowScene *scene, BOOL pinned) {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, 100)];
     table.tableHeaderView = header;
     [page.view addSubview:table];
-    SGArtistScope *scope __attribute__((objc_precise_lifetime)) = [SGArtistScope new];
-    SGArtistToken *token = [SGArtistToken new];
-    token.cleanup = ^{};
-    scope.tracksToken = token;
-    scope.table = table;
-    scope.list = [SGArtistList new];
     activePages = [NSHashTable weakObjectsHashTable];
-    [activePages addObject:scope];
-    attach(page, YES);
+    [nav pushViewController:entry animated:NO];
     [window layoutIfNeeded];
     SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
     SGArtistControls *controls = selection.controls;
     UIView *slot = table.tableHeaderView;
-    [controls.field becomeFirstResponder];
+    expect(controls.field.window == window && controls.sort.window == window && !controls.hidden &&
+           !CGRectIsEmpty(controls.field.frame) && !CGRectIsEmpty(controls.sort.frame) &&
+           [header isDescendantOfView:slot] && (pinned ? controls.superview == page.view : controls.superview == slot),
+           @"push mounts search and sort before viewDidAppear binding or artist data");
+    expect(!nav.viewControllers.firstObject.navigationItem.leftBarButtonItems.count &&
+           !entry.navigationItem.leftBarButtonItems.count, @"early mounting leaves both navigation items alone");
+    SGArtistScope *scope __attribute__((objc_precise_lifetime)) = [SGArtistScope new];
+    SGArtistToken *token = [SGArtistToken new];
+    token.cleanup = ^{};
+    scope.tracksToken = token;
+    scope.context = [NSURL URLWithString:@"spotify:artist:fixture"];
+    scope.list = [SGArtistList new];
+    [controls.sort sendAction:(UIAction *)controls.sort.menu.children[SGArtistTitle]];
+    expect([controls.field becomeFirstResponder], @"artist search takes focus before the first snapshot");
     controls.field.text = @"Girl";
     [controls.field sendActionsForControlEvents:UIControlEventEditingChanged];
+    Track *girl = song(@"spotify:track:g", @"Lonely Girls", @"Artist", @"Album");
+    Track *first = song(@"spotify:track:a", @"Another Girl", @"Artist", @"Album");
+    scope.list.source = @[girl, song(@"spotify:track:d", @"Drift Down", @"Artist", @"Album"), first];
+    __block NSArray *shown;
+    scope.update = ^(id<SGArtistResponse> response) { shown = response.items; };
+    [activePages addObject:scope];
+    LikedFixture *binder __attribute__((objc_precise_lifetime)) =
+        [[LikedFixture alloc] initWithURLs:[scope.list.source valueForKey:@"URL"]];
+    table.dataSource = (id)binder;
+    [table setNeedsLayout];
+    [table layoutIfNeeded];
+    waitFor(^BOOL { return [shown isEqual:@[first, girl]]; }, @"first artist rows apply the entry query and title order");
+    expect(selection.controls == controls && controls.field.isFirstResponder,
+           @"binding an older snapshot preserves the focused artist search");
+    attach(page, YES);
+    [selection begin];
+    [page beginAppearanceTransition:NO animated:YES];
+    [page beginAppearanceTransition:YES animated:YES];
+    [page endAppearanceTransition];
+    attach(page, YES);
+    expect(selection.selected && table.tableHeaderView == slot && selection.controls == controls &&
+           [entry.navigationItem.leftBarButtonItems isEqual:@[selection.cancelButton, selection.actions]],
+           @"cancelled pop keeps selection and the original artist bar");
+    artistDidDisappear(page);
+    prepareSelection(page, YES);
+    attach(page, YES);
+    expect(!selection.selected && selection.controls == controls && [controls.field.text isEqual:@"Girl"] &&
+           [entry.navigationItem.leftBarButtonItems isEqual:@[selection.selectButton]],
+           @"return from a covering modal retains search and one Select button");
+    [controls.field becomeFirstResponder];
     [selection begin];
     [nav willMoveToParentViewController:nil];
     [nav.view removeFromSuperview];
@@ -352,10 +397,24 @@ static void checkArtistTransition(UIWindowScene *scene, BOOL pinned) {
     [token cancel];
     checkArtistResubscribe(page, table, controls);
     if (pinned) nav.dismissing = YES;
-    else [nav popViewControllerAnimated:NO];
+    else {
+        [nav popViewControllerAnimated:NO];
+        [window layoutIfNeeded];
+    }
     artistDidDisappear(page);
     expect(!controls.superview && table.tableHeaderView == header && !entry.navigationItem.leftBarButtonItems.count &&
            table.keyboardDismissMode == UIScrollViewKeyboardDismissModeNone, @"pop or dismissal restores native artist UI");
+    nav.dismissing = NO;
+    if (!pinned) [nav pushViewController:entry animated:NO];
+    else prepareSelection(page, YES);
+    [window layoutIfNeeded];
+    SGLikedSelection *fresh = objc_getAssociatedObject(page, &pageKey);
+    expect(fresh.controls.window == window, @"re-entry shows artist search on the incoming page");
+    expect(!fresh.controls.field.text.length && [header isDescendantOfView:table.tableHeaderView],
+           @"re-entry starts with a fresh artist search");
+    nav.dismissing = YES;
+    artistDidDisappear(page);
+    expect(!fresh.controls.superview && table.tableHeaderView == header, @"exit during entry restores the native header");
     activePages = nil;
     window.hidden = YES;
 }

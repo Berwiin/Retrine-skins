@@ -97,10 +97,8 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 }
 
 - (void)layoutArtistControls {
-    if (SGArtistSearchBound((UITableView *)self.list, self.controls)) {
-        [self.controls position];
-        return;
-    }
+    [self.controls position];
+    if (SGArtistSearchBound((UITableView *)self.list, self.controls)) return;
     // Replacing tableHeaderView during table layout can reenter layoutSubviews.
     if (self.artistBindingPending) return;
     self.artistBindingPending = YES;
@@ -330,13 +328,10 @@ static void detach(UIViewController *page) {
     objc_setAssociatedObject(page, &pageKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static void attach(UIViewController *page, BOOL artist) {
+static SGLikedSelection *prepareSelection(UIViewController *page, BOOL artist) {
     SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
-    UINavigationController *nav = page.navigationController;
-    UINavigationItem *item = nav.navigationBar.topItem;
-    if (!item || (!artist && !SGLikedPlaylist(page))) return;
     UIScrollView *list = (id)SGFindIdentifier(page.viewIfLoaded, artist ? @"CollectionArtistView.tableView" : @"SPTFreeTierPlaylistTableView", &listKey);
-    if (![list isKindOfClass:artist ? UITableView.class : UICollectionView.class]) return;
+    if (![list isKindOfClass:artist ? UITableView.class : UICollectionView.class]) return nil;
     SGArtistControls *previous = nil;
     if (selection && selection.list != list) {
         previous = selection.controls;
@@ -350,13 +345,8 @@ static void attach(UIViewController *page, BOOL artist) {
         selection.controls = previous;
         objc_setAssociatedObject(page, &pageKey, selection, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (selection.navigation != item) {
-        if (selection.navigation) [selection showButtons:@[]];
-        selection.selectButton = nil;
-        selection.navigation = item;
-    }
-    [selection install];
     if (artist) {
+        UINavigationController *nav = page.navigationController;
         UIViewController *entry = page;
         while (entry.parentViewController && entry.parentViewController != nav) entry = entry.parentViewController;
         selection.artistNavigation = nav;
@@ -364,6 +354,19 @@ static void attach(UIViewController *page, BOOL artist) {
         objc_setAssociatedObject(selection.list, &pageKey, selection, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [selection bindArtistControls];
     }
+    return selection;
+}
+
+static void attach(UIViewController *page, BOOL artist) {
+    UINavigationItem *item = page.navigationController.navigationBar.topItem;
+    if (!item || (!artist && !SGLikedPlaylist(page))) return;
+    SGLikedSelection *selection = prepareSelection(page, artist);
+    if (selection.navigation != item) {
+        if (selection.navigation) [selection showButtons:@[]];
+        selection.selectButton = nil;
+        selection.navigation = item;
+    }
+    [selection install];
 }
 
 static void artistDidDisappear(UIViewController *page) {
@@ -410,6 +413,11 @@ void SGArtistSelectionChanged(UITableView *table, NSArray<id<SGArtistTrack>> *tr
 %end
 
 %hook _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    // The incoming table can draw before the navigation bar belongs to this page.
+    prepareSelection((id)self, YES);
+}
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     attach((id)self, YES);
