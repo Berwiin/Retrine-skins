@@ -833,6 +833,18 @@ static BOOL barIsActiveForView(UIView *view) {
     return !barSceneBackgrounded(owner);
 }
 
+// The line Spotify draws in the duration slot's view, in `bounds` (that view's, maybe its presentation's). The view can
+// be DurationViewController's element view, taller than its slider's track and wider by the track's insets: placing
+// the view itself left the line about 10 pt up the card and short of its round ends (issue #286).
+static CGRect drawnLine(UIView *track, CGRect bounds) {
+    UISlider *slider = (UISlider *)SGFirstView(track, ^BOOL(UIView *v) { return [v isKindOfClass:UISlider.class]; });
+    if (!slider) return bounds;
+    CGRect line = [track convertRect:[slider trackRectForBounds:slider.bounds] fromView:slider], model = track.bounds;
+    return CGRectMake(CGRectGetMinX(bounds) + CGRectGetMinX(line) - CGRectGetMinX(model),
+                      CGRectGetMinY(bounds) + CGRectGetMinY(line) - CGRectGetMinY(model),
+                      CGRectGetWidth(bounds) - CGRectGetWidth(model) + CGRectGetWidth(line), CGRectGetHeight(line));
+}
+
 @interface SGRDurationFollower : NSObject
 @property(nonatomic, weak) UIView *duration, *glass, *track;
 @property(nonatomic, strong) CADisplayLink *link;
@@ -862,12 +874,15 @@ static BOOL barIsActiveForView(UIView *view) {
         t = t.presentationLayer;
     }
     CGRect frame = [d convertRect:g.bounds fromLayer:g];
-    CGFloat width = CGRectGetWidth(t.bounds), stroke = CGRectGetHeight(t.bounds);
+    CGRect bounds = t.bounds, line = drawnLine(track, bounds);
+    CGFloat width = CGRectGetWidth(line), stroke = CGRectGetHeight(line);
     if (!isfinite(CGRectGetMidX(frame)) || !isfinite(CGRectGetMaxY(frame)) || width <= 0 || stroke <= 0 ||
         CGRectGetHeight(frame) < 20 || CGRectGetWidth(frame) < 40) return NO;
     CGRect target = progressFrame(frame, stroke, cardRadius(frame.size.height));
-    CGAffineTransform transform = CGAffineTransformMake(target.size.width/width, 0, 0, 1,
-        CGRectGetMidX(target)-t.position.x, CGRectGetMidY(target)-t.position.y);
+    CGFloat scale = target.size.width / width;
+    CGFloat dx = CGRectGetMidX(line) - CGRectGetMidX(bounds), dy = CGRectGetMidY(line) - CGRectGetMidY(bounds);
+    CGAffineTransform transform = CGAffineTransformMake(scale, 0, 0, 1,
+        CGRectGetMidX(target) - t.position.x - scale * dx, CGRectGetMidY(target) - t.position.y - dy);
     if (!CGAffineTransformEqualToTransform(track.transform, transform))
         [UIView performWithoutAnimation:^{ track.transform = transform; }];
     return YES;

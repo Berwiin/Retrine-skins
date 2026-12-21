@@ -997,6 +997,17 @@ static void checkDurationTracking(UIWindow *window) {
     }
     sg_capsule = NO;
     sg_inline = nil;
+    // A duration slot holding Spotify's element view: taller than the slider's track, which UIKit insets in the slider.
+    [line removeFromSuperview];
+    duration.frame = CGRectMake(8, 18, 336, 30);
+    UIView *element = [[UIView alloc] initWithFrame:duration.bounds];
+    UISlider *slider = [[UISlider alloc] initWithFrame:CGRectMake(4, 5, 328, 20)];
+    [element addSubview:slider];
+    [duration addSubview:element];
+    [[SGRDurationFollower new] follow:duration glass:card];
+    CGRect drawn = [card convertRect:[slider trackRectForBounds:slider.bounds] fromView:slider];
+    HARNESS_CHECK(card.bounds.size.height == 48 && fabs(CGRectGetMinX(drawn) - 17.144) < 0.001 &&
+                  fabs(CGRectGetMaxX(drawn) - 334.856) < 0.001 && fabs(CGRectGetMaxY(drawn) - 47) < 0.001);
     [duration removeFromSuperview];
     UIView *stripe = [[UIView alloc] initWithFrame:CGRectMake(8, 46, 336, 2)];
     [card addSubview:stripe];
