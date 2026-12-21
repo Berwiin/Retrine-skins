@@ -116,6 +116,7 @@ static void checkMicFade(SGRKaraokeView *lyrics) {
     __block CGRect originalHost, originalBand;
     __block UIUserInterfaceSizeClass originalWidthClass;
     __block UIView *compactOverlay;
+    __block id previousHide;
     __block UIView *expandHolder;
     runScript(@[
         @[^BOOL {
@@ -289,6 +290,9 @@ static void checkMicFade(SGRKaraokeView *lyrics) {
             }
             [self layOut];
             HARNESS_CHECK(!SGRPlayerTwoColumns() && !SGRPlayerLyricsOpen());
+            // A slow first frame can outlast the idle fade; measure the header with controls visible.
+            previousHide = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyLyricsAutoHide];
+            SGSetInt(SGRKeyLyricsAutoHide, SGRLyricsHideOff);
             SGRPlayerToggleLyrics();
             compactOverlay = firstOfClass(self->_host, @"SGRPlayerLyricsOverlay");
             HARNESS_CHECK(SGRPlayerLyricsOpen() && compactOverlay.superview == self->_host);
@@ -343,6 +347,8 @@ static void checkMicFade(SGRKaraokeView *lyrics) {
             return !checkCompactHeader || !compactOverlay.superview;
         }, ^{
             if (!checkCompactHeader) return;
+            [NSUserDefaults.standardUserDefaults setObject:previousHide forKey:SGRKeyLyricsAutoHide];
+            SGPrefsChanged();
             [expandHolder removeFromSuperview];
             self->_host.frame = originalHost;
             self->_tilt.superview.superview.frame = originalBand;
