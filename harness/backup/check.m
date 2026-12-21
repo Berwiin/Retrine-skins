@@ -763,10 +763,13 @@ static void runChecks(UIWindowScene *scene) {
         NSMutableDictionary *restored = [choices mutableCopy];
         restored[stock] = @[@"Local install"];
         HARNESS_CHECK([full isEqual:choices] && [[store persistentDomainForName:suite] isEqual:restored]);
-        NSDictionary *coverColors = @{SGRKeyLyricsColors:@{@"mode":@3, @"solo":@0x123456}};
+        NSDictionary *coverColors = @{SGRKeyLyricsColors:@{@"mode":@3, @"solo":@0x123456, @"lead":@0xFFFFFF,
+            @"second":@0xA8CCFF, @"backing":@0x99CCFF}};
         importSettings(exportSettings(coverColors), store, choices);
         HARNESS_CHECK([[store objectForKey:SGRKeyLyricsColors] isEqual:coverColors[SGRKeyLyricsColors]]);
         importSettings(@{SGRKeyLyricsColors:@{@"mode":@4}}, store, coverColors);
+        HARNESS_CHECK([[store objectForKey:SGRKeyLyricsColors] isEqual:coverColors[SGRKeyLyricsColors]]);
+        importSettings(@{SGRKeyLyricsColors:@{@"third":@0}}, store, coverColors);
         HARNESS_CHECK([[store objectForKey:SGRKeyLyricsColors] isEqual:coverColors[SGRKeyLyricsColors]]);
         NSDictionary *bulk = @{@"main":@[@"spotify"], @"more":@[@"bulkTranslate"]};
         NSDictionary *menus = @{SGRKeyAlbumMenuLayout:bulk, SGRKeyPlaylistMenuLayout:bulk};

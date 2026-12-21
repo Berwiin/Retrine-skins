@@ -200,7 +200,10 @@ static void readingClocks(void) {
     SGKaraokeLine *old = SGKaraokeEstimatedLines(@[@0], @[@"Wanted now!"]).firstObject;
     old.pronunciation = SGLyricsPronunciation(nil, @"원 티드 나우", old);
     old.note = @"context";
+    old.voice = @"chorus"; old.voiceIndex = 3; old.groupNumber = 1; old.align = SGKaraokeAlignTrailing;
     SGKaraokeLine *merged = SGLyricsMergeTiming(@[old], @[source]).firstObject;
+    check([merged.voice isEqual:@"chorus"] && merged.voiceIndex == 3 && merged.groupNumber == 1 &&
+          merged.align == SGKaraokeAlignTrailing, @"untagged timing upgrade preserves the whole singer identity");
     check([SGKaraokeLineText(merged) isEqual:@"Wanted now!"] && [merged.note isEqual:@"context"] &&
         !merged.pronunciationMade && merged.pronunciation.words.lastObject.end == 5000 &&
         old.pronunciation.timing == SGKaraokeTimingLine, @"normalized timing upgrade keeps spelling and provider reading");
