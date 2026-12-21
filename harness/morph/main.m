@@ -66,12 +66,17 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) {
     if (phase) *phase = 2;
     return [host convertRect:sg_liveDisc.bounds fromView:sg_liveDisc];
 }
-CGFloat SGRPlayerCoverScale(void) { return 1; }
+static CGFloat sg_coverScale = 1;
+CGFloat SGRPlayerCoverScale(void) { return sg_coverScale; }
 BOOL SGRPlayerMotionShowing(void) { return NO; }
 BOOL SGRPlayerCoverHidden(void) { return sg_stage; }
 id SGRPlayerField(void) { return liveField; }
 UIColor *SGRPlayerOpeningColor(void) { return liveField.fieldColor ?: sg_fieldColor; }
-CGRect SGRPlayerOpeningCoverIn(UIView *host) { return CGRectMake(57, 130, 276, 276); }
+CGRect SGRPlayerOpeningCoverIn(UIView *host) {
+    if (sg_stage) return CGRectNull;
+    if (sg_coverScale < 1) return CGRectMake(70, 126, 250, 250);
+    return CGRectMake(57, 130, 276, 276);
+}
 BOOL SGRPlayerBackdropShowing(void) { return NO; }
 NSNotificationName const SGCurrentArtworkDidChange = @"morph.artwork";
 UIImage *SGCurrentArtwork(void) { return sg_art; }
