@@ -1951,6 +1951,8 @@
 "settings.lyrics.study.setup" = "请在「歌词 › 翻译与 AI」中设置服务，以查看词义和用法说明。";
 "settings.lyrics.study.subtitle" = "显示当前行的单词读音，长按查看语境解析。配置 AI 后，将逐行发送歌词以查询词义。";
 "settings.lyrics.study.title" = "单词学习";
+"settings.lyrics.tap_highlight.subtitle" = "按下或轻点歌词时，显示该行的背景色";
+"settings.lyrics.tap_highlight.title" = "轻点时高亮";
 "settings.lyrics.rhymes.subtitle" = "为相近歌词行末尾的押韵词添加下划线";
 "settings.lyricslook.anchor" = "当前歌词位置";
 "settings.lyricslook.anchor.center" = "居中";

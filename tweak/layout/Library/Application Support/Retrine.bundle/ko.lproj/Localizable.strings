@@ -1948,6 +1948,8 @@
 "settings.lyrics.study.setup" = "뜻과 쓰임을 보려면 가사 › 번역 및 AI에서 서비스를 설정하세요.";
 "settings.lyrics.study.subtitle" = "현재 줄에 단어별 발음을 표시해요. 길게 누르면 문맥 해설을 볼 수 있어요. AI를 설정하면 뜻을 찾기 위해 가사를 한 줄씩 전송해요.";
 "settings.lyrics.study.title" = "단어별 뜻·발음 학습";
+"settings.lyrics.tap_highlight.subtitle" = "가사를 누르거나 탭하면 해당 줄에 배경을 표시합니다";
+"settings.lyrics.tap_highlight.title" = "터치한 가사 강조";
 "settings.lyrics.rhymes.subtitle" = "가까운 가사 줄 끝에서 운이 맞는 단어에 밑줄을 그어요";
 "settings.lyricslook.anchor" = "현재 가사 위치";
 "settings.lyricslook.anchor.center" = "가운데";

@@ -237,12 +237,18 @@ static UIViewController *lyricsPage(void) {
         SGModRow *backing = SGOptionRow(SGL(@"settings.lyrics.progressive_backing.title", @"Show backing vocals on cue"),
                                         SGL(@"settings.lyrics.progressive_backing.subtitle", @"Keep sub-lyrics hidden until they are sung"), SGRKeyLyricsProgressiveBacking);
         backing.changed = ^(BOOL on) { [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsTextDidChangeNotification object:nil]; };
+        SGModRow *highlight = SGSwitchRow(SGL(@"settings.lyrics.tap_highlight.title", @"Highlight on tap"),
+                                          SGL(@"settings.lyrics.tap_highlight.subtitle", @"Show a background behind the line you press or tap"), SGRKeyLyricsTapHighlight);
+        highlight.changed = ^(BOOL on) {
+            if (!on) [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyLyricsTapHighlight object:nil];
+        };
         [sections addObject:SGNotedSection(SGL(@"settings.lyrics.display.header", @"Display"), @[
                 SGWithNew(named(SGPageRow(SGL(@"settings.lyricsstyle.title", @"Lyrics styles"), ^UIViewController *{ return SGRLyricsStylesSettingsPage(); }), @"lyricsstyles"), @"lyricsStyles"),
                 SGRLyricsTextSizesRow(), SGLyricsWordTimingRow(), SGLyricsRomanisedRow(),
                 SGLyricsAlphabetRow(), SGLyricsJapaneseReadingRow(), SGLyricsFuriganaRow(), SGRLyricsKeepAwakeRow(), SGRLyricsFullRateRow(),
                 SGOptionRow(SGL(@"settings.lyrics.break_labels.title", @"Name the breaks"), SGL(@"settings.lyrics.break_labels.subtitle", @"Intro, Interlude or Outro beside the dots"), SGRKeyLyricsBreakLabels),
                 backing,
+                highlight,
                 SGRLyricsHideRow(),
                 SGRLyricsKeepMicRow(),
                 SGRLyricsBehindMicRow(),
