@@ -258,7 +258,7 @@ static void updateSave(UICollectionViewCell *cell) {
     plate.bounds = CGRectMake(0, 0, side, side);
     plate.center = CGPointMake(CGRectGetMidX(slot.bounds), CGRectGetMidY(slot.bounds));
     plate.layer.cornerRadius = side / 2;
-    plate.backgroundColor = cardColor(SGRNeutralField());
+    plate.backgroundColor = SGRBackgroundCard(nil) ?: cardColor(SGRNeutralField());
 }
 
 static void resetActions(UICollectionViewCell *cell) {

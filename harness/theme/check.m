@@ -728,6 +728,34 @@ static NSArray *washStops(UICollectionView *list) {
 static void checkDarkFirstLists(UIWindow *window, UICollectionView *search) {
     NSArray *stockWash = washStops(search);
     HARNESS_CHECK(rgb([UIColor colorWithCGColor:(__bridge CGColorRef)stockWash.firstObject]) != 0xFFFFFF);
+    UICollectionViewCell *result = search.visibleCells.firstObject;
+    UIView *card = result.subviews.firstObject;
+    UIColor *stockCard = card.backgroundColor;
+    UILabel *name = [[UILabel alloc] initWithFrame:CGRectMake(64,8,180,24)];
+    UILabel *kind = [[UILabel alloc] initWithFrame:CGRectMake(64,36,180,20)];
+    name.text = @"TV Girl";
+    kind.text = @"Artist";
+    name.textColor = UIColor.whiteColor;
+    SPTEncoreIconView *badge = [SPTEncoreIconView new];
+    badge.foregroundColor = UIColor.whiteColor;
+    for (UIView *view in @[name, kind, badge]) [result.contentView addSubview:view];
+    SGBackgroundSelect(SGBackgroundSolid);
+    [search layoutIfNeeded];
+    HARNESS_CHECK(!search.backgroundView && CGColorGetAlpha(card.layer.backgroundColor) < 1);
+    HARNESS_CHECK(SGRThemeSelect(@"light"));
+    [search layoutIfNeeded];
+    HARNESS_CHECK(rgb(name.textColor) == 0x15171A && rgb(badge.foregroundColor) == 0x15171A);
+    HARNESS_CHECK(rgb(card.backgroundColor) == 0xFFFFFF && CGColorGetAlpha(card.layer.backgroundColor) < 1);
+    HARNESS_CHECK(rgb(kind.textColor) != rgb(name.textColor) && (0.35 + 0.05) / brightness(kind.textColor) >= 4.5);
+    NSString *tinted = SGRThemeDuplicate(@"dark", @"Search");
+    HARNESS_CHECK(SGRThemeSetColor(tinted, nil, @"primary", @0xFFEEDD));
+    HARNESS_CHECK(SGRThemeSetColor(tinted, nil, @"secondary", @0xCCEEFF));
+    [search layoutIfNeeded];
+    HARNESS_CHECK(rgb(name.textColor) == 0xFFEEDD && rgb(badge.foregroundColor) == 0xFFEEDD);
+    HARNESS_CHECK(rgb(kind.textColor) == 0xCCEEFF);
+    HARNESS_CHECK(SGRThemeDelete(tinted));
+    SGBackgroundSelect(SGBackgroundDefault);
+    HARNESS_CHECK([washStops(search) isEqual:stockWash] && [card.backgroundColor isEqual:stockCard]);
     UIView *cell = [[_TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer alloc]
         initWithFrame:CGRectMake(0,0,390,80)];
     UIView *header = [[_TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView alloc] initWithFrame:CGRectMake(0,0,390,142)];
@@ -2186,6 +2214,7 @@ static void artwork(NSArray<UIColor *> *samples, NSUInteger index, NSInteger emp
 int main(int argc, char **argv) {
     @autoreleasepool {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyTheme];
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyAppBackgroundMode];
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(ThemeApp.class));
     }
 }
