@@ -8,6 +8,7 @@
 // card (hidden, not styled yet): Spotify's own transition then runs untouched.
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/Player/SGPlayingArtwork.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Shared/WireGuard/SGWGABI.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -112,7 +113,7 @@ static CGFloat screenRadius(void) {
 }
 
 - (BOOL)fliesSleeve {
-    return _cover && !_route.leavingPage && !SGRPlayerCoverHidden();
+    return _cover.image && !_route.leavingPage && !SGRPlayerCoverHidden();
 }
 
 - (void)placeBar:(UIView *)mini {
@@ -234,18 +235,19 @@ static CGFloat screenRadius(void) {
         if (_miniGlass) [container insertSubview:_miniGlass belowSubview:_sheet];
     }
 
-    UIImage *artwork = SGRNowPlayingArtwork(NULL, NULL);
-    if (artwork && !CGRectIsNull(_barArtwork)) {
+    UIImage *artwork = SGCurrentArtwork();
+    if ((artwork || route.opening) && !CGRectIsNull(_barArtwork)) {
         _cover = [UIImageView new];
         SGAlbumCoverMarkOwnedImageView(_cover);
         _cover.image = artwork;
+        _cover.hidden = !artwork;
         _cover.userInteractionEnabled = NO;
         _cover.contentMode = UIViewContentModeScaleAspectFill;
         _cover.clipsToBounds = YES;
         _cover.layer.cornerCurve = kCACornerCurveContinuous;
         [(_artClip ?: container) addSubview:_cover];
         if (_artClip) [container bringSubviewToFront:_artClip];
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshFlyingCover) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshFlyingCover) name:SGCurrentArtworkDidChange object:nil];
     }
     if (!SGBelowiOS26()) [self prepareLanding];
     [self placeBar:bar];
@@ -300,13 +302,21 @@ static CGFloat screenRadius(void) {
 
     static NSUInteger logged;
     if (logged++ < 3) SGLog(@"player morph: card %@ r=%.0f, artwork %@, cover %@, screen r=%.0f", NSStringFromCGRect(card), radius,
-                            NSStringFromCGRect(_barArtwork), _cover ? @"flown" : @"not flown", screenRadius());
+                            NSStringFromCGRect(_barArtwork), _cover.image ? @"flown" : @"not flown", screenRadius());
     return self;
 }
 
 - (void)refreshFlyingCover {
-    _cover.image = SGRNowPlayingArtwork(NULL, NULL);
+    _cover.image = SGCurrentArtwork();
     _disc.artwork = _cover.image;
+    if (!_cover.image) {
+        _cover.hidden = YES;
+        _landingArt.hidden = NO;
+        [_disc removeFromSuperview];
+        _disc = nil;
+        if (_coverHidden) SGRPlayerSetCoverHidden(NO);
+        _coverHidden = NO;
+    }
 }
 
 - (void)prepareDisc:(CGRect)frame phase:(CFTimeInterval)phase {
@@ -443,7 +453,7 @@ static CGFloat screenRadius(void) {
         }
         if (self->_miniGlass) [self placeInlineGlass:sheet radius:radius progress:t];
 
-        if (self->_cover) {
+        if (self->_cover.image) {
             // Worked out relative to the sheet, so the cover stays on it the whole way rather than
             // heading for where the player's cover is while that is still below the screen.
             CGRect from = CGRectOffset(self->_barArtwork, -self->_card.origin.x, -self->_card.origin.y);
@@ -454,8 +464,6 @@ static CGFloat screenRadius(void) {
                 [self placeDiscFromBar:CGRectOffset(from, sheet.origin.x, sheet.origin.y)
                                     to:CGRectOffset(to, sheet.origin.x, sheet.origin.y) progress:t alpha:ramp(0.05, 0.35, t)];
             }
-            // The player's cover is held hidden from the first frame. A layout pass of the player during the morph
-            // hides a cover it adds too (PlayerArtwork.x).
             if (!self->_coverHidden) {
                 SGRPlayerSetCoverHidden(YES);
                 self->_coverHidden = YES;
@@ -472,9 +480,13 @@ static CGFloat screenRadius(void) {
                 self->_cover.alpha = [self fliesSleeve] ? 1 : 0;
             }
         }
-        self->_landingArt.hidden = self->_cover && !self->_cover.hidden && self->_cover.alpha > 0;
+        self->_landingArt.hidden = self->_cover.image && !self->_cover.hidden && self->_cover.alpha > 0;
     }];
     [CATransaction commit];
+}
+
+- (void)landOpeningCoverAtProgress:(CGFloat)progress cancelled:(BOOL)cancelled {
+    if (_route.opening && progress == 1 && !cancelled && [self fliesSleeve]) SGRPlayerLandOpeningCover(_overlay);
 }
 
 - (void)finish {
@@ -611,8 +623,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
     if (interactive || moved || !self.settledSince || now - self.lastTick > kGiveUp / 4) self.settledSince = now;
     self.lastTick = now;
     if (self.still >= 3 || now - self.settledSince > kGiveUp) {
-        if (t == 1 && !self.context.transitionWasCancelled && [self.morph fliesSleeve])
-            SGRPlayerLandOpeningCover(overlay);
+        [self.morph landOpeningCoverAtProgress:t cancelled:self.context.transitionWasCancelled];
         [self finish];
     }
 }
@@ -669,7 +680,7 @@ static UIView *captureStage(SGRMorphRoute *route) {
         }];
         return drawn ? frame : nil;
     };
-    if (!route.leavingPage && SGRNowPlayingArtwork(NULL,NULL) && !CGRectIsNull(SGRNowPlayingArtworkFrameIn(overlay,NULL))) {
+    if (!route.leavingPage && SGCurrentArtwork() && !CGRectIsNull(SGRNowPlayingArtworkFrameIn(overlay,NULL))) {
         // Drawing with updates commits the hidden sleeve before the flyer exists.
         // Keep the displayed player above, but outside, the captured hierarchy.
         UIImage *current = capture(YES);

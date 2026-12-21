@@ -708,7 +708,7 @@ static void afterFrames(void (^block)(void)) {
         else {
             [self checkDiscPrint];
             sg_art = replacementCover();
-            [NSNotificationCenter.defaultCenter postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
+            [NSNotificationCenter.defaultCenter postNotificationName:SGCurrentArtworkDidChange object:nil];
             HARNESS_CHECK(self.flyer.image == sg_art && self.flyingDisc.artwork == sg_art);
         }
         [self.transition releaseCancelling:YES];

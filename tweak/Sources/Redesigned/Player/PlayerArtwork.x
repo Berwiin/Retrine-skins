@@ -651,14 +651,14 @@ static NSString *pendingTrackMotion;
 
 void SGRPlayerCancelTrackMotion(void) {
     pendingTrackMotion = nil;
-    SGRTrackMotion(nil, nil);
+    SGRTrackMotion(nil, nil, NO);
 }
 
 static void showTrackMotion(SGRMixPage *page, UIScrollView *pager) {
     if (!pendingTrackMotion || ![page.configuration.uri isEqual:pendingTrackMotion] || !centeredCell(page.cell, pager)) return;
     pendingTrackMotion = nil;
     if (sg_lease || sg_coverKeptHidden || SGRPlayerIsTransitioning() || SGRPlayerPagerMoving(pager) || SGRPlayerMotionShowing()) return;
-    SGRTrackMotion(page.cover.superview, SGRPlayerTrackMetadata());
+    SGRTrackMotion(page.cover.superview, SGRPlayerTrackMetadata(), YES);
 }
 
 static BOOL publishReceipt(SGRMixPage *receipt) {
