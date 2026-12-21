@@ -15,6 +15,7 @@ static const CGFloat SGRRadiusArtwork = 12;
 static NSString *const SGRNowPlayingArtworkDidChangeNotification = @"harness.art";
 static CGFloat SGRPlayerCoverScale(void) { return 0.73; }
 static CGRect SGRPlayerCoverFrameIn(UIView *host) { return [host convertRect:sleeve.bounds fromView:sleeve]; }
+static CGRect SGRPlayerOpeningCoverIn(UIView *host) { return CGRectNull; }
 static CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
     *radius = 25;
     return CGRectMake(12, 720, 369, 58);
