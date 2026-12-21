@@ -293,6 +293,7 @@ static NSDictionary<NSString *, NSNumber *> *storefrontStatuses;
 static NSMutableArray<NSString *> *catalogRequests;
 static BOOL failMaster;
 static NSArray *coverResults;
+static NSDictionary<NSString *, NSArray *> *searchResultsByTerm;
 static NSMutableArray *coverSearches;
 static NSUInteger masterHits, mediaHits;
 
@@ -459,6 +460,7 @@ static void waitFor(BOOL (^ready)(void)) {
             BOOL artist = [query[@"types"] isEqual:@"artists"];
             NSString *term = query[@"term"];
             NSArray *records = storefrontSearches ? (storefrontSearches[sf] ?: @[]) : coverResults;
+            if (searchResultsByTerm) records = searchResultsByTerm[term] ?: @[];
             if (records) {
                 [coverSearches addObject:term];
                 if (![query[@"include[albums]"] isEqual:@"tracks"]) { // the normal search has no track relationship
@@ -1383,6 +1385,44 @@ static void checkStudioArtwork(void) {
     CHECK([playerCover(artist, deluxe, @"Lithium", uri, track).path isEqual:@"/nevermind/clip.mp4"]);
     CHECK(!SGMotionCachedAlbumAddress(uri, nil, 720));
     clearCatalog();
+    songsReply = recordingReply(@[]);
+    NSString *qualified = @"Nirvana Nevermind";
+    searchResultsByTerm = @{deluxe:@[still], qualified:@[plain]};
+    CHECK([playerCover(artist, deluxe, @"Lithium", uri, track).path isEqual:@"/nevermind/clip.mp4"]);
+    clearCatalog();
+    spotifyReleaseYear = @2021;
+    CHECK([playerCover(artist, deluxe, @"Lithium", uri, track).path isEqual:@"/nevermind/clip.mp4"]);
+    clearCatalog();
+    searchResultsByTerm = @{deluxe:@[still], qualified:@[ratedEdition(@"Nevermind", artist, @13, nil, @"2021", @"namesake", nil)]};
+    CHECK(!playerCover(artist, deluxe, @"Lithium", uri, track));
+    clearCatalog();
+    spotifyReleaseYear = @1991;
+    for (NSString *label in @[@"Live", @"Unplugged", @"Remix", @"Tribute", @"Soundtrack"]) {
+        NSString *variant = [NSString stringWithFormat:@"Nevermind (%@)", label];
+        searchResultsByTerm = @{variant:@[ratedEdition(variant, artist, @40, nil, @"1991", nil, nil)], qualified:@[plain]};
+        CHECK(!playerCover(artist, variant, @"Lithium", uri, track));
+        clearCatalog();
+    }
+    for (NSString *kind in @[@"Single", @"EP"]) {
+        spotifyReleaseType = kind.uppercaseString;
+        spotifyTrackCount = [kind isEqual:@"Single"] ? 1 : 4;
+        NSString *shortTitle = [@"Nevermind - " stringByAppendingString:kind];
+        searchResultsByTerm = @{@"Nevermind":@[ratedEdition(shortTitle, artist, @(spotifyTrackCount), nil, @"1991", nil, nil)],
+                                qualified:@[plain]};
+        CHECK(!playerCover(artist, @"Nevermind", @"Lithium", uri, track));
+        clearCatalog();
+    }
+    spotifyReleaseType = nil;
+    searchResultsByTerm = @{deluxe:@[still]};
+    CHECK(!songCover(artist, deluxe, @"Lithium"));
+    __block BOOL identifiedStill = NO;
+    SGMotionPageAlbumCover(artist, deluxe, nil, YES, 720, ^(NSURL *file, BOOL identified) {
+        CHECK(!file && identified);
+        identifiedStill = YES;
+    });
+    waitFor(^BOOL { return identifiedStill; });
+    clearCatalog();
+    searchResultsByTerm = nil;
     spotifyTrackCount = 13; songsReply = recordingReply(@[]);
     CHECK([pageCover(artist, @"Nevermind (Remastered)", uri, NULL).path isEqual:@"/nevermind/clip.mp4"]);
     clearCatalog();
@@ -1439,6 +1479,13 @@ static void checkStudioArtwork(void) {
     clearCatalog();
     songsReply = recordingReply(@[]);
     spotifyArtists = @[@"Band"];
+    NSArray *songRows = @[@{@"attributes":@{@"name":@"Song", @"artistName":@"Band"}}];
+    NSDictionary *bare = appleEdition(@"bare", @"X", @"Band", @12, nil, nil);
+    NSDictionary *bonus = appleEdition(@"bonus", @"X (Deluxe)", @"Band", @18, @"bonus", songRows);
+    spotifyMetadataFail = YES;
+    searchResultsByTerm = @{@"X":@[bare], @"Band X":@[bonus]};
+    CHECK([playerCover(@"Band", @"X", @"Song", uri, track).path isEqual:@"/bonus/clip.mp4"]);
+    clearCatalog();
     NSMutableDictionary *expanded = [ratedEdition(@"X (Deluxe)", @"Band", @18, nil, @"2016", @"studio", nil) mutableCopy];
     expanded[@"id"] = @"expanded";
     for (NSNumber *isSingle in @[@YES, @NO]) {
@@ -1446,6 +1493,12 @@ static void checkStudioArtwork(void) {
         NSDictionary *shortRelease = ratedEdition(isSingle.boolValue ? @"X - Single" : @"X - EP", @"Band",
             @(spotifyTrackCount), nil, @"2016", isSingle.boolValue ? @"single" : nil, nil);
         ((NSMutableDictionary *)shortRelease[@"attributes"])[@"isSingle"] = isSingle;
+        spotifyMetadataFail = YES;
+        searchResultsByTerm = @{@"X":@[bare], @"Band X":@[shortRelease, bonus]};
+        CHECK(!playerCover(@"Band", @"X", @"Song", uri, track));
+        clearCatalog();
+        searchResultsByTerm = nil;
+        spotifyMetadataFail = NO;
         coverResults = @[shortRelease, expanded];
         NSURL *player = playerCover(@"Band", @"X", @"Song", uri, track);
         CHECK(isSingle.boolValue ? [player.path isEqual:@"/single/clip.mp4"] : !player);
