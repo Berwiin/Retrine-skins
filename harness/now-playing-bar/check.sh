@@ -31,17 +31,24 @@ if [ "${SIMULATOR:-0}" = 1 ]; then
     SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
     TARGET=$(uname -m)-apple-ios17.0-simulator
     FRAMEWORKS=
+    SWIFT_FRAMEWORKS=
+    SWIFT_PLATFORM=iphonesimulator
 else
     SDK=$(xcrun --sdk macosx --show-sdk-path)
     TARGET=$(uname -m)-apple-ios17.0-macabi
     FRAMEWORKS="-iframework $SDK/System/iOSSupport/System/Library/Frameworks"
+    SWIFT_FRAMEWORKS="-F $SDK/System/iOSSupport/System/Library/Frameworks"
+    SWIFT_PLATFORM=maccatalyst
 fi
+xcrun swiftc -target "$TARGET" -sdk "$SDK" $SWIFT_FRAMEWORKS -parse-as-library -emit-object -wmo -module-name BarTooltip \
+    "$SRC/Shared/Connect/ListeningTooltip.swift" "$HERE/Tooltip.swift" -o "$OUT/tooltip.o"
 xcrun clang -target "$TARGET" -fobjc-arc -g -O0 -DSG_MEDIA_CLOCK=SGBarFixtureClock -isysroot "$SDK" $FRAMEWORKS \
     -I"$SRC" -I"$SRC/Redesigned/NowPlayingBar" -I"$OUT" -Wall -Werror -Wno-unused-parameter -Wno-unused-function -Wno-deprecated-declarations \
     -I"$SRC/Shared/Haptics" -I"$SRC/Shared/Player" "$OUT/ControlHaptics.gen.m" "$OUT/PlayerEvents.gen.m" \
     "$SRC/Redesigned/NowPlayingBar/BarSwipe.m" "$SRC/Redesigned/NowPlayingBar/BarSwipeArtwork.m" \
     "$HERE/check.m" "$HERE/../scene.m" "$HERE/stubs.m" "$OUT/BarConnect.gen.m" \
-    "$SRC/Shared/Connect/ListeningBanner.m" \
+    "$SRC/Shared/Connect/ListeningBanner.m" "$OUT/tooltip.o" \
+    -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/$SWIFT_PLATFORM" -L"$SDK/usr/lib/swift" \
     "$SRC/Settings/SGMarquee.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" \
     -I"$SRC/Redesigned/Kit" "$SRC/Redesigned/Kit/SGRPlayingColour.m" "$OUT/SGRAccent.gen.m" \
     "$SRC/Redesigned/Kit/SGRAccentContext.m" "$SRC/Redesigned/Theme/SGRThemeStore.m" "$SRC/Core/SGTopController.m" \
