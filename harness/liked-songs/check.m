@@ -9,6 +9,7 @@
 #import "../harness-fail.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "LikedSelection.inc"
+#import "ArtistTracks.inc"
 
 @interface LikedFixture : NSObject
 - (instancetype)initWithURLs:(NSArray *)urls;
@@ -703,6 +704,95 @@ static void waitFor(BOOL (^condition)(void), NSString *reason) {
     expect(condition(), reason);
 }
 
+@interface FeedResponse : NSObject <SGArtistResponse>
+@property (nonatomic, copy) NSArray<id<SGArtistTrack>> *items;
+@property (nonatomic) NSUInteger unfilteredLength, unrangedLength, length, availableOfflineStatus;
+@end
+@implementation FeedResponse
+@end
+
+@interface LibrarySnapshot : FeedResponse
+@property (nonatomic, copy) dispatch_block_t onRelease;
+@end
+@implementation LibrarySnapshot
+- (void)dealloc {
+    if (NSThread.isMainThread) HARNESS_FAIL(@"full library released on main");
+    if (_onRelease) dispatch_async(dispatch_get_main_queue(), _onRelease);
+}
+@end
+
+@interface LibraryTrack : Track
+@end
+@implementation LibraryTrack
+- (NSString *)name {
+    if (NSThread.isMainThread) HARNESS_FAIL(@"library sort read title on main");
+    return super.name;
+}
+@end
+
+@interface LibraryLoader : NSObject <SGArtistLoader, SGArtistCancellation, SGArtistFetchOptions>
+@property (nonatomic) NSTimeInterval minimumUpdateInterval;
+@property (nonatomic, copy) SGTracksUpdate update;
+@end
+@implementation LibraryLoader
+- (id<SGArtistCancellation>)subscribeAllTracksWithPolicyProtocols:(NSArray *)fields
+    options:(id<SGArtistFetchOptions>)options completion:(SGTracksUpdate)update onError:(SGArtistError)error {
+    self.update = update;
+    return self;
+}
+- (void)cancel { self.update = nil; }
+@end
+
+static void checkLibraryChanges(void) {
+    responseClass = FeedResponse.class;
+    LibraryLoader *loader = [LibraryLoader new];
+    SGArtistScope *scope = [SGArtistScope new];
+    scope.artist = @"spotify:artist:artist";
+    scope.context = [NSURL URLWithString:@"spotify:collection:artist:artist"];
+    scope.list = [SGArtistList new];
+    scope.list.order = SGArtistTitle;
+    __block NSArray *published;
+    scope.update = ^(id<SGArtistResponse> result) {
+        expect(NSThread.isMainThread, @"artist observer updates on main");
+        published = result.items;
+    };
+    SGArtistToken *token = [SGArtistFeed subscribe:scope loader:loader policy:@[] options:loader];
+    waitFor(^BOOL { return loader.update != nil; }, @"artist subscribed");
+    Track *artist = [Track new];
+    artist.URL = [NSURL URLWithString:scope.artist];
+    for (NSNumber *size in @[@10000, @10001, @10000]) {
+        published = nil;
+        @autoreleasepool {
+            NSMutableArray *tracks = [NSMutableArray array];
+            for (NSUInteger i = 0; i < size.unsignedIntegerValue; i++) {
+                Track *track = [LibraryTrack new];
+                track.URL = [NSURL URLWithString:[NSString stringWithFormat:@"spotify:track:%lu", (unsigned long)i]];
+                track.artists = @[artist];
+                track.name = [NSString stringWithFormat:@"Song %lu", (unsigned long)(10000 - i)];
+                [tracks addObject:track];
+            }
+            LibrarySnapshot *snapshot = [LibrarySnapshot new];
+            snapshot.items = tracks;
+            loader.update(snapshot);
+        }
+        waitFor(^BOOL { return published != nil; }, @"large library published");
+        NSString *first = size.integerValue == 10001 ? @"spotify:track:10000" : @"spotify:track:9999";
+        expect(published.count == size.integerValue && [[(Track *)published.firstObject URL].absoluteString isEqual:first],
+               @"artist title order follows like and unlike");
+    }
+    __block BOOL released = NO;
+    @autoreleasepool {
+        LibrarySnapshot *snapshot = [LibrarySnapshot new];
+        snapshot.items = published;
+        snapshot.onRelease = ^{ released = YES; };
+        published = nil;
+        loader.update(snapshot);
+        [token cancel];
+    }
+    waitFor(^BOOL { return released; }, @"cancelled library snapshot released");
+    expect(!published, @"cancellation before delivery suppresses publication");
+}
+
 static void waitDismissed(UIView *view) {
     waitFor(^BOOL { return view && !view.window; }, @"search left the window");
 }
@@ -832,6 +922,8 @@ static void checkPull(UIWindowScene *scene) {
     id saved = [defaults objectForKey:SGKeyArtistOrder];
     id pinned = [defaults objectForKey:SGKeyArtistSearchPinned];
     [defaults removeObjectForKey:SGKeyArtistSearchPinned];
+    [defaults removeObjectForKey:SGKeyArtistOrder];
+    checkLibraryChanges();
     [defaults removeObjectForKey:SGKeyArtistOrder];
     checkList();
     checkPlayback();
