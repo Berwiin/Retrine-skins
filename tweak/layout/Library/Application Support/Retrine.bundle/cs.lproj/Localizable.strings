@@ -1951,6 +1951,8 @@
 "settings.lyrics.study.setup" = "Významy a poznámky k použití získáš, když nastavíš službu v Texty › Překlad a AI.";
 "settings.lyrics.study.subtitle" = "U současného řádku zobrazí čtení. Podržením zobrazíš souvislosti. S nastavenou AI se každý řádek odesílá kvůli významům.";
 "settings.lyrics.study.title" = "Studium slovíček";
+"settings.lyrics.tap_highlight.subtitle" = "Zobrazí pozadí za řádkem, který stiskneš nebo na který klepneš";
+"settings.lyrics.tap_highlight.title" = "Zvýraznění při klepnutí";
 "settings.lyrics.timing.footer" = "Každý řádek se zobrazí o tolik později než skladba. Hodí se pro Bluetooth sluchátka, která hrají trochu za textem. Projeví se hned.";
 "settings.lyrics.timing.footer.redesigned" = "Každý řádek se zobrazí o tolik později než skladba. Hodí se pro Bluetooth sluchátka, která hrají trochu za textem. Synchronizace v rohové nabídce textu přidá posun pro jednu skladbu a pro sluchátka, přes která hraje. Projeví se hned.";
 "settings.lyrics.timing.header" = "Časování";

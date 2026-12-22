@@ -1041,7 +1041,7 @@
 
 "settings.environment.app_changes.message" = "Некоторые функции Retrine требуют изменений приложения, которые вносит только сборка IPA. Без них %@. Соберите IPA с Retrine вместо ручной инъекции .deb.";
 "settings.environment.app_changes.title" = "Установлено без изменений приложения от Retrine";
-"settings.environment.app_changes.and" = "and";
+"settings.environment.app_changes.and" = "и";
 "settings.environment.current_version.subtitle" = "Текущая версия: %@. Нажмите, чтобы узнать детали";
 "settings.environment.eevee.message" = "Retrine уже блокирует рекламу и добавляет тексты песен, а EeveeSpotify перехватывает те же части Spotify. При совместной работе Spotify может зависать при запуске или показывать неверные тексты. Переподпишите Spotify без EeveeSpotify.";
 "settings.environment.eevee.title" = "Также установлен EeveeSpotify";
@@ -1424,9 +1424,9 @@
 "settings.karaoke.note.loads_on_open" = "Голосовая модель загружается при открытии Spotify.";
 "settings.karaoke.note.low_memory_cpu" = "Недостаточно свободной памяти для копии на Neural Engine, поэтому Караоке работает только на CPU.";
 "settings.karaoke.note.neural_engine_failed" = "Копия голосовой модели для Neural Engine: %@, поэтому Караоке работает на CPU до следующего запуска Spotify.";
-"settings.karaoke.note.neural_reason.failed_window" = "failed a window";
-"settings.karaoke.note.neural_reason.timed_out" = "did not load in %.0f minutes";
-"settings.karaoke.note.neural_reason.not_loaded" = "did not load";
+"settings.karaoke.note.neural_reason.failed_window" = "не удалось обработать фрагмент аудио";
+"settings.karaoke.note.neural_reason.timed_out" = "не удалось загрузить за %.0f минут";
+"settings.karaoke.note.neural_reason.not_loaded" = "не удалось загрузить";
 "settings.karaoke.note.neural_failed_cpu" = "Neural Engine не удалось загрузить голосовую модель, поэтому Караоке работает только на CPU.";
 "settings.karaoke.note.neural_timeout_cpu" = "Neural Engine не загрузил голосовую модель за %.0f мин, поэтому Караоке работает только на CPU.";
 "settings.karaoke.note.no_neural_engine" = "На этом iPhone нет подходящего Neural Engine для Караоке, поэтому используется CPU.";
@@ -3705,8 +3705,8 @@
 "settings.spatial.preview.a11y.degrees" = "Голос на %ld градусах от вас (%@)";
 "settings.spatial.preview.a11y.infront" = "Голос прямо перед вами";
 "settings.spatial.preview.a11y.label" = "Предпросмотр пространственного голоса: вы в центре поля точек, а голос — точка перед вами";
-"settings.spatial.preview.a11y.left" = "left";
-"settings.spatial.preview.a11y.right" = "right";
+"settings.spatial.preview.a11y.left" = "слева";
+"settings.spatial.preview.a11y.right" = "справа";
 "settings.spatial.preview.live" = "Отслеживает вашу голову. Поверните её — голос останется на месте в комнате, а остальная музыка повернётся с вами; если задержаться, голос снова окажется спереди.";
 "settings.spatial.preview.nopermission" = "Для Spotify отключён доступ к «Движению и фитнесу», поэтому голос остаётся спереди. Включите в Настройки > Конфиденциальность и безопасность > Движение и фитнес.";
 "settings.spatial.preview.off" = "Отслеживает вашу голову. Включите «Пространственный голос», чтобы слышать, как голос остаётся на месте при повороте.";

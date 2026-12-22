@@ -963,7 +963,7 @@
 
 "settings.environment.app_changes.message" = "Một số tính năng của Retrine cần các thay đổi vào ứng dụng mà chỉ bản dựng IPA của nó mới có. Nếu thiếu chúng, %@. Hãy dựng IPA cùng Retrine thay vì chỉ chèn tệp .deb.";
 "settings.environment.app_changes.title" = "Được cài đặt mà thiếu thay đổi ứng dụng của Retrine";
-"settings.environment.app_changes.and" = "and";
+"settings.environment.app_changes.and" = "và";
 "settings.environment.current_version.subtitle" = "Đây là %@. Chạm để xem tác động";
 "settings.environment.eevee.message" = "Retrine đã tự chặn quảng cáo và cung cấp lời bài hát, trong khi EeveeSpotify cũng hook vào cùng các phần của Spotify. Khi dùng chung cả hai, Spotify có thể bị treo khi khởi động hoặc hiển thị sai lời bài hát. Hãy ký lại Spotify mà không kèm EeveeSpotify.";
 "settings.environment.eevee.title" = "EeveeSpotify cũng đang được chèn";
@@ -1345,9 +1345,9 @@
 "settings.karaoke.note.loads_on_open" = "Mô hình giọng hát sẽ tải khi mở Spotify.";
 "settings.karaoke.note.low_memory_cpu" = "Không đủ bộ nhớ trống cho bản Neural Engine, nên Karaoke chỉ chạy trên CPU.";
 "settings.karaoke.note.neural_engine_failed" = "Bản Neural Engine của mô hình giọng hát %@, nên Karaoke chạy trên CPU cho đến khi mở lại Spotify.";
-"settings.karaoke.note.neural_reason.failed_window" = "failed a window";
-"settings.karaoke.note.neural_reason.timed_out" = "did not load in %.0f minutes";
-"settings.karaoke.note.neural_reason.not_loaded" = "did not load";
+"settings.karaoke.note.neural_reason.failed_window" = "không xử lý được một đoạn âm thanh";
+"settings.karaoke.note.neural_reason.timed_out" = "không tải xong trong %.0f phút";
+"settings.karaoke.note.neural_reason.not_loaded" = "không tải được";
 "settings.karaoke.note.neural_failed_cpu" = "Neural Engine không thể tải mô hình giọng hát, nên Karaoke chỉ chạy trên CPU.";
 "settings.karaoke.note.neural_timeout_cpu" = "Neural Engine không tải xong mô hình giọng hát trong %.0f phút, nên Karaoke chỉ chạy trên CPU.";
 "settings.karaoke.note.no_neural_engine" = "iPhone này không có Neural Engine mà Karaoke dùng được, nên tính năng chạy trên CPU.";
@@ -3623,8 +3623,8 @@
 "settings.spatial.preview.a11y.degrees" = "Giọng hát ở góc %ld độ về phía %@ của bạn";
 "settings.spatial.preview.a11y.infront" = "Giọng hát đang ở phía trước bạn";
 "settings.spatial.preview.a11y.label" = "Xem trước giọng hát không gian: bạn ở giữa trường điểm, giọng hát là một điểm phía trước bạn";
-"settings.spatial.preview.a11y.left" = "left";
-"settings.spatial.preview.a11y.right" = "right";
+"settings.spatial.preview.a11y.left" = "trái";
+"settings.spatial.preview.a11y.right" = "phải";
 "settings.spatial.preview.live" = "Đang theo dõi đầu bạn. Hãy xoay đầu, giọng hát sẽ giữ vị trí trong phòng trong khi phần nhạc còn lại xoay theo bạn; giữ hướng xoay đó, giọng hát sẽ quay lại phía trước bạn.";
 "settings.spatial.preview.nopermission" = "Quyền Chuyển động & Thể chất đang tắt đối với Spotify, nên giọng hát luôn ở phía trước. Hãy bật trong Cài đặt > Quyền riêng tư & Bảo mật > Chuyển động & Thể chất.";
 "settings.spatial.preview.off" = "Theo dõi đầu bạn. Bật Giọng hát không gian để nghe giọng hát giữ nguyên vị trí khi bạn xoay đầu.";

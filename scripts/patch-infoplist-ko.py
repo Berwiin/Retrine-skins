@@ -136,14 +136,17 @@ def patch(ipa, app_dir, original):
 
         app = root(ipa)
         info = plistlib.loads((root(original) / "Info.plist").read_bytes())
-        targets = sorted(d.name for d in app.iterdir()
-                         if d.is_dir() and re.fullmatch(r"(ko.*|cs([-_].*)?)\.lproj", d.name))
+        targets = {}
+        for d in app.iterdir():
+            if d.is_dir() and d.name.endswith(".lproj"):
+                language = re.split("[-_]", Path(d.name).stem, maxsplit=1)[0]
+                if language in PROMPTS:
+                    targets[d.name] = PROMPTS[language]
         if not targets:
             print("warning: app has no Korean or Czech localization; permission prompts unchanged", file=sys.stderr)
             return
         output = {}
-        for locale in targets:
-            motion, local_net = PROMPTS[locale[:2]]
+        for locale, (motion, local_net) in sorted(targets.items()):
             member = f"{locale}/InfoPlist.strings"
             path = app / member
             raw = path.read_bytes() if path.exists() else b""

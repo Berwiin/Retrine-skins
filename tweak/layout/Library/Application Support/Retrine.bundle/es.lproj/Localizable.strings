@@ -1041,7 +1041,7 @@
 
 "settings.environment.app_changes.message" = "Parte de lo que hace Retrine necesita cambios en la app que solo realiza su compilación IPA. Sin ellos, %@. Compila el IPA con Retrine en lugar de inyectar su .deb.";
 "settings.environment.app_changes.title" = "Instalado sin los cambios de app de Retrine";
-"settings.environment.app_changes.and" = "and";
+"settings.environment.app_changes.and" = "y";
 "settings.environment.current_version.subtitle" = "Esta es %@. Toca para ver qué implica";
 "settings.environment.eevee.message" = "Retrine ya bloquea anuncios y ofrece letras, y EeveeSpotify modifica las mismas partes de Spotify. Con ambos, Spotify puede congelarse al iniciar o mostrar letras incorrectas. Vuelve a firmar Spotify sin EeveeSpotify.";
 "settings.environment.eevee.title" = "EeveeSpotify también está inyectado";
@@ -1423,9 +1423,9 @@
 "settings.karaoke.note.loads_on_open" = "El modelo de voz se carga cuando Spotify está abierto.";
 "settings.karaoke.note.low_memory_cpu" = "Queda muy poca memoria para la copia del Neural Engine, así que Karaoke se ejecuta solo en la CPU.";
 "settings.karaoke.note.neural_engine_failed" = "La copia de Neural Engine del modelo de voz %@, así que Karaoke se ejecuta en la CPU hasta que se vuelva a abrir Spotify.";
-"settings.karaoke.note.neural_reason.failed_window" = "failed a window";
-"settings.karaoke.note.neural_reason.timed_out" = "did not load in %.0f minutes";
-"settings.karaoke.note.neural_reason.not_loaded" = "did not load";
+"settings.karaoke.note.neural_reason.failed_window" = "no pudo procesar un segmento de audio";
+"settings.karaoke.note.neural_reason.timed_out" = "no se cargó en %.0f minutos";
+"settings.karaoke.note.neural_reason.not_loaded" = "no se cargó";
 "settings.karaoke.note.neural_failed_cpu" = "El Neural Engine no pudo cargar el modelo de voz, así que Karaoke se ejecuta solo en la CPU.";
 "settings.karaoke.note.neural_timeout_cpu" = "El Neural Engine no cargó el modelo de voz en %.0f minutos, así que Karaoke se ejecuta solo en la CPU.";
 "settings.karaoke.note.no_neural_engine" = "Este iPhone no tiene un Neural Engine que Karaoke pueda usar, así que se ejecuta en la CPU.";
@@ -3701,8 +3701,8 @@
 "settings.spatial.preview.a11y.degrees" = "La voz está a %ld grados a tu %@";
 "settings.spatial.preview.a11y.infront" = "La voz está frente a ti";
 "settings.spatial.preview.a11y.label" = "Vista previa de Voz espacial: tú en el centro de un campo de puntos, la voz como un punto frente a ti";
-"settings.spatial.preview.a11y.left" = "left";
-"settings.spatial.preview.a11y.right" = "right";
+"settings.spatial.preview.a11y.left" = "izquierda";
+"settings.spatial.preview.a11y.right" = "derecha";
 "settings.spatial.preview.live" = "Siguiendo tu cabeza. Gírala y la voz mantendrá su lugar en la sala mientras el resto de la canción gira contigo; si mantienes el giro, volverá al frente.";
 "settings.spatial.preview.nopermission" = "Movimiento y actividad está desactivado para Spotify, así que la voz permanece al frente. Actívalo en Configuración > Privacidad y seguridad > Movimiento y actividad.";
 "settings.spatial.preview.off" = "Siguiendo tu cabeza. Activa Voz espacial para escuchar la voz mantener su lugar al girar.";
