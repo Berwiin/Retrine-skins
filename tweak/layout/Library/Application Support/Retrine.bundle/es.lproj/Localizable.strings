@@ -655,7 +655,7 @@
 "settings.artist.hide_in_header.header" = "Ocultar en el encabezado";
 "settings.artist.hide_on_page.footer" = "Los vídeos y las pestañas empiezan ocultos; desactiva una opción para mostrarlo. El resto empieza visible.";
 "settings.artist.hide_on_page.header" = "Ocultar en la página de un artista";
-"settings.artist.hide_on_page.note" = "Solo funciona con Spotify en inglés.";
+"settings.artist.hide_on_page.note" = "Según el idioma de Spotify, es posible que algunas secciones sigan visibles.";
 "settings.artist.listeners_in_about.subtitle" = "Acerca de de Spotify muestra la cifra. Oculta Acerca de para mantenerla bajo el nombre del artista.";
 "settings.artist.listeners_in_about.title" = "Oyentes mensuales en Acerca de";
 "settings.artist.logo.accent" = "Énfasis";

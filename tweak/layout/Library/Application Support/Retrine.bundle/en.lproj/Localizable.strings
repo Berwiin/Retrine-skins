@@ -672,7 +672,7 @@
 "settings.artist.hide_in_header.header" = "Hide in the header";
 "settings.artist.hide_on_page.footer" = "Videos and the tabs start hidden; switch one off to show it. The rest start shown.";
 "settings.artist.hide_on_page.header" = "Hide on an artist's page";
-"settings.artist.hide_on_page.note" = "Works only with Spotify in English.";
+"settings.artist.hide_on_page.note" = "Some sections may stay visible depending on Spotify’s language.";
 "settings.artist.listeners_in_about.subtitle" = "Spotify’s About shows the count. Hide About to keep it under the artist’s name.";
 "settings.artist.listeners_in_about.title" = "Monthly listeners in About";
 "settings.artist.logo.accent" = "Accent";

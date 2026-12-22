@@ -577,7 +577,7 @@
 "settings.artist.hide_in_header.header" = "Ẩn ở phần đầu";
 "settings.artist.hide_on_page.footer" = "Video và các tab mặc định được ẩn; tắt một mục để hiển thị lại. Các mục còn lại mặc định hiển thị.";
 "settings.artist.hide_on_page.header" = "Ẩn trên trang nghệ sĩ";
-"settings.artist.hide_on_page.note" = "Chỉ hoạt động khi Spotify đặt ngôn ngữ tiếng Anh.";
+"settings.artist.hide_on_page.note" = "Một số mục có thể vẫn hiển thị tùy theo ngôn ngữ của Spotify.";
 "settings.artist.listeners_in_about.subtitle" = "Mục Giới thiệu của Spotify hiển thị số liệu này. Ẩn Giới thiệu để giữ số liệu dưới tên nghệ sĩ.";
 "settings.artist.listeners_in_about.title" = "Người nghe hằng tháng trong Giới thiệu";
 "settings.artist.logo.accent" = "Màu nhấn";

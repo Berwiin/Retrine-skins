@@ -655,7 +655,7 @@
 "settings.artist.hide_in_header.header" = "在页头中隐藏";
 "settings.artist.hide_on_page.footer" = "视频和各标签页默认隐藏；关闭对应开关即可显示。其余项目默认显示。";
 "settings.artist.hide_on_page.header" = "在艺人页中隐藏";
-"settings.artist.hide_on_page.note" = "仅适用于英文版 Spotify。";
+"settings.artist.hide_on_page.note" = "根据 Spotify 的语言设置，部分内容板块可能仍会显示。";
 "settings.artist.listeners_in_about.subtitle" = "Spotify 的“简介”会显示该数字。隐藏“简介”可将其保留在艺人姓名下方。";
 "settings.artist.listeners_in_about.title" = "在“简介”中显示每月听众数";
 "settings.artist.logo.accent" = "强调色";

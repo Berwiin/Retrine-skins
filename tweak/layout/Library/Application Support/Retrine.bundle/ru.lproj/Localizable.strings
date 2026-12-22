@@ -655,7 +655,7 @@
 "settings.artist.hide_in_header.header" = "Скрыть в шапке";
 "settings.artist.hide_on_page.footer" = "Видео и вкладки скрыты по умолчанию; выключите, чтобы показать. Остальное показано по умолчанию.";
 "settings.artist.hide_on_page.header" = "Скрыть на странице исполнителя";
-"settings.artist.hide_on_page.note" = "Работает только при английском языке Spotify.";
+"settings.artist.hide_on_page.note" = "В зависимости от языка Spotify некоторые разделы могут остаться видимыми.";
 "settings.artist.listeners_in_about.subtitle" = "В разделе «Об исполнителе» отображается число слушателей. Скройте «Об исполнителе», чтобы оно осталось под именем.";
 "settings.artist.listeners_in_about.title" = "Слушатели за месяц в «Об исполнителе»";
 "settings.artist.logo.accent" = "Акцент";

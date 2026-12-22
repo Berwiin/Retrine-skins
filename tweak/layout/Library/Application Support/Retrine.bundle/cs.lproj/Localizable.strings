@@ -672,7 +672,7 @@
 "settings.artist.hide_in_header.header" = "Skrýt v záhlaví";
 "settings.artist.hide_on_page.footer" = "Videa a panely jsou na začátku skryté; vypnutím přepínače je zobrazíš. Ostatní jsou na začátku vidět.";
 "settings.artist.hide_on_page.header" = "Skrýt na stránce interpreta";
-"settings.artist.hide_on_page.note" = "Funguje jen se Spotify v angličtině.";
+"settings.artist.hide_on_page.note" = "V závislosti na jazyku Spotify mohou některé sekce zůstat viditelné.";
 "settings.artist.listeners_in_about.subtitle" = "Počet ukazuje sekce O interpretovi od Spotify. Když ji skryješ, počet zůstane pod jménem interpreta.";
 "settings.artist.listeners_in_about.title" = "Měsíční posluchači v části O interpretovi";
 "settings.artist.logo.accent" = "Zvýraznění";
