@@ -366,6 +366,26 @@ static UIView *findReorderControl(UIView *view) {
 
 @interface SGRQueueTableView : UITableView
 @end
+static NSUInteger motionAdds, motionRemovals;
+static NSString *const barMotion = @"bounds.size.height";
+@interface CountedBar : CALayer
+@end
+@implementation CountedBar
+- (void)addAnimation:(CAAnimation *)animation forKey:(NSString *)key {
+    if ([key isEqual:barMotion]) motionAdds++;
+    [super addAnimation:animation forKey:key];
+}
+- (void)removeAnimationForKey:(NSString *)key {
+    if ([key isEqual:barMotion]) motionRemovals++;
+    [super removeAnimationForKey:key];
+}
+@end
+
+static void moveVisibleRow(UIView *row) {
+    for (NSInteger i = 1; i <= 8; i++) row.transform = CGAffineTransformMakeTranslation(0, i);
+    row.transform = CGAffineTransformIdentity;
+}
+
 @interface CountedQueueTable : SGRQueueTableView
 @end
 static NSUInteger queueReloads;
@@ -1828,14 +1848,39 @@ static void run(void) {
     currentCell.transform = CGAffineTransformIdentity;
     [currentCell layoutIfNeeded];
     HARNESS_CHECK(bar.animationKeys.count);
-    CFTimeInterval phase = [bar animationForKey:@"bounds.size.height"].beginTime;
+    Class originalBar = object_setClass(bar, CountedBar.class);
+    motionAdds = motionRemovals = 0;
+    moveVisibleRow(currentCell);
+    check(!motionAdds && !motionRemovals, @"visible scrolling keeps running bar animations intact");
+    CGRect fullBounds = mark.bounds;
+    CAKeyframeAnimation *beforeResize = (id)[bar animationForKey:barMotion];
+    mark.bounds = CGRectMake(0, 0, fullBounds.size.width, 12);
+    [mark layoutIfNeeded];
+    CAKeyframeAnimation *resized = (id)[bar animationForKey:barMotion];
+    check(motionAdds == 1 && ![resized.values isEqual:beforeResize.values] &&
+          resized.beginTime == beforeResize.beginTime && resized.timeOffset == beforeResize.timeOffset,
+          @"bar height changes rebuild keyframes without resetting phase");
+    mark.bounds = fullBounds;
+    [mark layoutIfNeeded];
+    CALayer *neighbor = mark.layer.sublayers.lastObject;
+    CFTimeInterval neighborPhase = [neighbor animationForKey:barMotion].beginTime;
+    [bar removeAnimationForKey:barMotion];
+    motionAdds = 0;
+    moveVisibleRow(currentCell);
+    check(motionAdds == 1 && [bar animationForKey:barMotion] && [neighbor animationForKey:barMotion].beginTime == neighborPhase,
+          @"scroll restores a missing animation without restarting its neighbor");
+    CFTimeInterval phase = [bar animationForKey:barMotion].beginTime;
     [currentCell setNeedsLayout]; [currentCell layoutIfNeeded];
-    check([bar animationForKey:@"bounds.size.height"].beginTime == phase, @"row layout preserves the bar phase");
+    check([bar animationForKey:barMotion].beginTime == phase, @"row layout preserves the bar phase");
     [state setValue:@YES forKey:@"isPaused"];
     for (id<SGPlayerStateObserver> observer in observers.allObjects) [observer playerStateDidChange:state];
     CALayer *peak = mark.layer.sublayers[mark.layer.sublayers.count / 2];
     check(!bar.animationKeys.count && bar.bounds.size.height >= bar.bounds.size.width && bar.bounds.size.height * 2 < peak.bounds.size.height,
           @"pause exposes a low nonblank static bar");
+    motionAdds = motionRemovals = 0;
+    moveVisibleRow(currentCell);
+    check(!motionAdds && !motionRemovals, @"scrolling a paused row makes no redundant animation changes");
+    object_setClass(bar, originalBar);
     [state setValue:@NO forKey:@"isPaused"];
     reduceMotion = YES;
     [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];

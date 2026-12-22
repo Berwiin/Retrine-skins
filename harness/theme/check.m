@@ -18,6 +18,7 @@
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRBackdropInk.h"
 #import "Redesigned/Kit/SGRRestyle.h"
+#import "Redesigned/Kit/SGRPress.h"
 #import "Redesigned/Kit/SGRPass.h"
 #import "Redesigned/Kit/SGRField.h"
 #import <objc/message.h>
@@ -1094,6 +1095,202 @@ static void checkEditing(UIView *home, UILabel *title) {
 
 static void changed(NSNotificationName name) {
     [NSNotificationCenter.defaultCenter postNotificationName:name object:nil];
+}
+
+@interface SGRPressWatcher : UIGestureRecognizer
+@property (nonatomic, copy) BOOL (^begins)(UITouch *);
+- (void)press:(BOOL)pressed tapped:(BOOL)tapped;
+@end
+
+static void checkPressInk(UIView *home) {
+    UIView *cell = [[UIView alloc] initWithFrame:CGRectMake(0,0,300,48)];
+    UIView *host = [UIView new], *glyph = [UIView new];
+    [host addSubview:glyph];
+    [home addSubview:cell];
+    [home addSubview:host];
+    SGRPressRow(cell, YES);
+    SGRPressGlyph(host, glyph, host, 44, 0);
+    CALayer *wash = cell.layer.sublayers.firstObject;
+    UIView *platter = host.subviews.firstObject;
+    SGRPressWatcher *row = (id)cell.gestureRecognizers.firstObject, *button = (id)host.gestureRecognizers.firstObject;
+    HARNESS_CHECK(row && button && row.begins(nil) && platter != glyph);
+    void (^check)(NSInteger, NSInteger, CGFloat, CGFloat) = ^(NSInteger detail, NSInteger player, CGFloat rowAlpha, CGFloat glyphAlpha) {
+        [row press:YES tapped:NO];
+        [button press:YES tapped:NO];
+        HARNESS_CHECK(wash.opacity == 1);
+        if (rgb([UIColor colorWithCGColor:wash.backgroundColor]) != detail)
+            HARNESS_FAIL(@"row ink %@, expected #%06lX", [UIColor colorWithCGColor:wash.backgroundColor], (long)detail);
+        HARNESS_CHECK(fabs(CGColorGetAlpha(wash.backgroundColor) - rowAlpha) < .001);
+        HARNESS_CHECK(rgb(platter.backgroundColor) == player && fabs(CGColorGetAlpha(platter.backgroundColor.CGColor) - glyphAlpha) < .001);
+        HARNESS_CHECK(rgb([UIColor colorWithCGColor:platter.layer.backgroundColor]) == player);
+        HARNESS_CHECK(fabs(CGColorGetAlpha(platter.layer.backgroundColor) - glyphAlpha) < .001);
+        [row press:NO tapped:NO];
+        [button press:NO tapped:NO];
+    };
+    contrast = NO;
+    HARNESS_CHECK(SGRThemeSelect(@"light"));
+    check(0x15171A, 0x15171A, .09, .14);
+    contrast = YES;
+    changed(UIAccessibilityDarkerSystemColorsStatusDidChangeNotification);
+    check(0x15171A, 0x15171A, .14, .22);
+    contrast = NO;
+    NSString *key = SGRThemeDuplicate(@"light", @"Press");
+    HARNESS_CHECK(SGRThemeSetColor(key, @"detail", @"primary", @0x123456));
+    HARNESS_CHECK(SGRThemeSetColor(key, @"player", @"primary", @0x203040));
+    check(0x123456, 0x203040, .09, .14);
+    HARNESS_CHECK(SGRThemeDelete(key));
+    SGBackgroundMode savedMode = SGBackgroundEffectiveMode();
+    SGBackgroundSelect(SGBackgroundDefault);
+    key = SGRThemeDuplicate(@"dark", @"Green press");
+    HARNESS_CHECK(SGRThemeSetColor(key, nil, @"accent", @0xFFCCFF));
+    HARNESS_CHECK(SGRThemeSetColor(key, @"detail", @"primary", @0x1ED760));
+    HARNESS_CHECK(SGRThemeSetColor(key, @"player", @"primary", @0x1DB954));
+    HARNESS_CHECK(SGRAccentRGB() == 0xFFCCFF);
+    check(0x1ED760, 0x1DB954, .09, .14);
+    SGBackgroundSelect(savedMode);
+    HARNESS_CHECK(SGRThemeDelete(key) && SGRThemeSelect(@"dark"));
+    check(0xFFFFFF, 0xFFFFFF, .09, .14);
+    [row press:YES tapped:NO];
+    SGRPressRow(cell, NO);
+    HARNESS_CHECK(!row.begins(nil) && wash.opacity == 0);
+    SGRPressRow(cell, YES);
+    HARNESS_CHECK(row.begins(nil) && cell.gestureRecognizers.count == 1 && cell.layer.sublayers.firstObject == wash);
+    [cell removeFromSuperview];
+    [host removeFromSuperview];
+    puts("theme: row and glyph press ink, contrast, page overrides, stock and reuse passed");
+}
+
+@interface _TtFixtureImage : UIImageView @end
+@implementation _TtFixtureImage @end
+
+static void checkObservers(void) {
+    static char first, second;
+    UIImage *image = [UIImage systemImageNamed:@"music.note"];
+    for (NSNumber *layoutFirst in @[@NO, @YES]) {
+        __weak UIImageView *released;
+        @autoreleasepool {
+            UIImageView *view = [UIImageView new], *other = [UIImageView new];
+            released = view;
+            Class base = object_getClass(view);
+            __block NSInteger layouts = 0, original = 0, removed = 0, replacement = 0;
+            void (^layout)(UIView *) = ^(UIView *v) {
+                HARNESS_CHECK(++layouts == 1);
+                [v layoutSubviews];
+            };
+            void (^change)(UIImageView *) = ^(UIImageView *v) {
+                original++;
+                SGRObserveImageForKey(v, &first, ^(UIImageView *next) { replacement++; });
+                SGRObserveImageForKey(v, &second, nil);
+            };
+            if (layoutFirst.boolValue) HARNESS_CHECK(SGRObserveLayout(view, layout));
+            HARNESS_CHECK(SGRObserveImageForKey(view, &first, change));
+            HARNESS_CHECK(SGRObserveLayout(view, layout));
+            HARNESS_CHECK(SGRObserveImageForKey(view, &second, ^(UIImageView *v) { removed++; }));
+            HARNESS_CHECK(SGRObserveLayout(view, layout));
+            Class top = object_getClass(view);
+            HARNESS_CHECK(class_getSuperclass(class_getSuperclass(top)) == base && object_getClass(other) == base);
+            other.image = image;
+            [other layoutSubviews];
+            HARNESS_CHECK(!original && !removed && !layouts);
+            view.image = image;
+            HARNESS_CHECK(view.image == image && original == 1 && removed == 1 && !replacement);
+            view.image = nil;
+            [view layoutSubviews];
+            HARNESS_CHECK(original == 1 && removed == 1 && replacement == 1 && layouts == 1 && object_getClass(view) == top);
+        }
+        HARNESS_CHECK(!released);
+    }
+    UIImageView *swift = [_TtFixtureImage new], *peer = [_TtFixtureImage new];
+    __block NSInteger calls = 0;
+    HARNESS_CHECK(SGRObserveImage(swift, ^(UIImageView *v) { calls++; }));
+    HARNESS_CHECK(!SGRObserveLayout(swift, ^(UIView *v) { calls++; }));
+    peer.image = image;
+    HARNESS_CHECK(!calls && object_getClass(swift) == _TtFixtureImage.class);
+    swift.image = image;
+    HARNESS_CHECK(calls == 1 && swift.image == image);
+    puts("theme: mixed observer order, snapshot replacement, layout, lifetime and class fallback passed");
+}
+
+static void checkLateExclusion(UIView *home) {
+    HARNESS_CHECK(SGRThemeSelect(@"light"));
+    UIView *outer = [UIView new], *inner = [UIView new];
+    [home addSubview:outer];
+    [outer addSubview:inner];
+    UILabel *title = [UILabel new];
+    title.textColor = UIColor.whiteColor;
+    [inner addSubview:title];
+    HARNESS_CHECK(rgb(title.textColor) == 0x15171A);
+    Class late = objc_allocateClassPair(UIView.class, "SGRSystemTabBar", 0);
+    HARNESS_CHECK(late);
+    objc_registerClassPair(late);
+    UIView *excluded = [late new];
+    [inner addSubview:excluded];
+    for (UIView *parent in @[excluded, inner, excluded]) {
+        [title removeFromSuperview];
+        [parent addSubview:title];
+        title.textColor = UIColor.whiteColor;
+        HARNESS_CHECK(rgb(title.textColor) == (parent == inner ? 0x15171A : 0xFFFFFF));
+        HARNESS_CHECK(SGRThemeSelect(@"dark") && rgb(title.textColor) == 0xFFFFFF);
+        HARNESS_CHECK(SGRThemeSelect(@"light") && rgb(title.textColor) == (parent == inner ? 0x15171A : 0xFFFFFF));
+    }
+    [outer removeFromSuperview];
+    puts("theme: late optional exclusion and nested reattachment passed");
+}
+
+@interface ThemeCapsule : SGRPlayCapsule
+@property (nonatomic) NSInteger invalidations, writes;
+@end
+@implementation ThemeCapsule
+- (void)setNeedsLayout {
+    _invalidations++;
+    [super setNeedsLayout];
+}
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    _writes++;
+}
+@end
+
+static void checkLiveAccent(void) {
+    UIColor *live = SGRAccent();
+    HARNESS_CHECK(live == SGRAccent() && [live isEqual:SGRAccent()]);
+    SGRAccentToken *token = SGRAccentSource(live);
+    HARNESS_CHECK(token.originalRGB == SGSpotifyGreen && token.alpha == 1 && token.shade == 1);
+    UIColor *derived = [SGRAccentTokenColor(1, .5) colorWithAlphaComponent:.25];
+    SGRAccentToken *source = SGRAccentSource(derived);
+    HARNESS_CHECK(source.alpha == .25 && source.shade == .5 && source.originalRGB == SGSpotifyGreen);
+    ThemeCapsule *play = [[ThemeCapsule alloc] initWithFrame:CGRectMake(0,0,120,48)];
+    UILabel *word = [UILabel new];
+    word.text = @"Play";
+    play.cutOut = YES;
+    play.fillColor = live;
+    [play feedFrom:word];
+    [play layoutIfNeeded];
+    UILabel *title = [play valueForKey:@"title"];
+    UIImageView *glyph = [play valueForKey:@"glyph"];
+    HARNESS_CHECK([title.textColor isEqual:live] && [glyph.tintColor isEqual:live]);
+    [title addObserver:play forKeyPath:@"textColor" options:0 context:NULL];
+    [glyph addObserver:play forKeyPath:@"tintColor" options:0 context:NULL];
+    play.invalidations = 0;
+    for (int i = 0; i < 3; ++i) {
+        [play feedFrom:word];
+        play.fillColor = SGRAccent();
+    }
+    HARNESS_CHECK(!play.invalidations && !play.writes);
+    [title removeObserver:play forKeyPath:@"textColor"];
+    [glyph removeObserver:play forKeyPath:@"tintColor"];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id saved = [defaults objectForKey:SGRKeyAccent];
+    [defaults setInteger:0xCA3478 forKey:SGRKeyAccent];
+    SGRAccentPreferencesChanged();
+    HARNESS_CHECK(SGRAccent() == live && rgb(live) == 0xCA3478 && rgb(derived) == 0x651A3C);
+    HARNESS_CHECK(SGRThemeSelect(@"light") && SGRAccent() != live && SGRAccent() == SGRThemeForPage(nil).accent);
+    HARNESS_CHECK(SGRThemeSelect(@"dark") && SGRAccent() == live);
+    [defaults setInteger:-1 forKey:SGRKeyAccent];
+    SGRAccentPreferencesChanged();
+    HARNESS_CHECK(!SGRAccentColor() && rgb(live) == SGSpotifyGreen);
+    [defaults setObject:saved forKey:SGRKeyAccent];
+    SGRAccentPreferencesChanged();
+    puts("theme: shared live accent, derived provenance, three feeds/fills without color notifications or capsule invalidations passed");
 }
 
 static void checkPlayerControls(UIWindow *window) {
@@ -2208,28 +2405,54 @@ static void checkLive(UIView *home, UICollectionView *search) {
     puts("theme: stock AMOLED, Light, live views, settings, accessibility and custom presets passed");
 }
 
-static void artwork(NSArray<UIColor *> *samples, NSUInteger index, NSInteger empty) {
+static void artwork(NSArray<UIColor *> *samples, NSUInteger index, NSInteger empty, NSString *key) {
+    __block NSInteger changes = 0;
+    id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGPageThemeDidChange object:nil queue:nil
+        usingBlock:^(NSNotification *note) { changes++; }];
     if (index == samples.count) {
         playing = @"coverless";
         [follower playerStateDidChange:SGPlayerState()];
-        HARNESS_CHECK(rgb(SGRNeutralField()) == empty);
+        HARNESS_CHECK(changes == 1 && rgb(SGRNeutralField()) == empty);
         playing = coverOwner;
         [follower playerStateDidChange:SGPlayerState()];
         playing = nil;
         [follower playerStateDidChange:nil];
+        HARNESS_CHECK(changes == 2 && rgb(SGRNeutralField()) == empty);
         // The real palette queue is serial: this completion follows the invalidated request.
         [SGRPalette paletteForImage:cover request:(SGRPaletteRequest){.mainColor=YES} completion:^(SGRPalette *result) {
-            HARNESS_CHECK(rgb(SGRNeutralField()) == empty);
+            HARNESS_CHECK(changes == 2 && rgb(SGRNeutralField()) == empty);
+            playing = coverOwner;
+            changed(SGRNowPlayingArtworkDidChangeNotification);
             HARNESS_CHECK(SGRThemeSelect(@"dark") && [SGRPrimary() isEqual:UIColor.whiteColor]);
-            [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyTheme];
-            puts("theme: bright, dark, saturated, coverless, cleared and stale artwork passed");
-            exit(0);
+            HARNESS_CHECK(changes == 3);
+            [SGRPalette paletteForImage:cover request:(SGRPaletteRequest){.mainColor=YES} completion:^(SGRPalette *unused) {
+                HARNESS_CHECK(changes == 3 && !SGRThemeEnabled());
+                [NSNotificationCenter.defaultCenter removeObserver:observer];
+                [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyTheme];
+                puts("theme: bright, dark, saturated, coverless, cleared and stale artwork passed");
+                exit(0);
+            }];
         }];
         return;
     }
+    NSInteger previous = rgb(SGRNeutralField());
+    if (index == 2) {
+        cover = solidImage(UIColor.greenColor, CGSizeMake(32,32));
+        changed(SGRNowPlayingArtworkDidChangeNotification);
+    }
     cover = solidImage(samples[index], CGSizeMake(32,32));
     changed(SGRNowPlayingArtworkDidChangeNotification);
-    HarnessWhen(@"new artwork tint", ^BOOL { return rgb(SGRNeutralField()) != empty; }, ^{
+    [follower playerStateDidChange:SGPlayerState()];
+    HARNESS_CHECK(!changes && rgb(SGRNeutralField()) == previous);
+    if (index == 3) {
+        HARNESS_CHECK(SGRThemeSetColor(key, @"detail", @"primary", @0xFFFFEE));
+        HARNESS_CHECK(changes == 1 && rgb(SGRNeutralField()) == previous && rgb(SGRThemeForPage(@"detail").primary) == 0xFFFFEE);
+    }
+    [SGRPalette paletteForImage:cover request:(SGRPaletteRequest){.mainColor=YES} completion:^(SGRPalette *result) {
+        [NSNotificationCenter.defaultCenter removeObserver:observer];
+        if (changes != (index == 3 ? 2 : 1))
+            HARNESS_FAIL(@"artwork sample %lu: %ld theme notifications", (unsigned long)index, (long)changes);
+        HARNESS_CHECK(rgb(SGRNeutralField()) != previous && rgb(SGRNeutralField()) != empty);
         SGRThemePalette *palette = SGRThemeForPage(nil);
         checkContrast(palette);
         checkRails();
@@ -2240,8 +2463,8 @@ static void artwork(NSArray<UIColor *> *samples, NSUInteger index, NSInteger emp
                 HARNESS_CHECK(r > b && r > g);
             }
         }
-        artwork(samples, index+1, empty);
-    });
+        artwork(samples, index+1, empty, key);
+    }];
 }
 
 @interface ThemeScene : UIResponder <UIWindowSceneDelegate>
@@ -2267,9 +2490,18 @@ static void artwork(NSArray<UIColor *> *samples, NSUInteger index, NSInteger emp
         UICollectionView *search = darkSearchResults(home.window);
         HarnessWhen(@"Dark Search artwork wash", ^BOOL { return search.backgroundView != nil; }, ^{
             checkLive(home, search);
-            HARNESS_CHECK(SGRThemeSelect(@"artwork"));
-            checkContrast(SGRThemeForPage(nil));
-            artwork(@[UIColor.whiteColor, UIColor.blackColor, UIColor.redColor, UIColor.blueColor], 0, rgb(SGRNeutralField()));
+            checkObservers();
+            checkLateExclusion(home);
+            checkPressInk(home);
+            checkLiveAccent();
+            // Let checkLive's deliberate reentrant theme application drain before counting artwork changes.
+            dispatch_async(dispatch_get_main_queue(), ^{
+                contrast = YES;
+                NSString *key = SGRThemeDuplicate(@"artwork", @"Live cover");
+                HARNESS_CHECK(key);
+                checkContrast(SGRThemeForPage(nil));
+                artwork(@[UIColor.whiteColor, UIColor.blackColor, UIColor.redColor, UIColor.blueColor], 0, rgb(SGRNeutralField()), key);
+            });
         });
     });
 }
