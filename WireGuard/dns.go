@@ -208,11 +208,9 @@ func (e *Engine) exchangeDNS(ctx context.Context, server netip.Addr, host string
 			}
 			return nil, false, &net.DNSError{Err: err.Error(), Name: host, Server: server.String()}
 		}
-		// Close immediately on pause/close cancellation so gVisor Read() unblocks.
+		// Use one timer: a separate socket deadline can fire before ctx.Err() is set.
+		// Closing also unblocks gVisor reads on pause or cancellation.
 		stopClose := context.AfterFunc(exCtx, func() { c.Close() })
-		if d, ok := exCtx.Deadline(); ok {
-			_ = c.SetDeadline(d)
-		}
 		var p dnsmessage.Parser
 		var hdr dnsmessage.Header
 		if useUDP {

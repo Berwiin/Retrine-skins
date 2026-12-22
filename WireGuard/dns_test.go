@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"slices"
@@ -20,6 +21,8 @@ type familyReply struct {
 }
 
 func dnsFixture(t *testing.T, v4, v6 familyReply) *Engine {
+	// Let canceled DNS lanes and their pipe servers drain while t is still live.
+	t.Cleanup(synctest.Wait)
 	return &Engine{
 		hasV4: true, hasV6: true,
 		dnsServers: []netip.Addr{netip.MustParseAddr("10.0.0.1")},
@@ -33,6 +36,9 @@ func dnsFixture(t *testing.T, v4, v6 familyReply) *Engine {
 				buf := make([]byte, 512)
 				n, err := server.Read(buf)
 				if err != nil {
+					if err == io.EOF && ctx.Err() != nil {
+						return
+					}
 					t.Error(err)
 					return
 				}
