@@ -82,6 +82,7 @@ NSString *SGKaraokePlayingTrack(void) {
     NSString *uri = sg_state.track.URI;
     return [uri hasPrefix:@"spotify:track:"] ? [uri substringFromIndex:@"spotify:track:".length] : SGLocalFileLyricsKey(uri);
 }
+void SGKaraokeRequestLyrics(NSString *trackID) {}
 NSNumber *SGLyricsPinnedID(NSString *trackID) { return [trackID isEqual:sg_pinKey] ? @42 : nil; }
 NSString *SGLyricsChosenSource(NSString *trackID) { return nil; }
 
