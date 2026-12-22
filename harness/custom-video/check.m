@@ -183,7 +183,10 @@ static void selectSong(NSString *uri) {
 @end
 
 static UIView *find(UIView *view, Class type, NSString *label) {
-    if ([view isKindOfClass:type] && (!label || [view.accessibilityLabel isEqual:label])) return view;
+    if ([view isKindOfClass:type]) {
+        NSString *value = type == UILabel.class ? ((UILabel *)view).text : view.accessibilityLabel;
+        if (!label || [value isEqual:label]) return view;
+    }
     for (UIView *child in view.subviews) {
         UIView *match = find(child, type, label);
         if (match) return match;
