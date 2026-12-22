@@ -678,6 +678,7 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
     _coverHidden = NO;
     _cover = nil;
     if (!_route.drag) [SGRExtraCovers() claim:self active:NO];
+    SGRPlayerFieldMorphChanged(self, NO);
 }
 
 - (void)dealloc {
@@ -896,6 +897,7 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     follower.link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
     [follower.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     route.visual = follower;
+    SGRPlayerFieldMorphChanged(morph, YES);
     [follower tick:follower.link];
     if (route.opening && !context.isInteractive) [morph primeOpeningAnimations:animator];
     static NSUInteger logged;
