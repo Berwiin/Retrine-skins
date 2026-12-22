@@ -26,14 +26,14 @@ UIColor *SGColorRGB(NSInteger rgb) {
 void SGObserveNativePreferences(dispatch_block_t refresh) {}
 
 @interface SPTCollectionPlatformState : NSObject
+@property (nonatomic) NSInteger rawValue;
 @end
 @implementation SPTCollectionPlatformState
 + (instancetype)saved {
-    static id saved;
-    if (!saved) saved = [self new];
+    SPTCollectionPlatformState *saved = [self new];
+    saved.rawValue = 1;
     return saved;
 }
-- (BOOL)contains:(id)value { return self == value; }
 @end
 
 @interface FixtureCollection : NSObject
@@ -73,7 +73,9 @@ static void checkFollow(UIView *header) {
     follow.accessibilityLabel = @"아티스트 팔로우";
     [follow setTitle:@"팔로우" forState:UIControlStateNormal];
     [follow addAction:[UIAction actionWithHandler:^(UIAction *action) {
-        collection.update(SPTCollectionPlatformState.saved, nil);
+        SPTCollectionPlatformState *combined = SPTCollectionPlatformState.saved;
+        combined.rawValue |= 2;
+        collection.update(combined, nil);
     }] forControlEvents:UIControlEventTouchUpInside];
     heartEnabled = NO;
     [stack addArrangedSubview:follow];
@@ -84,7 +86,9 @@ static void checkFollow(UIView *header) {
     [header setNeedsLayout];
     [header layoutIfNeeded];
     HARNESS_CHECK(collection.update && !follow.layer.mask);
-    collection.update([SPTCollectionPlatformState new], nil);
+    SPTCollectionPlatformState *none = [SPTCollectionPlatformState new];
+    none.rawValue = 4;
+    collection.update(none, nil);
     HARNESS_AWAIT(follow.layer.mask);
     [stack layoutIfNeeded];
     UIImageView *icon = (UIImageView *)stack.subviews.lastObject;
@@ -99,7 +103,7 @@ static void checkFollow(UIView *header) {
     [follow sendActionsForControlEvents:UIControlEventTouchUpInside];
     HARNESS_AWAIT([icon.image isEqual:filled]);
     HARNESS_CHECK([icon.tintColor isEqual:UIColor.magentaColor]);
-    collection.update([SPTCollectionPlatformState new], nil);
+    collection.update(none, nil);
     HARNESS_AWAIT([icon.image isEqual:empty]);
     HARNESS_CHECK([icon.tintColor isEqual:UIColor.secondaryLabelColor] && CGRectEqualToRect(original, follow.frame));
     heartEnabled = NO;
