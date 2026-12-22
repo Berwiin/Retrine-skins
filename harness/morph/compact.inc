@@ -504,6 +504,7 @@ static void afterFrames(void (^block)(void)) {
     CGRect art = [self drawn:self.flyer];
     HARNESS_CHECK(mask.cornerRadius > 24 && mask.cornerRadius < 55);
     HARNESS_CHECK(mask.bounds.size.width < 390 && mask.bounds.size.width >= 374);
+    HARNESS_CHECK(activeMorphs.count);
     HARNESS_CHECK(mask.bounds.size.height < 844 && mask.bounds.size.height > 56);
     HARNESS_CHECK(sg_coverHeld && sg_cover.alpha == 0 && art.size.width > 40 && art.size.width < 342);
     nearValue(art.size.width, art.size.height, @"square flying sleeve");
@@ -571,6 +572,7 @@ static void afterFrames(void (^block)(void)) {
     HARNESS_CHECK(!sg_claims.count && self.context.containerView.layer.speed != 1.5);
     HarnessWhen(@"Spotify completes its decision", ^BOOL { return self.context.completed; }, ^{
         HARNESS_CHECK(self.context.completions == 1 && self.context.result != cancel && !sg_claims.count);
+        HARNESS_CHECK(!activeMorphs.count);
         HARNESS_CHECK(!self.context.from.view.layer.mask && !sg_coverHeld && !self.flyer && !transitionLinks.count);
         HARNESS_CHECK(CATransform3DIsIdentity(self.context.from.view.layer.sublayerTransform));
         next();
@@ -732,6 +734,7 @@ static void afterFrames(void (^block)(void)) {
         if (variant == 4) HARNESS_CHECK(!self.flyingDisc && self.flyer.layer.presentationLayer.opacity == 0);
         if (running) [self.transition releaseCancelling:NO];
         [self.transition->animator stopAnimation:YES];
+        HARNESS_CHECK(!activeMorphs.count);
         HARNESS_CHECK(!self.context.from.view.layer.mask && !self.transition->npbSnapshotView.layer.mask &&
             !self.face && !self.flyer && !self.flyingDisc && !sg_coverHeld && !transitionLinks.count && !sg_claims.count);
         afterFrames(^{
@@ -852,6 +855,7 @@ static void afterFrames(void (^block)(void)) {
                                 nearValue([self drawn:overlay].origin.y, 697, @"native close endpoint");
                                 [self release:NO then:^{
                                     [self checkRestoredField:overlay];
+                                    HARNESS_CHECK(!activeMorphs.count);
                                     if (!reparent) [self interrupted:YES];
                                     else [self tapCheck];
                                 }];
@@ -1309,6 +1313,7 @@ static void afterFrames(void (^block)(void)) {
             }
         }
         HARNESS_CHECK(transitionLinks.count == 1 && self.transition->tabBarView.alpha == 1);
+        HARNESS_CHECK(activeMorphs.count == 1);
         HARNESS_CHECK(disc && disc.rotationPhase == 2 && disc.superview.clipsToBounds);
         HARNESS_CHECK(CGRectContainsRect(disc.superview.bounds,disc.frame) && disc.bounds.size.width == 100);
         HARNESS_CHECK(glass.window && glass.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
@@ -1329,6 +1334,7 @@ static void afterFrames(void (^block)(void)) {
             HARNESS_CHECK(self.transition->tabBarView.alpha == 1 && CGRectEqualToRect(self.transition->tabBarView.frame,realFrame));
         }
         HarnessWhen(@"compact animator completes", ^BOOL { return self.context.completed; }, ^{
+            HARNESS_CHECK(!activeMorphs.count);
             HARNESS_CHECK(!transitionLinks.count && !overlay.layer.mask && !sg_claims.count && !sg_coverHeld && !disc.window && !glass.window);
             HARNESS_CHECK(self.context.result == !cancel);
             if (path < 4) [self legacyTerminal:path+1];
@@ -1381,6 +1387,7 @@ static void afterFrames(void (^block)(void)) {
         HARNESS_CHECK(sheet.clipsToBounds && !sheet.userInteractionEnabled && sheet.window==overlay.window);
         HARNESS_CHECK(overlay.layer.mask && sg_coverHeld && sg_claims.count);
         [animator stopAnimation:immediate.boolValue];
+        HARNESS_CHECK(!activeMorphs.count);
         if (holder.window || overlay.layer.mask || sg_coverHeld || sg_claims.count || transitionLinks.count)
             HARNESS_FAIL(@"%@ stop %@: holder %@ mask %@ cover %d claims %lu links %lu",opening.boolValue ? @"open":@"close",
                 immediate,holder.window,overlay.layer.mask,sg_coverHeld,(unsigned long)sg_claims.count,(unsigned long)transitionLinks.count);

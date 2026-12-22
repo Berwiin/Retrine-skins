@@ -74,6 +74,31 @@ static void layOut(UICollectionView *list, NSArray<ResultRow *> *rows) {
 
 static NSUInteger inkCopies, inkWrites;
 
+@interface RowBranch : UIView
+@property(nonatomic) NSUInteger visits;
+@end
+@implementation RowBranch
+- (NSArray<UIView *> *)subviews {
+    self.visits++;
+    return super.subviews;
+}
+@end
+
+static void measureRow(void) {
+    SearchPage page = searchPage();
+    page.list.accessibilityIdentifier = @"search.results";
+    ResultRow *row = resultRow(page.list, 6);
+    RowBranch *branch = [RowBranch new];
+    [row.cell.contentView addSubview:branch];
+    branch.visits = 0;
+    [row.cell layoutSubviews];
+    NSUInteger first = branch.visits;
+    branch.visits = 0;
+    for (int i = 0; i < 3; i++) [row.cell layoutSubviews];
+    NSLog(@"Result subtree visits: first %lu, three unchanged %lu", (unsigned long)first, (unsigned long)branch.visits);
+    HARNESS_CHECK(first == 3 && branch.visits == 9);
+}
+
 @interface MeasuredText : NSAttributedString
 @property(nonatomic, copy) NSAttributedString *source;
 @end
@@ -263,6 +288,30 @@ static void completion(void) {
     HARNESS_CHECK(page.list.visibleQueries <= 3 && !inkCopies && !inkWrites);
     HARNESS_CHECK(!hint.hidden && [hint.currentTitle isEqual:@"adee"]);
     HARNESS_CHECK([inkAt(first, 1) isEqual:SGRPrimary()] && [inkAt(first, 2) isEqual:SGRSecondary()]);
+    UIView *query = first.superview;
+    [first removeFromSuperview];
+    first = [[SuggestionLabel alloc] initWithFrame:second.frame];
+    first.text = @"Bloom";
+    [query addSubview:first];
+    [page.list layoutSubviews];
+    HARNESS_CHECK([hint.currentTitle isEqual:@"oom"]);
+    first.hidden = YES;
+    [page.list layoutSubviews];
+    HARNESS_CHECK([hint.currentTitle isEqual:@"ue"]);
+    first.hidden = NO;
+    first.text = @"bladee";
+    [field removeFromSuperview];
+    field = [[QueryField alloc] initWithFrame:field.frame];
+    field.accessibilityIdentifier = @"SearchBarSearch.TextField";
+    field.editing = YES;
+    field.text = @"Bl";
+    field.font = [UIFont systemFontOfSize:17];
+    field.selectedRange = NSMakeRange(2, 0);
+    [page.header addSubview:field];
+    [page.list layoutSubviews];
+    HARNESS_CHECK(!hint.superview);
+    hint = actionIn(page.header, @"Complete search");
+    HARNESS_CHECK([hint.currentTitle isEqual:@"adee"]);
     field.text = @"Blu";
     field.selectedRange = NSMakeRange(3, 0);
     [NSNotificationCenter.defaultCenter postNotificationName:UITextViewTextDidChangeNotification object:field];
@@ -512,6 +561,21 @@ static void saveTrack(void) {
     [row.cell layoutSubviews];
     UIView *next = saveIn(host);
     HARNESS_CHECK(CGRectEqualToRect(next.frame, CGRectMake(0, 8, 50, 48)) && ![button accessibilityActivate]);
+    UIView *query = [UIView new];
+    UILabel *label = [UILabel new];
+    label.text = @"Blue";
+    [query addSubview:label];
+    [host addSubview:query];
+    query.accessibilityIdentifier = @"Components.UI.AutocompleteRowSearch";
+    [row.cell layoutSubviews];
+    HARNESS_CHECK(!saveIn(host) && hairlineOf(row.cell) && !hairlineOf(row.cell).hidden);
+    query.accessibilityIdentifier = @"Components.UI.RecentItemRowSearch";
+    [row.cell layoutSubviews];
+    HARNESS_CHECK(!saveIn(host) && hairlineOf(row.cell).hidden);
+    [query removeFromSuperview];
+    [row.cell layoutSubviews];
+    next = saveIn(host);
+    HARNESS_CHECK(next.isAccessibilityElement);
     [row.cell prepareForReuse];
     HARNESS_CHECK(!next.superview);
     for (NSString *kind in @[@"Components.UI.AutocompleteRowSearch", @"Components.UI.RecentItemRowSearch", @"Components.UI.ArtistRowSearch"]) {
@@ -535,6 +599,7 @@ int main(void) { @autoreleasepool {
     spotifyFont = [UIFont systemFontOfSize:15];
     spotifyGray = [UIColor colorWithWhite:0.7 alpha:1];
     [[UITraitCollection traitCollectionWithDisplayScale:2] performAsCurrentTraitCollection:^{
+        measureRow();
         completion();
         saveTrack();
     }];

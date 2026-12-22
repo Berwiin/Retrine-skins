@@ -1955,6 +1955,8 @@
 "settings.lyrics.study.setup" = "Чтобы видеть значения и пояснения, настройте сервис в разделе «Текст песни › Перевод и ИИ».";
 "settings.lyrics.study.subtitle" = "Показывает произношение в текущей строке. Удерживайте слово для разбора. Если настроен ИИ, ему отправляется каждая строка для определения значений.";
 "settings.lyrics.study.title" = "Изучение слов";
+"settings.lyrics.tap_highlight.subtitle" = "Выделять строку фоном при касании или нажатии";
+"settings.lyrics.tap_highlight.title" = "Подсветка при касании";
 "settings.lyrics.rhymes.subtitle" = "Подчёркивать рифмующиеся слова в конце близких строк";
 "settings.lyricslook.anchor" = "Положение текущей строки";
 "settings.lyricslook.anchor.center" = "По центру";

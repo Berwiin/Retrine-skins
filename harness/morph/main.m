@@ -71,6 +71,14 @@ CGFloat SGRPlayerCoverScale(void) { return sg_coverScale; }
 BOOL SGRPlayerMotionShowing(void) { return NO; }
 BOOL SGRPlayerCoverHidden(void) { return sg_stage; }
 id SGRPlayerField(void) { return liveField; }
+static NSMutableSet<NSValue *> *activeMorphs;
+void SGRPlayerFieldMorphChanged(id morph, BOOL active) {
+    if (!activeMorphs) activeMorphs = [NSMutableSet set];
+    NSValue *identity = [NSValue valueWithNonretainedObject:morph];
+    HARNESS_CHECK([activeMorphs containsObject:identity] != active);
+    if (active) [activeMorphs addObject:identity];
+    else [activeMorphs removeObject:identity];
+}
 UIColor *SGRPlayerOpeningColor(void) { return liveField.fieldColor ?: sg_fieldColor; }
 CGRect SGRPlayerOpeningCoverIn(UIView *host) {
     if (sg_stage) return CGRectNull;
