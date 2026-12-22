@@ -7385,20 +7385,38 @@ static BOOL trackImagesHidden(UISlider *slider, BOOL hidden) {
     __block float before;
     // The Connect device reports late the level the drag began at, one of the drag's own: not a change, the drag ends a
     // quarter down.
-    drag(remote, ^{ connect(YES, 0.5); }, ^{
+    __block float intermediate = 0;
+    UIAction *capture = [UIAction actionWithHandler:^(UIAction *action) {
+        if (!intermediate) intermediate = [(UISlider *)action.sender value];
+    }];
+    drag(remote, ^{
+        connect(YES, 0.5);
+        [remote addAction:capture forControlEvents:UIControlEventValueChanged];
+    }, ^{
+        [remote removeAction:capture forControlEvents:UIControlEventValueChanged];
         before = remote.value;
         connect(YES, 0.5);
+        [self expect:remote.value == before step:@"late starting level leaves the thumb in place"
+              detail:[NSString stringWithFormat:@"%.4f to %.4f", before, remote.value]];
+        connect(YES, intermediate);
+        [self expect:intermediate > before && intermediate < 0.5f && remote.value == before
+                step:@"late intermediate write leaves the thumb in place"
+              detail:[NSString stringWithFormat:@"%.4f to %.4f on %.4f", before, remote.value, intermediate]];
     }, ^{
         [self expect:before < 0.49f && fabs(remote.value - 0.25) < 0.02 step:@"a late report of the drag's own level is not a change"
               detail:[NSString stringWithFormat:@"%.3f when it came, %.3f after the drag (want 0.25)", before, remote.value]];
     });
-    // The Connect device reports 0.9 (another app turned it up): the drag goes on from 0.9 by the rest of the finger's
-    // way, a quarter less what it had gone.
+    const float external = 0.501f;
     drag(remote, ^{ connect(YES, 0.5); }, ^{
         before = remote.value;
-        connect(YES, 0.9);
+        connect(YES, external);
+        [self expect:remote.value == external step:@"a nearby external change moves the thumb immediately"
+              detail:[NSString stringWithFormat:@"%.4f", remote.value]];
+        connect(YES, 0.5);
+        [self expect:remote.value == external step:@"a pending external rebase survives a late echo"
+              detail:[NSString stringWithFormat:@"%.4f", remote.value]];
     }, ^{
-        float want = 0.9f - 0.25f - (before - 0.5f);
+        float want = external - 0.25f - (before - 0.5f);
         [self expect:before < 0.49f && fabs(remote.value - want) < 0.02 && fabs(SGRHarnessConnectLevel - remote.value) < 0.001
                 step:@"a Connect level reported during a drag stays, the drag going on from it"
               detail:[NSString stringWithFormat:@"%.3f before the report, %.3f after the drag (want %.3f), device %.3f", before, remote.value, want, SGRHarnessConnectLevel]];
