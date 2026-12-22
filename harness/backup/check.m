@@ -412,6 +412,48 @@ static void checkHiddenReleaseBackups(NSUserDefaults *store, NSString *suite) {
 
 void SGRRefreshTabBar(void) {}
 
+static void checkStockLanguages(NSUserDefaults *store, NSString *suite, NSString *main, NSString *apart, NSString *legacy) {
+    NSData *(^snapshot)(void) = ^{
+        return [NSPropertyListSerialization dataWithPropertyList:[store persistentDomainForName:suite]
+                                                          format:NSPropertyListXMLFormat_v1_0 options:0 error:NULL];
+    };
+    NSDictionary *custom = @{@"id":@"Buscar", @"uri":@"spotify:find", @"title":@"Search"};
+    NSDictionary *hidden = @{@"id":@"Home", @"hidden":@YES};
+    NSDictionary *library = @{@"id":@"Your Library", @"title":@"Books", @"icon":@"star", @"iconSet":@"symbols", @"extra":@1};
+    NSDictionary *search = @{@"id":@"Search", @"title":@"Search"};
+    NSArray *en = @[@[library, custom, hidden], @[search]];
+    [store setPersistentDomain:@{main:[en[0] arrayByAddingObject:@{@"id":@"Search", @"hidden":@YES}], apart:en[1]} forName:suite];
+    NSData *before = snapshot();
+    NSArray *ko = SGRReadNavbarGroups(store, @[@"홈", @"검색하기", @"내 라이브러리"]);
+    HARNESS_CHECK(([ko isEqual:@[@[@{@"id":@"내 라이브러리", @"title":@"Books", @"icon":@"star", @"iconSet":@"symbols", @"extra":@1},
+                                  custom, @{@"id":@"홈", @"hidden":@YES}], @[@{@"id":@"검색하기", @"title":@"검색하기"}]]]));
+    HARNESS_CHECK([SGRNavbarEntryTitle(ko[1][0]) isEqual:@"검색"] && [before isEqual:snapshot()]);
+    [store setPersistentDomain:@{main:ko[0], apart:ko[1]} forName:suite];
+    HARNESS_CHECK([SGRReadNavbarGroups(store, (@[@"Home", @"Search", @"Your Library"])) isEqual:en]);
+
+    NSDictionary *exact = @{@"id":@"검색하기", @"title":@"Lookup"};
+    NSDictionary *unknown = @{@"id":@"Missing", @"title":@"Home"};
+    [store setPersistentDomain:@{main:@[search, unknown], apart:@[exact]} forName:suite];
+    HARNESS_CHECK(([SGRReadNavbarGroups(store, @[@"검색하기", @0, @"홈"]) isEqual:
+                    @[@[search, unknown, @{@"id":@0}, @{@"id":@"홈", @"title":@"홈"}], @[exact]]]));
+    [store setPersistentDomain:@{main:@[search], apart:@[exact]} forName:suite];
+    HARNESS_CHECK(([SGRReadNavbarGroups(store, @[@"Buscar"]) isEqual:
+                    @[@[search, @{@"id":@"Buscar", @"title":@"Buscar"}], @[exact]]]));
+    [store setPersistentDomain:@{main:@[search]} forName:suite];
+    HARNESS_CHECK(([[SGRReadNavbarGroups(store, @[@"Buscar", @"검색하기"])[0] valueForKey:@"id"]
+                    isEqual:@[@"Search", @"Buscar", @"검색하기"]]));
+
+    [store setPersistentDomain:@{main:@[hidden], legacy:@[@"Home", @"Search"]} forName:suite];
+    before = snapshot();
+    HARNESS_CHECK(([SGRReadNavbarGroups(store, @[@"홈", @"검색하기"]) isEqual:
+                    @[@[@{@"id":@"홈", @"hidden":@YES}], @[@{@"id":@"검색하기", @"title":@"검색하기"}]]]));
+    HARNESS_CHECK([before isEqual:snapshot()]);
+    [store setObject:@[] forKey:apart];
+    HARNESS_CHECK(([SGRReadNavbarGroups(store, @[@"홈", @"검색하기"]) isEqual:
+                    @[@[@{@"id":@"홈", @"hidden":@YES}, @{@"id":@"검색하기", @"title":@"검색하기"}], @[]]]));
+    puts("backup: localized stock tabs and legacy splits");
+}
+
 static void checkMovingCustomTab(NSDictionary *entry, NSString *main, NSString *apart, NSString *legacy) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSString *domain = NSBundle.mainBundle.bundleIdentifier;
@@ -650,6 +692,7 @@ static void runChecks(UIWindowScene *scene) {
         HARNESS_CHECK(([SGRReadNavbarGroups(store, @[]) isEqual:@[old[main], @[]]]));
         [store setObject:@[search, search] forKey:apart];
         HARNESS_CHECK(([SGRReadNavbarGroups(store, @[@"Library"]) isEqual:@[@[home, own, @{@"id":@"Library", @"title":@"Library"}], @[search]]]));
+        checkStockLanguages(store, suite, main, apart, legacy);
         checkPresetBackups(store, suite);
         checkHiddenReleaseBackups(store, suite);
         checkSourceBackups(store, suite);

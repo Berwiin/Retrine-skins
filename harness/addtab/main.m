@@ -314,15 +314,27 @@ static void checkPresetGlyphs(UITableViewController *page, NSArray<NSArray<NSStr
 }
 
 static void checkAliases(UITableViewController *page) {
-    checkPresetGlyphs(page, @[@[@"Find", @"magnifyingglass"], @[@"Make", @"plus"]], @"preset glyphs by page alias");
+    checkPresetGlyphs(page, @[@[@"Find", @"magnifyingglass"], @[@"Make", @"plus"], @[@"Bibliothèque", @"books.vertical"]],
+                      @"preset glyphs by page alias and unavailable stock");
 }
 
 // Spotify's tabs saved under their English labels, read back with Spotify and the mod both in Korean: no item on the
 // bar and no preset has those labels any more.
 static void checkStaleTitles(UITableViewController *page) {
     if (![SGLanguage() isEqual:@"ko"]) HARNESS_FAIL(@"the mod reads %@, not Korean", SGLanguage());
-    checkPresetGlyphs(page, @[@[@"Home", @"house"], @[@"Search", @"magnifyingglass"], @[@"Your Library", @"books.vertical"],
-                              @[@"Create", @"plus"]], @"preset glyphs by stale stock titles");
+    UITableView *table = page.tableView;
+    NSMutableArray *names = [NSMutableArray array];
+    for (NSInteger section = 0; section < table.numberOfSections; section++) {
+        for (NSInteger row = 0; row < [table numberOfRowsInSection:section]; row++) {
+            NSIndexPath *path = [NSIndexPath indexPathForRow:row inSection:section];
+            if ([table.dataSource tableView:table canMoveRowAtIndexPath:path])
+                [names addObject:[table.dataSource tableView:table cellForRowAtIndexPath:path].accessibilityLabel];
+        }
+    }
+    HARNESS_CHECK(([names isEqual:@[@"홈", @"내 라이브러리", @"만들기", @"검색"]]));
+    HARNESS_CHECK(rowNamed(page, @"검색").section != rowNamed(page, @"홈").section);
+    checkPresetGlyphs(page, @[@[@"홈", @"star"], @[@"검색", @"magnifyingglass"], @[@"내 라이브러리", @"books.vertical"],
+                              @[@"만들기", @"plus"]], @"preset glyphs by stale stock titles");
 }
 
 static void runNavbar(UIViewController *root, NSString *mode) {
@@ -356,18 +368,18 @@ static void runNavbar(UIViewController *root, NSString *mode) {
     // Spotify's Search and Create under names no preset has, opening their pages by the URIs 9.1.90 uses for them.
     if ([mode isEqual:@"aliases"]) {
         SGRSetNavbarStockURIs(@{@"Find": @"spotify:find", @"Make": @"spotify:internal:playlist-creation-container"});
-        SGRSetNavbarStock(@[@"Home", @"Find", @"Your Library", @"Make"]);
+        SGRSetNavbarStock(@[@"Home", @"Find", @"Make"]);
         SGRSetNavbarLayout(@[@{SGRNavbarID: @"Home", SGRNavbarTitle: @"Home"}, @{SGRNavbarID: @"Find", SGRNavbarTitle: @"Find"},
-                             @{SGRNavbarID: @"Your Library", SGRNavbarTitle: @"Your Library"}, @{SGRNavbarID: @"Make", SGRNavbarTitle: @"Make"}]);
+                             @{SGRNavbarID: @"Bibliothèque"}, @{SGRNavbarID: @"Make", SGRNavbarTitle: @"Make"}]);
         SGRSetNavbarSplit(@[]);
     }
     if ([mode isEqual:@"stale-titles"]) {
         SGRSetNavbarStockURIs(@{@"홈": @"spotify:home", @"검색하기": @"spotify:find", @"내 라이브러리": @"spotify:collection",
                                 @"만들기": @"spotify:internal:playlist-creation-container"});
         SGRSetNavbarStock(@[@"홈", @"검색하기", @"내 라이브러리", @"만들기"]);
-        SGRSetNavbarLayout(@[@{SGRNavbarID: @"Home", SGRNavbarTitle: @"Home"}, @{SGRNavbarID: @"Search", SGRNavbarTitle: @"Search"},
+        SGRSetNavbarLayout(@[@{SGRNavbarID: @"Home", SGRNavbarTitle: @"Home", SGRNavbarIcon:@"star"},
                              @{SGRNavbarID: @"Your Library", SGRNavbarTitle: @"Your Library"}, @{SGRNavbarID: @"Create", SGRNavbarTitle: @"Create"}]);
-        SGRSetNavbarSplit(@[]);
+        SGRSetNavbarSplit(@[@{SGRNavbarID: @"Search", SGRNavbarTitle: @"Search"}]);
     }
     if ([mode isEqualToString:@"audit"]) {
         NSMutableArray *hidden = [NSMutableArray array];
