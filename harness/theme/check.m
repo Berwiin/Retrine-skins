@@ -477,6 +477,24 @@ static void checkLibraryReuse(UIWindow *window) {
     puts("theme: in-window Library reuse, ImportMusic glass and titles, Dark restoration passed");
 }
 
+@interface SortBranch : UIView
+@property(nonatomic) NSUInteger visits;
+@end
+@implementation SortBranch
+- (NSArray<UIView *> *)subviews {
+    self.visits++;
+    return super.subviews;
+}
+@end
+
+static UILabel *sortLabel(UIView *parent, NSString *identifier) {
+    UILabel *label = [UILabel new];
+    label.textColor = UIColor.whiteColor;
+    [parent addSubview:label];
+    label.accessibilityIdentifier = identifier;
+    return label;
+}
+
 static void checkListCanvasAndSearch(UIWindow *window) {
     UIWindow *other = [[UIWindow alloc] initWithWindowScene:window.windowScene];
     UIViewController *browse = [_TtC21Browse_BrowsePageImpl24BrowsePageViewController new];
@@ -525,15 +543,42 @@ static void checkListCanvasAndSearch(UIWindow *window) {
     list.backgroundView = [UIView new];
     list.backgroundView.backgroundColor = list.backgroundColor = UIColor.blackColor;
     list.layer.backgroundColor = UIColor.blackColor.CGColor;
+    SortBranch *branch = [SortBranch new];
+    [list addSubview:branch];
+    branch.visits = 0;
     SGRLibraryThemeList(list);
+    NSLog(@"Absent Library controls: %lu subtree visits", (unsigned long)branch.visits);
+    HARNESS_CHECK(branch.visits == 1);
     HARNESS_CHECK(rgb(list.backgroundView.backgroundColor) == 0xF2F4F8 && rgb([UIColor colorWithCGColor:list.layer.backgroundColor]) == 0xF2F4F8);
+    SortBranch *offscreen = [SortBranch new];
+    [branch addSubview:offscreen];
+    UILabel *sort = sortLabel(offscreen, @"YourLibraryContent.sort");
+    UILabel *grid = sortLabel(branch, @"YourLibraryContent.gridToggle");
+    SortBranch *tail = [SortBranch new];
+    [branch addSubview:tail];
+    tail.visits = 0;
+    SGRLibraryThemeList(list);
+    HARNESS_CHECK(rgb(sort.textColor) == 0x15171A && rgb(grid.textColor) == 0x15171A && !tail.visits);
+    offscreen.hidden = YES;
+    UILabel *replacement = sortLabel(branch, @"YourLibraryContent.sort");
+    offscreen.visits = 0;
+    SGRLibraryThemeList(list);
+    HARNESS_CHECK(!offscreen.visits && rgb(replacement.textColor) == 0x15171A);
+    [replacement removeFromSuperview];
+    offscreen.hidden = NO;
+    offscreen.visits = 0;
+    SGRLibraryThemeList(list);
+    HARNESS_CHECK(offscreen.visits == 1 && rgb(sort.textColor) == 0x15171A);
     NSString *key = SGRThemeDuplicate(@"light", @"Viewport");
+    HARNESS_CHECK(SGRThemeSetColor(key, @"library", @"primary", @0x123456));
+    HARNESS_CHECK(rgb(sort.textColor) == 0x123456 && rgb(grid.textColor) == 0x123456);
     HARNESS_CHECK(SGRThemeSetColor(key, @"library", @"canvas", @0xCDEFFF));
     for (UIView *view in @[page, content, list, list.backgroundView])
         HARNESS_CHECK(rgb(view.backgroundColor) == 0xCDEFFF);
     HARNESS_CHECK(rgb(results.backgroundColor) == 0xF2F4F8);
     HARNESS_CHECK(SGRThemeSelect(@"dark"));
     HARNESS_CHECK(rgb(browseList.backgroundColor) == 0 && rgb(browse.view.backgroundColor) == 0);
+    HARNESS_CHECK(rgb(sort.textColor) == 0xFFFFFF && rgb(grid.textColor) == 0xFFFFFF);
     other.rootViewController = nil;
     other.windowScene = nil;
     puts("theme: Browse canvas in secondary scene window, layout repaint and black reset passed");
@@ -650,7 +695,27 @@ static void checkSearchInk(UIWindow *window) {
     field.attributedPlaceholder = colored(@"Find", UIColor.whiteColor);
     HARNESS_CHECK(runColor(field.attributedText, 0) == 0x15171A && runColor(field.attributedPlaceholder, 0) == 0x515865);
     field.text = @"Latest input";
+    [query removeFromSuperview];
+    [clear removeFromSuperview];
+    UITextView *late = [[UITextView alloc] initWithFrame:query.frame];
+    late.attributedText = colored(@"Late", UIColor.whiteColor);
+    late.tintColor = UIColor.whiteColor;
+    late.typingAttributes = typing;
+    [header.view addSubview:late];
+    late.accessibilityIdentifier = @"SearchBarSearch.TextField";
+    UIImageView *lateIcon = [[UIImageView alloc] initWithImage:image];
+    lateIcon.tintColor = UIColor.whiteColor;
+    [bar addSubview:lateIcon];
+    [list layoutSubviews];
+    HARNESS_CHECK(runColor(late.attributedText, 0) == 0x15171A && rgb(lateIcon.tintColor) == 0x15171A);
+    NSString *key = SGRThemeDuplicate(@"light", @"Query");
+    HARNESS_CHECK(SGRThemeSetColor(key, nil, @"primary", @0x123456));
+    [list layoutSubviews];
+    HARNESS_CHECK(rgb(late.typingAttributes[NSForegroundColorAttributeName]) == 0x123456 && rgb(lateIcon.tintColor) == 0x123456);
     HARNESS_CHECK(SGRThemeSelect(@"dark"));
+    HARNESS_CHECK([late.typingAttributes isEqual:typing] && runColor(late.attributedText, 0) == 0xFFFFFF);
+    HARNESS_CHECK(lateIcon.image == image && rgb(lateIcon.tintColor) == 0xFFFFFF);
+    HARNESS_CHECK(SGRThemeDelete(key));
     HARNESS_CHECK([field.text isEqual:@"Latest input"] && rgb(field.textColor) == 0xFFFFFF && rgb(field.tintColor) == 0xFFFFFF);
     HARNESS_CHECK([field.placeholder isEqual:@"Find"] && runColor(field.attributedPlaceholder, 0) == 0xFFFFFF);
     HARNESS_CHECK([query.attributedText isEqual:edited] && [query.typingAttributes isEqual:typing]);

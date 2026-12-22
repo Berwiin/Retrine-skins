@@ -608,12 +608,13 @@ static void unstyleCard(SGRSearchWash *wash) {
     [card removeFromSuperview];
 }
 
-static void styleCard(SGRSearchWash *wash) {
+static void styleCard(SGRSearchWash *wash, BOOL result) {
     UICollectionViewCell *row = wash.row;
     if (!row) return;
-    UIView *cover = SGFirstView(row.contentView, ^BOOL(UIView *view) { return isCover(view); });
+    if (result) roundCovers(row);
+    UIView *cover = result ? SGFirstView(row.contentView, ^BOOL(UIView *view) { return isCover(view); }) : nil;
     CGSize size = row.bounds.size;
-    if (!cover || !resultRow(row)) {
+    if (!cover) {
         unstyleCard(wash);
         return;
     }
@@ -640,7 +641,6 @@ static void styleCard(SGRSearchWash *wash) {
         [UIView performWithoutAnimation:^{ card.backgroundColor = fill; }];
     }
     card.backgroundCard = background != nil;
-    roundCovers(row);
     NSArray<UILabel *> *lines = linesIn(row);
     emboldenTitle(card, lines.firstObject);
     if (SGRThemeStyle) themeResultRow(row, nil, card, lines);
@@ -744,7 +744,8 @@ static void styleSuggestion(UICollectionViewCell *cell, UILabel *text, NSString 
 
 static void styleRow(UICollectionViewCell *cell) {
     UIView *query = queryRow(cell);
-    updateSave(cell);
+    BOOL result = !query && cell.bounds.size.height <= kRowHeight;
+    updateSave(cell, result);
     UICollectionView *list = (id)cell.superview;
     UILabel *text = suggestionLabel(query);
     BOOL reconfigured = objc_getAssociatedObject(cell, &kReconfiguredWinner) != nil;
@@ -754,16 +755,16 @@ static void styleRow(UICollectionViewCell *cell) {
         field = searchField(list);
         updateRowCompletion(list, cell, text, field);
     }
-    if (SGRThemeStyle && (query || resultRow(cell))) {
+    if (SGRThemeStyle && (query || result)) {
         SGRSearchWash *wash = objc_getAssociatedObject(cell, &kRow);
         if (!(wash.row == cell && wash.card.superview == cell))
             themeResultRow(cell, query, nil, sg_color && [query.accessibilityIdentifier isEqual:kSuggestionRow] ? nil : linesIn(cell));
     }
     if (!sg_color) return;
     styleSuggestion(cell, text, field.text);
-    if (resultRow(cell)) roundCovers(cell);
     SGRSearchWash *wash = objc_getAssociatedObject(cell, &kRow);
-    if (wash.row == cell) styleCard(wash);
+    if (wash.row == cell) styleCard(wash, result);
+    else if (result) roundCovers(cell);
 }
 
 #pragma mark - state
@@ -793,7 +794,7 @@ static void abandonReplacement(SGRSearchWash *wash) {
         wash.color = nil;
         wash.displayedImage = nil;
         hide(wash);
-        styleCard(wash);
+        styleCard(wash, resultRow(wash.row));
     }
     cancelRead(wash);
 }
@@ -836,7 +837,7 @@ static void sample(SGRSearchWash *wash, UIImage *image) {
         current.displayedImage = color ? current.image : nil;
         current.color = color;
         show(current, YES);
-        styleCard(current);
+        styleCard(current, resultRow(current.row));
     }];
 }
 
@@ -906,7 +907,7 @@ static NSHashTable<UICollectionView *> *resultLists;
     }
     wash.replacing = wash.color != nil;
     wash.resultPath = path;
-    styleCard(wash);
+    styleCard(wash, resultRow(row));
     inspect(wash, row, nil);
     wash.refreshing = NO;
     show(wash, NO);

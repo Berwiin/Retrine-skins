@@ -228,9 +228,9 @@ static void removeSave(UICollectionViewCell *cell) {
     objc_setAssociatedObject(cell, &kSave, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static void updateSave(UICollectionViewCell *cell) {
+static void updateSave(UICollectionViewCell *cell, BOOL result) {
     static char trackKey, slotKey, stockKey;
-    UIView *track = resultRow(cell) ? SGFindRemembered(cell.contentView, &trackKey, ^BOOL(UIView *v) {
+    UIView *track = result ? SGFindRemembered(cell.contentView, &trackKey, ^BOOL(UIView *v) {
         return [v.accessibilityIdentifier isEqual:@"Components.UI.TrackRowSearch"];
     }) : nil;
     UIView *slot = SGFindIdentifier(track, @"Components.TrackRowSearch.SaveButton", &slotKey);
