@@ -225,21 +225,75 @@ static void checkPublications(void) {
     CHECK(!events.length);
 }
 
-static void checkSupersession(NSString *stage, NSString *expected) {
+@interface ReenteringState : SPTPlayerState
+@property (nonatomic, copy) dispatch_block_t onRelease;
+@end
+@implementation ReenteringState
+- (void)dealloc { _onRelease(); }
+@end
+
+static void checkSnapshotOwnership(void) {
+    __block BOOL released = NO;
+    RatedState *initial = [RatedState new];
+    initial.seconds = 1;
+    @autoreleasepool {
+        ReenteringState *old = [ReenteringState new];
+        old.onRelease = ^{
+            CHECK(SGPlayerState() == initial);
+            released = YES;
+        };
+        publishFrom(nil, old);
+    }
+    publishFrom(nil, initial);
+    CHECK(released);
+    dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+    dispatch_group_t reads = dispatch_group_create();
+    __block _Atomic BOOL finished = NO;
+    dispatch_group_async(reads, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        dispatch_semaphore_signal(ready);
+        double previous = 1;
+        do @autoreleasepool {
+            RatedState *snapshot = (RatedState *)SGPlayerState();
+            CHECK(snapshot.seconds >= previous);
+            previous = snapshot.seconds;
+        } while (!atomic_load(&finished));
+    });
+    dispatch_semaphore_wait(ready, DISPATCH_TIME_FOREVER);
+    for (int i = 2; i <= 10000; ++i) @autoreleasepool {
+        RatedState *snapshot = [RatedState new];
+        snapshot.seconds = i;
+        publishFrom(nil, snapshot);
+    }
+    atomic_store(&finished, YES);
+    dispatch_group_wait(reads, DISPATCH_TIME_FOREVER);
+    puts("PASS snapshot exchange and reentrant release");
+}
+
+static void checkSupersession(NSString *stage, NSString *expected, BOOL equalIdentity) {
     publishFrom(nil, [SPTPlayerState new]);
     uint64_t before = tickNS;
     SPTPlayerState *outer = [SPTPlayerState new], *inner = [SPTPlayerState new];
     outer.isPaused = YES;
-    inner.isPlaying = YES;
+    inner.isPaused = equalIdentity;
+    inner.isPlaying = !equalIdentity;
     outer.track = [SPTPlayerTrack new];
     outer.track.URI = @"spotify:track:outer";
     inner.track = [SPTPlayerTrack new];
-    inner.track.URI = [@"spotify:track:inner" stringByAppendingString:stage];
+    inner.track.URI = equalIdentity ? outer.track.URI : [@"spotify:track:inner" stringByAppendingString:stage];
     NSMutableString *events = [NSMutableString string];
     __attribute__((objc_precise_lifetime)) NSArray *probes = @[[PublicationProbe new], [PublicationProbe new]];
     __block BOOL nested = NO;
     for (PublicationProbe *probe in probes) {
+        __block BOOL receivedNext = NO, receivedChange = NO;
         probe.record = ^(NSString *event, SPTPlayerState *snapshot) {
+            if (equalIdentity && [event isEqual:@"N"]) {
+                CHECK(!receivedNext);
+                receivedNext = YES;
+            }
+            if (equalIdentity && [event isEqual:@"C"]) {
+                CHECK(!receivedChange);
+                receivedChange = YES;
+            }
             [events appendString:snapshot == outer ? event : event.lowercaseString];
             if (!nested && [event isEqual:stage]) {
                 nested = YES;
@@ -250,6 +304,11 @@ static void checkSupersession(NSString *stage, NSString *expected) {
     }
     publishFrom(nil, outer);
     CHECK([events isEqual:expected] && SGPlayerState() == inner);
+    if (equalIdentity) {
+        CHECK(tickNS - before == NSEC_PER_MSEC);
+        CHECK([SGPlaybackTransitionDiagnostics() hasSuffix:@" paused=1 playing=0 loading=0 shuffling=0 speed=1\n"]);
+        return;
+    }
     CHECK(tickNS - before == ([stage isEqual:@"C"] ? 2 : 1) * NSEC_PER_MSEC);
     CHECK([SGPlaybackTransitionDiagnostics() hasSuffix:@" paused=0 playing=1 loading=0 shuffling=0 speed=1\n"]);
 }
@@ -2457,8 +2516,12 @@ int main(int argc, char **argv) {
         CHECK([NSFileManager.defaultManager removeItemAtURL:root error:nil]);
         puts("motion state: late Canvas, bounded catalog/album store and logo pixel budget passed");
     }
-    @autoreleasepool { checkSupersession(@"R", @"Rrrnncc"); }
-    @autoreleasepool { checkSupersession(@"N", @"RRNrrnncc"); }
-    @autoreleasepool { checkSupersession(@"C", @"RRNNCrrnncc"); }
+    @autoreleasepool { checkSnapshotOwnership(); }
+    @autoreleasepool { checkSupersession(@"R", @"Rrrnncc", NO); }
+    @autoreleasepool { checkSupersession(@"N", @"RRNrrnncc", NO); }
+    @autoreleasepool { checkSupersession(@"C", @"RRNNCrrnncc", NO); }
+    @autoreleasepool { checkSupersession(@"N", @"RRNrrncc", YES); }
+    @autoreleasepool { checkSupersession(@"C", @"RRNNCrrc", YES); }
+    puts("PASS nested up-next and change publications");
     return 0;
 }

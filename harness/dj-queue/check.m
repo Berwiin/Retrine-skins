@@ -1925,6 +1925,40 @@ static void artworkChecks(void) {
     display = withoutCard(untitled);
     HARNESS_CHECK([display.metadata[@"title"] isEqual:@"Fresh"] && [display.metadata[@"artist_name"] isEqual:@"Current"]);
     HARNESS_CHECK([(UIImageView *)art.subviews.firstObject image]);
+    NSArray *payloads = @[@"[]", @"{\"title\":42}", @"{", @"{\"title\":\"Song\",\"thumbnail_url\":\"cover\"}"];
+    NSArray *uris = @[@"spotify:track:array", @"spotify:track:number", @"spotify:track:broken", @"spotify:track:valid"];
+    [replies removeAllObjects];
+    for (NSString *uri in uris) askName(uri);
+    NSArray *stale = [replies copy];
+    send(snapshot(@"spotify:album:other")); enter();
+    [replies removeAllObjects];
+    for (NSString *uri in uris) askName(uri);
+    HARNESS_CHECK(stale.count == uris.count && replies.count == uris.count);
+    __block BOOL refreshed = NO;
+    reader.onRows = ^{ refreshed = YES; };
+    for (NSUInteger i = 0; i < uris.count; i++) {
+        NSString *uri = uris[i];
+        NSData *data = [payloads[i] dataUsingEncoding:NSUTF8StringEncoding];
+        @try {
+            ((Reply)stale[i])(data,nil,nil);
+            drain();
+            HARNESS_CHECK(!refreshed && !sNamed[uri] && !sNameFailed[uri] && [sNameAsked containsObject:uri]);
+            ((Reply)replies[i])(data,nil,nil);
+            drain();
+        } @catch (NSException *exception) {
+            fprintf(stderr,"FAIL oEmbed: %s\n",exception.reason.UTF8String);
+            exit(1);
+        }
+        if (i + 1 == uris.count) {
+            HARNESS_CHECK(refreshed && [sNamed[uri][@"title"] isEqual:@"Song"] && [sNamed[uri][@"image"] isEqual:@"cover"]);
+        } else {
+            HARNESS_CHECK(!refreshed && !sNamed[uri] && sNameFailed[uri] && ![sNameAsked containsObject:uri]);
+            askName(uri);
+            HARNESS_CHECK(replies.count == uris.count);
+        }
+    }
+    reader.onRows = nil;
+    puts("PASS oEmbed stale, malformed, retry and reader refresh");
     method_setImplementation(artistTask,originalArtist);
     UIView *card = [UIView new]; card.accessibilityIdentifier = @"Components.UI.HomeCard";
     card.accessibilityLabel = @"DJ, Playlist, Spotify";
