@@ -19,10 +19,19 @@
 @implementation SGHarnessGlyph
 @end
 
-@interface SPTEncoreIcon : NSObject
+static NSUInteger homeCalls, otherCalls, excludedCalls;
+@interface GlyphParent : NSObject
+@end
+@implementation GlyphParent
++ (id)inherited { excludedCalls++; return [SGHarnessGlyph new]; }
+@end
+@interface SPTEncoreIcon : GlyphParent
 @end
 @implementation SPTEncoreIcon
-static id glyph(NSString *name) { SGHarnessGlyph *g = [SGHarnessGlyph new]; g.name = name; return g; }
+static id glyph(NSString *name) {
+    if ([name isEqual:@"home"]) homeCalls++; else otherCalls++;
+    SGHarnessGlyph *g = [SGHarnessGlyph new]; g.name = name; return g;
+}
 + (id)home { return glyph(@"home"); }
 + (id)search { return glyph(@"search"); }
 + (id)heart { return glyph(@"heart"); }
@@ -33,9 +42,13 @@ static id glyph(NSString *name) { SGHarnessGlyph *g = [SGHarnessGlyph new]; g.na
 + (id)queue { return glyph(@"queue"); }
 + (id)collection { return glyph(@"collection"); }
 // Not glyphs: one takes an argument, one returns no object, one has no name.
-+ (id)iconNamed:(NSString *)name { return glyph(name); }
-+ (NSInteger)count { return 8; }
-+ (id)helper { return [NSObject new]; }
++ (id)iconNamed:(NSString *)name { excludedCalls++; return glyph(name); }
++ (NSInteger)count { excludedCalls++; return 8; }
++ (id)_privateGlyph { excludedCalls++; return glyph(@"private"); }
++ (id)self { excludedCalls++; return [super self]; }
++ (id)helper { otherCalls++; return [NSObject new]; }
++ (id)emptyGlyph { return glyph(@""); }
++ (id)brokenGlyph { otherCalls++; @throw [NSException exceptionWithName:@"fixture" reason:@"no glyph" userInfo:nil]; }
 @end
 
 @interface SPTEncoreIconView : UIImageView
@@ -502,6 +515,18 @@ static void inspectNavbar(UITableViewController *page, NSString *mode) {
     }
     [self.window makeKeyAndVisible];
 
+    UIColor *color = UIColor.whiteColor;
+    if (![SGTabIconView(@"home", NO, color) isKindOfClass:SPTEncoreIconView.class] ||
+        homeCalls != 1 || otherCalls || excludedCalls) HARNESS_FAIL(@"single lookup invoked unrelated or duplicate selectors");
+    for (NSString *name in @[@"inherited", @"_privateGlyph", @"self", @"iconNamed:", @"count", @"helper", @"emptyGlyph", @"brokenGlyph"]) {
+        if (![SGTabIconSymbolName(SGTabIconView(name, NO, color)) isEqual:@"star.fill"])
+            HARNESS_FAIL(@"invalid glyph accepted: %@", name);
+    }
+    if (![SGTabIconView(@"", NO, color) isKindOfClass:SPTEncoreIconView.class] ||
+        ![SGTabIconSymbolName(SGTabIconView(@"heart.fill", YES, color)) isEqual:@"heart.fill"])
+        HARNESS_FAIL(@"star or SF fallback");
+    NSArray *expected = @[@"collection", @"heart", @"home", @"playlist", @"plus", @"podcasts", @"queue", @"search", @"star"];
+    if (![SGEncoreGlyphNames() isEqual:expected] || excludedCalls) HARNESS_FAIL(@"catalog: %@", SGEncoreGlyphNames());
     NSLog(@"[harness] glyphs %@", SGEncoreGlyphNames());
     CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
     SGLoadSymbolNames(^(NSArray<NSString *> *names) {
