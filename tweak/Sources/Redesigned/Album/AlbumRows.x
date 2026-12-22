@@ -235,7 +235,7 @@ static UIImageView *drawnBadgeFor(UIView *cell, UIView *badge, SGRExplicitBadgeS
     return kept.view;
 }
 
-static char kBadgeVisibility, kTitleLayout, kLabelFrames;
+static char kBadgeVisibility, kTitleLayout, kLabelFrames, kEncoreLayout;
 
 @interface SGRAlbumLabelFrame : NSObject
 @property (nonatomic) CGRect natural, settled;
@@ -1090,9 +1090,11 @@ static void keepLabelLayout(UIView *cell, UILabel *title, CGRect frame, NSMutabl
     void (^layout)(UIView *) = ^(UIView *view) {
         for (dispatch_block_t check in active) check();
     };
-    // Swift owners are covered by the row hooks. Resizing a label from its own
-    // layout callback can make its owner reset the frame indefinitely.
-    SGRObserveLayout(owner, layout);
+    // Encore.StackView observes its arranged labels' hidden state through KVO,
+    // so the Kit can't subclass those owners. Observe their class pass instead.
+    if ([owner isKindOfClass:%c(SPTEncoreLabel)])
+        objc_setAssociatedObject(owner, &kEncoreLayout, layout, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    else SGRObserveLayout(owner, layout);
 }
 
 // Between the number's column, or the bars', and the text.
@@ -1744,6 +1746,13 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
 %end
 
 %group SGRLoadedCreditLayouts
+%hook SPTEncoreLabel
+- (void)layoutSubviews {
+    %orig;
+    void (^layout)(UIView *) = objc_getAssociatedObject(self, &kEncoreLayout);
+    if (layout) layout((UIView *)self);
+}
+%end
 %hook _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView
 - (void)layoutSubviews {
     UIView *cell = cellOf((UIView *)self);
