@@ -345,6 +345,23 @@ static void footerCheck(UIViewController *footer) {
             sg_state.positionAsOfTimestamp = 17;
             report();
             HARNESS_CHECK(lines[8].alpha == 1 && ![[page valueForKey:@"timer"] isValid]);
+            UIScrollView *scroll = [page valueForKey:@"scroll"];
+            [page.view layoutIfNeeded];
+            {
+                scroll.contentOffset = CGPointMake(0, 300);
+                [scroll.delegate scrollViewDidEndDragging:scroll willDecelerate:NO];
+                CGFloat target = [scroll convertPoint:lines[8].center fromView:lines[8].superview].y - scroll.bounds.size.height / 2;
+                HARNESS_AWAIT(fabs(scroll.contentOffset.y - MAX(target, -scroll.contentInset.top)) < 1);
+                sg_state.positionAsOfTimestamp = 47;
+                report();
+                HARNESS_CHECK(lines.lastObject.alpha == 1);
+                scroll.contentOffset = CGPointZero;
+                [scroll.delegate scrollViewDidEndDragging:scroll willDecelerate:YES];
+                HARNESS_CHECK(scroll.contentOffset.y == 0);
+                [scroll.delegate scrollViewDidEndDecelerating:scroll];
+                HARNESS_AWAIT(fabs([scroll convertPoint:lines.lastObject.center fromView:lines.lastObject.superview].y -
+                                   CGRectGetMidY(scroll.bounds)) < 1);
+            }
             sg_state.positionAsOfTimestamp = 5;
             report();
             HARNESS_CHECK(lines[2].alpha == 1);
