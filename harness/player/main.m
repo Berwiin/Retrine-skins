@@ -1403,7 +1403,7 @@ static void loadLyrics(void) {
     // The Encore.ImageView holding the picture (01.txt:40), which PlayerField.x reads the cover from.
     UIView *coverElement = mix ? SGRFindByIdentifier(tilt, @"Encore.ImageView", NULL) : box(tilt, UIView.class, tilt.bounds, @"Encore.ImageView");
     coverElement.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    UIImage *picture = getenv("HARNESS_NO_ARTWORK") ? nil : artwork();
+    UIImage *picture = getenv("HARNESS_NO_ARTWORK") ? nil : [scenario() isEqual:@"share"] ? solid(UIColor.whiteColor) : artwork();
     UIImageView *cover = mix ? (id)firstOfClass(coverElement, @"UIImageView") : [[UIImageView alloc] initWithFrame:coverElement.bounds];
     cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     if (!mix) cover.image = picture;
@@ -2797,7 +2797,12 @@ static void loadLyrics(void) {
     else if ([scenario() hasPrefix:@"cold-"]) [self runColdBackground];
     else if ([scenario() isEqual:@"background-sheet"]) [self runBackgroundSheet];
     else if ([scenario() hasPrefix:@"sheet-photo"]) [self runPhotoOrdering];
-    else if ([scenario() hasPrefix:@"share"]) SGRHarnessRunShare(self.window, [scenario() isEqualToString:@"share-system"]);
+    else if ([scenario() isEqual:@"share"]) {
+        afterState(PLAYER_GATE(SGRNowPlayingArtwork(NULL, NULL) != nil), ^{
+            SGRHarnessRunShare(self.window, NO);
+        });
+    }
+    else if ([scenario() isEqual:@"share-system"]) SGRHarnessRunShare(self.window, YES);
     else if ([scenario() isEqualToString:@"preview"]) [self runPreviewChecks];
     else if ([scenario() isEqualToString:@"seek"]) afterState(PLAYER_GATE(duration.view.window &&
         UIApplication.sharedApplication.applicationState == UIApplicationStateActive), ^{ [self runSeekChecks]; });

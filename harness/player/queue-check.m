@@ -601,7 +601,7 @@ static void checkReadingPosition(SGRPlayerQueueController *list) {
         NSArray *past = [songs subarrayWithRange:NSMakeRange(0, i)];
         NSArray *future = [songs subarrayWithRange:NSMakeRange(i + 1, songs.count - i - 1)];
         [state setValue:songs[i] forKey:@"track"];
-        [state setValue:omitHistory ? @[] : past.reverseObjectEnumerator.allObjects forKey:@"reverse"];
+        [state setValue:omitHistory ? @[] : past forKey:@"reverse"];
         [state setValue:future forKey:@"future"];
         player.currentQueue.track = songs[i];
         player.currentQueue.prevTracks = past;
@@ -653,7 +653,16 @@ static void checkReadingPosition(SGRPlayerQueueController *list) {
     [table layoutIfNeeded];
     y = visibleSongY(table, @"Song 5");
     check(!table.tracking && !table.dragging && !table.decelerating, @"History scroll has settled");
+    player.delayFetch = YES;
     play(11, NO);
+    void (^checkHistory)(void) = ^{
+        HARNESS_CHECK([table numberOfRowsInSection:0] == 10);
+        for (NSInteger i = 0; i < 10; i++)
+            check([list trackAt:row(0, i)] == songs[i + 1], @"History runs from Song 1 through Song 10");
+    };
+    checkHistory();
+    finishFetch();
+    checkHistory();
     check(fabs(visibleSongY(table, @"Song 5") - y) < 1, @"eviction of the oldest History song keeps the visible occurrence in place");
     table.contentOffset = CGPointMake(0, 140);
     [table layoutIfNeeded];
@@ -1088,9 +1097,10 @@ static void checkSearch(UIView *host) {
                     check([hit isDescendantOfView:control], @"scrolled rows cannot take taps from search or jump");
                 }
             }
+            HARNESS_CHECK([field becomeFirstResponder] && field.isFirstResponder);
             [jump sendActionsForControlEvents:UIControlEventTouchUpInside];
             [table layoutIfNeeded];
-            check(jump.hidden && (list == music ? fabs(table.contentOffset.y - [list restOffset]) < 1 :
+            check(!field.isFirstResponder && jump.hidden && (list == music ? fabs(table.contentOffset.y - [list restOffset]) < 1 :
                   [table cellForRowAtIndexPath:row(1,0)] != nil), @"jump restores the active queue position");
         }
         searchQueue(list, @"upCOMING");
@@ -1105,14 +1115,27 @@ static void checkSearch(UIView *host) {
         [list tableView:table didSelectRowAtIndexPath:first];
         check(player.currentQueue.track == match, @"a filtered tap skips to the exact duplicate URI occurrence");
         player.currentQueue.track = original.track;
+        HARNESS_CHECK([field becomeFirstResponder] && field.isFirstResponder);
         searchQueue(list, @"unmatched");
         check(labelIn(list == music ? table.tableFooterView : table.backgroundView, @"No matching tracks.") != nil,
               @"a search miss shows a specific empty message");
         searchQueue(list, @"");
         NSIndexPath *restored = row(2, 12);
-        check([list trackAt:restored] == match && jump.hidden &&
+        check(field.isFirstResponder && [list trackAt:restored] == match && jump.hidden &&
               [list tableView:table canMoveRowAtIndexPath:restored] == (list == music),
               @"clearing search returns to current and restores the original grips");
+        [field insertText:@"z"];
+        check(jump.hidden == NO && [field.text isEqual:@"z"], @"typing resumes after clearing");
+        [field deleteBackward];
+        [table layoutIfNeeded];
+        check(field.isFirstResponder && !field.text.length && jump.hidden && [list trackAt:restored] == match,
+              @"deleting the last character keeps search focused at rest");
+        [field insertText:@"Café"];
+        check([list trackAt:row(table.numberOfSections - 1, 0)] == match, @"typing resumes after backspace");
+        [jump sendActionsForControlEvents:UIControlEventTouchUpInside];
+        [table layoutIfNeeded];
+        check(!field.isFirstResponder && !field.text.length && jump.hidden && [list trackAt:restored] == match,
+              @"filtered jump dismisses editing and restores the full queue");
     }
     for (SGRPlayerQueueController *list in @[side, music]) searchQueue(list, @"unmatched");
     UISearchTextField *editor = [music valueForKey:@"search"];
@@ -1445,7 +1468,7 @@ static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *pag
     [late setValue:@{@"album_uri":SGFixtureAlbum} forKey:@"metadata"];
     fresh[from.row] = late;
     [state setValue:fresh forKey:@"future"];
-    [state setValue:player.currentQueue.prevTracks.reverseObjectEnumerator.allObjects forKey:@"reverse"];
+    [state setValue:player.currentQueue.prevTracks forKey:@"reverse"];
     report(state.queueRevision);
     until(@"fresh state metadata supplies the editable row's artwork", ^BOOL {
         return ((UIListContentConfiguration *)[table cellForRowAtIndexPath:from].contentConfiguration).image.isSymbolImage;
@@ -1667,7 +1690,7 @@ static void checkHiddenHistory(SGRPlayerQueueController *list) {
         [track setValue:[@"spotify:track:" stringByAppendingString:track.UID] forKey:@"URI"];
     void (^play)(QueueTrack *, NSArray *) = ^(QueueTrack *track, NSArray *past) {
         [state setValue:track forKey:@"track"];
-        [state setValue:past.reverseObjectEnumerator.allObjects forKey:@"reverse"];
+        [state setValue:past forKey:@"reverse"];
         player.currentQueue.track = track;
         player.currentQueue.prevTracks = past;
         report(track.UID);
@@ -1876,7 +1899,7 @@ static void run(void) {
     SGFixtureAlbum = @"spotify:album:0000000000000000000003";
     SGFixtureStill = [NSURL fileURLWithPath:@"/queue.still.jpg"];
     [state setValue:savedNext forKey:@"future"];
-    [state setValue:player.currentQueue.prevTracks.reverseObjectEnumerator.allObjects forKey:@"reverse"];
+    [state setValue:player.currentQueue.prevTracks forKey:@"reverse"];
     report(@"100");
     [original setValue:@{@"album_uri":SGFixtureAlbum} forKey:@"metadata"];
     report(@"100");
