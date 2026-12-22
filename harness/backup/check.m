@@ -576,6 +576,48 @@ static void checkSongBackups(NSUserDefaults *store, NSString *suite) {
 
 #import "theme-check.inc"
 
+static void checkPlayerPreferenceBackups(NSUserDefaults *store, NSString *suite) {
+    NSDictionary *defaults = @{SGKeyQueueToastStyle:@0, SGKeyQueueToastSeconds:@0, SGKeyLikedColor:@(-1),
+        SGKeyQueueToastSwipe:@NO, SGKeyLiveActivityExplicitBadge:@0, SGRKeyPlayerHideDislike:@NO,
+        SGRKeyPlayerHideAIChat:@0, SGRKeyPlayerDeviceSymbols:@NO, SGKeyShaderPort:@0};
+    NSDictionary *upper = @{SGKeyQueueToastStyle:@2, SGKeyQueueToastSeconds:@3, SGKeyLikedColor:@0xFFFFFF,
+        SGKeyQueueToastSwipe:@1, SGKeyLiveActivityExplicitBadge:@YES, SGRKeyPlayerHideDislike:@1,
+        SGRKeyPlayerHideAIChat:@YES, SGRKeyPlayerDeviceSymbols:@1, SGKeyShaderPort:@YES};
+    for (NSDictionary *snapshot in @[defaults, upper]) {
+        NSData *json = [NSJSONSerialization dataWithJSONObject:exportSettings(snapshot) options:0 error:nil];
+        importSettings([NSJSONSerialization JSONObjectWithData:json options:0 error:nil], store, [store persistentDomainForName:suite]);
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:snapshot]);
+    }
+    for (id bad in @[@"1", @0.5, @(-2)]) {
+        NSMutableDictionary *invalid = [NSMutableDictionary dictionary];
+        for (NSString *key in upper) invalid[key] = bad;
+        importSettings(invalid, store, upper);
+        HARNESS_CHECK(!exportSettings(invalid).count && [[store persistentDomainForName:suite] isEqual:upper]);
+    }
+    for (NSNumber *flag in @[@YES, @NO]) {
+        NSMutableDictionary *invalid = [upper mutableCopy];
+        invalid[SGKeyQueueToastStyle] = invalid[SGKeyQueueToastSeconds] = invalid[SGKeyLikedColor] = flag;
+        importSettings(invalid, store, upper);
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:upper]);
+    }
+    NSDictionary *mixed = @{SGKeyQueueToastStyle:@3, SGKeyQueueToastSeconds:@4, SGKeyLikedColor:@0x1000000,
+        SGKeyQueueToastSwipe:@2, SGKeyLiveActivityExplicitBadge:@2, SGRKeyPlayerHideDislike:@2,
+        SGRKeyPlayerHideAIChat:@2, SGRKeyPlayerDeviceSymbols:@2, SGKeyShaderPort:@NO, SGKeyShaderPortPlayer:@"foreign"};
+    NSMutableDictionary *expected = [upper mutableCopy];
+    expected[SGKeyShaderPort] = @NO;
+    importSettings(mixed, store, upper);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:expected]);
+    HARNESS_CHECK(([exportSettings(mixed) isEqual:@{SGKeyShaderPort:@NO}]));
+
+    [store setObject:@123 forKey:@"spotifyglass.liveActivity.startedAt"];
+    [store setObject:@"local" forKey:SGKeyShaderPortPlayer];
+    importSettings(@{SGKeyLegacyGlass:@YES}, store, [store persistentDomainForName:suite]);
+    HARNESS_CHECK(([[store persistentDomainForName:suite] isEqual:@{SGKeyLegacyGlass:@YES,
+        @"spotifyglass.liveActivity.startedAt":@123, SGKeyShaderPortPlayer:@"local"}]));
+    [store removePersistentDomainForName:suite];
+    puts("backup: nine player preferences round-trip, invalid entries skipped, older snapshots reset preferences");
+}
+
 static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     checkThemeBackup(store, suite);
     NSDictionary *tints = @{SGRKeyTabTint:@0, SGRKeyMiniTint:@0xFFFFFF, SGRKeyMiniTintMode:@2};
@@ -699,6 +741,7 @@ static void runChecks(UIWindowScene *scene) {
         checkCoverBackups(store, suite);
         checkSongBackups(store, suite);
         checkAppearanceBackups(store, suite);
+        checkPlayerPreferenceBackups(store, suite);
         NSDictionary *switches = @{@"spotifyglass.speed.remember":@NO, @"spotifyglass.redesign.player.litDevice":@NO,
                                    SGRKeyQueueSearchStyle:@1, SGRKeyLyricsOptionsStyle:@2, SGRKeyLyricsTimestampStyle:@0,
                                    @"spotifyglass.nowPlayingBar.hideListeningBanner":@YES,
