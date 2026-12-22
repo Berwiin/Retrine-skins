@@ -361,11 +361,12 @@ BOOL SAPExportTrackFromCache(NSDictionary *track,NSURL *folder,NSUInteger number
             if(fseeko(input,0,SEEK_SET)!=0){
                 if(!(cancelled&&cancelled()))ioFailed=YES;
             } else {
-                FILE *temporary=fopen(scratch.path.fileSystemRepresentation,"w+b");
+                BOOL needsSnapshot=input!=payload;
+                FILE *temporary=needsSnapshot?fopen(scratch.path.fileSystemRepresentation,"w+b"):payload;
                 if(!temporary) {
                     if(!(cancelled&&cancelled()))ioFailed=YES;
                 } else {
-                    BOOL copied=transformCancellable(input,temporary,NULL,cancelled);uint64_t start=0,length=0;
+                    BOOL copied=!needsSnapshot||transformCancellable(input,temporary,NULL,cancelled);uint64_t start=0,length=0;
                     BOOL diagnosing=SAPTraceIsActive();uint64_t diagnosticGeneration=diagnosing?SAPTraceGeneration():0;SAPOggExportDiagnostics details={0};
                     BOOL valid=copied&&SAPValidateOggExportDetailedCancellable(temporary,[track[@"duration_ms"]unsignedLongLongValue],&start,&length,&details,exportContinue,(__bridge void *)cancelled);
                     if(!copied&&!(cancelled&&cancelled()))ioFailed=YES;
@@ -379,8 +380,10 @@ BOOL SAPExportTrackFromCache(NSDictionary *track,NSURL *folder,NSUInteger number
                         @"pages_validated":@(details.pages_validated),@"failure_offset":@(details.failure_offset),@"sample_rate":@(details.sample_rate),
                         @"observed_duration_ms":@(details.observed_duration_ms),@"expected_duration_ms":track[@"duration_ms"]?:NSNull.null,@"key_in_log":@NO});
                     if(valid){BOOL writeIO=NO;success=writeExportFile(temporary,folder,number,track[@"name"],start,length,result,cancelled,&writeIO);if(writeIO){ioFailed=YES;outputWriteFailed=YES;}}
-                    if(fclose(temporary)!=0&&!success&&!(cancelled&&cancelled()))ioFailed=YES;
-                    [fm removeItemAtURL:scratch error:nil];
+                    if(needsSnapshot) {
+                        if(fclose(temporary)!=0&&!success&&!(cancelled&&cancelled()))ioFailed=YES;
+                        [fm removeItemAtURL:scratch error:nil];
+                    }
                 }
             }
         }
