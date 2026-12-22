@@ -80,7 +80,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     }
     expect(count && count.bounds.size.width >= count.intrinsicContentSize.width && !CGRectIntersectsRect(stack.frame, count.frame),
            @"long localized count fits before saved and menu controls");
-    if (numbered) expect(number && picture.image && !CGRectIntersectsRect(picture.frame, count.frame), @"number and explicit badge fit beside count");
+    if (numbered) expect(number && !picture && badge.alpha == 1 && !CGRectIntersectsRect(badge.frame, count.frame), @"long title leaves the native badge clear of count");
     for (UILabel *label in @[title, artist]) {
         UIView *owner = label.superview;
         expect(label.bounds.size.width < owner.bounds.size.width, @"initial layout narrows text");
@@ -92,7 +92,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
                 label.text, NSStringFromCGRect(text), NSStringFromCGRect(count.frame), rtl]);
         expect(text.size.width > 0 && text.size.width < label.intrinsicContentSize.width && label.lineBreakMode == NSLineBreakByTruncatingTail,
                @"text truncates at tail");
-        if (numbered && label == title) expect(!CGRectIntersectsRect(text, number.frame) && !CGRectIntersectsRect(text, picture.frame),
+        if (numbered && label == title) expect(!CGRectIntersectsRect(text, number.frame) && !CGRectIntersectsRect(text, badge.frame),
                                               @"truncated title clears both decorations");
     }
     [cell prepareForReuse];
@@ -127,6 +127,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     row.frame = CGRectMake(0, 0, 390, 64);
     stack.frame = CGRectMake(rtl ? 8 : 286, 8, 96, 48);
     title.font = [UIFont systemFontOfSize:16];
+    title.text = @"Talk";
     UIView *titleBox = [[_TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView alloc]
                         initWithFrame:CGRectMake(rtl ? 116 : 16, 13, 258, 19)];
     [row addSubview:titleBox];
