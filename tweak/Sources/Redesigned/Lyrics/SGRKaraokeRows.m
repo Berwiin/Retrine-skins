@@ -965,7 +965,7 @@ static void restyleSpring(UIView *view, NSString *key, CGFloat from, CGFloat to)
     bounds.size.height += delta;
     self.bounds = bounds;
     for (UIView *child in _afterBacking) child.center = CGPointMake(child.center.x, child.center.y + delta);
-    _backing.alpha = revealed ? (_contrast ? 1 : kBackingAlpha) : 0;
+    _backing.alpha = revealed ? (_contrast || _playerPalette ? 1 : kBackingAlpha) : 0;
     _backing.transform = revealed ? CGAffineTransformIdentity : CGAffineTransformScale(CGAffineTransformMakeTranslation(0, -kBackingGap), 0.94, 0.94);
     self.accessibilityValue = revealed ? _withBacking : _withoutBacking;
 }
