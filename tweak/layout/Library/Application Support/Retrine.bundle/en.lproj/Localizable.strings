@@ -1256,6 +1256,9 @@
 "settings.home.cards_from.title" = "Cards from";
 "settings.home.dj.title" = "DJ";
 "settings.home.filter" = "Filter Home";
+"settings.home.following" = "Following";
+"settings.home.following_button.subtitle" = "Switch between Following and All next to the Home filter";
+"settings.home.following_button.title" = "Following button";
 "settings.home.gradient.color.title" = "Color";
 "settings.home.gradient.header" = "Gradient";
 "settings.home.gradient.height.medium" = "Medium";

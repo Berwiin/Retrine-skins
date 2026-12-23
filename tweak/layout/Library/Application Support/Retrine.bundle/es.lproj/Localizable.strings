@@ -1232,6 +1232,9 @@
 "settings.home.cards_from.title" = "Tarjetas de";
 "settings.home.dj.title" = "DJ";
 "settings.home.filter" = "Filtrar Inicio";
+"settings.home.following" = "Siguiendo";
+"settings.home.following_button.subtitle" = "Cambia entre Siguiendo y Todo junto al filtro de Inicio";
+"settings.home.following_button.title" = "Botón Siguiendo";
 "settings.home.gradient.color.title" = "Color";
 "settings.home.gradient.header" = "Degradado";
 "settings.home.gradient.height.medium" = "Medio";

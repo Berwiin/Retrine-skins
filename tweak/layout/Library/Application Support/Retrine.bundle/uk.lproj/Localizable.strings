@@ -1235,6 +1235,9 @@
 "settings.home.cards_from.title" = "Картки з";
 "settings.home.dj.title" = "DJ";
 "settings.home.filter" = "Фільтр «Головної»";
+"settings.home.following" = "Підписки";
+"settings.home.following_button.subtitle" = "Перемикайтеся між «Підписками» й «Усе» за допомогою кнопки поруч із фільтром на «Головній»";
+"settings.home.following_button.title" = "Кнопка «Підписки»";
 "settings.home.gradient.color.title" = "Колір";
 "settings.home.gradient.header" = "Градієнт";
 "settings.home.gradient.height.medium" = "Середня";

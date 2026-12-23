@@ -126,6 +126,9 @@
 "settings.liveactivity.missing.extension.message" = "이 설치본에서는 잠금 화면 실시간 현황을 사용할 수 없습니다. 서명 도구가 앱 확장 프로그램을 제거했거나 IPA에 처음부터 포함되지 않았을 수 있으며, LiveContainer도 앱 확장 프로그램을 등록하지 못합니다. 실시간 현황을 쓰려면 서명할 때 앱 확장 프로그램을 유지하고 LiveContainer 밖에 IPA를 직접 설치하세요. Retrine의 나머지 기능은 그대로 사용할 수 있습니다.";
 
 "settings.home.filter" = "홈 필터";
+"settings.home.following" = "팔로잉";
+"settings.home.following_button.subtitle" = "홈 필터 옆 버튼으로 팔로잉과 전체를 전환합니다";
+"settings.home.following_button.title" = "팔로잉 버튼";
 "settings.home.show_all" = "모두 보기";
 "settings.home.show_all.titled" = "모두 보기 · %@";
 "settings.karaoke.error.no_memory_song" = "노래방 기능이 노래에 사용할 메모리를 확보하지 못했습니다.";

@@ -1232,6 +1232,9 @@
 "settings.home.cards_from.title" = "卡片来自";
 "settings.home.dj.title" = "DJ";
 "settings.home.filter" = "筛选首页";
+"settings.home.following" = "正在关注";
+"settings.home.following_button.subtitle" = "使用首页筛选器旁的按钮在“正在关注”和“全部”之间切换";
+"settings.home.following_button.title" = "正在关注按钮";
 "settings.home.gradient.color.title" = "颜色";
 "settings.home.gradient.header" = "渐变";
 "settings.home.gradient.height.medium" = "中";

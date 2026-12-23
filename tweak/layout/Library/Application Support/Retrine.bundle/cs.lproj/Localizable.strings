@@ -1256,6 +1256,9 @@
 "settings.home.cards_from.title" = "Zdroj karet";
 "settings.home.dj.title" = "DJ";
 "settings.home.filter" = "Filtrovat domovskou stránku";
+"settings.home.following" = "Sledované";
+"settings.home.following_button.subtitle" = "Vedle filtru na domovské stránce můžete přepínat mezi možnostmi Sledované a Vše";
+"settings.home.following_button.title" = "Tlačítko Sledované";
 "settings.home.gradient.color.title" = "Barva";
 "settings.home.gradient.header" = "Barevný přechod";
 "settings.home.gradient.height.medium" = "Střední";

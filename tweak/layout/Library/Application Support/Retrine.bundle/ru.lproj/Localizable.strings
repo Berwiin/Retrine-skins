@@ -1232,6 +1232,9 @@
 "settings.home.cards_from.title" = "Карточки из";
 "settings.home.dj.title" = "DJ";
 "settings.home.filter" = "Фильтр Главной";
+"settings.home.following" = "Подписки";
+"settings.home.following_button.subtitle" = "Переключайтесь между «Подписками» и «Все» с помощью кнопки рядом с фильтром на Главной";
+"settings.home.following_button.title" = "Кнопка «Подписки»";
 "settings.home.gradient.color.title" = "Цвет";
 "settings.home.gradient.header" = "Градиент";
 "settings.home.gradient.height.medium" = "Средний";

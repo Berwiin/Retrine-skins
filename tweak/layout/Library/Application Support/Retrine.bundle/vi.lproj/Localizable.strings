@@ -1154,6 +1154,9 @@
 "settings.home.cards_from.title" = "Thẻ từ";
 "settings.home.dj.title" = "DJ";
 "settings.home.filter" = "Bộ lọc Trang chủ";
+"settings.home.following" = "Đang theo dõi";
+"settings.home.following_button.subtitle" = "Chuyển giữa Đang theo dõi và Tất cả bằng nút bên cạnh bộ lọc Trang chủ";
+"settings.home.following_button.title" = "Nút Đang theo dõi";
 "settings.home.gradient.color.title" = "Màu sắc";
 "settings.home.gradient.header" = "Chuyển sắc (Gradient)";
 "settings.home.gradient.height.medium" = "Vừa";

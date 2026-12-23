@@ -14,7 +14,10 @@
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Home.h"
 #define SGUseLegacyGlass() SGBelowiOS26()
+static CFTimeInterval clockAdvance;
+#define CACurrentMediaTime() (CACurrentMediaTime() + clockAdvance)
 #include "HomeHeader.gen.m"
+#undef CACurrentMediaTime
 #undef SGUseLegacyGlass
 
 static NSUInteger sg_checks;
@@ -1016,6 +1019,89 @@ static SGRThemePalette *themeForPill(UIView *view) {
     return [view isKindOfClass:SGRHomeGlassHolder.class] ? (id)pillTheme : nil;
 }
 
+static UIControl *filterChip(NSString *identifier, NSString *title, NSMutableArray *actions) {
+    UIControl *chip = [UIControl new];
+    chip.accessibilityIdentifier = identifier;
+    chip.accessibilityLabel = title;
+    [chip addAction:[UIAction actionWithHandler:^(UIAction *action) {
+        [actions addObject:title];
+    }] forControlEvents:UIControlEventPrimaryActionTriggered];
+    return chip;
+}
+
+static UIAction *filterAction(NSString *title) {
+    UIMenu *filters = (id)menuElements().firstObject;
+    HARNESS_CHECK(filters.children.count == 3);
+    for (UIAction *action in filters.children) if ([action.title isEqual:title]) return action;
+    HARNESS_FAIL(@"Missing Home filter %@", title);
+}
+
+static void checkQuickFollowing(void) {
+    HarnessHomePage *page = openPage(kPortrait, YES);
+    HarnessHomeHeaderView *header = page.element.header;
+    UIStackView *stack = header.stack;
+    SGRHomePillButtons *buttons = buttonsIn(header);
+    NSMutableArray *actions = [NSMutableArray array];
+    UIControl *all = filterChip(@"home-feed-default", @"All", actions);
+    UIControl *music = filterChip(@"home-feed-music-chip", @"Music", actions);
+    UIControl *following = filterChip(@"home-feed-music-following-chip", @"Abonnements", actions);
+    [stack addSubview:all];
+    [stack addSubview:music];
+    all.selected = YES;
+    HARNESS_CHECK(!buttons.following && buttons.bounds.size.width == 94);
+    [filterAction(SGL(@"settings.home.following", @"Following")) performWithSender:buttons.filter target:nil];
+    HARNESS_CHECK([actions isEqual:@[@"Music"]]);
+    all.selected = NO;
+    music.selected = YES;
+    [stack addSubview:following];
+    [stack setNeedsLayout];
+    [stack layoutIfNeeded];
+    drainMainQueue();
+    HARNESS_CHECK([actions isEqual:(@[@"Music", @"Abonnements"])]);
+    HARNESS_CHECK(filterAction(@"Abonnements").state == UIMenuElementStateOff);
+    following.selected = YES;
+    HARNESS_CHECK(filterAction(@"Abonnements").state == UIMenuElementStateOn);
+
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setBool:YES forKey:SGRKeyHomeFollowingButton];
+    waitFor(@"live Following button", ^BOOL { return buttons.following.selected; });
+    HARNESS_CHECK([buttons.following.accessibilityLabel isEqual:@"Abonnements"]);
+    HARNESS_CHECK(buttons.bounds.size.width == 138 && CGRectGetMaxX(buttons.filter.frame) == CGRectGetMinX(buttons.following.frame));
+    HARNESS_CHECK([buttons hitTest:buttons.following.center withEvent:nil] == buttons.following);
+    header.exclusions = UIEdgeInsetsMake(0, 59, 0, 0);
+    header.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    [header setNeedsLayout];
+    [header layoutIfNeeded];
+    HARNESS_CHECK(CGRectGetMaxX(buttons.following.frame) == CGRectGetMinX(buttons.filter.frame));
+    [buttons.following sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    HARNESS_CHECK([actions.lastObject isEqual:@"All"]);
+    following.selected = music.selected = NO;
+    all.selected = YES;
+    [following removeFromSuperview];
+    [header setNeedsLayout];
+    [header layoutIfNeeded];
+    HARNESS_CHECK(!buttons.following.selected);
+
+    for (NSNumber *timeout in @[@NO, @YES]) {
+        [actions removeAllObjects];
+        [buttons.following sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+        HARNESS_CHECK([actions isEqual:@[@"Music"]]);
+        if (timeout.boolValue) clockAdvance = 10;
+        else [filterAction(@"All") performWithSender:buttons.filter target:nil];
+        [stack addSubview:following];
+        [header setNeedsLayout];
+        [header layoutIfNeeded];
+        drainMainQueue();
+        HARNESS_CHECK([actions isEqual:(timeout.boolValue ? @[@"Music"] : @[@"Music", @"All"])]);
+        [following removeFromSuperview];
+        clockAdvance = 0;
+    }
+    [defaults removeObjectForKey:SGRKeyHomeFollowingButton];
+    waitFor(@"original pill restored", ^BOOL { return !buttons.following && buttons.bounds.size.width == 94; });
+    closePage(page);
+    puts("[harness] PASS quick Following, cancellation, timeout and live LTR/RTL pill");
+}
+
 static void checkScrollPill(BOOL pinned) {
     HarnessHomePage *page = openPage(kPortrait, NO);
     arrive(page, @[]);
@@ -1936,6 +2022,7 @@ static void run(void) {
     withPage(^{ checkFeedIndicator(); });
     withPage(^{ checkFieldSwitch(); });
     withPage(^{ checkHorizontalInsets(); });
+    withPage(^{ checkQuickFollowing(); });
     withPage(^{ checkFriday(); });
     withPage(^{ checkFridayHomes(); });
     withPage(^{ checkCoveredShortcut(); });
