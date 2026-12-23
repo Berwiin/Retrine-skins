@@ -456,11 +456,24 @@ static void checkReleaseOverrides(NSUserDefaults *store, NSString *suite) {
     NSData *data = [NSJSONSerialization dataWithJSONObject:exportSettings(snapshot) options:0 error:nil];
     importSettings([NSJSONSerialization JSONObjectWithData:data options:0 error:nil], store, @{});
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:snapshot]);
+    NSString *local = @"local:archives\nsolo";
+    NSDictionary *mixed = @{@"local":@[local], @"order":@[local, album],
+                            @"releases":@{album:edit, local:@{@"date":@"1999", @"type":@"ep"}}};
+    snapshot = @{key:@{artist:mixed}};
+    data = [NSJSONSerialization dataWithJSONObject:exportSettings(snapshot) options:0 error:nil];
+    importSettings([NSJSONSerialization JSONObjectWithData:data options:0 error:nil], store, [store persistentDomainForName:suite]);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:snapshot]);
     importSettings(@{}, store, snapshot);
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:snapshot]);
     NSMutableArray *bad = [@[@[], @{}, @{album:page}, @{artist:@{}}, @{artist:@{@"order":@[album, album]}},
         @{artist:@{@"order":@[artist]}}, @{artist:@{@"order":@[]}}, @{artist:@{@"order":@YES}},
         @{artist:@{@"releases":@{artist:edit}}}, @{artist:@{@"releases":@{}}}] mutableCopy];
+    for (id invalid in @[@[], @YES, @[local, local], @[album], @[@1], @[@"local:a"], @[@"local:a\nb\nc"],
+                         @[@"local:Title\nartist"], @[[@"local:" stringByAppendingFormat:@"%@\nb",
+                           [@"" stringByPaddingToLength:513 withString:@"a" startingAtIndex:0]]]])
+        [bad addObject:@{artist:@{@"local":invalid}}];
+    [bad addObject:@{artist:@{@"order":@[local]}}];
+    [bad addObject:@{artist:@{@"local":@[local], @"releases":@{@"local:other\nsolo":edit}}}];
     for (id invalid in @[@{}, @YES, @{@"type":@"EP"}, @{@"type":@YES}, @{@"date":@2024},
                           @{@"date":@"0000"}, @{@"date":@"1900-02-29"}, @{@"date":@"2024-04-31"},
                           @{@"date":@"2024-13-01"}, @{@"date":@"2024-1-01"}, @{@"type":@"album", @"extra":@1}])
