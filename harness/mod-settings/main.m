@@ -18,7 +18,7 @@
 // 26), tap=<section>.<row> (that row selected, and the alert it brings up logged), rows (the row the mod adds to
 // Spotify's settings list and drawer, after each list is emptied of its subviews, counted to the log), alerts (a
 // page of SGModPage's alerts) with info, lock and toggle=0.1 bringing each up, information (SGPresentInformation
-// over the page), look (the controller on top, its appearance and its presentation's, and its frame, to the log).
+// over the page), look (log the top controller, appearance and frame; look=alert waits for a settled alert).
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
@@ -708,11 +708,36 @@ static void pageStyleChecks(void) {
     } else if ([verb isEqualToString:@"information"]) {
         SGPresentInformation(self.nav.topViewController, @"Information", @"An alert the mod presents through SGPresentDark.");
     } else if ([verb isEqualToString:@"look"]) {
-        UIViewController *shown = self.window.rootViewController;
-        while (shown.presentedViewController) shown = shown.presentedViewController;
-        NSLog(@"[harness] look %@ controller %@ presentation %@ frame %@ window %.0f", NSStringFromClass(shown.class),
-              styleName(shown.traitCollection.userInterfaceStyle), styleName(shown.presentationController.traitCollection.userInterfaceStyle),
-              NSStringFromCGRect([shown.view convertRect:shown.view.bounds toView:nil]), self.window.bounds.size.width);
+        UIViewController *(^top)(void) = ^{
+            UIViewController *shown = self.window.rootViewController;
+            while (shown.presentedViewController) shown = shown.presentedViewController;
+            return shown;
+        };
+        void (^logFrame)(void) = ^{
+            UIViewController *shown = top();
+            NSLog(@"[harness] look %@ controller %@ presentation %@ frame %@ window %.0f", NSStringFromClass(shown.class),
+                  styleName(shown.traitCollection.userInterfaceStyle), styleName(shown.presentationController.traitCollection.userInterfaceStyle),
+                  NSStringFromCGRect([shown.view convertRect:shown.view.bounds toView:nil]), self.window.bounds.size.width);
+        };
+        if (![value isEqualToString:@"alert"]) {
+            logFrame();
+            return;
+        }
+        __block UIViewController *previous = nil;
+        __block CGRect last = CGRectNull;
+        HarnessWhen(@"a settled alert presentation", ^BOOL {
+            UIViewController *shown = top();
+            if (![shown isKindOfClass:UIAlertController.class] || shown.viewIfLoaded.window != self.window ||
+                shown.isBeingPresented || shown.isBeingDismissed || shown.transitionCoordinator) {
+                previous = nil;
+                return NO;
+            }
+            CGRect frame = [shown.view convertRect:shown.view.bounds toView:nil];
+            BOOL settled = shown == previous && !CGRectIsEmpty(frame) && CGRectEqualToRect(frame, last);
+            previous = shown;
+            last = frame;
+            return settled;
+        }, logFrame);
     } else if ([verb isEqualToString:@"rows"]) {
         // The row ModSettings.x adds to Spotify's settings list and to the side drawer's list, each emptied of its
         // subviews afterward as Spotify can do, then laid out again.

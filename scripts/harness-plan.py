@@ -16,6 +16,7 @@ Python 3 standard library only: the plan job runs on ubuntu with no Apple SDK.
 import argparse
 import ast
 from collections import Counter
+import errno
 import fcntl
 import hashlib
 import io
@@ -89,7 +90,7 @@ HARNESSES = [
      "run": "sh harness/action-row/large-title-check.sh"},
     {"name": "Album cover menu", "dir": "album-cover-menu",
      "run": "sh harness/album-cover-menu/check.sh"},
-    {"name": "Album cover choices", "dir": "album-covers",
+    {"name": "Album cover choices", "dir": "album-covers", "theos": True,
      "run": "python3 harness/album-covers/check.py && sh harness/artwork-studio/check.sh"},
     {"name": "Local cover election", "dir": "animated-covers", "theos": True, "weight": 12, "simulator": True,
      "run": "python3 harness/animated-covers/check.py"},
@@ -100,6 +101,8 @@ HARNESSES = [
      "builders": ["harness/artist/build.sh"],
      "run": "python3 harness/artist/title-check.py --logos"},
     {"name": "Artist hidden releases", "dir": "artist", "theos": True, "weight": 10, "simulator": True,
+     "inputs": [f"tweak/layout/Library/Application Support/Retrine.bundle/{locale}.lproj/Localizable.strings"
+                for locale in ("uk", "ko")],
      "builders": ["harness/artist/build.sh"],
      "run": "python3 harness/artist/hidden-releases-check.py"},
     {"name": "Header decoder suspension", "dir": "album", "theos": True, "weight": 19, "simulator": True,
@@ -177,7 +180,7 @@ HARNESSES = [
      "run": "sh harness/driver/auth-check.sh && sh harness/driver/command-check.sh && python3 harness/driver/phone-check.py"},
     {"name": "Fluid clips", "dir": "fluid-clip",
      "run": "sh harness/fluid-clip/build.sh && harness/fluid-clip/build/fluid-clip"},
-    {"name": "Haptic track", "dir": "haptics",
+    {"name": "Haptic track", "dir": "haptics", "theos": True,
      "run": "sh harness/haptics/build.sh && harness/haptics/build/track"},
     {"name": "Hangul pronunciation", "dir": "hangul-pronunciation",
      "run": "bash harness/hangul-pronunciation/check.sh && bash harness/hangul-pronunciation/settings.sh"},
@@ -185,7 +188,7 @@ HARNESSES = [
      "run": "python3 harness/liveprog-guard/run.py"},
     {"name": "Gesture hold speed", "dir": "gesture-hold",
      "run": "sh harness/gesture-hold/check.sh"},
-    {"name": "Head gestures", "dir": "head-gestures", "simulator": "HEAD_GESTURES_SIM",
+    {"name": "Head gestures", "dir": "head-gestures", "theos": True, "simulator": "HEAD_GESTURES_SIM",
      "run": "sh harness/head-gestures/build.sh && harness/head-gestures/build/head-gestures"},
     {"name": "Keyboard commands", "dir": "keyboard-commands",
      "run": "sh harness/keyboard-commands/build.sh"},
@@ -282,7 +285,7 @@ HARNESSES = [
      "run": "sh harness/player/floating-pills-check.sh"},
     {"name": "Queue history", "dir": "queue-history",
      "run": "sh harness/queue-history/check.sh"},
-    {"name": "Queue toast", "dir": "queue-toast",
+    {"name": "Queue toast", "dir": "queue-toast", "theos": True,
      "run": "sh harness/queue-toast/check.sh"},
     {"name": "Queue playing bars", "dir": "player",
      "run": "sh harness/player/queue-check.sh"},
@@ -345,7 +348,7 @@ HARNESSES = [
      "run": "sh harness/sleep-timer/build.sh && harness/sleep-timer/build/sleep-timer"},
     {"name": "Spicy lyrics", "dir": "spicy-lyrics",
      "run": "sh harness/spicy-lyrics/build.sh"},
-    {"name": "SponsorBlock", "dir": "sponsorblock",
+    {"name": "SponsorBlock", "dir": "sponsorblock", "theos": True,
      "run": "sh harness/sponsorblock/build.sh"},
     {"name": "SponsorBlock screens", "dir": "onboarding", "weight": 12, "simulator": True,
      "run": "sh harness/onboarding/sponsorblock-check.sh"},
@@ -940,6 +943,7 @@ def derive_deps(harness, *, shared_dir=False):
     # directories keep the directory rule at selection time; shared directories
     # select per-harness using ``own_used``.
     deps = {rel for rel in deps if not rel.startswith(hdir + "/")}
+    deps.update(harness.get("inputs", ()))
     own = sorted(own_used) if shared_dir else own_all
     return own, sorted(deps)
 
@@ -1016,6 +1020,9 @@ def script_calls(script_rel):
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
+            if (isinstance(node.func, ast.Name) and node.func.id == "run" and len(node.args) >= 2
+                    and value(node.args[0]) in ("sh", "bash", "python", "python3")):
+                keep(value(node.args[1]), invoked=True)
             if isinstance(node.func, ast.Attribute):
                 if node.func.attr in {"read_text", "read_bytes"}:
                     keep(value(node.func.value), read_only=True)
@@ -1519,22 +1526,18 @@ def order_simulators(harnesses):
     phone = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
     ios = [r for r in inventory.get("runtimes", []) if r["isAvailable"]
            and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-")]
-    first = ios[0]["identifier"] if ios else "first-available"
     last = ios[-1]["identifier"] if ios else "latest"
     versioned = [r for r in ios if r.get("version")]
     latest = max(versioned, key=lambda r: tuple(map(int, r["version"].split("."))))["identifier"] if versioned else last
 
     def profile(harness):
         name = harness["name"]
-        if name in ("Legacy tab bar", "Legacy sheet menus", "Head gestures"):
-            return phone, "com.apple.CoreSimulator.SimRuntime.iOS-26-5", 0
-        if name in ("Artist logo editor", "Artist hidden releases"):
-            return phone, first, 0
-        if name == "Page playing bars":
+        if name in ("Legacy tab bar", "Legacy sheet menus", "Head gestures",
+                    "Artist logo editor", "Artist hidden releases", "Page playing bars"):
             if inventory.get("devicetypes") and versioned:
-                resolve = runpy.run_path(str(REPO / "harness/album/playing-bars-check.py"))["simulator_profile"]
+                resolve = runpy.run_path(str(REPO / "harness/sim-pool.py"))["iphone_profile"]
                 try:
-                    runtime, device = resolve(versioned, inventory["devicetypes"])
+                    device, runtime = resolve(inventory, "17.4" if name == "Legacy sheet menus" else "17.0")
                     return device, runtime, 0
                 except RuntimeError as error:
                     print(f"warning: cannot group {name}: {error}", file=sys.stderr)
@@ -1604,40 +1607,46 @@ class HarnessInterrupted(KeyboardInterrupt):
 
 
 def harness_group_exists(process):
-    process.poll()
+    leader_alive = process.poll() is None
     try:
         os.killpg(process.pid, 0)
     except ProcessLookupError:
         return False
+    except PermissionError as error:
+        if error.errno != errno.EPERM:
+            raise
+        if leader_alive:
+            return True
+        # Darwin can report EPERM while the last grandchild is being reaped.
+        # Distinguish zombies from a live group we cannot signal.
+        groups = subprocess.check_output(["ps", "-A", "-o", "pgid=,stat="], text=True)
+        return any(pgid == str(process.pid) and not state.startswith("Z")
+                   for pgid, state in map(str.split, groups.splitlines()))
     return True
 
 
 def terminate_harness(process):
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        process.wait()
-        return
-    deadline = time.monotonic() + HARNESS_TERMINATION_GRACE_SECONDS
-    # Reap the terminating leader before probing its group: Darwin can report
-    # EPERM for killpg(0) while the last member is exiting.
-    try:
-        process.wait(timeout=HARNESS_TERMINATION_GRACE_SECONDS)
-    except subprocess.TimeoutExpired:
-        pass
-    while harness_group_exists(process):
-        if time.monotonic() >= deadline:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            break
-        time.sleep(HARNESS_GROUP_POLL_SECONDS)
-    process.wait()
-    # Grandchildren are reaped by their parent (or the OS after reparenting).
-    # Do not release shared resources while any member of the group remains.
-    while harness_group_exists(process):
-        time.sleep(HARNESS_GROUP_POLL_SECONDS)
+    for signum in (signal.SIGTERM, signal.SIGKILL):
+        deadline = time.monotonic() + HARNESS_TERMINATION_GRACE_SECONDS
+        sent = False
+        while True:
+            if not sent:
+                try:
+                    os.killpg(process.pid, signum)
+                    sent = True
+                except ProcessLookupError:
+                    process.wait()
+                    return
+                except PermissionError as error:
+                    if error.errno != errno.EPERM:
+                        raise
+            if not harness_group_exists(process):
+                process.wait()
+                return
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(HARNESS_GROUP_POLL_SECONDS)
+    raise OSError(f"harness process group {process.pid} still active after SIGKILL deadline")
 
 
 TEMPLATE_MIN_SECONDS = 60

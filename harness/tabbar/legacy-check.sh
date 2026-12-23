@@ -11,7 +11,7 @@ trap cleanup EXIT
 xcrun --sdk macosx clang -fobjc-arc -framework Foundation -I"$here/../../tweak/Sources/Redesigned/Navbar" "$here/legacy-geometry.m" -o "$work/geometry"
 "$work/geometry"
 HARNESS_LEGACY=1 HARNESS_COMPOSED=1 OUT="$work/build" sh "$here/build.sh"
-device=$(python3 "$here/../sim-pool.py" create "LegacyTabs-$$" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro com.apple.CoreSimulator.SimRuntime.iOS-26-5)
+device=$(python3 "$here/../sim-pool.py" create "LegacyTabs-$$")
 xcrun simctl install "$device" "$work/build/TabBarHarness.app"
 python3 - "$device" <<'PY'
 import subprocess, sys

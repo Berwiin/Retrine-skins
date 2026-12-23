@@ -287,9 +287,18 @@ class RepoRulesTests(unittest.TestCase):
     def test_gui_failures_do_not_crash_but_cli_probes_can_assert(self):
         self.write("harness/audio/probe.c", "#include <assert.h>\nint main(void) { assert(measure()); }")
         for ext, calls in (("m", ["NSAssert(ok, msg)", "NSCAssert(ok, msg)", "abort()"]),
-                           ("mm", ["assert(ok)", "__builtin_trap()"]), ("swift", ['fatalError("lost")'])):
+                           ("mm", ["assert(ok)", "__builtin_trap()"]),
+                           ("swift", ['fatalError("lost")', 'precondition(ok)', 'preconditionFailure("lost")'])):
             good = '// abort();\n' + ('let msg = "fatalError()"' if ext == "swift" else 'NSString *msg = @"assert(ok)";')
             self.mutations("harness/ui/check." + ext, good, *((3, good + "\n" + c) for c in calls))
+
+    def test_native_downloads_gui_failures_do_not_crash(self):
+        self.write("NativeDownloads/tests14/probe.m", "int main(void) { assert(ok); }")
+        for filename, entry, call in [
+            ("ArtistDownloadsUIFixture.m", "int main(void) { UIApplicationMain(0,0,nil,nil); }", "assert(ok);"),
+            ("SettingsFixture.swift", "@main class AppDelegate:UIResponder,UIApplicationDelegate {}", "precondition(ok)"),
+        ]:
+            self.mutations("NativeDownloads/tests14/" + filename, entry, (2, entry + "\n" + call))
 
     def test_gui_included_header_reports_failures_without_crashing(self):
         self.write("harness/album/main.m", '#import "checks.h"')

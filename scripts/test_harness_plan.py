@@ -1,8 +1,10 @@
+import errno
 import importlib.util
 import io
 import json
 import os
 import plistlib
+import select
 import signal
 import sqlite3
 import subprocess
@@ -271,6 +273,31 @@ class BuildInputSelection(unittest.TestCase):
             selected, _, _ = planner.plan(self.index, ["tweak/Sources/Redesigned/" + name], False)
             self.assertIn("Local cover election", {entry["name"] for entry in selected}, name)
 
+    def test_logos_runners_require_theos(self):
+        for entry in self.index:
+            pending = planner.entry_scripts(entry).union(entry.get("builders", ()))
+            seen = set()
+            while pending:
+                script = pending.pop()
+                seen.add(script)
+                _, invoked, _ = planner.script_calls(script)
+                pending.update(invoked - seen)
+                if "logos.pl" in (ROOT / script).read_text():
+                    self.assertTrue(entry.get("theos"), f"{entry['name']}: {script}")
+
+    def test_head_gestures_simulator_shard_requires_theos(self):
+        with patch.dict(os.environ, HEAD_GESTURES_SIM="1"):
+            head = planner.find_harness("Head gestures", self.index)
+            self.assertEqual(planner.shard_matrix([head]), [
+                {"shard": "1/1", "harnesses": "Head gestures", "simulator": True, "theos": True}
+            ])
+
+    def test_hidden_releases_locale_inputs(self):
+        for locale in ("uk", "ko"):
+            path = f"tweak/layout/Library/Application Support/Retrine.bundle/{locale}.lproj/Localizable.strings"
+            selected, _, _ = planner.plan(self.index, [path], False)
+            self.assertIn("Artist hidden releases", {entry["name"] for entry in selected}, locale)
+
     def test_artist_logo_choices_inputs_independently_select_host_check(self):
         groups = {
             "tweak/Sources/Shared/AnimatedArtwork": ["SGArtistLogos.h", "SGArtistLogos.m", "SGArtistLogoMedia.h", "SGArtistLogoMedia.m"],
@@ -494,6 +521,12 @@ fi
         self.assertEqual(list(self.home.glob("tablet-*")), [])
 
     def test_simulator_profiles_group_execution_not_summary(self):
+        device = "com.apple.CoreSimulator.SimDeviceType.iPhone-16"
+        (self.home / "inventory").write_text(json.dumps({
+            "runtimes": [{"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-18-1", "version": "18.1",
+                          "isAvailable": True, "platform": "iOS", "supportedDeviceTypes": [{"identifier": device}]}],
+            "devicetypes": [{"identifier": device, "productFamily": "iPhone"}],
+        }))
         names = ["Player settings", "Legacy tab bar", "Player CD cover", "Legacy sheet menus",
                  "Tab organizer editor", "Player lyrics layout"]
         out = io.StringIO()
@@ -516,25 +549,27 @@ fi
         self.assertEqual(out.getvalue().count("| Tab organizer editor | FAIL |"), 1)
 
     def test_resolved_profiles_share_boot_across_runtime_selectors(self):
-        phone = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
-        older = "com.apple.CoreSimulator.SimRuntime.iOS-26-4"
-        newer = "com.apple.CoreSimulator.SimRuntime.iOS-26-5"
+        phone = "com.apple.CoreSimulator.SimDeviceType.iPhone-16"
+        newer = "com.apple.CoreSimulator.SimRuntime.iOS-26-10"
         (self.home / "inventory").write_text(json.dumps({
-            "runtimes": [{"identifier": identifier, "version": version, "isAvailable": True,
-                          "platform": "iOS", "supportedDeviceTypes": [{"identifier": phone}]}
-                         for identifier, version in [(older, "26.4"), (newer, "26.5")]],
+            "runtimes": [{"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-" + version.replace(".", "-"),
+                          "version": version, "isAvailable": available, "platform": "iOS",
+                          "supportedDeviceTypes": [{"identifier": device}]}
+                         for version, available, device in [("26.1", True, phone), ("26.10", True, phone),
+                                                            ("28.0", False, phone), ("27.0", True, "tablet"),
+                                                            ("26.9", True, phone)]],
             "devicetypes": [{"identifier": phone, "productFamily": "iPhone"}],
         }))
-        profiles = [("Legacy tab bar", newer), ("Artist logo editor", older),
-                    ("Player settings", newer), ("Page playing bars", newer)]
+        profiles = [("Legacy tab bar", ""), ("Artist logo editor", ""),
+                    ("Player settings", f"{phone} {newer}"), ("Page playing bars", "")]
         entries = [dict(planner.find_harness(name, planner.HARNESSES),
-                        run=f'set -e; id=$(python3 harness/sim-pool.py create Test {phone} {runtime}); '
-                            'mkdir "$HOME/devices/$id/fixture"') for name, runtime in profiles]
+                        run=f'set -e; id=$(python3 harness/sim-pool.py create Test {profile}); '
+                            'mkdir "$HOME/devices/$id/fixture"') for name, profile in profiles]
         out = io.StringIO()
         with patch.object(planner, "HARNESSES", entries), \
                 patch.object(planner, "harness_locks", return_value=nullcontext()), redirect_stdout(out):
             self.assertEqual(planner.main(["run", "--names", *(name for name, _ in profiles)]), 0)
-        self.assertEqual((self.home / "events").read_text().splitlines(), ["create", "delete"] * 2)
+        self.assertEqual((self.home / "events").read_text().splitlines(), ["create", "delete"])
         self.assertEqual([line.split(" | ")[0][2:] for line in out.getvalue().splitlines()
                           if "| PASS |" in line], [name for name, _ in profiles])
 
@@ -998,6 +1033,40 @@ class AppBuildCache(unittest.TestCase):
 
 
 class ParallelExecution(unittest.TestCase):
+    def test_termination_handles_eperm_after_leader_exits(self):
+        killpg = os.killpg
+        denied = {signal.SIGTERM, signal.SIGKILL}
+
+        def transient_denial(group, signum):
+            if signum == 0 or signum in denied:
+                denied.discard(signum)
+                raise PermissionError(errno.EPERM, "group exiting")
+            killpg(group, signum)
+
+        with subprocess.Popen(["/bin/bash", "-c", 'trap "" TERM; sleep 30 & echo ready'],
+                              start_new_session=True, stdout=subprocess.PIPE, text=True) as leader:
+            try:
+                self.assertEqual(leader.stdout.readline(), "ready\n")
+                leader.wait(timeout=5)
+                with patch.object(os, "killpg", transient_denial):
+                    planner.terminate_harness(leader)
+                # The grandchild holds the pipe until exit, even after the leader is gone.
+                self.assertTrue(select.select([leader.stdout], [], [], 0)[0])
+                self.assertEqual(leader.stdout.read(), "")
+            finally:
+                if not select.select([leader.stdout], [], [], 0)[0]:
+                    planner.terminate_harness(leader)
+
+    def test_inaccessible_live_group_fails_at_cleanup_deadline(self):
+        with subprocess.Popen(["sleep", "30"], start_new_session=True) as leader:
+            try:
+                with patch.object(os, "killpg", side_effect=PermissionError(errno.EPERM, "inaccessible")), \
+                        patch.object(planner, "HARNESS_TERMINATION_GRACE_SECONDS", 0), \
+                        self.assertRaisesRegex(OSError, "still active"):
+                    planner.terminate_harness(leader)
+            finally:
+                leader.kill()
+
     def test_fail_fast_stops_hosts_and_simulators_and_summarizes_in_input_order(self):
         for jobs in (1, 2):
             with self.subTest(jobs=jobs), TemporaryDirectory() as home:

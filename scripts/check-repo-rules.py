@@ -239,7 +239,7 @@ def import_target(root, file, name):
 
 
 KEY_DEFINE = re.compile(r'(?m)^[ \t]*#\s*define\s+(SG(?:\w*Key|R?Hide)\w*)\s+@"([^"]*)"')
-HARNESS_CRASH_CALL = re.compile(r"\b(abort|NSAssert|NSCAssert|__builtin_trap|fatalError|assert)\s*\(")
+HARNESS_CRASH_CALL = re.compile(r"\b(abort|NSAssert|NSCAssert|__builtin_trap|fatalError|assert|precondition|preconditionFailure)\s*\(")
 STAGE_CALL = re.compile(r"\bSGPlayerSetStage\s*\(")
 FPS_CAP = re.compile(r"\b(?:preferredFramesPerSecond\s*=(?!=)|setPreferredFramesPerSecond\s*:)")
 
@@ -906,6 +906,7 @@ def check(root, *, tweak_only=False):
     roots = [(SOURCES, SOURCE_SUFFIXES)]
     if not tweak_only:
         roots.append((Path("harness"), {".m", ".mm", ".swift", ".sh"}))
+        roots.append((Path("NativeDownloads/tests14"), {".m", ".mm", ".swift"}))
     for base, suffixes in roots:
         if first_symlink(root, base):
             continue
@@ -928,6 +929,8 @@ def check(root, *, tweak_only=False):
                 error(file, code.count("\n", 0, pos) + 1, message)
 
             if base != SOURCES:
+                if base == Path("NativeDownloads/tests14") and not re.search(r"\bUIApplicationMain\s*\(|@main\b", code):
+                    continue
                 files.extend(harness_headers(root, file, uncommented))
                 for m in HARNESS_CRASH_CALL.finditer(code):
                     report(m.start(), f"GUI harness: report failure without {m[1]}")
