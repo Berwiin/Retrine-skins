@@ -147,7 +147,7 @@ Imported lyrics (LRC, TTML, XML, TXT), BiniLyrics, Open Lyrics, LyricsPlus, Musi
 | **Audio effects & playback** | Adjust the graphic EQ and shareable presets, AutoEq headphone corrections, Convolver (IR), reverb, crossfeed, Liveprog (EEL2 scripts), speed, and pitch. Configure Spotify’s Automix and Crossfade on one page. |
 | **Gestures & vibrations** | Use player double-tap zones, AirPods head gestures, control haptics, and background-capable iOS Music Haptics. |
 | **Blocking & privacy** | Skip blocked artists and songs. SponsorBlock for podcasts is off by default. Listening stats stay on device, with controls to block telemetry and strip tracking parameters from shared links. |
-| **Ads & Premium state** | The **No ads** switch in the first-launch tour enables Hide ads, Hide upsells, and Spoof Premium together. Hide upsells filters in-app Premium offers; Spoof Premium enables DJ, SongDNA cards, music video options, and **Add to Queue** on album pages. |
+| **Ads & Premium state** | The **No ads** switch in the first-launch tour enables Hide ads, Hide upsells, and Spoof Premium together. Hide upsells filters in-app Premium offers; Spoof Premium enables SongDNA cards, music video options, and **Add to Queue** on album pages (DJ is server-enforced and requires a real Premium account). |
 | **Network** | Route Spotify through app-local WireGuard or a proxy after configuring and enabling it. [Coverage and limitations](#wireguard-and-proxy) |
 
 ## Supported languages

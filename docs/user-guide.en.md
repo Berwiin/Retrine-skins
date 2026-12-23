@@ -353,7 +353,7 @@ Displays live playback info on the Lock Screen and Dynamic Island (plus Apple Wa
 
 **Path:** `Mod Settings → Premium, ads & privacy` (both looks; most switches require a restart, `Clean shared links` applies immediately)
 
-- **Ads & Premium:** `Hide ads` (Off), `Hide upsells` (Off), and `Spoof Premium` (Off). Blocking audio ads between songs requires `Spoof Premium`. `Spoof Premium` enables DJ, SongDNA, album `Add to Queue`, on-demand play/shuffle, radio shuffle/repeat, and crossfade/AutoMix, but cannot unlock server-enforced offline playback or audio quality and carries a forced-logout risk (unnecessary on real Premium accounts).
+- **Ads & Premium:** `Hide ads` (Off), `Hide upsells` (Off), and `Spoof Premium` (Off). Blocking audio ads between songs requires `Spoof Premium`. `Spoof Premium` enables SongDNA, album `Add to Queue`, on-demand play/shuffle, radio shuffle/repeat, and crossfade/AutoMix, but cannot unlock server-enforced DJ, offline playback, or audio quality on free accounts and carries a forced-logout risk (unnecessary on real Premium accounts).
 - **Privacy:** `Block telemetry` (default **On**, restart) and `Clean shared links` (default **On**, immediate; strips `si`, `nd`, `context`, and `utm_*` while preserving collaborator invites `pt`). Includes `Ad and upsell flags` and `Blocked statistics` subpages.
 - **SponsorBlock (podcasts only):** `Skip podcast segments` (Off). Sponsors, Self-promotion, and Interaction reminders default to `Auto-skip`; the other 6 categories default `Off`. Configurable minimum duration (default 1 s), respect manual seeks, vibrate on skip, progress-bar markers (all On), and HTTPS server (`https://sponsor.ajay.app`). Sends only the first 5 hex characters of the episode ID’s SHA-256 hash—never the full ID or account info.
 
@@ -385,7 +385,7 @@ Targets Spotify 9.2.6 primarily, with compatibility on 9.1.90, 9.2.0, 9.2.2, 9.2
 
 **Path:** `Mod Settings → Labs` / `DJ` / `All flags` (restart required)
 
-- **DJ:** `DJ queue` (On, restart), `Next DJ Set button` (On, immediate), `Next DJ Set action` (default `Skip to next DJ segment` / `Let DJ pick (request)`), `DJ card` (shown; Native adds `DJ button` and `DJ beta badge`), and Labs switches (`Auto mix`, `Auto mix in the context menu`, both Off).
+- **DJ:** `DJ queue` (On, restart), `Next DJ Set button` (On, immediate), `Next DJ Set action` (default `Skip to next DJ segment` / `Let DJ pick (request)`), `DJ card` (shown; Native adds `DJ button` and `DJ beta badge`), and Labs switches (`Auto mix`, `Auto mix in the context menu`, both Off). *(DJ is enforced server-side by Spotify and requires a real Premium account; it does not work on free accounts even with `Spoof Premium`.)*
 - **Labs:** Opt-in switches (all default Off) for experimental Spotify flags such as AI badges, AI Chat (Martini), local files from Files, widget progress bar, sleep-timer flags, Snake, and podcast comments (availability varies by Spotify version).
 - **All flags:** Searchable override table for Spotify remote config flags (`Auto` default, `Off`, `On`, or custom value).
 
