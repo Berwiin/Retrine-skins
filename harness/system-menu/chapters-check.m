@@ -828,9 +828,11 @@ static void checkUnavailablePage(void) {
 }
 @end
 
-@interface _TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView : UITableView @end
+@interface _TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView : UITableView
+@property (nonatomic) NSUInteger reloads;
+@end
 @implementation _TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView
-- (void)reloadData { [super reloadData]; }
+- (void)reloadData { self.reloads++; [super reloadData]; }
 @end
 
 @interface SheetRoot : UIView
@@ -1155,6 +1157,14 @@ static void checkPlayerRefresh(SGRMenuAnchor *front, UIView *title, UIControl *h
 }
 @end
 
+static NSUInteger visibleColorRows(UITableView *table) {
+    NSUInteger colors = 0;
+    for (UITableViewCell *cell in table.visibleCells) {
+        if (SGFirstView(cell, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqual:@"trackColors"]; })) colors++;
+    }
+    return colors;
+}
+
 static void checkExpandedTrackSheet(void) {
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
     [prefs setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"spotify.id:39"]} forKey:SGKeyTrackMenuLayout];
@@ -1162,7 +1172,7 @@ static void checkExpandedTrackSheet(void) {
     sheet.uri = @"spotify:track:0123456789012345678901";
     __auto_type binder = [_TtCE24ContextMenu_InternalImplO23ContextMenu_InternalAPI15ContextMenuItem11TableBinder new];
     binder.jamID = @"76";
-    UITableView *table = [[_TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView alloc]
+    __auto_type table = [[_TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView alloc]
         initWithFrame:CGRectMake(0, 0, 390, 500) style:UITableViewStylePlain];
     sheet.tableView = table;
     table.dataSource = binder;
@@ -1178,14 +1188,50 @@ static void checkExpandedTrackSheet(void) {
     [sheet viewDidLayoutSubviews];
     CGFloat expanded = sheet.preferredContentSize.height;
     [table reloadData];
-    check([table numberOfRowsInSection:2] == 1, @"Spotify sees the filtered actions before post-reload layout");
+    check([table numberOfRowsInSection:2] == 2, @"Spotify sees the filtered actions and song colors before post-reload layout");
     [table layoutIfNeeded];
     [sheet viewDidLayoutSubviews];
-    check(expanded == 162 && sheet.preferredContentSize.height == expanded,
+    check(expanded == 216 && sheet.preferredContentSize.height == expanded,
           @"an expanded track sheet never reports a hidden row's height when Spotify refreshes its actions");
+    check(visibleColorRows(table) == 1, @"Spotify refresh keeps the one song colors entry appended to a legacy layout");
+    table.separatorStyle = UITableViewCellSeparatorStyleNone;
+    table.rowHeight = table.estimatedRowHeight = UITableViewAutomaticDimension;
+    binder.rowHeight = 72;
+    binder.titleStart = 68;
+    binder.iconStart = 24;
+    binder.pointSize = 26;
+    [table reloadData];
+    [table layoutIfNeeded];
+    NSIndexPath *extra = [NSIndexPath indexPathForRow:1 inSection:2];
+    [table reloadData];
+    NSUInteger reloads = table.reloads;
+    check([table numberOfRowsInSection:2] == 2, @"the filtered list includes song colors before post-reload layout");
+    [table layoutIfNeeded];
+    [sheet viewDidLayoutSubviews];
+    NSUInteger colors = visibleColorRows(table);
+    UITableViewCell *color = [table cellForRowAtIndexPath:extra];
+    UILabel *word = (id)SGFirstView(color, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqual:@"Song text colors"];
+    });
+    UIImageView *icon = (id)SGFirstView(color.contentView, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image;
+    });
+    CGFloat start = CGRectGetMinX([word convertRect:word.bounds toView:color]);
+    CGFloat glyph = CGRectGetMinX([icon convertRect:icon.bounds toView:color]);
+    check(colors == 1 && CGRectGetHeight(color.bounds) == 72 && start == 68 && glyph == 24 &&
+          word.font.pointSize == 26 && [word.textColor isEqual:UIColor.orangeColor],
+          [NSString stringWithFormat:@"Spotify refresh keeps one matching color row: %lu rows, %.1fpt height, text %.1f, icon %.1f, font %.1f",
+           (unsigned long)colors, CGRectGetHeight(color.bounds), start, glyph, word.font.pointSize]);
+    [sheet viewDidLayoutSubviews];
+    check(table.reloads == reloads, @"post-refresh layout does not restart sheet discovery");
     [sheet viewDidDisappear:NO];
-    check([table numberOfRowsInSection:2] == 2, @"a disappearing sheet restores native actions even while attached");
+    UITableViewCell *restored = [table.dataSource tableView:table cellForRowAtIndexPath:extra];
+    check([table numberOfRowsInSection:2] == 2 && [restored.accessibilityLabel isEqual:@"Credits"] &&
+          !SGFirstView(restored, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqual:@"trackColors"]; }),
+          @"a disappearing sheet restores native actions without song colors even while attached");
     [sheet.view removeFromSuperview];
+    [table layoutIfNeeded];
+    check(visibleColorRows(table) == 0, @"the dismissed sheet contains no song colors row");
     [prefs removeObjectForKey:SGKeyTrackMenuLayout];
     [prefs removeObjectForKey:SGKeyTrackMenuCatalog];
 }
