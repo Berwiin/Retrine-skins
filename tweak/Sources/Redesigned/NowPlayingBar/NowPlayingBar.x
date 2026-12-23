@@ -46,6 +46,7 @@
 #import "Shared/Navigation/Links.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGBarProgress.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
@@ -83,6 +84,7 @@ static SGRBarSwipe *sg_swipe;
 static __weak UIView *sg_videoCover;
 static CGFloat sg_videoRadius;
 static __weak UIView *sg_progress;
+__weak UIView *sgr_hiddenBarProgress;
 static __weak UIViewController *sg_container;
 // The container's view while it stands in the minimized tab bar's row, below the page that holds it.
 static __weak UIView *sg_inline;
@@ -210,19 +212,14 @@ CGRect SGRNowPlayingArtworkFrameIn(UIView *host, CGFloat *radius) {
     return [host convertRect:video ? videoSquare(artwork) : artwork.bounds fromView:artwork];
 }
 
-// The Jam strip. The height keeps out a view of the same module that can hold the track card too.
-static BOOL isStrip(UIView *view) {
-    return view.bounds.size.height <= 60 && SGClassNamed(view.class, @"AttachmentsImpl") && SGClassNamed(view.class, @"Hat");
-}
-
 static BOOL inStrip(UIView *view, UIView *root) {
-    for (UIView *v = view; v && v != root; v = v.superview) if (isStrip(v)) return YES;
+    for (UIView *v = view; v && v != root; v = v.superview) if (SGBarJamStrip(v)) return YES;
     return NO;
 }
 
 static UIView *stripIn(UIView *root) {
     return SGFirstView(root, ^BOOL(UIView *v) {
-        if (!isStrip(v) || !v.window || v.bounds.size.height < 1) return NO;
+        if (!SGBarJamStrip(v) || !v.window || v.bounds.size.height < 1) return NO;
         for (UIView *up = v; up && up != root; up = up.superview)
             if (up.hidden || up.alpha < 0.01) return NO;
         return YES;
@@ -230,7 +227,7 @@ static UIView *stripIn(UIView *root) {
 }
 
 static BOOL eachOutsideStrip(UIView *view, UIView *root, BOOL (^visit)(UIView *)) {
-    if (view != root && (view == sg_swipe.preview || view == sg_swipe.metadataPreview || isStrip(view))) return NO;
+    if (view != root && (view == sg_swipe.preview || view == sg_swipe.metadataPreview || SGBarJamStrip(view))) return NO;
     if (visit(view)) return YES;
     for (UIView *child in view.subviews) if (eachOutsideStrip(child, root, visit)) return YES;
     return NO;
@@ -426,19 +423,22 @@ static CGRect progressFrame(CGRect frame, CGFloat stroke, CGFloat radius) {
                       CGRectGetWidth(frame) - 2 * inset, stroke);
 }
 
-static void placeUnnamedProgress(UIView *card, UIView *host, CGRect frame) {
+static UIView *unnamedProgress(UIView *card) {
     __block UIView *progress = sg_progress;
-    if (![progress isDescendantOfView:card]) {
+    if (![progress isDescendantOfView:card] || progress.frame.size.height > SGBarLineMaxHeight || inStrip(progress, card)) {
         progress = nil;
         eachOutsideStrip(card, card, ^BOOL(UIView *v) {
-            CGRect f = v.frame;
-            if (f.size.height <= 3 && f.size.width >= 200 && v.superview.bounds.size.height >= 40) progress = v;
+            if (SGBarProgressLine(v)) progress = v;
             return progress != nil;
         });
         sg_progress = progress;
     }
+    return progress;
+}
+
+static void placeUnnamedProgress(UIView *progress, UIView *host, CGRect frame) {
     CGRect target = [progress.superview convertRect:progressFrame(frame, 2, cardRadius(frame.size.height)) fromView:host];
-    if (progress && !CGRectEqualToRect(progress.frame, target)) {
+    if (!CGRectEqualToRect(progress.frame, target)) {
         progress.frame = target;
         [progress setNeedsLayout];
         [progress layoutIfNeeded];
@@ -875,7 +875,7 @@ static CGRect drawnLine(UIView *track, CGRect bounds) {
 }
 - (BOOL)place:(BOOL)presentation {
     UIView *slot = self.duration, *pane = self.glass, *track = self.track;
-    if (!slot.window || pane.window != slot.window || track.superview != slot || !barIsActiveForView(slot)) return NO;
+    if (slot.hidden || !slot.window || pane.window != slot.window || track.superview != slot || !barIsActiveForView(slot)) return NO;
     CALayer *d = slot.layer, *g = pane.layer, *t = track.layer;
     if (presentation && d.presentationLayer && g.presentationLayer && t.presentationLayer) {
         d = d.presentationLayer;
@@ -908,8 +908,9 @@ static CGRect drawnLine(UIView *track, CGRect bounds) {
         self.lastPane = CGRectNull;
         return;
     }
-    if (!track || !duration.window || duration.window != glass.window) {
+    if (duration.hidden || !track || !duration.window || duration.window != glass.window) {
         [self stop];
+        self.duration = nil;
         self.lastPane = CGRectNull;
         return;
     }
@@ -1254,7 +1255,7 @@ static void reconcileNowPlayingBarForScene(id scene) {
         if (!scene || !host.window || barWindowScene(host.window) == scene) {
             if (barIsActiveForView(host)) {
                 sg_barNeedsStyle = NO;
-                if (host && !SGRBarInSheet(host)) styleNowPlayingBar(container);
+                if (host) styleNowPlayingBar(container);
             }
         }
     }
@@ -1862,15 +1863,14 @@ void SGRNowPlayingBarFollowTabBar(void) {
 // the bar's full width on it reads as a frame round the track. It is left as Spotify draws it, its device button
 // too (BarConnect.x), and it must not become the bar this file tracks (sg_container, sg_cardGlass,
 // sgr_nowPlayingRoot): the player takes its card frame from those.
-BOOL SGRBarInSheet(UIView *view) {
-    for (UIView *v = view.superview; v; v = v.superview) {
-        if ([v.accessibilityIdentifier isEqualToString:@"sheet-view"] || [NSStringFromClass(v.class) containsString:@"SheetImpl"]) return YES;
-    }
-    return NO;
+static void restoreSheetProgress(UIView *bar) {
+    if ([sgr_hiddenBarProgress isDescendantOfView:bar] && SGHideBarLine(&sgr_hiddenBarProgress, nil))
+        SGRProgressVisibilityChanged();
 }
 
 static void styleNowPlayingBar(UIViewController *container) {
-    if (container.isViewLoaded && SGRBarInSheet(container.view)) {
+    if (container.isViewLoaded && SGBarInSheet(container.view)) {
+        restoreSheetProgress(container.view);
         UIView *pane = objc_getAssociatedObject(container.view, &kGlassKey);
         if (pane) [pane removeFromSuperview];
         return;
@@ -1895,6 +1895,17 @@ static void styleNowPlayingBar(UIViewController *container) {
     UIView *strip = stripIn(bar);
     UIView *card = sg_card;
     if (!card || !isGoodCard(card, bar, marker) || [strip isDescendantOfView:card]) card = sg_card = chooseCard(bar, marker, strip);
+    UIView *duration = SGBarDuration(bar);
+    BOOL hideProgress = SGHidden(SGRHideBarProgress);
+    if (!hideProgress && !duration.subviews.count) duration = nil;
+    UIView *line = duration ?: (card ? unnamedProgress(card) : nil);
+    if (duration) sg_progress = nil;
+    if (SGHideBarLine(&sgr_hiddenBarProgress, hideProgress ? line : nil))
+        SGRProgressVisibilityChanged();
+    if (duration.hidden || !duration.subviews.count) {
+        [sg_durationFollower follow:nil glass:nil];
+        duration = nil;
+    }
 
     container.view.layer.backgroundColor = NULL;
     SGStripBackgrounds(bar);
@@ -1945,17 +1956,13 @@ static void styleNowPlayingBar(UIViewController *container) {
         frame.origin.y = CGRectGetMidY(frame) - kCardRadius;
         frame.size.height = 2*kCardRadius;
     }
-    static char durationKey;
-    UIView *duration = SGRFindByIdentifier(bar, @"now-playing-bar-duration", &durationKey);
-    if (!duration.subviews.count) duration = nil;
     BOOL roundCard = capsule || compact;
     CGFloat radius = cardRadius(frame.size.height);
     if (card) {
         roundView(card, radius);
         restyleCardContent(card);
         if (compact) card.layer.cornerCurve = kCACornerCurveCircular;
-        if (duration) sg_progress = nil;
-        else placeUnnamedProgress(card, container.view, frame);
+        if (!duration && line && !line.hidden) placeUnnamedProgress(line, container.view, frame);
     }
     Class pagerClass = NSClassFromString(@"_TtC18NowPlaying_BarImpl25InformationCollectionView");
     UIScrollView *pager = (id)SGFirstView(card, ^BOOL(UIView *v) { return [v isKindOfClass:pagerClass]; });
@@ -1969,7 +1976,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     placeListeningBanner();
     SGShapeGlass(glass, radius, roundCard);
     if (duration && !sg_durationFollower) sg_durationFollower = [SGRDurationFollower new];
-    [sg_durationFollower follow:duration glass:glass];
+    if (duration) [sg_durationFollower follow:duration glass:glass];
     SGRDarkenLegacyBarGlass(glass);
     sg_glassRadius = radius;
     refreshMiniTint();
@@ -2068,7 +2075,11 @@ static void styleNowPlayingBar(UIViewController *container) {
     %orig;
     UIViewController *parent = ((UIViewController *)self).parentViewController;
     if ([NSStringFromClass(parent.class) containsString:@"NowPlayingBarContainer"]) styleNowPlayingBar(parent);
-    else SGRBarPlaceConnect(((UIViewController *)self).view);
+    else {
+        UIView *bar = ((UIViewController *)self).view;
+        if (SGBarInSheet(bar)) restoreSheetProgress(bar);
+        SGRBarPlaceConnect(bar);
+    }
 }
 %end
 

@@ -2378,6 +2378,7 @@
 "settings.nowplayingbar.hide_device_button.subtitle" = "En el minirreproductor completo";
 "settings.nowplayingbar.hide_device_button.title" = "Botón de dispositivo";
 "settings.nowplayingbar.hide_like.title" = "Botón Me gusta";
+"settings.nowplayingbar.hide_progress.title" = "Ocultar la barra de progreso";
 "settings.nowplayingbar.hold_drag_resize.title" = "Mantener y arrastrar para cambiar tamaño";
 "settings.nowplayingbar.inline_artist.subtitle" = "Una segunda línea en la barra entre las pestañas, cuando cabe";
 "settings.nowplayingbar.inline_artist.title" = "Artista bajo el título al minimizar";

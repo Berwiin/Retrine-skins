@@ -2300,6 +2300,7 @@
 "settings.nowplayingbar.hide_device_button.subtitle" = "Trên trình phát thu nhỏ đầy đủ";
 "settings.nowplayingbar.hide_device_button.title" = "Nút thiết bị";
 "settings.nowplayingbar.hide_like.title" = "Nút Thích";
+"settings.nowplayingbar.hide_progress.title" = "Ẩn thanh tiến trình";
 "settings.nowplayingbar.hold_drag_resize.title" = "Nhấn giữ và kéo để đổi kích thước";
 "settings.nowplayingbar.inline_artist.subtitle" = "Hiển thị dòng thứ hai trên thanh giữa các tab khi đủ chỗ";
 "settings.nowplayingbar.inline_artist.title" = "Nghệ sĩ dưới tiêu đề khi thu nhỏ";

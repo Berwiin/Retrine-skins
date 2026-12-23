@@ -2386,6 +2386,7 @@
 "settings.nowplayingbar.hide_device_button.subtitle" = "V plném miniaturním přehrávači";
 "settings.nowplayingbar.hide_device_button.title" = "Tlačítko zařízení";
 "settings.nowplayingbar.hide_like.title" = "Tlačítko Líbí se mi";
+"settings.nowplayingbar.hide_progress.title" = "Skrýt ukazatel průběhu";
 "settings.nowplayingbar.hold_drag_resize.title" = "Podržením a tažením změnit velikost";
 "settings.nowplayingbar.inline_artist.subtitle" = "Druhý řádek na liště mezi panely, když se vejde";
 "settings.nowplayingbar.inline_artist.title" = "Interpret pod názvem při minimalizaci";

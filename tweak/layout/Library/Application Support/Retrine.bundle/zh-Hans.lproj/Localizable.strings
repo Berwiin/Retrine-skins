@@ -2378,6 +2378,7 @@
 "settings.nowplayingbar.hide_device_button.subtitle" = "在完整播放条上";
 "settings.nowplayingbar.hide_device_button.title" = "设备按钮";
 "settings.nowplayingbar.hide_like.title" = "喜欢按钮";
+"settings.nowplayingbar.hide_progress.title" = "隐藏播放进度条";
 "settings.nowplayingbar.hold_drag_resize.title" = "长按并拖动以调整大小";
 "settings.nowplayingbar.inline_artist.subtitle" = "空间足够时，在标签页之间的播放条上再显示一行";
 "settings.nowplayingbar.inline_artist.title" = "收起时在标题下显示艺人";

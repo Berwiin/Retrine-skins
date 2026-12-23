@@ -82,7 +82,9 @@ BOOL SGRedesignedUI(void) { return NO; } // install on the scheduler double, not
 BOOL SGRPlayerTwoColumns(void) { return twoColumns; }
 BOOL SGRPlayerLyricsOpen(void) { return lyrics; }
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
-BOOL SGRPlayerInteractiveMorph(void) { return YES; }
+static BOOL interactive = YES;
+BOOL SGRPlayerInteractiveMorph(void) { return interactive; }
+__weak UIView *sgr_hiddenBarProgress;
 CGRect SGRSettledPlayerRect(UIWindow *window) { return cover; }
 void SGRObserveVisibility(UIView *view, dispatch_block_t changed) {
     HARNESS_CHECK(NSThread.isMainThread);
@@ -705,6 +707,24 @@ int main(void) { @autoreleasepool { @try {
     SGRProgressVisibilityChanged();
     HARNESS_CHECK(mini.slider.value == 99 && mini.fires == before + 1);
     HARNESS_CHECK([m second] == 20);
+    TrackerNode *slot = [TrackerNode new];
+    slot.superview = bar;
+    slot.accessibilityIdentifier = @"now-playing-bar-duration";
+    mini.slider.superview = slot;
+    interactive = NO;
+    [center postNotificationName:SGPlayerTransitionNotification object:nil];
+    slot.hidden = YES;
+    sgr_hiddenBarProgress = (UIView *)slot;
+    SGRProgressVisibilityChanged();
+    position = 100;
+    HARNESS_CHECK([m second] == 0 && mini.slider.value == 99);
+    slot.hidden = NO;
+    sgr_hiddenBarProgress = nil;
+    SGRProgressVisibilityChanged();
+    HARNESS_CHECK(mini.slider.value == 100 && [m second] == 20);
+    [center postNotificationName:SGPlayerTransitionEndedNotification object:nil];
+    interactive = YES;
+    mini.slider.superview = bar;
 
     NowPlaying_ElementsImpl_TestWeakWrapper *times = [NowPlaying_ElementsImpl_TestWeakWrapper new];
     times.label = [TrackerLabel new];
@@ -749,6 +769,9 @@ int main(void) { @autoreleasepool { @try {
     playback = nil;
     surface.accessibilityIdentifier = @"SPTNowPlayingViewContainerViewController";
     settled(surface.bounds);
+    times.slider.superview = slot;
+    slot.hidden = YES;
+    sgr_hiddenBarProgress = (UIView *)slot;
     // A held property animator has written the overlay's final model alpha. Neither the
     // held frames nor the reversal write another alpha; only the coordinator knows it ended.
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionNotification object:nil];
@@ -763,6 +786,7 @@ int main(void) { @autoreleasepool { @try {
     HARNESS_CHECK([t trackingSecond] == 0);
     times.slider.superview = nil;
     times.slider = nil;
+    sgr_hiddenBarProgress = nil;
     surface.alpha = 1;
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionEndedNotification object:nil];
     lyrics = YES;

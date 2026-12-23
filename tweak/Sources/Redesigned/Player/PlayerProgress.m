@@ -1,6 +1,7 @@
 // DurationTrackerImpl publishes to Combine before it gets anywhere near the slider. Stop its clock,
 // not just the final UIKit write. Spotify still owns the link, its target, and its requested pause.
 #import "Player.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Shared/Player/PlayerEvents.h"
@@ -94,7 +95,9 @@ static BOOL visible(UIView *view, BOOL *sticky) {
     UIWindow *window = view.window;
     if (!window || SGRSceneBackgrounded(window) || SGRPlayerLandscapeCovers(window)) return NO;
     BOOL mini = NO, player = NO, hidden = NO, header = NO;
+    UIView *hiddenLine = sgr_hiddenBarProgress;
     for (UIView *v = view; v; v = v.superview) {
+        if (v == hiddenLine) return NO;
         NSString *name = v.accessibilityIdentifier;
         header |= [name isEqualToString:@"now-playing-sticky-header"];
         mini |= [name isEqualToString:@"SPTNowPlayingBar"];

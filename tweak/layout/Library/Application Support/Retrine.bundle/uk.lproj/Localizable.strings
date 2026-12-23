@@ -2348,6 +2348,7 @@
 "settings.nowplayingbar.hide_device_button.subtitle" = "На повному мініплеєрі";
 "settings.nowplayingbar.hide_device_button.title" = "Кнопка пристрою";
 "settings.nowplayingbar.hide_like.title" = "Кнопка «Подобається»";
+"settings.nowplayingbar.hide_progress.title" = "Приховати смугу відтворення";
 "settings.nowplayingbar.hold_drag_resize.title" = "Утримуйте й перетягуйте, щоб змінити розмір";
 "settings.nowplayingbar.inline_artist.subtitle" = "Другий рядок на панелі між вкладками, коли вміщується";
 "settings.nowplayingbar.inline_artist.title" = "Виконавець під назвою в згорнутому вигляді";

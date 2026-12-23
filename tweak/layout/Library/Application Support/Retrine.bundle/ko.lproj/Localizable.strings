@@ -2350,6 +2350,7 @@
 "settings.nowplayingbar.hide_device_button.subtitle" = "미니 플레이어를 펼쳤을 때 표시합니다.";
 "settings.nowplayingbar.hide_device_button.title" = "기기 버튼";
 "settings.nowplayingbar.hide_like.title" = "좋아요 버튼";
+"settings.nowplayingbar.hide_progress.title" = "재생 진행 막대 숨기기";
 "settings.nowplayingbar.inline_artist.subtitle" = "탭 사이 막대에 공간이 될 때 두 번째 줄로 표시";
 "settings.nowplayingbar.inline_artist.title" = "최소화했을 때 제목 아래 아티스트";
 "settings.nowplayingbar.listening_banner.title" = "재생 중인 기기 배너";

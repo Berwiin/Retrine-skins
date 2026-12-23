@@ -2380,6 +2380,7 @@
 "settings.nowplayingbar.hide_device_button.subtitle" = "На полном мини-плеере";
 "settings.nowplayingbar.hide_device_button.title" = "Кнопка устройств";
 "settings.nowplayingbar.hide_like.title" = "Кнопка «Нравится»";
+"settings.nowplayingbar.hide_progress.title" = "Скрыть полосу воспроизведения";
 "settings.nowplayingbar.hold_drag_resize.title" = "Удерживайте и тяните для изменения размера";
 "settings.nowplayingbar.inline_artist.subtitle" = "Вторая строка на панели между вкладками, если помещается";
 "settings.nowplayingbar.inline_artist.title" = "Исполнитель под названием при сворачивании";
