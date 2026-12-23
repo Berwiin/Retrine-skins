@@ -406,7 +406,9 @@ static void refactorChecks(void) {
     // The Mod page keeps its action's symbol when row decoration is shared with Settings.
     SGModPage *about = (SGModPage *)SGAboutPage();
     SGModRow *reset = nil, *storageLink = nil;
+    NSArray<SGModRow *> *links = nil;
     for (SGModSection *section in about.sections) {
+        if ([section.rows.firstObject.title isEqual:@"GitHub"]) links = section.rows;
         for (SGModRow *row in section.rows) {
             if ([row.title isEqualToString:SGL(@"settings.mod.reset.title", @"Reset all settings")]) reset = row;
             if ([row.searchIdentifier isEqualToString:@"page.mod.storage"]) storageLink = row;
@@ -461,7 +463,30 @@ static void refactorChecks(void) {
     [later didMoveToParentViewController:container];
     SGOpenModSettings(container.view);
     HARNESS_CHECK([first.topViewController.title isEqualToString:@"Retrine"]);
-    NSLog(@"[harness] refactor checks PASS");
+    HARNESS_CHECK(links.count >= 5);
+    HARNESS_CHECK([links[1].title isEqual:@"Discord"]);
+    HARNESS_CHECK([links[2].title isEqual:@"Telegram"]);
+    HARNESS_CHECK([links[3].title isEqual:SGL(@"settings.mod.licenses.title", @"Licenses")]);
+    HARNESS_CHECK([links.lastObject.title isEqual:SGL(@"settings.mod.tour.title", @"Welcome tour")]);
+
+    NSMutableArray<NSString *> *opened = [NSMutableArray array];
+    Method openURL = class_getInstanceMethod(UIApplication.class, @selector(openURL:options:completionHandler:));
+    IMP original = method_setImplementation(openURL, imp_implementationWithBlock(
+        ^(UIApplication *app, NSURL *url, NSDictionary *options, void (^completion)(BOOL)) {
+            [opened addObject:url.absoluteString];
+        }));
+    for (SGModRow *row in @[links[1], links[2]]) {
+        HARNESS_CHECK(row.symbol.length && [UIImage systemImageNamed:row.symbol]);
+        HARNESS_CHECK(row.action);
+        row.action();
+    }
+    // SGOpenURL enqueues both opens on the main queue.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        imp_removeBlock(method_setImplementation(openURL, original));
+        HARNESS_CHECK(([opened isEqual:@[@"https://discord.gg/mWHvvFhBrz", @"https://t.me/RetrineChat"]]));
+        NSLog(@"[harness] refactor checks PASS");
+        exit(0);
+    });
 }
 
 static void findViews(UIView *root, Class kind, NSMutableArray *found) {
@@ -613,7 +638,7 @@ static void pageStyleChecks(void) {
     }
     if ([NSProcessInfo.processInfo.arguments containsObject:@"refactor-check"]) {
         refactorChecks();
-        exit(0);
+        return YES;
     }
     if ([NSProcessInfo.processInfo.arguments containsObject:@"search-controller"]) {
         NSUInteger failures = searchControllerChecks();
