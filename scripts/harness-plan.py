@@ -9,8 +9,9 @@ Python 3 standard library only: the plan job runs on ubuntu with no Apple SDK.
 
     harness-plan.py explain <path>...
     harness-plan.py plan --changed-from <file|-> [--all] [--github-output PATH]
-    harness-plan.py run --names "Pitch" "Palette"
+    harness-plan.py run [--reuse-receipts] --names "Pitch" "Palette"
     harness-plan.py run --shard 1/5 --names pitch,palette
+    harness-plan.py check-receipts --base SHA --head SHA [--tier weekly|full] [--scope host|sim|all] [--json]
 """
 
 import argparse
@@ -21,13 +22,16 @@ import fcntl
 import hashlib
 import io
 import json
+import math
 import os
+import platform
 import plistlib
 import posixpath
 import re
 import runpy
 import select
 import shlex
+import shutil
 import signal
 import socket
 import sqlite3
@@ -656,6 +660,10 @@ def reference_paths(text, script_dir):
                     resolved = resolve_path_token(part, script_dir)
                     if resolved:
                         (search_dirs if resolved[1] else files).add(resolved[0])
+                        # A direct relative assignment can name a whole source tree
+                        # (ENGINE, SING), not just an include search path.
+                        if resolved[1] and part.startswith("../") and resolved[0].startswith(TWEAK + "/"):
+                            positional_dirs.add(resolved[0])
             else:
                 is_search_flag = any(token.startswith(flag) and len(token) > len(flag) for flag in SEARCH_PATH_FLAGS)
                 from_search_prev = prev in SEARCH_PATH_FLAGS
@@ -728,6 +736,48 @@ def expanded_loops(text):
     return bodies, text
 
 
+def shell_source(text):
+    """Strip standalone comments while leaving embedded source intact."""
+    quote = None
+    documents = []
+    for line in text.splitlines(keepends=True):
+        if documents:
+            yield line
+            if line.rstrip("\n").lstrip("\t") == documents[0]:
+                documents.pop(0)
+            continue
+        if not quote and line.lstrip().startswith("#"):
+            if re.match(r"\s*#\s*(?:import|include)\b", line):
+                yield line
+            else:
+                yield "\n"
+            continue
+        yield line
+        i = 0
+        while i < len(line):
+            char = line[i]
+            if char == "\\" and quote != "'":
+                i += 2
+                continue
+            if quote:
+                if char == quote:
+                    quote = None
+            elif char in "'\"":
+                quote = char
+            elif char == "#" and (not i or line[i - 1] in " \t;|&()"):
+                break
+            elif line.startswith("<<<", i):
+                i += 3
+                continue
+            elif line.startswith("<<", i):
+                match = re.match(r"""<<-?\s*(?:'([^']+)'|"([^"]+)"|\\?([\w.-]+))""", line[i:])
+                if match:
+                    documents.append(next(value for value in match.groups() if value))
+                    i += match.end()
+                    continue
+            i += 1
+
+
 def script_refs(script_rel, hdir):
     """Repo paths (files, search_dirs, build_dirs) a build/check script uses."""
     try:
@@ -735,6 +785,7 @@ def script_refs(script_rel, hdir):
     except OSError:
         return set(), set(), set()
     script_dir = posixpath.dirname(script_rel)
+    raw_text = "".join(shell_source(raw_text))
     text = raw_text.replace("\\\n", " ")
     values = shell_vars(text, script_dir)
     text = normalize_dirname(text, script_dir)
@@ -1200,8 +1251,9 @@ def registry_parts(source, *, check_runtime=False):
     return (prefix, suffix), entries
 
 
-def read_base_planner():
-    base = os.environ.get("HARNESS_PLAN_BASE", "")
+def read_base_planner(base=None):
+    if base is None:
+        base = os.environ.get("HARNESS_PLAN_BASE", "")
     if not re.fullmatch(r"[0-9a-fA-F]{40}", base):
         raise ValueError("missing or invalid HARNESS_PLAN_BASE")
     return subprocess.check_output(["git", "show", base + ":" + PLANNER_PATH], cwd=REPO)
@@ -1274,7 +1326,7 @@ def in_tier(harness, tier):
     return tier == "weekly" or harness["name"] not in WEEKLY_ONLY
 
 
-def plan(index, changed, all_harnesses, *, max_shards=DEFAULT_MAX_SHARDS, tier=None):
+def plan(index, changed, all_harnesses, *, max_shards=DEFAULT_MAX_SHARDS, tier=None, base=None):
     tier = tier or ("full" if all_harnesses else "weekly")
     reasons = []
     always = [h["name"] for h in index if h["always"]]
@@ -1293,7 +1345,7 @@ def plan(index, changed, all_harnesses, *, max_shards=DEFAULT_MAX_SHARDS, tier=N
             reasons.append("run all: deleted or renamed away, a harness may still use it: " + ", ".join(gone))
         if not reasons and PLANNER_PATH in changed:
             try:
-                registry_names = changed_registry_entries(read_base_planner(), (REPO / PLANNER_PATH).read_bytes())
+                registry_names = changed_registry_entries(read_base_planner(base), (REPO / PLANNER_PATH).read_bytes())
             except (OSError, subprocess.CalledProcessError, SyntaxError, ValueError, TypeError,
                     RecursionError, MemoryError) as error:
                 reasons.append("run all: cannot isolate registry change: %s" % error)
@@ -1478,7 +1530,13 @@ def runner_domains(script):
     if script in special:
         return special[script]
     domains = script_preference_domains(script) if script.endswith(".sh") else set()
-    for nested in script_calls(script)[1]:
+    try:
+        calls = script_calls(script)[1]
+    except SyntaxError as error:
+        # Python rejects the entire module before any nested command can run.
+        print(f"warning: cannot parse {script}: {error}", file=sys.stderr)
+        return domains
+    for nested in calls:
         # --clover runs just the primary executable, not the other Now playing checks.
         if script == "harness/shader-port/check.sh" and nested == "harness/now-playing/build.sh":
             domains.update(script_preference_domains(nested))
@@ -1751,7 +1809,22 @@ def simulator_entries(directory):
                 yield entry
 
 
+def remove_location_cache(data):
+    # locationd's class-2 cache files cannot be read during the offline UDID rewrite.
+    path = data
+    for part in ("Library", "Caches", "locationd", "locScoreInfo"):
+        path = path / part
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            return
+        if not stat.S_ISDIR(mode):
+            return
+    shutil.rmtree(path)
+
+
 def checkpoint_template(data):
+    remove_location_cache(data)
     for entry in simulator_entries(data):
         if not entry.name.endswith("-wal") or not entry.is_file(follow_symlinks=False):
             continue
@@ -1808,8 +1881,10 @@ def new_simulator(pool, operation, *args):
 
 
 def settled_template(pool, directory, device_type, runtime):
+    pool.clone_stage = "runtime lookup"
     runtimes = json.loads(simctl_output("list", "runtimes", "-j"))["runtimes"]
     build = next((item.get("buildversion") for item in runtimes if item["identifier"] == runtime), None)
+    pool.clone_stage = "Xcode lookup"
     version = subprocess.check_output(["xcodebuild", "-version"], text=True)
     xcode = re.search(r"^Build version (\S+)", version, re.MULTILINE)
     if not build or not xcode:
@@ -1818,6 +1893,7 @@ def settled_template(pool, directory, device_type, runtime):
     profile = hashlib.sha256(json.dumps(key[:2]).encode()).hexdigest()
     registry = directory / f"{profile}.json"
     name = f"HarnessTemplate-{profile}"
+    pool.clone_stage = "cached template lookup"
     if registry.exists():
         try:
             cached = json.loads(registry.read_text())
@@ -1837,10 +1913,12 @@ def settled_template(pool, directory, device_type, runtime):
                     and device.get("isAvailable", True)
                     and device.get("deviceTypeIdentifier", device_type) == device_type):
                 try:
-                    simulator_data(device)
+                    data = simulator_data(device)
                 except (ValueError, TypeError):
                     pass
                 else:
+                    pool.clone_stage = "cached template location cache removal"
+                    remove_location_cache(data)
                     return device["udid"]
             with defer_simulator_interrupt():
                 simctl_output("delete", device["udid"])
@@ -1848,9 +1926,13 @@ def settled_template(pool, directory, device_type, runtime):
         if not build_changed:
             raise ValueError(f"missing or invalid cached template {cached['udid']}")
 
+    pool.clone_stage = "template create"
     with new_simulator(pool, "create", name, device_type, runtime) as (udid, cleanup):
+        pool.clone_stage = "template bootstatus"
         simctl_output("bootstatus", udid, "-b", timeout=TEMPLATE_TIMEOUT_SECONDS)
+        pool.clone_stage = "settle_template"
         settle_template(udid)
+        pool.clone_stage = "template shutdown"
         simctl_output("shutdown", udid, timeout=TEMPLATE_TIMEOUT_SECONDS)
         deadline = time.monotonic() + TEMPLATE_TIMEOUT_SECONDS
         while (device := simulator_devices(runtime)[udid])["state"] != "Shutdown":
@@ -1858,10 +1940,12 @@ def settled_template(pool, directory, device_type, runtime):
                 raise TimeoutError("template did not shut down")
             time.sleep(TEMPLATE_POLL_SECONDS)
         data = simulator_data(device)
+        pool.clone_stage = "checkpoint_template"
         try:
             checkpoint_template(data)
         except OSError as error:
             print(f"Template checkpoint {data}: {error}", file=sys.stderr)
+        pool.clone_stage = "template registry write"
         pending = registry.with_suffix(".tmp")
         pending.write_text(json.dumps({"key": key, "udid": udid}))
         with defer_simulator_interrupt():
@@ -1888,17 +1972,21 @@ class SimulatorPool:
                 print(f"Cannot delete simulator {udid}: {error}; retained for pool cleanup", file=sys.stderr)
 
     def clone_template(self, key):
+        self.clone_stage = "template lock"
         state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
         directory = Path(os.environ.get("RETRINE_SIM_TEMPLATE_DIR") or state / "vitrine/sim-templates")
         directory.mkdir(parents=True, exist_ok=True)
         with (directory / "lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             template = settled_template(self, directory, *key)
+            self.clone_stage = "simctl clone"
             with new_simulator(self, "clone", template, f"Harness-{os.getpid()}") as (clone, cleanup):
+                self.clone_stage = "validate clone data"
                 devices = simulator_devices(key[1])
                 data = simulator_data(devices[clone])
                 if data.samefile(simulator_data(devices[template])):
                     raise ValueError("clone shares template data directory")
+                self.clone_stage = "rewrite_clone"
                 rewrite_clone(data, template, clone)
                 with defer_simulator_interrupt():
                     self.devices[key] = clone
@@ -1916,7 +2004,7 @@ class SimulatorPool:
                     try:
                         self.clone_template(key)
                     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
-                        print(f"Simulator template clone failed: {error}; falling back to simctl create",
+                        print(f"Simulator template clone failed at {self.clone_stage}: {error}; falling back to simctl create",
                               file=sys.stderr, flush=True)
             if key not in self.devices:
                 udid = subprocess.check_output(
@@ -2318,28 +2406,41 @@ def _print_unclaimed_parallel_crashes(directory, existing, started, batch_harnes
             print("Cannot summarize crash report %r (%s)" % (path.name, error), file=stream, flush=True)
 
 
-def _run_sequential_harness(harness, reports, pool):
+def _run_sequential_harness(harness, reports, pool, phase, phone_results, before):
     start = time.monotonic()
+    name = harness["name"]
+    command = harness["run"]
+    if phase:
+        command = f"export HARNESS_DEVICE_PHASE={phase}; " + command
     with harness_locks(harness):
-        print("=== %s: %s" % (harness["name"], harness["run"]), flush=True)
+        if name in before:
+            update_receipt(before[name], False)
+        print("=== %s: %s" % (name, command), flush=True)
         existing = set(reports.rglob("*.ips"))
         started = time.time()
         if is_simulator_harness(harness):
-            returncode = run_harness(harness["run"], pool=pool)
+            returncode = run_harness(command, pool=pool)
         else:
-            returncode = run_harness(harness["run"])
+            returncode = run_harness(command)
         if returncode:
             watch = returncode < 0 or returncode > 128 or is_simulator_harness(harness)
             print_new_crashes(reports, existing, started, watch)
             if is_simulator_harness(harness):
                 pool.clear()
+        passed = returncode == 0 and (phase != "ipad" or phone_results[name][0])
+        if passed and phase != "iphone":
+            publish_pass(harness, before)
     seconds = time.monotonic() - start
-    return (harness["name"], returncode == 0, seconds)
+    return name, passed, seconds
 
 
-def _run_parallel_host_harnesses(harnesses, reports, jobs, *, fail_fast=False):
+def _run_parallel_host_harnesses(harnesses, reports, jobs, before, *, fail_fast=False):
     def weight(h):
-        deps = () if h.get("weight") or h.get("theos") else derive_deps(h, shared_dir=True)[1]
+        try:
+            deps = () if h.get("weight") or h.get("theos") else derive_deps(h, shared_dir=True)[1]
+        except RECEIPT_INPUT_ERRORS as error:
+            print(f"warning: cannot derive weight for {h['name']}: {error}", file=sys.stderr)
+            deps = ()
         return harness_weight(h, deps)
 
     pending = sorted(harnesses, key=weight, reverse=True)
@@ -2388,6 +2489,8 @@ def _run_parallel_host_harnesses(harnesses, reports, jobs, *, fail_fast=False):
         try:
             with tempfile.TemporaryFile(mode="w+b") as log_file:
                 with harness_locks(harness, cancel_event=cancel_event):
+                    if harness["name"] in before:
+                        update_receipt(before[harness["name"]], False)
                     existing = set(reports.rglob("*.ips"))
                     started = time.time()
                     options = {"on_failure": cancel_event.set} if fail_fast else {}
@@ -2398,6 +2501,8 @@ def _run_parallel_host_harnesses(harnesses, reports, jobs, *, fail_fast=False):
                             reports, existing, started, watch, harness, harnesses,
                             claimed_reports, crash_lock, crash_buf,
                         )
+                    else:
+                        publish_pass(harness, before)
                 log_file.seek(0)
                 captured = log_file.read().decode("utf-8", errors="replace")
         except HarnessInterrupted:
@@ -2470,6 +2575,173 @@ def _run_parallel_host_harnesses(harnesses, reports, jobs, *, fail_fast=False):
     return results_by_name
 
 
+RECEIPT_SCHEMA = 1
+RECEIPT_INPUT_ERRORS = (OSError, ValueError, TypeError, KeyError, SyntaxError, RuntimeError, subprocess.SubprocessError)
+RECEIPT_OVERRIDES = set("""
+    APPEARANCE CONTENT_SIZE BASELINE BASELINE_FLAGS BUILD_DIR CATALOG CFFIXED_USER_HOME
+    CONTEXT ENGINE HEADERS HEAD_GESTURES_SIM IPA LYRICS_SOURCE_ROOT MEANING_SIMULATOR
+    MEANING_UI_ONLY MODE MOTION_PIXELS_PYTHON OFFLINE_PREMIUM_CASES ONLY_GUARD OPT OUT
+    PLAYER_INCREMENTAL PLAYER_MAIN PLAYER_SCREENSHOTS PREFS_CASE REAL_SESSION
+    RECHECK_REGRESSIONS REVIEW_ONLY REVIEW_REGRESSIONS SANITIZE SHOTS SIM SIMULATOR
+    SPOTIFY_920 SPOTIFY_IPA SRC STATES THEOS UBSAN SDKROOT DEVELOPER_DIR
+    ACCENT_HOOK CUTOUT_PNG SETTINGS STORE PORT DRIVER_UDID SYSTEM_HAPTICS HOME_CARDS
+    TAB_MINIMIZE LOCAL LOSSLESS_PROBE_OUT LIGHT_SHOTS NPB_SHOTS QUEUE_SCREENSHOT
+    SONGS_DIR NATIVE_BADGE REDESIGN_BADGE
+    MESSAGES FOREIGN_COMPANION OLD_COMPANION FAKE_PREMIUM SGR_COVER_ROOT ORDINAL_CACHE
+    NATIVE_HEART SPACE_MONO IMPORT_FAMILY LIBRARY_NATIVE ARTIST_MISSING_TOKEN LOSSLESS_OFF
+    LOSSLESS_HTTP_BASE LSL ARTIST_SKIP PAGE_PREVIEWS_PNG INCOMPLETE NATIVE LANDSCAPE_DEVICE
+    BAD_SIGNATURE SEARCH_LEGACY_GLASS LOOK ALBUM_COUNTS_CACHE
+""".split())
+
+
+def receipt_runtime(simulator):
+    runtime = ["sim" if simulator else "host", platform.machine(), platform.release()]
+    if simulator or sys.platform == "darwin":
+        version = subprocess.check_output(["xcodebuild", "-version"], text=True)
+        build = re.search(r"^Build version (\S+)", version, re.MULTILINE)
+        if not build:
+            raise ValueError("missing Xcode build")
+        runtime.append(build[1])
+    if simulator:
+        items = json.loads(simctl_output("list", "runtimes", "-j"))["runtimes"]
+        runtime.append(sorted([r["identifier"], r["buildversion"], r["isAvailable"]] for r in items
+                              if ".iOS-" in r["identifier"]))
+    else:
+        compiler = ["xcrun", "clang"] if sys.platform == "darwin" else ["cc"]
+        runtime.append(subprocess.check_output([*compiler, "--version"], text=True).strip())
+    return runtime
+
+
+def receipt_slug(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def git_paths(*args):
+    return set(os.fsdecode(subprocess.check_output(["git", *args, "-z"], cwd=REPO)).split("\0")) - {""}
+
+
+def receipt_snapshots(harnesses):
+    if not harnesses:
+        return {}
+    snapshots = {}
+    clear_index_caches()
+    try:
+        paths = git_paths("ls-files", "--cached", "--others", "--exclude-standard")
+        shared = {p for p in paths if re.fullmatch(r"harness/[^/]+\.(sh|py)", p)}
+        overrides = {k: v for k, v in os.environ.items()
+                     if k in RECEIPT_OVERRIDES or k.endswith(("_SOURCE", "_FIXTURE_ROOT"))
+                     or k.startswith(("SG_", "SGWG_", "RETRINE_", "PLAYER_", "MORPH_", "HARNESS_", "SIMCTL_CHILD_"))
+                     and not k.startswith(("HARNESS_PLAN_", "HARNESS_MAX_", "RETRINE_SIM_"))}
+        root = Path(os.environ.get("VITRINE_RECEIPT_DIR", "~/.local/state/vitrine/receipts")).expanduser()
+        counts = Counter(h["dir"] for h in HARNESSES)
+        runtimes = {}
+        hashes = {}
+    except RECEIPT_INPUT_ERRORS as error:
+        print(f"warning: cannot compute receipt digest: {error}", file=sys.stderr)
+        return {}
+    for harness in harnesses:
+        name = harness["name"]
+        try:
+            sim = is_simulator_harness(harness)
+            if sim not in runtimes:
+                runtimes[sim] = receipt_runtime(sim)
+            runtime = runtimes[sim]
+            directory = harness["dir"]
+            _, deps = derive_deps(harness, shared_dir=counts[directory] > 1)
+            files = {p for p in paths if p.startswith(f"harness/{directory}/")}
+            files.update(shared, paths.intersection(deps), ["tweak/Makefile"])
+            inputs = {}
+            for rel in sorted(files):
+                if rel == PLANNER_PATH or (SKIP_PARTS | {"__pycache__"}).intersection(rel.split("/")):
+                    continue
+                if rel not in hashes:
+                    hashes[rel] = hashlib.sha256((REPO / rel).read_bytes()).hexdigest()
+                inputs[rel] = hashes[rel]
+            payload = json.dumps([RECEIPT_SCHEMA, harness, runtime, overrides, inputs], sort_keys=True)
+            digest = hashlib.sha256(payload.encode()).hexdigest()
+            path = root / receipt_slug(name) / (digest + ".json")
+            snapshots[name] = path, dict(name=name, digest=digest, runtime=runtime)
+        except RECEIPT_INPUT_ERRORS as error:
+            print(f"warning: cannot compute receipt digest for {name}: {error}", file=sys.stderr)
+        finally:
+            clear_index_caches()
+    return snapshots
+
+
+def valid_receipt(snapshot):
+    if not snapshot:
+        return False
+    path, expected = snapshot
+    try:
+        data = json.loads(path.read_bytes())
+        if not isinstance(data, dict):
+            return False
+        timestamp = data.pop("timestamp", None)
+        return (type(timestamp) in (float, int) and math.isfinite(timestamp) and timestamp > 0
+                and data == expected)
+    except (OSError, ValueError, OverflowError, RecursionError):
+        return False
+
+
+def update_receipt(snapshot, passed):
+    path, data = snapshot
+    try:
+        if not passed:
+            path.unlink(missing_ok=True)
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as output:
+            pending = Path(output.name)
+            try:
+                json.dump(dict(data, timestamp=time.time()), output)
+                output.flush()
+                pending.replace(path)
+            finally:
+                pending.unlink(missing_ok=True)
+    except OSError as error:
+        print(f"warning: cannot update receipt {path}: {error}", file=sys.stderr)
+
+
+def publish_pass(harness, before):
+    # Publish before releasing the harness lock: a later failure must stay invalidated.
+    name = harness["name"]
+    if name in before and receipt_snapshots([harness]).get(name) == before[name]:
+        update_receipt(before[name], True)
+
+
+def cmd_check_receipts(args):
+    try:
+        def commit(ref):
+            return subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
+                                            ref + "^{commit}"], cwd=REPO, text=True).strip()
+
+        def require_checkout():
+            if commit("HEAD") != head or git_paths("status", "--porcelain", "--untracked-files=all"):
+                raise ValueError("working tree must be clean and HEAD must match --head")
+
+        base, head = commit(args.base), commit(args.head)
+        require_checkout()
+        changed = sorted(git_paths("diff", "--name-only", "--no-renames", base, head))
+        selected, _, _ = plan(build_index(), changed, False, base=base, tier=args.tier)
+        names = [h["name"] for h in selected if args.scope == "all"
+                 or is_simulator_harness(h) == (args.scope == "sim")]
+        snapshots = receipt_snapshots([h for h in HARNESSES if h["name"] in names])
+        if len(snapshots) != len(names):
+            return 2
+        report = {"covered": [], "missing": []}
+        for name in names:
+            report["covered" if valid_receipt(snapshots.get(name)) else "missing"].append(name)
+        require_checkout()
+        if args.json:
+            print(json.dumps(report))
+        else:
+            print("Missing receipts:", *report["missing"], sep="\n")
+        return int(bool(report["missing"]))
+    except RECEIPT_INPUT_ERRORS as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+
+
 def build_lease_slots(chosen):
     if any(
         is_simulator_harness(h) or h.get("kind") in ("sim", "simulator") or h.get("tier") in ("sim", "simulator")
@@ -2477,6 +2749,69 @@ def build_lease_slots(chosen):
     ):
         return 2
     return 1
+
+
+def run_phase(harnesses, jobs, fail_fast, results, before):
+    reports = Path.home() / "Library/Logs/DiagnosticReports"
+    simulator = is_simulator_harness(harnesses[0])
+    if not simulator and jobs > 1 and len(harnesses) > 1:
+        results.update(_run_parallel_host_harnesses(harnesses, reports, jobs, before, fail_fast=fail_fast))
+        return
+    if simulator:
+        harnesses = order_simulators(harnesses)
+    phone_results = {}
+    with simulator_pool() if simulator else nullcontext() as pool:
+        phases = [(h, "iphone" if h.get("mixed") else None) for h in harnesses]
+        phases.extend((h, "ipad") for h in harnesses if h.get("mixed"))
+        for harness, phase in phases:
+            name = harness["name"]
+            _, passed, seconds = _run_sequential_harness(harness, reports, pool, phase, phone_results, before)
+            if phase == "iphone" and (passed or not fail_fast):
+                phone_results[name] = passed, seconds
+                print(f"=== {name}: iphone {'passed' if passed else 'failed'} ({seconds:.1f}s)", flush=True)
+                continue
+            if phase == "ipad":
+                seconds += phone_results[name][1]
+            results[name] = name, passed, seconds
+            print(f"=== {name}: {'PASS' if passed else 'FAIL'} ({seconds:.1f}s)", flush=True)
+            if fail_fast and not passed:
+                break
+
+
+def leased_phase(lease, slots, held, harnesses, jobs, fail_fast, results):
+    names = [h["name"] for h in harnesses]
+    summary = names[0] + (f" +{len(names) - 1}" if len(names) > 1 else "")
+    command = [str(lease), "run", "--slots", str(slots), "--name", f"harness-plan:{summary}"]
+    if held == 1:
+        # An upgrade can wait on another upgrader or an exclusive waiter blocked by our parent.
+        command.extend(["--timeout", str(LEASE_UPGRADE_TIMEOUT_SECONDS)])
+    with tempfile.TemporaryDirectory(prefix="harness-phase-") as directory:
+        output = Path(directory) / "results.json"
+        command.extend(["--", sys.executable, "-B", __file__, "run", "--phase-results", str(output)])
+        if jobs is not None:
+            command.extend(["--jobs", str(jobs)])
+        if fail_fast:
+            command.append("--fail-fast")
+        command.extend(["--names", *names])
+        interrupted = None
+        process = None
+
+        def forward(signum, frame):
+            nonlocal interrupted
+            interrupted = signum
+            if process is not None:
+                process.send_signal(signum)
+
+        with simulator_signals(forward):
+            process = subprocess.Popen(command, start_new_session=True)
+            if interrupted:
+                process.send_signal(interrupted)
+            code = process.wait()
+        if output.exists():
+            results.update(json.loads(output.read_text()))
+        if interrupted:
+            raise HarnessInterrupted(interrupted)
+        return 128 - code if code < 0 else code
 
 
 def cmd_run(args):
@@ -2504,81 +2839,62 @@ def cmd_run(args):
         if harness not in chosen:
             chosen.append(harness)
 
-    try:
-        check_preference_lock_coverage()
-        held = int(os.environ.get("VITRINE_BUILD_LEASE_HELD") or 0)
-        slots = build_lease_slots(chosen)
-        wrapped = os.environ.pop("HARNESS_PLAN_LEASE_REQUESTED", None)
-        if held < slots and hasattr(args, "run_argv"):
-            if wrapped:
-                raise ValueError(f"build lease requires {slots} slots, got {held}")
-            lease = Path(os.environ.get("VITRINE_BUILD_LEASE_BIN") or "~/.local/bin/vitrine-build-lease").expanduser()
-            if lease.is_file() and os.access(lease, os.X_OK):
-                summary = chosen[0]["name"]
-                if len(chosen) > 1:
-                    summary += f" +{len(chosen) - 1}"
-                command = [str(lease), "run", "--slots", str(slots), "--name", f"harness-plan:{summary}"]
-                if held == 1:
-                    # An upgrade can wait on another upgrader or an exclusive waiter blocked by our parent.
-                    command.extend(["--timeout", str(LEASE_UPGRADE_TIMEOUT_SECONDS)])
-                os.execve(lease, [*command, "--", sys.executable, __file__, *args.run_argv],
-                          dict(os.environ, HARNESS_PLAN_LEASE_REQUESTED=str(slots)))
-    except (OSError, ValueError) as error:
-        print("error: %s" % error, file=sys.stderr)
-        return 2
-
-    if jobs is None:
-        jobs = 1 if held == 1 else DEFAULT_JOBS
-    label = args.shard or "local"
-    reports = Path.home() / "Library/Logs/DiagnosticReports"
+    phase_output = getattr(args, "phase_results", None)
     results_by_name = {}
-    host = [h for h in chosen if not is_simulator_harness(h)]
+    reused = set()
+    code = 0
     try:
-        sims = order_simulators([h for h in chosen if is_simulator_harness(h)])
-        if jobs > 1 and len(host) > 1:
-            results_by_name.update(_run_parallel_host_harnesses(host, reports, jobs, fail_fast=fail_fast))
-            if fail_fast and any(not passed for _, passed, _ in results_by_name.values()):
-                sims = []
-            sequential = sims
-        elif fail_fast:
-            sequential = host + sims
-        else:
-            ordered_sims = iter(sims)
-            sequential = [next(ordered_sims) if is_simulator_harness(h) else h for h in chosen]
-        mixed = [h for h in sims if h.get("mixed")]
-        phone_results = {}
-        with simulator_pool() if sims else nullcontext() as pool:
-            phases = [(h, "iphone" if h.get("mixed") else None) for h in sequential]
-            phases.extend((h, "ipad") for h in mixed)
-            for harness, phase in phases:
-                name = harness["name"]
-                if phase:
-                    harness = dict(harness, run=f"export HARNESS_DEVICE_PHASE={phase}; " + harness["run"])
-                _, passed, seconds = _run_sequential_harness(harness, reports, pool)
-                if phase == "iphone" and (passed or not fail_fast):
-                    phone_results[name] = passed, seconds
-                    print(f"=== {name}: iphone {'passed' if passed else 'failed'} ({seconds:.1f}s)", flush=True)
-                    continue
-                if phase == "ipad":
-                    phone_passed, phone_seconds = phone_results[name]
-                    passed = passed and phone_passed
-                    seconds += phone_seconds
-                results_by_name[name] = name, passed, seconds
-                print(f"=== {name}: {'PASS' if passed else 'FAIL'} ({seconds:.1f}s)", flush=True)
-                if fail_fast and not passed:
-                    break
+        held = int(os.environ.get("VITRINE_BUILD_LEASE_HELD") or 0)
+        local_jobs = jobs or (1 if held == 1 else DEFAULT_JOBS)
+        if phase_output:
+            slots = build_lease_slots(chosen)
+            if held < slots:
+                raise ValueError(f"build lease requires {slots} slots, got {held}")
+            run_phase(chosen, local_jobs, fail_fast, results_by_name, receipt_snapshots(chosen))
+            return int(any(not passed for _, passed, _ in results_by_name.values()))
+
+        check_preference_lock_coverage()
+        lease = Path(os.environ.get("VITRINE_BUILD_LEASE_BIN") or "~/.local/bin/vitrine-build-lease").expanduser()
+        for simulator in (False, True):
+            phase = [h for h in chosen if is_simulator_harness(h) == simulator]
+            if not phase:
+                continue
+            reuse = getattr(args, "reuse_receipts", False)
+            before = receipt_snapshots(phase) if reuse else {}
+            for name, snapshot in before.items():
+                if valid_receipt(snapshot):
+                    reused.add(name)
+                    print(f"=== {name}: REUSED (receipt)", flush=True)
+            pending = [h for h in phase if h["name"] not in reused]
+            if not pending:
+                continue
+            slots = build_lease_slots(pending)
+            if held < slots and lease.is_file() and os.access(lease, os.X_OK):
+                code = leased_phase(lease, slots, held, pending, jobs, fail_fast, results_by_name)
+            else:
+                run_phase(pending, local_jobs, fail_fast, results_by_name,
+                          before if reuse else receipt_snapshots(pending))
+            if any(h["name"] not in results_by_name or not results_by_name[h["name"]][1] for h in pending):
+                code = code or 1
+            if code:
+                break
     except HarnessInterrupted as error:
         print("error: interrupted by %s" % signal.Signals(error.signum).name, file=sys.stderr)
-        return 128 + error.signum
+        code = 128 + error.signum
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print("error: %s" % error, file=sys.stderr)
-        return 2
+        code = 2
+    finally:
+        if phase_output:
+            phase_output.write_text(json.dumps(results_by_name))
+    if phase_output:
+        return code
 
     lines = ["", "| Harness | Result | Seconds |", "| --- | --- | --- |"]
     for harness in chosen:
         name = harness["name"]
-        if fail_fast and name not in results_by_name:
-            lines.append("| %s | SKIPPED | - |" % name)
+        if name not in results_by_name:
+            lines.append("| %s | %s | - |" % (name, "REUSED (receipt)" if name in reused else "SKIPPED"))
             continue
         _, passed, seconds = results_by_name[name]
         lines.append("| %s | %s | %.1f |" % (name, "PASS" if passed else "FAIL", seconds))
@@ -2587,8 +2903,8 @@ def cmd_run(args):
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a") as output:
-            output.write("\n## Harnesses %s\n%s\n" % (label, table))
-    return 0 if all(passed for _, passed, _ in results_by_name.values()) else 1
+            output.write("\n## Harnesses %s\n%s\n" % (args.shard or "local", table))
+    return code
 
 
 def cmd_explain(args):
@@ -2627,7 +2943,17 @@ def main(argv=None):
     run_parser.add_argument("--names", nargs="+", metavar="NAME", help="harness names or directory ids")
     run_parser.add_argument("-j", "--jobs", type=int, metavar="N",
                             help="parallel host harnesses (default: %d; 1 under a single-slot lease)" % DEFAULT_JOBS)
-    run_parser.set_defaults(func=cmd_run, run_argv=sys.argv[1:] if argv is None else argv)
+    run_parser.add_argument("--reuse-receipts", action="store_true", help="reuse matching complete passes")
+    run_parser.add_argument("--phase-results", type=Path, help=argparse.SUPPRESS)
+    run_parser.set_defaults(func=cmd_run)
+
+    check = sub.add_parser("check-receipts", help="check affected harness passes for a clean checkout")
+    check.add_argument("--base", required=True)
+    check.add_argument("--head", required=True)
+    check.add_argument("--tier", choices=("weekly", "full"), default="weekly")
+    check.add_argument("--scope", choices=("host", "sim", "all"), default="all")
+    check.add_argument("--json", action="store_true")
+    check.set_defaults(func=cmd_check_receipts)
 
     explain_parser = sub.add_parser("explain", help="show which harnesses each path selects")
     explain_parser.add_argument("paths", nargs="+")

@@ -75,7 +75,17 @@ Locally, the same script explains and runs selections from the repo root:
 ```sh
 python3 scripts/harness-plan.py explain tweak/Sources/Shared/LockScreenLyrics/SGLyricsClip.m
 python3 scripts/harness-plan.py run --names "Pitch" "Palette"
+python3 scripts/harness-plan.py run --reuse-receipts --names "Pitch" "Palette"
+python3 scripts/harness-plan.py check-receipts --base "$base" --head "$head" --scope host --json
 ```
+
+Host and Catalyst checks run first. A failure skips the simulator phase;
+otherwise the runner releases its one-slot lease before requesting two slots.
+Complete passes record content and toolchain receipts in `~/.local/state/vitrine/receipts`
+(`VITRINE_RECEIPT_DIR` overrides it). Only `--reuse-receipts` skips matching passes.
+`check-receipts` requires a clean checkout at `--head`, defaults to `--tier weekly`
+and `--scope all` (`host` or `sim` to narrow it), and exits 0 for coverage, 1 for
+missing passes or 2 for errors. JSON contains `covered` and `missing` name lists.
 
 The runner locks each harness directory and shared preferences domains for the
 whole build and run, printing a waiting line on contention while unrelated
