@@ -143,4 +143,4 @@ UIImageView *SGRCreatorPicture(UIView *root);
 // The name is the first label shown with text outside every avatar, its picture shown or hidden (an avatar's initial is
 // not it). In the order they
 // read, leading first. Empty when there is none, and when the line shows no name label to measure them against.
-NSArray<UIImageView *> *SGRCreatorFaces(UIView *root);
+NSArray<UIImageView *> *SGRCreatorFaces(UIView *root, NSString **creator);

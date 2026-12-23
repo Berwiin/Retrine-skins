@@ -211,7 +211,8 @@ static BOOL shownIn(UIView *v, UIView *root) {
     return NO;
 }
 
-NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
+NSArray<UIImageView *> *SGRCreatorFaces(UIView *root, NSString **creator) {
+    *creator = nil;
     if (!root) return @[];
     BOOL rtl = root.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     // Every avatar, its picture shown or not, so its initial is never the name; and each one with a shown image view,
@@ -239,6 +240,7 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     });
     // With no name shown there is nothing to tell a face from a badge after it by: none.
     if (!name) return @[];
+    *creator = [name.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     CGFloat nameEdge = leadingEdge(name, root, rtl);
     NSMutableArray<UIImageView *> *faces = [NSMutableArray array];
     NSMapTable<UIView *, NSNumber *> *edges = [NSMapTable strongToStrongObjectsMapTable];

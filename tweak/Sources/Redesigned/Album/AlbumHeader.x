@@ -1633,18 +1633,6 @@ static NSString *trimmed(NSString *text) {
     return clean.length ? clean : nil;
 }
 
-// The first label under `root` with more than a letter in it: the facepile's initials are labels of their own.
-static NSString *firstText(UIView *root) {
-    __block NSString *found = nil;
-    SGFirstView(root, ^BOOL(UIView *v) {
-        if (![v isKindOfClass:UILabel.class]) return NO;
-        NSString *text = trimmed(((UILabel *)v).text);
-        if (text.length > 1) found = text;
-        return found != nil;
-    });
-    return found;
-}
-
 // The kind and the date ("Album • 31. 1. 2025", "Single • 2024") are cells of a collection view, a label each;
 // read in the order they are drawn in.
 static NSArray<NSString *> *metadataParts(UIView *metadata) {
@@ -1765,7 +1753,8 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem
     UIView *parent = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.ParentRow", &kParentKey);
     UIView *metadata = SGRFindByIdentifier(header, @"Components.UI.MetadataRow", &kMetaKey);
     *parts = metadataParts(metadata);
-    NSString *line = firstText(parent);
+    NSString *line;
+    NSArray<UIImageView *> *faces = SGRCreatorFaces(parent, &line);
     *album = SGRFirstLabelText(title);
     *artist = line ?: trimmed(parent.accessibilityLabel);
     NSString *uri = headerURI(header, page);
@@ -1800,7 +1789,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem
     [info showCreatorLink:parent];
     // And the artists' faces before the names, the ones Spotify draws at the start of the row (several for several
     // artists), while the Albums page's Artist picture is on.
-    [info showCreatorFaces:SGEnabled(SGRKeyAlbumArtistPicture) ? SGRCreatorFaces(parent) : nil from:parent];
+    [info showCreatorFaces:SGEnabled(SGRKeyAlbumArtistPicture) ? faces : nil from:parent];
     followHeaderPrefs(header);
 
     // More, pinned over the page rather than left in the header, which is blanked and scrolls away.
@@ -1842,8 +1831,8 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem
     static BOOL logged;
     if (!logged && header.window && title) {
         logged = YES;
-        SGLog(@"redesign album: own block \"%@\" by %@, \"%@\"; shuffle %@, play %@, %@", firstText(title),
-              firstText(parent) ?: trimmed(parent.accessibilityLabel) ?: @"nobody", (*parts).count ? [*parts componentsJoinedByString:@" "] : @"no metadata", shuffle ? @"found" : @"missing",
+        SGLog(@"redesign album: own block \"%@\" by %@, \"%@\"; shuffle %@, play %@, %@", *album,
+              *artist ?: @"nobody", (*parts).count ? [*parts componentsJoinedByString:@" "] : @"no metadata", shuffle ? @"found" : @"missing",
               play ? @"found" : @"missing", add ? @"add" : (download ? @"download" : @"nothing on the right"));
     }
     return info;
