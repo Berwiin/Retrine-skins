@@ -962,6 +962,24 @@ static void checkSheet(void) {
               [extra hitTest:CGPointMake(100, binder.rowHeight - 1) withEvent:nil] == tap,
               [NSString stringWithFormat:@"%@ color row matches %.0fpt neighbor, text and full touch area", sample[0], binder.rowHeight]);
     }
+    table.frame = CGRectMake(0, 0, 390, 64);
+    [prefs setObject:@{@"main":@[@"trackColors", @"spotify"], @"more":@[], @"hidden":@[@"spotify.title:Share"]}
+              forKey:SGKeyTrackMenuLayout];
+    [table reloadData];
+    [table layoutIfNeeded];
+    HARNESS_CHECK([table.indexPathsForVisibleRows isEqual:@[top]]);
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout, open);
+    [table layoutIfNeeded];
+    UITableViewCell *promoted = [table cellForRowAtIndexPath:top];
+    UILabel *word = (id)SGFirstView(promoted, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqual:@"Song text colors"];
+    });
+    CGFloat start = CGRectGetMinX([word convertRect:word.bounds toView:promoted]);
+    NSInteger surviving = [table numberOfRowsInSection:2];
+    check(surviving == 2 && CGRectGetHeight(promoted.bounds) == 72 && start == 68 &&
+          word.font.pointSize == 26 && [word.textColor isEqual:UIColor.orangeColor],
+          [NSString stringWithFormat:@"hidden first action supplies sheet metrics: %ld surviving, %.1fpt row, title at %.1f, %.1fpt %@",
+            (long)surviving, CGRectGetHeight(promoted.bounds), start, word.font.pointSize, word.textColor]);
     [prefs removeObjectForKey:@"spotifyglass.native.album.menuCatalog"];
     [root removeFromSuperview];
     [prefs removeObjectForKey:SGKeyTrackMenuLayout];

@@ -89,8 +89,9 @@ static void measureNeighbor(SGSheetMenu *menu, UITableView *table, NSArray *orde
         NSIndexPath *path = [table indexPathForCell:cell];
         if (!path || path.section == Signalling) continue;
         NSUInteger index = [ordered indexOfObject:path];
-        if (index == NSNotFound) continue;
-        NSUInteger distance = MAX(slot, index) - MIN(slot, index);
+        // Before reload the only visible rows may be ones the layout hides.
+        if (index == NSNotFound && nearest < ordered.count) continue;
+        NSUInteger distance = index == NSNotFound ? ordered.count : MAX(slot, index) - MIN(slot, index);
         if (!CGRectIsEmpty(menu.icon) && distance >= nearest) continue;
         NSString *title = items[[paths indexOfObject:path]][@"title"];
         UIView *content = cell.contentView;
@@ -106,7 +107,7 @@ static void measureNeighbor(SGSheetMenu *menu, UITableView *table, NSArray *orde
                 !SGClassEndsWith(view.class, @"SPTEncoreIconView")) return NO;
             return CGRectGetMaxX(leadingFrame(view, content)) <= start;
         });
-        if (!glyph && (distance >= nearest || !CGRectIsEmpty(menu.icon))) continue;
+        if (!glyph && (distance >= nearest || (!CGRectIsEmpty(menu.icon) && nearest < ordered.count))) continue;
         nearest = distance;
         menu.height = CGRectGetHeight(content.bounds);
         menu.titleStart = start;
