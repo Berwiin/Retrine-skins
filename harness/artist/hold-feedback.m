@@ -5,8 +5,8 @@
 
 static NSUInteger impacts;
 void SGPlayFeedback(SGFeedback feedback) { impacts++; }
-BOOL SGRSourceEnabled(UIView *source) { return YES; }
-BOOL SGRActivate(UIView *source) { HARNESS_FAIL(@"cancelled hold activated a control"); }
+UIView *SGFirstView(UIView *source, BOOL (^match)(UIView *)) { return match(source) ? source : nil; }
+BOOL SGLogFirst(NSMutableSet<NSString *> *__strong *logged, NSString *key) { HARNESS_FAIL(@"cancelled hold activated a control"); }
 
 @interface HoldFixture : SGRArtistHold
 @property(nonatomic) UIGestureRecognizerState phase;

@@ -437,6 +437,8 @@
 "settings.album.compact_metadata" = "Краткие сведения об альбоме";
 "settings.album.countdown" = "Обратный отсчёт до выхода альбома";
 "album.countdown.time" = "%ld д · %02ld ч · %02ld мин · %02ld с";
+"album.download.remove" = "Удалить загрузку";
+"album.download.retry" = "Повторить загрузку";
 "album.countdown.released" = "Альбом вышел";
 "settings.album.cover.header" = "Обложка";
 "settings.album.cover_choice.action" = "Выбрать обложку";
@@ -460,6 +462,7 @@
 "settings.album.cover_choice.unsupported" = "Выберите изображение или видео.";
 "settings.album.cover_layout" = "Макет обложки";
 "settings.album.cover_viewer.cover" = "Обложка альбома";
+"settings.album.download_menu" = "Перенести «Скачать» в меню ⋯";
 "settings.album.genre" = "Жанр альбома";
 "settings.album.header" = "Шапка";
 "settings.album.hide.add_to_library.title" = "Добавить в медиатеку";

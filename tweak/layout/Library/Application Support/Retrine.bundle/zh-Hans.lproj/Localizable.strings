@@ -437,6 +437,8 @@
 "settings.album.compact_metadata" = "精简专辑信息";
 "settings.album.countdown" = "显示专辑发行倒计时";
 "album.countdown.time" = "%ld天 · %02ld小时 · %02ld分 · %02ld秒";
+"album.download.remove" = "移除下载";
+"album.download.retry" = "重新下载";
 "album.countdown.released" = "已发行";
 "settings.album.cover.header" = "封面";
 "settings.album.cover_choice.action" = "选择封面";
@@ -460,6 +462,7 @@
 "settings.album.cover_choice.unsupported" = "请选择图片或视频。";
 "settings.album.cover_layout" = "封面布局";
 "settings.album.cover_viewer.cover" = "专辑封面";
+"settings.album.download_menu" = "将“下载”移至 ⋯ 菜单";
 "settings.album.genre" = "专辑流派";
 "settings.album.header" = "页头";
 "settings.album.hide.add_to_library.title" = "添加到音乐库";

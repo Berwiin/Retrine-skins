@@ -3,6 +3,9 @@
 "album.countdown.released" = "Вийшов";
 "album.countdown.time" = "%ldд · %02ldг · %02ldхв · %02ldс";
 
+"album.download.remove" = "Видалити завантаження";
+"album.download.retry" = "Повторити завантаження";
+
 "album.queue.add_failed" = "Spotify не вдалося додати альбом до черги.";
 
 "album.queue.busy" = "Альбом уже додається до черги.";
@@ -489,6 +492,7 @@
 "settings.album.cover_choice.unsupported" = "Виберіть зображення або відео.";
 "settings.album.cover_layout" = "Розташування обкладинки";
 "settings.album.cover_viewer.cover" = "Обкладинка альбому";
+"settings.album.download_menu" = "Перенести «Завантажити» в меню ⋯";
 "settings.album.genre" = "Жанр альбому";
 "settings.album.header" = "Заголовок";
 "settings.album.hide.add_to_library.title" = "Додати до бібліотеки";

@@ -17,7 +17,7 @@ fi
 mkdir -p "$OUT/gen" "$OUT/AlbumHarness.app"
 
 # SGRAmoled.x: the redesign's AMOLED rule paints the page as the phone does (a low grey field shows black).
-for f in Shared/Fonts/Fonts.x Redesigned/Album/AlbumField.x Redesigned/Album/AlbumHeader.x Redesigned/Album/AlbumRows.x Redesigned/Album/AlbumSections.x \
+for f in Shared/Fonts/Fonts.x Shared/AlbumQueue/AlbumQueueMenu.x Redesigned/Album/AlbumField.x Redesigned/Album/AlbumHeader.x Redesigned/Album/AlbumRows.x Redesigned/Album/AlbumSections.x \
          Redesigned/Kit/SGRAmoled.x Redesigned/Kit/SGRHeaderAppearance.x Redesigned/Kit/SGRPageLayout.x; do
     name=$(basename "$f" .x)
     "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/$f" > "$OUT/gen/$name.m"
@@ -25,10 +25,12 @@ done
 
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 \
-    -I"$SRC" -I"$SRC/Redesigned/Album" -I"$OUT/gen" -isysroot "$SDK" \
+    -I"$SRC" -I"$SRC/Redesigned/Album" -I"$SRC/Shared/AlbumQueue" -I"$OUT/gen" -isysroot "$SDK" \
     -Wno-deprecated-declarations \
     "$(dirname "$0")/main.m" "$(dirname "$0")/../scene.m" "$(dirname "$0")/stubs.m" \
     "$OUT"/gen/*.m \
+    "$SRC/Shared/AlbumQueue/AlbumQueueContext.m" "$SRC/Shared/GlassNotice/SGGlassNotice.m" \
+    "$SRC/Shared/ContextMenu/MenuLayout.m" "$SRC/Shared/ContextMenu/SGRContextMenuRows.m" \
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" "$(dirname "$0")/../shared/bars-player.m" \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SG*Glass*.m "$SRC"/Core/SGFileHash.m \
     "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m "$(dirname "$0")/../page-style-with-presenter-stubs.m" \

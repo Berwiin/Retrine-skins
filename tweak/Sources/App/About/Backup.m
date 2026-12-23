@@ -34,6 +34,7 @@
 #import "Shared/LikedSongs/LikedSearch.h"
 #import "Shared/LikedSongs/ArtistList.h"
 #import "Shared/AlbumSearch/AlbumSearch.h"
+#import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/SongStats/SongStats.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Player/DJQueue.h"
@@ -271,6 +272,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
     if ([key isEqual:SGRKeyMotionMode] || [key isEqual:SGRKeyHapticPolicy]) return NSNumber.class;
     if ([key isEqual:SGKeyArtistOrder] || [key isEqual:SGKeyArtistSearchPinned] ||
         [key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] ||
+        [key isEqual:SGKeyAlbumDownloadMenu] ||
         [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] ||
         [key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle]) return NSNumber.class;
     if (barTintSetting(key)) return NSNumber.class;
@@ -440,6 +442,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
             limit >= 0 && limit <= SGPopularExpanded && limit == floor(limit);
     }
     if (streamSwitch(key) || [key isEqual:SGKeyArtistSearchPinned] || [key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] ||
+        [key isEqual:SGKeyAlbumDownloadMenu] ||
         [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] || [key isEqual:SGRKeyPodcast] ||
         [key isEqual:SGRKeyLyricsBehindMic] || [key isEqual:SGRKeyLyricsTapHighlight])
         return [value isEqual:@0] || [value isEqual:@1];

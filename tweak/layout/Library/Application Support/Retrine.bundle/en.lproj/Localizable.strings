@@ -3,6 +3,9 @@
 "album.countdown.released" = "Released";
 "album.countdown.time" = "%ldd · %02ldh · %02ldm · %02lds";
 
+"album.download.remove" = "Remove download";
+"album.download.retry" = "Retry download";
+
 "album.queue.add_failed" = "Spotify could not add the album to the queue.";
 "album.queue.busy" = "An album is already being added to the queue.";
 "album.queue.incomplete" = "Spotify did not return a complete album.";
@@ -490,6 +493,7 @@
 "settings.album.cover_choice.unsupported" = "Choose a picture or a video.";
 "settings.album.cover_layout" = "Cover layout";
 "settings.album.cover_viewer.cover" = "Album cover";
+"settings.album.download_menu" = "Move Download to the ⋯ menu";
 "settings.album.genre" = "Album genre";
 "settings.album.header" = "Header";
 "settings.album.hide.add_to_library.title" = "Add to library";

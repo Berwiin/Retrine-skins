@@ -437,6 +437,8 @@
 "settings.album.compact_metadata" = "Metadatos compactos del álbum";
 "settings.album.countdown" = "Cuenta atrás para el lanzamiento del álbum";
 "album.countdown.time" = "%ld d · %02ld h · %02ld min · %02ld s";
+"album.download.remove" = "Eliminar descarga";
+"album.download.retry" = "Reintentar descarga";
 "album.countdown.released" = "Publicado";
 "settings.album.cover.header" = "Portada";
 "settings.album.cover_choice.action" = "Elegir portada";
@@ -460,6 +462,7 @@
 "settings.album.cover_choice.unsupported" = "Elige una imagen o un vídeo.";
 "settings.album.cover_layout" = "Diseño de portada";
 "settings.album.cover_viewer.cover" = "Portada del álbum";
+"settings.album.download_menu" = "Mover «Descargar» al menú ⋯";
 "settings.album.genre" = "Género del álbum";
 "settings.album.header" = "Encabezado";
 "settings.album.hide.add_to_library.title" = "Añadir a la biblioteca";

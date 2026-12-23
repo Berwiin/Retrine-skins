@@ -478,10 +478,13 @@
 "settings.album.compact_metadata" = "앨범 정보 간략히 표시";
 "settings.album.countdown" = "미발매 앨범 카운트다운 표시";
 "album.countdown.time" = "%ld일 · %02ld시간 · %02ld분 · %02ld초";
+"album.download.remove" = "다운로드 삭제";
+"album.download.retry" = "다운로드 다시 시도";
 "album.countdown.released" = "발매됨";
 "settings.album.cover.header" = "커버";
 "settings.album.cover_layout" = "커버 레이아웃";
 "settings.album.cover_viewer.cover" = "앨범 커버";
+"settings.album.download_menu" = "다운로드 버튼을 ⋯ 메뉴로 이동";
 "settings.album.cover_choice.action" = "커버 선택";
 "settings.album.cover_choice.automatic" = "자동";
 "settings.album.cover_choice.editions" = "다른 에디션…";

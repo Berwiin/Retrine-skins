@@ -800,56 +800,6 @@ void SGRClearCellPaint(UIView *cell) {
     clearPaint(cell, cell, cell.bounds.size.width * kPaintedShare);
 }
 
-// The way a tap on Spotify's own button would fire it: the first control under it, through the actions
-// it registered, and through accessibility for an Encore control that reads its touches from a gesture
-// recognizer instead -- which is every one of Spotify's own Swift controls.
-static UIControl *firstControlIn(UIView *source) {
-    UIControl *control = (UIControl *)SGFirstView(source, ^BOOL(UIView *v) {
-        return [v isKindOfClass:UIControl.class];
-    });
-    return control;
-}
-
-// UIKit can synthesize NotEnabled on a UIControl when concealment turns off touches.
-// Its enabled flag remains authoritative then; a wrapper's own trait still applies.
-BOOL SGRSourceEnabled(UIView *source) {
-    if (!source) return NO;
-    UIControl *control = firstControlIn(source);
-    if (source != control && (source.accessibilityTraits & UIAccessibilityTraitNotEnabled)) return NO;
-    if (!control) return YES;
-    return control.enabled && (!control.userInteractionEnabled || !(control.accessibilityTraits & UIAccessibilityTraitNotEnabled));
-}
-
-BOOL SGRActivate(UIView *source) {
-    if (!SGRSourceEnabled(source)) return NO;
-    UIControl *control = firstControlIn(source);
-    if (control && SGRFire(control)) return YES;
-    id target = control ?: source;
-    static NSMutableSet<NSString *> *logged;
-    NSString *name = NSStringFromClass([target class]);
-    SGLogOnce(&logged, name, @"redesign kit: %@ fired through accessibility");
-    [target accessibilityActivate];
-    return YES;
-}
-
-BOOL SGRFire(UIControl *control) {
-    if (![control isKindOfClass:UIControl.class]) return NO;
-    __block UIControlEvents registered = control.allControlEvents;
-    [control enumerateEventHandlers:^(UIAction *action, id target, SEL selector, UIControlEvents events, BOOL *stop) {
-        registered |= events;
-    }];
-    UIControlEvents fire = (registered & UIControlEventPrimaryActionTriggered) ? UIControlEventPrimaryActionTriggered
-                         : (registered & UIControlEventTouchUpInside) ? UIControlEventTouchUpInside : 0;
-    static NSMutableSet<NSString *> *logged;
-    NSString *name = NSStringFromClass(control.class);
-    if (SGLogFirst(&logged, name)) {
-        SGLog(@"redesign kit: %@ fires %@ (events 0x%lx)", name, fire == UIControlEventPrimaryActionTriggered ? @"its primary action" : fire ? @"touch up inside" : @"nothing", (unsigned long)registered);
-    }
-    if (!fire) return NO;
-    [control sendActionsForControlEvents:fire];
-    return YES;
-}
-
 #pragma mark - the ink over a light backdrop (SGRBackdropInk.h)
 
 NSNotificationName const SGRBackdropInkDidChangeNotification = @"spotifyglass.redesign.backdropInkDidChange";

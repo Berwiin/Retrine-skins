@@ -277,6 +277,8 @@ static void (^pageStillResult)(UIImage *, UIColor *);
 static NSString *const fixtureURI = @"spotify:album:0000000000000000000021";
 
 @interface SGAlbumQueuePage : NSObject @end
+void SGAlbumQueueMarkSource(UIView *view) {}
+BOOL SGAlbumDownloadMoves(UIView *more, UIView *download) { return NO; }
 @implementation SGAlbumQueuePage
 + (NSString *)albumURI:(UIViewController *)controller { return controller.restorationIdentifier; }
 @end

@@ -4,6 +4,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Shared/AlbumSearch/AlbumSearchRow.inc"
+#import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
@@ -142,6 +143,7 @@ UIViewController *SGRAlbumSettingsPage(void) {
         SGNotedSection(nil, @[adaptive], SGL(@"settings.album.adaptive_cover.footer",
                                              @"Picks the page colour from the cover and keeps it sharp under the title.")),
         SGSection(nil, @[artistPicture,
+            SGOptionRow(SGL(@"settings.album.download_menu", @"Move Download to the ⋯ menu"), nil, SGKeyAlbumDownloadMenu),
             SGSwitchRow(SGL(@"settings.album.countdown", @"Countdown to album release"), nil, SGRKeyAlbumCountdown),
             SGOptionRow(SGL(@"settings.album.compact_metadata", @"Compact album metadata"), nil, SGRKeyAlbumCompactMetadata)]),
         SGNotedSection(SGL(@"settings.album.apple_music.header", @"Apple Music"), @[

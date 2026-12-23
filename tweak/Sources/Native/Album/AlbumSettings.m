@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Shared/AlbumSearch/AlbumSearchRow.inc"
+#import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/SongStats/SongStats.h"
 #import "Album.h"
 
@@ -8,6 +9,7 @@ UIViewController *SGAlbumSettingsPage(void) {
     NSArray<SGModSection *> *sections = @[
         SGSection(SGL(@"settings.album.header", @"Header"), @[
             SGOptionRow(SGL(@"settings.album.artwork_background.title", @"Artwork background"), nil, SGKeyAlbumBackdrop),
+            SGOptionRow(SGL(@"settings.album.download_menu", @"Move Download to the ⋯ menu"), nil, SGKeyAlbumDownloadMenu),
         ]),
         SGSection(SGL(@"settings.album.tracks.header", @"Tracks"), @[
             SGAlbumSearchRow(),

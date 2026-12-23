@@ -359,6 +359,8 @@
 "settings.album.compact_metadata" = "Thông tin album thu gọn";
 "settings.album.countdown" = "Đếm ngược đến ngày phát hành album";
 "album.countdown.time" = "%ld ngày · %02ld giờ · %02ld phút · %02ld giây";
+"album.download.remove" = "Xóa bản tải xuống";
+"album.download.retry" = "Thử tải xuống lại";
 "album.countdown.released" = "Đã phát hành";
 "settings.album.cover.header" = "Ảnh bìa";
 "settings.album.cover_choice.action" = "Chọn ảnh bìa";
@@ -382,6 +384,7 @@
 "settings.album.cover_choice.unsupported" = "Hãy chọn một ảnh hoặc video.";
 "settings.album.cover_layout" = "Bố cục ảnh bìa";
 "settings.album.cover_viewer.cover" = "Ảnh bìa album";
+"settings.album.download_menu" = "Chuyển nút Tải xuống vào menu ⋯";
 "settings.album.genre" = "Thể loại album";
 "settings.album.header" = "Phần đầu";
 "settings.album.hide.add_to_library.title" = "Thêm vào thư viện";

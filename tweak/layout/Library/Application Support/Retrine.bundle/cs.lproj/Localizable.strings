@@ -3,6 +3,9 @@
 "album.countdown.released" = "Vydáno";
 "album.countdown.time" = "%ld d · %02ld h · %02ld min · %02ld s";
 
+"album.download.remove" = "Odstranit stažené album";
+"album.download.retry" = "Zkusit stáhnout znovu";
+
 "album.queue.add_failed" = "Spotify nedokázalo přidat album do fronty.";
 "album.queue.busy" = "Do fronty se už nějaké album přidává.";
 "album.queue.incomplete" = "Spotify nevrátilo úplné album.";
@@ -490,6 +493,7 @@
 "settings.album.cover_choice.unsupported" = "Vyber obrázek nebo video.";
 "settings.album.cover_layout" = "Rozložení obalu";
 "settings.album.cover_viewer.cover" = "Obal alba";
+"settings.album.download_menu" = "Přesunout tlačítko Stáhnout do nabídky ⋯";
 "settings.album.genre" = "Žánr alba";
 "settings.album.header" = "Záhlaví";
 "settings.album.hide.add_to_library.title" = "Přidat do knihovny";
