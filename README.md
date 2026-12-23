@@ -1,4 +1,4 @@
-<p align="right"><b>한국어</b> · <a href="README.en.md">English</a></p>
+<p align="right"><b>한국어</b> · <a href="README.en.md">English</a> · <a href="README.cs.md">Čeština</a></p>
 
 <p align="center">
   <img src="docs/icon.png" width="128" alt="Retrine 앱 아이콘">

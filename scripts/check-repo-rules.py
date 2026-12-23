@@ -742,7 +742,7 @@ DOC_LINK = re.compile(r"^ {0,3}(?P<fence>(?P<mark>[`~])(?P=mark){2,})[^\n]*\n"
 
 
 def documentation_links(root, error):
-    for name in ("README.md", "README.en.md", "AGENTS.md"):
+    for name in ("README.md", "README.en.md", "README.cs.md", "AGENTS.md"):
         if first_symlink(root, name):
             continue
         text = (root / name).read_text()
