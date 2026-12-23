@@ -675,8 +675,10 @@
 "settings.artist.disc.ep" = "EP";
 "settings.artist.disc.format" = "YYYY 또는 YYYY-MM-DD 형식으로 입력하세요. 비워 두면 Spotify 발매일을 사용합니다.";
 "settings.artist.disc.later" = "뒤로 이동";
+"settings.artist.disc.loading" = "곡과 협업 작품을 검색하고 있어요…";
 "settings.artist.disc.mixtape" = "믹스테이프";
 "settings.artist.disc.mixtapes" = "믹스테이프";
+"settings.artist.disc.partial" = "일부 곡과 협업 작품만 검색했어요.";
 "settings.artist.disc.reset" = "릴리스 정보 초기화";
 "settings.artist.disc.reset_order" = "아티스트 릴리스 순서 초기화";
 "settings.artist.disc.type" = "릴리스 유형";
@@ -688,7 +690,7 @@
 "settings.artist.hidden_releases.hide.message" = "이 아티스트의 페이지와 모두 보기 목록에서만 숨겨집니다. 화면 › 아티스트 › 숨긴 릴리스에서 다시 표시할 수 있습니다.";
 "settings.artist.hidden_releases.hide.selected" = "선택 항목 숨기기";
 "settings.artist.hidden_releases.note" = "아티스트 페이지에서 릴리스를 길게 누르면 그 아티스트의 페이지와 모두 보기 목록에서 숨겨집니다. Spotify 자체는 바뀌지 않습니다.";
-"settings.artist.hidden_releases.search" = "제목, 연도 또는 유형";
+"settings.artist.hidden_releases.search" = "앨범, 곡, 아티스트, 연도 또는 유형";
 "settings.artist.hidden_releases.selected_one" = "발매작 1개 선택됨";
 "settings.artist.hidden_releases.show" = "표시";
 "settings.artist.hidden_releases.title" = "숨긴 릴리스";

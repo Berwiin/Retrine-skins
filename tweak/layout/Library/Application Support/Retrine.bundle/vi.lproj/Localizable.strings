@@ -572,8 +572,10 @@
 "settings.artist.disc.ep" = "EP";
 "settings.artist.disc.format" = "YYYY hoặc YYYY-MM-DD. Để trống để dùng ngày của Spotify.";
 "settings.artist.disc.later" = "Chuyển ra sau";
+"settings.artist.disc.loading" = "Đang tìm bài hát và các bản hợp tác…";
 "settings.artist.disc.mixtape" = "Mixtape";
 "settings.artist.disc.mixtapes" = "Mixtape";
+"settings.artist.disc.partial" = "Chỉ tìm kiếm được trong một số bài hát và bản hợp tác.";
 "settings.artist.disc.reset" = "Đặt lại thông tin bản phát hành";
 "settings.artist.disc.reset_order" = "Đặt lại thứ tự bản phát hành của nghệ sĩ";
 "settings.artist.disc.type" = "Loại bản phát hành";
@@ -585,7 +587,7 @@
 "settings.artist.hidden_releases.hide.message" = "Chỉ trên trang nghệ sĩ này và danh sách Hiển thị tất cả. Hiện lại trong Màn hình › Nghệ sĩ › Bản phát hành bị ẩn.";
 "settings.artist.hidden_releases.hide.selected" = "Ẩn mục đã chọn";
 "settings.artist.hidden_releases.note" = "Chạm và giữ một bản phát hành trên trang nghệ sĩ để ẩn khỏi trang đó và danh sách Hiển thị tất cả. Bản thân Spotify không bị thay đổi.";
-"settings.artist.hidden_releases.search" = "Tiêu đề, năm hoặc loại";
+"settings.artist.hidden_releases.search" = "Bản phát hành, bài hát, nghệ sĩ, năm hoặc loại";
 "settings.artist.hidden_releases.selected_one" = "Đã chọn 1 bản phát hành";
 "settings.artist.hidden_releases.show" = "Hiện";
 "settings.artist.hidden_releases.title" = "Bản phát hành bị ẩn";

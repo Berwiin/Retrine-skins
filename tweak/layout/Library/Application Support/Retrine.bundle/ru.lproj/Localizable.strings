@@ -650,8 +650,10 @@
 "settings.artist.disc.ep" = "EP";
 "settings.artist.disc.format" = "ГГГГ или ГГГГ-ММ-ДД. Оставьте поле пустым, чтобы использовать дату Spotify.";
 "settings.artist.disc.later" = "Переместить ближе к концу";
+"settings.artist.disc.loading" = "Поиск треков и совместных работ…";
 "settings.artist.disc.mixtape" = "Микстейп";
 "settings.artist.disc.mixtapes" = "Микстейпы";
+"settings.artist.disc.partial" = "Поиск выполнен только по части треков и совместных работ.";
 "settings.artist.disc.reset" = "Сбросить данные релиза";
 "settings.artist.disc.reset_order" = "Сбросить порядок релизов исполнителя";
 "settings.artist.disc.type" = "Тип релиза";
@@ -663,7 +665,7 @@
 "settings.artist.hidden_releases.hide.message" = "Только на странице этого исполнителя и в его списке «Показать все». Вернуть можно в Экраны › Исполнители › Скрытые релизы.";
 "settings.artist.hidden_releases.hide.selected" = "Скрыть выбранное";
 "settings.artist.hidden_releases.note" = "Удерживайте релиз на странице исполнителя, чтобы скрыть его на этой странице и в списке «Показать все». Сам Spotify не изменяется.";
-"settings.artist.hidden_releases.search" = "Название, год или тип";
+"settings.artist.hidden_releases.search" = "Релиз, трек, исполнитель, год или тип";
 "settings.artist.hidden_releases.selected_one" = "Выбрано релизов: 1";
 "settings.artist.hidden_releases.show" = "Показать";
 "settings.artist.hidden_releases.title" = "Скрытые релизы";

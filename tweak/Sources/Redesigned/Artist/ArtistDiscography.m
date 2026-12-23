@@ -11,9 +11,18 @@
 
 typedef NS_ENUM(NSUInteger, ReleaseKind) { Albums = 5, Singles, Compilations, Mixtapes };
 static const NSUInteger shelfLimit = 12;
+static const NSUInteger searchTrackLimit = 240, trackBatchSize = 30, searchRequestLimit = 24;
 
-@interface SGRDiscRecord : NSObject
-@property (nonatomic, copy) NSString *uri, *title, *year, *searchText;
+@interface SGRDiscCredit : NSObject
+@property (nonatomic, copy) NSString *uri, *title, *artists;
+@property (nonatomic, copy) NSSet<NSString *> *artistIDs;
+@end
+@implementation SGRDiscCredit @end
+
+@interface SGRDiscRecord : SGRDiscCredit
+@property (nonatomic, copy) NSString *year, *searchText;
+@property (nonatomic, copy) NSArray<NSString *> *tracks;
+@property (nonatomic) BOOL appearance, hydrated;
 @property (nonatomic, strong) NSURL *image;
 @property (nonatomic) ReleaseKind kind;
 @end
@@ -40,6 +49,20 @@ static NSDictionary *entities(NSData *data, NSUInteger kind, NSSet *wanted) {
     return result;
 }
 
+static void credits(SGRDiscCredit *item, NSArray *fields) {
+    NSMutableOrderedSet *names = [NSMutableOrderedSet orderedSet];
+    NSMutableSet *ids = [NSMutableSet set];
+    for (SGPBField *entry in fields) {
+        NSArray *artist = SGPBParse(entry.payload);
+        NSString *name = SGPBText(SGPBFirst(artist, 2));
+        NSString *uri = SGSpotifyEntityURI(artist, @"artist");
+        if (name.length) [names addObject:name];
+        if (uri) [ids addObject:uri];
+    }
+    item.artists = [names.array componentsJoinedByString:@", "];
+    item.artistIDs = ids;
+}
+
 static SGRDiscRecord *record(NSArray *fields, ReleaseKind group) {
     NSString *uri = SGSpotifyEntityURI(fields, @"album");
     if (!uri) return nil;
@@ -56,11 +79,35 @@ static SGRDiscRecord *record(NSArray *fields, ReleaseKind group) {
     release.title = SGPBText(SGPBFirst(fields, 2));
     release.image = SGSpotifyAlbumCover(fields);
     release.year = SGSpotifyAlbumYear(fields);
+    credits(release, SGTrackFields(fields, 3, 2));
+    NSMutableOrderedSet *tracks = [NSMutableOrderedSet orderedSet];
+    for (SGPBField *disc in SGTrackFields(fields, 11, 2)) {
+        for (SGPBField *track in SGTrackFields(SGPBParse(disc.payload), 3, 2)) {
+            NSString *trackURI = SGSpotifyEntityURI(SGPBParse(track.payload), @"track");
+            if (trackURI) [tracks addObject:trackURI];
+        }
+    }
+    release.tracks = tracks.array;
     return release;
 }
 
 static BOOL complete(SGRDiscRecord *item) {
     return item.kind && item.title.length && item.image;
+}
+
+static BOOL splitOversized(NSMutableArray *pending, NSArray *batch, NSError *error) {
+    if (![error.domain isEqual:@"Retrine.SpotifyMetadata"] || error.code != 4 || batch.count < 2) return NO;
+    NSUInteger half = batch.count / 2;
+    [pending insertObject:[batch subarrayWithRange:NSMakeRange(half, batch.count - half)] atIndex:0];
+    [pending insertObject:[batch subarrayWithRange:NSMakeRange(0, half)] atIndex:0];
+    return YES;
+}
+
+static NSMutableArray *batches(NSArray *uris, NSUInteger size) {
+    NSMutableArray *queue = [NSMutableArray array];
+    for (NSUInteger i = 0; i < uris.count; i += size)
+        [queue addObject:[uris subarrayWithRange:NSMakeRange(i, MIN(size, uris.count - i))]];
+    return queue;
 }
 
 static NSString *discError(NSError *error) {
@@ -70,6 +117,8 @@ static NSString *discError(NSError *error) {
 @interface SGRDiscLoad : NSObject
 @property (nonatomic, strong) NSMutableDictionary<NSString *, SGRDiscRecord *> *records;
 @property (nonatomic, strong) NSArray<NSString *> *order;
+@property (nonatomic, strong) NSArray<SGRDiscRecord *> *appearances;
+@property (nonatomic) BOOL limited;
 @property (nonatomic, strong) NSMutableArray<NSArray<NSString *> *> *batches;
 @property (nonatomic) NSUInteger batch;
 @property (nonatomic, copy) dispatch_block_t finished;
@@ -97,33 +146,81 @@ static void artistRecords(NSArray *artist, NSArray *rows, SGRDiscLoad *load, NSU
         NSUInteger index = chosen.kind - Albums;
         if ([order containsObject:chosen.uri]) reserved[index]++;
         else if (optional[index].count < shelfLimit) [optional[index] addObject:chosen.uri];
-        else continue;
+        else { load.limited = YES; continue; }
         records[chosen.uri] = chosen;
     }
     for (NSUInteger position = 0; position < shelfLimit; position++)
-        for (NSUInteger index = 0; index < 3; index++)
-            if (position + reserved[index] < shelfLimit && position < optional[index].count)
-                [order addObject:optional[index][position]];
-    load.records = records;
-    load.order = order.array;
-    load.batches = [NSMutableArray array];
-    NSMutableArray *batch = nil;
-    for (NSString *uri in order) {
-        if (complete(records[uri])) continue;
-        if (!batch || batch.count == SGSpotifyAlbumBatchSize) {
-            batch = [NSMutableArray array];
-            [load.batches addObject:batch];
+        for (NSUInteger index = 0; index < 3; index++) {
+            if (position >= optional[index].count) continue;
+            if (position + reserved[index] >= shelfLimit) load.limited = YES;
+            else [order addObject:optional[index][position]];
         }
-        [batch addObject:uri];
+    load.records = records;
+    load.order = [order.array copy];
+    NSMutableArray *missing = [NSMutableArray array];
+    for (NSString *uri in order) if (!complete(records[uri])) [missing addObject:uri];
+    load.batches = batches(missing, SGSpotifyAlbumBatchSize);
+    NSMutableArray *appearances = [NSMutableArray array];
+    for (SGPBField *group in SGTrackFields(artist, 8, 2)) {
+        if (appearances.count == shelfLimit) { load.limited = YES; break; }
+        for (SGPBField *edition in SGTrackFields(SGPBParse(group.payload), 1, 2)) {
+            SGRDiscRecord *item = record(SGPBParse(edition.payload), Albums);
+            if (!item) continue;
+            if ([order containsObject:item.uri]) break;
+            [order addObject:item.uri];
+            item.appearance = YES;
+            [appearances addObject:item];
+            break;
+        }
     }
+    load.appearances = appearances;
 }
 
 static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 56;
 
-@interface SGRArtistDiscography () <UICollectionViewDataSource, UICollectionViewDelegate, SGRArtistReleaseTitles>
+@interface SGRArtistDiscography () <UICollectionViewDataSource, UICollectionViewDelegate, UITableViewDataSource, UITableViewDelegate, SGRArtistReleaseTitles>
 @property (nonatomic, strong) NSMutableSet<NSString *> *selection;
 - (void)selectHeld:(NSString *)uri;
 - (void)editRelease:(NSString *)uri;
+@end
+
+static CGFloat songLineHeight(UIFont *font) {
+    return ceil(font.lineHeight) + SGRGrid / 2;
+}
+
+@interface SGRDiscSongCell : UITableViewCell
+@property (nonatomic, readonly) UILabel *songTitle, *credits;
+@end
+
+@implementation SGRDiscSongCell {
+    UIImageView *_note;
+}
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
+    if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
+    self.backgroundColor = UIColor.clearColor;
+    _note = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"music.note"]];
+    _note.tintColor = SGRSecondary();
+    _note.contentMode = UIViewContentModeScaleAspectFit;
+    _songTitle = [UILabel new];
+    _songTitle.textColor = SGRPrimary();
+    _credits = [UILabel new];
+    _credits.textColor = SGRSecondary();
+    for (UIView *part in @[_note, _songTitle, _credits]) [self.contentView addSubview:part];
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGRect bounds = self.contentView.bounds;
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat side = 2 * SGRGrid;
+    _note.frame = CGRectMake(rtl ? bounds.size.width - SGRSideMargin - side : SGRSideMargin,
+                             (bounds.size.height - side) / 2, side, side);
+    CGFloat indent = side + SGRGrid;
+    CGFloat x = SGRSideMargin + (rtl ? 0 : indent);
+    CGFloat width = MAX(0, bounds.size.width - 2 * SGRSideMargin - indent);
+    _songTitle.frame = CGRectMake(x, SGRGrid, width, songLineHeight(_songTitle.font));
+    _credits.frame = CGRectMake(x, CGRectGetMaxY(_songTitle.frame), width, songLineHeight(_credits.font));
+}
 @end
 
 @interface SGRDiscCard : UICollectionViewCell
@@ -202,6 +299,7 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 56;
     _year.text = item.year;
     self.accessibilityLabel = item.title;
     self.accessibilityValue = item.year;
+    if (!item.image) return;
     __weak SGRDiscCard *weakSelf = self;
     _task = [NSURLSession.sharedSession dataTaskWithURL:item.image completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         if (error || !data.length || ![response isKindOfClass:NSHTTPURLResponse.class] || ((NSHTTPURLResponse *)response).statusCode != 200) return;
@@ -222,6 +320,11 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 56;
 
 static NSString *fold(NSString *text) {
     return [text stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil];
+}
+
+static BOOL containsTokens(NSString *text, NSArray *tokens) {
+    for (NSString *token in tokens) if (![text containsString:token]) return NO;
+    return YES;
 }
 
 static UIButton *discButton(id owner, SEL action, UIColor *color) {
@@ -263,6 +366,15 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     NSArray<NSString *> *_tokens;
     NSMutableDictionary<NSNumber *, NSValue *> *_offsets;
     NSSet<NSString *> *_matches;
+    NSMutableArray<NSArray *> *_pending;
+    NSMutableDictionary<NSString *, SGRDiscCredit *> *_tracks;
+    BOOL _partial, _invalidated;
+    NSUInteger _requests;
+    UITableView *_songs;
+    UIFont *_songTitleFont, *_songCreditsFont;
+    NSArray<SGRDiscCredit *> *_results;
+    NSDictionary<NSString *, NSString *> *_contexts;
+    CGFloat _messageHeight;
 }
 - (instancetype)initWithArtist:(NSString *)artist rows:(NSArray<NSString *> *)rows finished:(dispatch_block_t)finished {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
@@ -285,6 +397,7 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     return self;
 }
 - (void)hydrate:(SGRDiscLoad *)load {
+    if (_invalidated) return;
     _cancel = nil;
     NSArray *batch = load.batches.firstObject;
     if (!batch) {
@@ -302,7 +415,10 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
         }
         BOOL success = [_required isSubsetOfSet:available];
         _albums = success ? available : [NSSet set];
-        if (success) _records = items;
+        if (success) {
+            _records = [items arrayByAddingObjectsFromArray:load.appearances];
+            _partial = load.limited || items.count < load.order.count;
+        }
         SGLog(@"artist disc: result=%@ reason=%@ required=%lu available=%lu shelves=%lu/%lu/%lu",
             success ? @"ready" : @"native", success ? @"complete" : load.order ? @"required-incomplete" : @"artist-unavailable",
             (unsigned long)_required.count, (unsigned long)available.count, (unsigned long)counts[0],
@@ -321,6 +437,13 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
         for (NSString *uri in details) {
             SGRDiscRecord *item = record(details[uri], load.records[uri].kind);
             if (!complete(item)) continue;
+            SGRDiscRecord *summary = load.records[uri];
+            if (summary) {
+                if (!item.artists.length) item.artists = summary.artists;
+                item.artistIDs = [item.artistIDs setByAddingObjectsFromSet:summary.artistIDs];
+                if (!item.tracks.count) item.tracks = summary.tracks;
+            }
+            item.hydrated = YES;
             load.records[uri] = item;
             usable++;
         }
@@ -328,17 +451,18 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
         SGLog(@"artist disc: AlbumV4 batch=%lu requested=%lu status=%ld error=%@ bytes=%lu decoded=%lu usable=%lu requiredMissing=%lu",
             (unsigned long)load.batch, (unsigned long)batch.count, (long)status, discError(error), (unsigned long)data.length,
             (unsigned long)details.count, (unsigned long)usable, (unsigned long)missing);
-        if ([error.domain isEqual:@"Retrine.SpotifyMetadata"] && error.code == 4 && batch.count > 1) {
-            NSUInteger half = batch.count / 2;
-            [load.batches insertObject:[batch subarrayWithRange:NSMakeRange(half, batch.count - half)] atIndex:0];
-            [load.batches insertObject:[batch subarrayWithRange:NSMakeRange(0, half)] atIndex:0];
-        }
+        splitOversized(load.batches, batch, error);
         dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf hydrate:load]; });
     });
 }
+- (void)invalidate {
+    _invalidated = YES;
+    if (_cancel) _cancel();
+    _cancel = nil;
+}
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
-    if (_cancel) _cancel();
+    [self invalidate];
 }
 - (void)showAll {
     if (![_artist isEqual:SGRArtistPageArtist(SGRArtistPageOf(self), NULL)]) return;
@@ -358,6 +482,7 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     NSDictionary *natural = @{@(Albums):@"album", @(Singles):@"single", @(Compilations):@"compilation"};
     NSMutableDictionary *items = [NSMutableDictionary dictionary];
     for (SGRDiscRecord *source in _records) {
+        if (!source.title.length) continue;
         NSDictionary *edit = page[@"releases"][source.uri];
         NSString *type = edit[@"type"];
         NSString *date = edit[@"date"] ?: source.year;
@@ -365,14 +490,17 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
         item.uri = source.uri;
         item.title = source.title;
         item.image = source.image;
+        item.tracks = source.tracks;
+        item.appearance = source.appearance;
+        item.artistIDs = source.artistIDs;
         item.kind = type ? [kinds[type] unsignedIntegerValue] : source.kind;
         item.year = !type ? date : date.length ? [NSString stringWithFormat:@"%@ · %@", date, labels[type]] : labels[type];
         NSString *term = type ?: natural[@(source.kind)];
         NSString *category = _titles[@(item.kind)];
         if ([type isEqual:@"single"]) category = SGL(@"settings.pixie.category.singles", @"Singles");
         else if ([type isEqual:@"ep"]) category = SGL(@"settings.pixie.category.eps", @"EPs");
-        item.searchText = fold([NSString stringWithFormat:@"%@ %@ %@ %@ %@s%@", item.title, date ?: @"", category,
-            labels[term], term, !type && item.kind == Singles ? @" eps" : @""]);
+        item.searchText = fold([NSString stringWithFormat:@"%@ %@ %@ %@ %@s%@ %@", item.title, date ?: @"", category,
+            labels[term], term, !type && item.kind == Singles ? @" eps" : @"", source.artists]);
         items[item.uri] = item;
     }
     NSMutableArray *display = [NSMutableArray array];
@@ -382,6 +510,20 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     }
     for (SGRDiscRecord *source in _records) if (items[source.uri]) [display addObject:items[source.uri]];
     _display = display;
+}
+- (void)sizeSongRows {
+    _songTitleFont = [UIFont preferredFontForTextStyle:UIFontTextStyleBody compatibleWithTraitCollection:self.traitCollection];
+    _songCreditsFont = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline compatibleWithTraitCollection:self.traitCollection];
+    _songs.rowHeight = 2 * SGRGrid + songLineHeight(_songTitleFont) + songLineHeight(_songCreditsFont);
+}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    if (!_songs || [previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory]) return;
+    CGFloat before = self.height;
+    [self sizeSongRows];
+    [_songs reloadData];
+    [self setNeedsLayout];
+    if (before != self.height && _heightChanged) _heightChanged();
 }
 - (void)buildShelves {
     _titles = @{@(Albums):SGL(@"settings.pixie.category.albums", @"Albums"),
@@ -427,7 +569,7 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     _search.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _search.textColor = SGRPrimary();
     _search.tintColor = SGRAccent();
-    _search.accessibilityLabel = _search.placeholder = SGL(@"settings.artist.hidden_releases.search", @"Title, year or type");
+    _search.accessibilityLabel = _search.placeholder = SGL(@"settings.artist.hidden_releases.search", @"Release, song, artist, year or type");
     _search.clearButtonMode = UITextFieldViewModeWhileEditing;
     _search.returnKeyType = UIReturnKeySearch;
     [_search addTarget:self action:@selector(searchChanged) forControlEvents:UIControlEventEditingChanged | UIControlEventEditingDidEnd];
@@ -448,10 +590,20 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     _actions.hidden = YES;
     _bar.spacing = _actions.spacing = SGRGrid;
     _empty = [UILabel new];
+    _empty.numberOfLines = 0;
+    _empty.lineBreakMode = NSLineBreakByWordWrapping;
     _empty.textAlignment = NSTextAlignmentCenter;
     _empty.textColor = SGRSecondary();
     _empty.font = [UIFont systemFontOfSize:15];
-    for (UIView *part in @[_bar, _actions, _empty]) [self addSubview:part];
+    _songs = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
+    _songs.backgroundColor = UIColor.clearColor;
+    _songs.separatorStyle = UITableViewCellSeparatorStyleNone;
+    _songs.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [self sizeSongRows];
+    _songs.dataSource = self;
+    _songs.delegate = self;
+    [_songs registerClass:SGRDiscSongCell.class forCellReuseIdentifier:@"song"];
+    for (UIView *part in @[_bar, _actions, _empty, _songs]) [self addSubview:part];
 }
 - (void)filterHidden:(NSDictionary *)hidden {
     if (!_records || [_hidden isEqual:hidden]) return;
@@ -459,6 +611,94 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     _hidden = [hidden copy];
     [_selection minusSet:[NSSet setWithArray:hidden.allKeys]];
     [self refresh];
+}
+- (void)queueTracks {
+    _tracks = [NSMutableDictionary dictionary];
+    NSMutableOrderedSet *uris = [NSMutableOrderedSet orderedSet];
+    NSUInteger longest = 0;
+    for (SGRDiscRecord *item in _records) {
+        if (!item.tracks.count || !item.title.length) _partial = YES;
+        longest = MAX(longest, item.tracks.count);
+    }
+    // Give every release a turn before a large box set can consume the budget.
+    for (NSUInteger i = 0; i < longest && uris.count <= searchTrackLimit; i++) {
+        for (SGRDiscRecord *item in _records)
+            if (i < item.tracks.count) [uris addObject:item.tracks[i]];
+    }
+    if (uris.count > searchTrackLimit) _partial = YES;
+    _pending = batches([uris.array subarrayWithRange:NSMakeRange(0, MIN(uris.count, searchTrackLimit))], trackBatchSize);
+    [self projectReleases];
+}
+- (void)loadSearch {
+    if (_invalidated || !_tokens.count || _cancel) return;
+    if (!_pending) {
+        NSMutableArray *missing = [NSMutableArray array];
+        for (SGRDiscRecord *item in _records) {
+            if (item.hydrated || (item.tracks.count && item.title.length)) continue;
+            if (missing.count == 4 * shelfLimit) { _partial = YES; break; }
+            [missing addObject:item.uri];
+        }
+        _pending = batches(missing, SGSpotifyAlbumBatchSize);
+    }
+    if (!_pending.count && !_tracks) [self queueTracks];
+    NSArray *batch = _pending.firstObject;
+    if (!batch) return;
+    if (_requests == searchRequestLimit) {
+        _partial = YES;
+        [_pending removeAllObjects];
+        return;
+    }
+    _requests++;
+    [_pending removeObjectAtIndex:0];
+    BOOL songs = _tracks != nil;
+    NSData *ask = SGSpotifyExtensionRequest(batch, @[@(songs ? SGSpotifyTrackV4 : SGSpotifyAlbumV4)]);
+    __weak SGRArtistDiscography *weakSelf = self;
+    _cancel = SGSpotifyMetadataRequest(SGSpotifyExtendedMetadataPath, ask, ^(NSData *data, NSInteger status, NSError *error) {
+        NSSet *wanted = [NSSet setWithArray:batch];
+        NSMutableDictionary *loaded = [NSMutableDictionary dictionary];
+        if (!error && status == 200) {
+            if (songs) {
+                SGSpotifyVisitTracks(data, wanted, ^BOOL(NSString *uri, NSArray *fields) {
+                    NSString *title = SGPBText(SGPBFirst(fields, 2));
+                    if (!title.length || ![SGSpotifyEntityURI(fields, @"track") isEqual:uri]) return NO;
+                    SGRDiscCredit *track = [SGRDiscCredit new];
+                    track.uri = uri;
+                    track.title = title;
+                    credits(track, [SGTrackFields(fields, 4, 2) arrayByAddingObjectsFromArray:SGTrackFields(fields, 32, 2)]);
+                    loaded[uri] = track;
+                    return NO;
+                });
+            } else {
+                NSDictionary *details = entities(data, SGSpotifyAlbumV4, wanted);
+                for (NSString *uri in details) loaded[uri] = record(details[uri], 0);
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGRArtistDiscography *owner = weakSelf;
+            if (!owner || owner->_invalidated) return;
+            owner->_cancel = nil;
+            if (!splitOversized(owner->_pending, batch, error)) {
+                if (loaded.count < batch.count) owner->_partial = YES;
+                if (songs) [owner->_tracks addEntriesFromDictionary:loaded];
+                else for (SGRDiscRecord *item in owner->_records) {
+                    SGRDiscRecord *detail = loaded[item.uri];
+                    if (!detail) continue;
+                    item.tracks = detail.tracks;
+                    if (detail.artists.length) item.artists = detail.artists;
+                    item.artistIDs = [item.artistIDs setByAddingObjectsFromSet:detail.artistIDs];
+                    if (item.appearance) {
+                        item.title = detail.title ?: item.title;
+                        item.image = detail.image ?: item.image;
+                        item.year = detail.year ?: item.year;
+                        item.kind = detail.kind ?: item.kind;
+                    }
+                }
+            }
+            if (!owner->_tokens.count) return;
+            [owner loadSearch];
+            [owner refresh];
+        });
+    });
 }
 - (void)searchChanged {
     if (_search.markedTextRange) return;
@@ -472,6 +712,8 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
                 _offsets[@(rail.tag)] = [NSValue valueWithCGPoint:rail.contentOffset];
     }
     _tokens = tokens;
+    [self loadSearch];
+    _songs.contentOffset = CGPointZero;
     [self refresh];
     if (!_tokens.count) _offsets = nil;
 }
@@ -479,13 +721,28 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     CGFloat previous = self.height;
     NSMutableDictionary *sections = [NSMutableDictionary dictionary];
     NSMutableSet *matches = [NSMutableSet set];
+    NSMutableArray *results = [NSMutableArray array];
+    NSMutableDictionary *contexts = [NSMutableDictionary dictionary];
     BOOL available = NO;
     for (SGRDiscRecord *item in _display) {
         if (_hidden[item.uri]) continue;
-        available = YES;
-        BOOL match = YES;
-        for (NSString *token in _tokens)
-            if (![item.searchText containsString:token]) { match = NO; break; }
+        if (item.appearance && !_tokens.count) continue;
+        if (!item.appearance) available = YES;
+        BOOL eligible = !item.appearance || [item.artistIDs containsObject:_artist];
+        BOOL match = NO;
+        if (_tokens.count && _tracks.count) for (NSString *uri in item.tracks) {
+            SGRDiscCredit *track = _tracks[uri];
+            if (!track || (item.appearance && ![track.artistIDs containsObject:_artist])) continue;
+            eligible = YES;
+            NSString *text = fold([NSString stringWithFormat:@"%@ %@", track.title, track.artists]);
+            if (!containsTokens(text, _tokens)) continue;
+            match = YES;
+            if (!contexts[uri]) {
+                [results addObject:track];
+                contexts[uri] = item.title;
+            }
+        }
+        if (!match) match = eligible && containsTokens(item.searchText, _tokens);
         if (!match) continue;
         [matches addObject:item.uri];
         NSNumber *key = @(item.kind);
@@ -500,9 +757,25 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     NSDictionary *old = _sections;
     _sections = sections;
     _bar.hidden = !available;
-    _empty.hidden = !available || matches.count;
-    if (!_empty.hidden)
-        _empty.text = [NSString stringWithFormat:SGL(@"liked.search.no_results", @"No results found for “%@”."), _search.text];
+    _results = results;
+    _contexts = contexts;
+    _songs.hidden = !available || !results.count;
+    [_songs reloadData];
+    NSString *message = nil;
+    if (available && _tokens.count) {
+        if (_cancel) message = SGL(@"settings.artist.disc.loading", @"Searching songs and collaborations…");
+        else {
+            if (!matches.count)
+                message = [NSString stringWithFormat:SGL(@"liked.search.no_results", @"No results found for “%@”."), _search.text];
+            if (_partial) {
+                NSString *notice = SGL(@"settings.artist.disc.partial", @"Only some songs and collaborations were searched.");
+                message = message ? [NSString stringWithFormat:@"%@\n%@", message, notice] : notice;
+            }
+        }
+    }
+    _empty.hidden = !message;
+    _empty.text = message;
+    _messageHeight = [self messageHeight];
     for (UIView *part in self.subviews) {
         if (!part.tag) continue;
         NSNumber *key = @(part.tag);
@@ -589,7 +862,8 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     for (SGRDiscRecord *other in _display) if ([other.uri isEqual:uri]) item = other;
     NSMutableArray *shelf = [NSMutableArray array];
     for (SGRDiscRecord *other in _display)
-        if (other.kind == item.kind && !_hidden[other.uri]) [shelf addObject:other.uri];
+        if (other.kind == item.kind && !_hidden[other.uri] && (!other.appearance || [_matches containsObject:other.uri]))
+            [shelf addObject:other.uri];
     NSUInteger index = [shelf indexOfObject:uri];
     NSDictionary *page = SGRArtistReleaseOverrides(_artist);
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:item.title message:item.year
@@ -638,21 +912,42 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
-- (NSArray *)sgr_releaseTitles { return [_records valueForKey:@"title"]; }
+- (NSArray *)sgr_releaseTitles {
+    NSMutableArray *titles = [NSMutableArray array];
+    for (SGRDiscRecord *item in _records) if (!item.appearance) [titles addObject:item.title];
+    return titles;
+}
+- (CGFloat)messageHeight {
+    if (_empty.hidden) return 0;
+    CGFloat width = MAX(0, self.bounds.size.width - 2 * SGRSideMargin);
+    return MAX(headingHeight, ceil([_empty sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height) + 2 * SGRGrid);
+}
+- (CGFloat)songHeight {
+    return _songs.hidden ? 0 : MIN(4, _results.count) * _songs.rowHeight;
+}
 - (CGFloat)height {
     if (!_bar || _bar.hidden) return 0;
-    return headingHeight * (1 + !!_selection + !_empty.hidden) + _sections.count * (headingHeight + coverSide + captionHeight);
+    return headingHeight * (1 + !!_selection) + _messageHeight + [self songHeight]
+        + _sections.count * (headingHeight + coverSide + captionHeight);
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat y = 0;
     if (!_bar || _bar.hidden) return;
+    CGFloat measured = [self messageHeight];
+    if (_messageHeight != measured) {
+        _messageHeight = measured;
+        if (_heightChanged) _heightChanged();
+    }
     for (UIView *control in @[_bar, _actions, _empty]) {
         if (control.hidden) continue;
         control.semanticContentAttribute = self.semanticContentAttribute;
-        control.frame = CGRectMake(SGRSideMargin, y, MAX(0, self.bounds.size.width - 2 * SGRSideMargin), headingHeight);
-        y += headingHeight;
+        CGFloat height = control == _empty ? _messageHeight : headingHeight;
+        control.frame = CGRectMake(SGRSideMargin, y, MAX(0, self.bounds.size.width - 2 * SGRSideMargin), height);
+        y += height;
     }
+    _songs.frame = CGRectMake(0, y, self.bounds.size.width, [self songHeight]);
+    y += [self songHeight];
     for (UIView *part in self.subviews) {
         if (!part.tag || part.hidden) continue;
         part.semanticContentAttribute = self.semanticContentAttribute;
@@ -660,6 +955,24 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
         part.frame = CGRectMake(0, y, self.bounds.size.width, height);
         y += height;
     }
+}
+- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
+    return _results.count;
+}
+- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
+    SGRDiscSongCell *cell = [table dequeueReusableCellWithIdentifier:@"song" forIndexPath:path];
+    SGRDiscCredit *track = _results[path.row];
+    cell.songTitle.font = _songTitleFont;
+    cell.songTitle.text = track.title;
+    cell.credits.font = _songCreditsFont;
+    cell.credits.text = [NSString stringWithFormat:@"%@ · %@", track.artists, _contexts[track.uri]];
+    cell.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", cell.songTitle.text, cell.credits.text];
+    return cell;
+}
+- (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
+    [table deselectRowAtIndexPath:path animated:NO];
+    if (!_invalidated && [_artist isEqual:SGRArtistPageArtist(SGRArtistPageOf(self), NULL)])
+        SGOpenSpotifyURI([NSURL URLWithString:_results[path.row].uri]);
 }
 - (NSInteger)collectionView:(UICollectionView *)list numberOfItemsInSection:(NSInteger)section {
     return _sections[@(list.tag)].count;

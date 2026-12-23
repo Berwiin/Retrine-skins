@@ -266,9 +266,10 @@ static void forgetKinds(UICollectionView *list, NSIndexPath *first) {
     SGRReleaseSizes *sizes = objc_getAssociatedObject(list, &kReleaseSizesKey);
     if (sizes.shelves.superview && (!first || [sizes.host compare:first] != NSOrderedAscending))
         mountShelves((id)sizes.shelves.superview, nil, 0);
-    if (sizes && !first)
+    if (sizes && !first) {
+        [sizes.shelves invalidate];
         objc_setAssociatedObject(list, &kReleaseSizesKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    else if (sizes) {
+    } else if (sizes) {
         sizes.rows = nil;
         [sizes.emptySectionItems removeAllObjects];
         for (NSIndexPath *path in sizes.measured.allKeys) {
@@ -542,6 +543,7 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
     NSSet *required = albums.set;
     NSArray *key = artist && host ? @[artist, required] : nil;
     if (sizes.shelves && (![sizes.shelves.artist isEqual:artist] || ![sizes.shelves.required isEqual:required])) {
+        [sizes.shelves invalidate];
         mountShelves((id)sizes.shelves.superview, nil, 0);
         sizes.shelves = nil;
         sizes.loggedMount = NO;

@@ -666,8 +666,10 @@
 "settings.artist.disc.ep" = "EP";
 "settings.artist.disc.format" = "YYYY or YYYY-MM-DD. Leave blank to use Spotify’s date.";
 "settings.artist.disc.later" = "Move later";
+"settings.artist.disc.loading" = "Searching songs and collaborations…";
 "settings.artist.disc.mixtape" = "Mixtape";
 "settings.artist.disc.mixtapes" = "Mixtapes";
+"settings.artist.disc.partial" = "Only some songs and collaborations were searched.";
 "settings.artist.disc.reset" = "Reset release details";
 "settings.artist.disc.reset_order" = "Reset artist’s release order";
 "settings.artist.disc.type" = "Release type";
@@ -679,7 +681,7 @@
 "settings.artist.hidden_releases.hide.message" = "Only on this artist’s page and its Show all list. Bring it back in Screens › Artists › Hidden releases.";
 "settings.artist.hidden_releases.hide.selected" = "Hide selected";
 "settings.artist.hidden_releases.note" = "Touch and hold a release on an artist’s page to hide it from that artist’s page and Show all list. Spotify itself is not changed.";
-"settings.artist.hidden_releases.search" = "Title, year or type";
+"settings.artist.hidden_releases.search" = "Release, song, artist, year or type";
 "settings.artist.hidden_releases.selected_one" = "1 release selected";
 "settings.artist.hidden_releases.show" = "Show";
 "settings.artist.hidden_releases.title" = "Hidden releases";

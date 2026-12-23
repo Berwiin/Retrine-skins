@@ -9,4 +9,5 @@
 @property (nonatomic, readonly) CGFloat height;
 - (instancetype)initWithArtist:(NSString *)artist rows:(NSArray<NSString *> *)rows finished:(dispatch_block_t)finished;
 - (void)filterHidden:(NSDictionary *)hidden;
+- (void)invalidate;
 @end

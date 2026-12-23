@@ -650,8 +650,10 @@
 "settings.artist.disc.ep" = "EP";
 "settings.artist.disc.format" = "AAAA o AAAA-MM-DD. Deja el campo vacío para usar la fecha de Spotify.";
 "settings.artist.disc.later" = "Mover hacia atrás";
+"settings.artist.disc.loading" = "Buscando canciones y colaboraciones…";
 "settings.artist.disc.mixtape" = "Mixtape";
 "settings.artist.disc.mixtapes" = "Mixtapes";
+"settings.artist.disc.partial" = "Solo se buscó en algunas canciones y colaboraciones.";
 "settings.artist.disc.reset" = "Restablecer datos del lanzamiento";
 "settings.artist.disc.reset_order" = "Restablecer el orden de lanzamientos del artista";
 "settings.artist.disc.type" = "Tipo de lanzamiento";
@@ -663,7 +665,7 @@
 "settings.artist.hidden_releases.hide.message" = "Solo en la página de este artista y su lista Ver todo. Recupéralo en Pantallas › Artistas › Lanzamientos ocultos.";
 "settings.artist.hidden_releases.hide.selected" = "Ocultar selección";
 "settings.artist.hidden_releases.note" = "Mantén pulsado un lanzamiento en la página de un artista para ocultarlo allí y en Ver todo. Spotify no se modifica.";
-"settings.artist.hidden_releases.search" = "Título, año o tipo";
+"settings.artist.hidden_releases.search" = "Lanzamiento, canción, artista, año o tipo";
 "settings.artist.hidden_releases.selected_one" = "1 lanzamiento seleccionado";
 "settings.artist.hidden_releases.show" = "Mostrar";
 "settings.artist.hidden_releases.title" = "Lanzamientos ocultos";

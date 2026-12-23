@@ -650,8 +650,10 @@
 "settings.artist.disc.ep" = "EP";
 "settings.artist.disc.format" = "请输入 YYYY 或 YYYY-MM-DD。留空以使用 Spotify 的日期。";
 "settings.artist.disc.later" = "向后移动";
+"settings.artist.disc.loading" = "正在搜索歌曲和合作作品…";
 "settings.artist.disc.mixtape" = "混音带";
 "settings.artist.disc.mixtapes" = "混音带";
+"settings.artist.disc.partial" = "仅搜索了部分歌曲和合作作品。";
 "settings.artist.disc.reset" = "重置发行信息";
 "settings.artist.disc.reset_order" = "重置该艺人的作品顺序";
 "settings.artist.disc.type" = "发行类型";
@@ -663,7 +665,7 @@
 "settings.artist.hidden_releases.hide.message" = "只影响这个艺人的页面和“显示全部”列表。可在“页面 › 艺人 › 隐藏的发行作品”里恢复。";
 "settings.artist.hidden_releases.hide.selected" = "隐藏所选项";
 "settings.artist.hidden_releases.note" = "在艺人页面长按一项发行作品，即可将其从该艺人页面和“显示全部”列表中隐藏。不会改动 Spotify 本身。";
-"settings.artist.hidden_releases.search" = "标题、年份或类型";
+"settings.artist.hidden_releases.search" = "专辑、歌曲、艺人、年份或类型";
 "settings.artist.hidden_releases.selected_one" = "已选择 1 个作品";
 "settings.artist.hidden_releases.show" = "显示";
 "settings.artist.hidden_releases.title" = "隐藏的发行作品";

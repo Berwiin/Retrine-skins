@@ -659,8 +659,10 @@
 "settings.artist.disc.ep" = "EP";
 "settings.artist.disc.format" = "RRRR nebo RRRR-MM-DD. Ponechte prázdné pro použití data ze Spotify.";
 "settings.artist.disc.later" = "Posunout ke konci";
+"settings.artist.disc.loading" = "Vyhledávají se skladby a spolupráce…";
 "settings.artist.disc.mixtape" = "Mixtape";
 "settings.artist.disc.mixtapes" = "Mixtapy";
+"settings.artist.disc.partial" = "Prohledala se jen část skladeb a spoluprací.";
 "settings.artist.disc.reset" = "Obnovit údaje o vydání";
 "settings.artist.disc.reset_order" = "Obnovit pořadí vydání interpreta";
 "settings.artist.disc.type" = "Typ vydání";
@@ -672,7 +674,7 @@
 "settings.artist.hidden_releases.hide.message" = "Jen na stránce tohoto interpreta a v jeho seznamu Zobrazit vše. Vrátíš ho v Obrazovky › Interpreti › Skrytá vydání.";
 "settings.artist.hidden_releases.hide.selected" = "Skrýt vybrané";
 "settings.artist.hidden_releases.note" = "Podržením vydání na stránce interpreta ho skryješ z jeho stránky a ze seznamu Zobrazit vše. Na samotném Spotify se nic nemění.";
-"settings.artist.hidden_releases.search" = "Název, rok nebo typ";
+"settings.artist.hidden_releases.search" = "Vydání, skladba, interpret, rok nebo typ";
 "settings.artist.hidden_releases.selected_one" = "Vybraná vydání: 1";
 "settings.artist.hidden_releases.show" = "Zobrazit";
 "settings.artist.hidden_releases.title" = "Skrytá vydání";
