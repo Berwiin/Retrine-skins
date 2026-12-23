@@ -776,8 +776,8 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
 #pragma mark - holding a page
 
 - (void)holdPage:(UIView *)page {
-    if (_shown || (_read && !_veil) || !page) return;
-    if (!_veil) {
+    if (!page) return;
+    if (!_shown && !_read && !_veil) {
         _veil = [[SGRFieldVeil alloc] initWithFrame:page.bounds];
         _heldSince = CACurrentMediaTime();
         __weak SGRArtworkField *weakSelf = self;
@@ -785,7 +785,13 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
             [weakSelf sgr_showPage:@"the artwork took too long"];
         });
     }
-    if (!CGRectEqualToRect(_veil.frame, page.bounds)) _veil.frame = page.bounds;
+    [self sgr_layoutPageVeil:page];
+}
+
+- (void)sgr_layoutPageVeil:(UIView *)page {
+    SGRFieldVeil *veil = _veil ?: _fadingVeil;
+    if (!veil) return;
+    if (!CGRectEqualToRect(veil.frame, page.bounds)) veil.frame = page.bounds;
     // On top of everything the page holds but its pinned buttons, which bring themselves to the front on the
     // header's passes: ⋯, and download right under it carrying the glass capsule the two share (SGRActionRow.m).
     // Under both, not between them, or the veil would cover ⋯'s half of the capsule and leave ⋯ a bare glyph for
@@ -797,9 +803,9 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     NSUInteger lowest = subviews.count;
     while (pinned && lowest > 0 && [subviews[lowest - 1] isKindOfClass:pinned]) lowest--;
     if (lowest == subviews.count) {
-        if (subviews.lastObject != _veil) [page addSubview:_veil];
-    } else if (lowest == 0 || subviews[lowest - 1] != _veil) {
-        [page insertSubview:_veil belowSubview:subviews[lowest]];
+        if (subviews.lastObject != veil) [page addSubview:veil];
+    } else if (lowest == 0 || subviews[lowest - 1] != veil) {
+        [page insertSubview:veil belowSubview:subviews[lowest]];
     }
 }
 
