@@ -29,6 +29,7 @@
 #endif
 #import "cover-seams.h"
 #import "Redesigned/Kit/SGRField.h"
+#import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "../harness-fail.h"
@@ -1024,10 +1025,14 @@ static void checkRenderCacheReuse(void) {
     NSLog(@"[harness] PASS render cache reuse: expired source address and identical draw inputs cannot return its transition to a different cover");
 }
 
+static BOOL matchesReading(UIColor *field, UIColor *read) {
+    return [field isEqual:read] || [field isEqual:SGRFieldColorFor(read)];
+}
+
 // The hero's picture drawn for the cover's final reading, the page's field in the read colour.
 static void awaitDrawn(NSString *name, Page p, UIImage *cover) {
     UIColor *page = readingOf(cover).pageColor;
-    if (!HarnessRunUntil(^BOOL { return renderOf(p.hero).contents && [fieldOf(p).overrideColor isEqual:page]; }))
+    if (!HarnessRunUntil(^BOOL { return renderOf(p.hero).contents && matchesReading(fieldOf(p).overrideColor, page); }))
         HARNESS_FAIL(@"%@: no picture drawn (%@) or the field not given the read colour (%@, read %@)", name,
                      renderOf(p.hero).contents ? @"drawn" : @"none", fieldOf(p).overrideColor, page);
     // The last of the pixel reading's and the final reading's pictures.
@@ -1094,6 +1099,14 @@ static void checkCover(NSString *name, UIImage *cover, CGFloat sharpFrom, CGFloa
     size_t under = (size_t)lround(kUnderHero * scale);
     NSData *onPage = pixels(wide, high + under, scale, ^(CGContextRef c) { [fieldOf(p).layer renderInContext:c]; });
     const uint8_t *field = (const uint8_t *)onPage.bytes + (high + under - 1) * wide * 4;
+    const uint8_t *bar = (const uint8_t *)onPage.bytes + (size_t)(44 * scale) * wide * 4;
+    CGFloat alpha = CGColorGetAlpha(SGRSecondary().CGColor);
+    uint8_t secondary[3];
+    for (int i = 0; i < 3; i++) secondary[i] = lround(field[i] + alpha * (255 - field[i]));
+    double navContrast = 1.05 / (luminance(bar) + .05);
+    double trackContrast = (luminance(secondary) + .05) / (luminance(field) + .05);
+    if (bar[3] != 255 || field[3] != 255 || navContrast < 8 || trackContrast < 4.5)
+        HARNESS_FAIL(@"%@: field contrast under navigation %.2f, secondary track ink %.2f", name, navContrast, trackContrast);
     const uint8_t *bottom = (const uint8_t *)shown.bytes + (high - 1) * wide * 4;
     for (size_t x = 0; x < wide; x += 7) {
         for (int c = 0; c < 3; c++) {
@@ -1747,6 +1760,7 @@ static int runCheck(int argc, char *argv[]) {
             // solid one from its art's bottom (80%) to 86%, and a solid dark one, mixed into its own colour, over the
             // last 120pt at most.
             checkCover(@"colourful", colourfulCover(), 0.60, 0.90, 1);
+            checkCover(@"neon magenta", flatSleeve(1, 0, 1, 0.6), 0.80, 0.86, 1);
             checkCover(@"dark accent", darkAccentCover(), 0.60, 0.90, 1);
             // A hard pale edge 6% above the cover's bottom, under the sharp end where the blur has hardly begun.
             checkCover(@"scanned sleeve", scannedSleeveCover(), 0.60, 0.90, 0.94);
@@ -1798,11 +1812,11 @@ static int runCheck(int argc, char *argv[]) {
             // Replaced before its read is back: the album changed.
             p.source.image = second;
             UIColor *secondColor = readingOf(second).pageColor;
-            HARNESS_AWAIT(renderOf(p.hero).contents && [fieldOf(p).overrideColor isEqual:secondColor]);
+            HARNESS_AWAIT(renderOf(p.hero).contents && matchesReading(fieldOf(p).overrideColor, secondColor));
             // Every read of the first cover back by now, pixel and final.
             UIColor *firstColor = readingOf(first).pageColor;
             for (UIColor *color in shown) {
-                if ([color isEqual:firstColor]) HARNESS_FAIL(@"the replaced cover's colour %@ reached the page", firstColor);
+                if (matchesReading(color, firstColor)) HARNESS_FAIL(@"the replaced cover's colour %@ reached the page", firstColor);
             }
             // The picture drawn is the second cover's: its red border at the top left.
             NSMutableData *drawn = pixelsOfImage((__bridge CGImageRef)renderOf(p.hero).contents);

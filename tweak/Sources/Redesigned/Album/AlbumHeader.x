@@ -32,6 +32,7 @@
 #import "Redesigned/Kit/SGRPass.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/AppBackground/SGBackgroundContrast.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRHeaderClip.h"
 #import "Redesigned/Player/Player.h"
@@ -832,10 +833,23 @@ static char kScrollContext;
     return _motion.opacity == 1 && _stillReading ? _stillReading : _coverReading;
 }
 
+// Preserve dark sleeve matches; OKLab lightness alone doesn't guarantee contrast for translucent ink.
+static UIColor *coverFieldColor(UIColor *color) {
+    if (!color) return nil;
+    CGFloat r, g, b;
+    [color getRed:&r green:&g blue:&b alpha:NULL];
+    NSInteger rgb = (lround(r * 255) << 16) | (lround(g * 255) << 8) | lround(b * 255);
+    NSInteger ink = SGMixRGB(rgb, 0xFFFFFF, CGColorGetAlpha(SGRStockSecondary().CGColor));
+    CGFloat surface = SGLuminanceRGB(rgb) + .05;
+    CGFloat secondary = (SGLuminanceRGB(ink) + .05) / surface;
+    if (1.05 / surface >= 8 && secondary >= (SGRIncreaseContrast() ? 7 : 4.5)) return color;
+    return SGRFieldColorFor(color);
+}
+
 // The reading's color to the page's field (nil gives it back the cover's main color), which hands it back to the hero
 // through -setFieldColor:, and the picture drawn for it.
 - (void)sgr_showReading {
-    SGRAlbumSetCoverColor(self, (self.displaysMotion ? _detailBackground : nil) ?: [self sgr_reading].pageColor);
+    SGRAlbumSetCoverColor(self, (self.displaysMotion ? _detailBackground : nil) ?: coverFieldColor([self sgr_reading].pageColor));
     [self sgr_render];
     [self sgr_fitDissolve];
 }
@@ -977,7 +991,7 @@ static char kScrollContext;
     if (_motion.opacity == 1) return;
     // The page's color as the field paints it (SGRArtworkField's fieldColor), which a low grey is not as read.
     UIColor *color = _fieldColor;
-    if (!_colorWaitOver && ![color isEqual:SGRFieldShownColor(reading.pageColor)]) {
+    if (!_colorWaitOver && ![color isEqual:SGRFieldShownColor(coverFieldColor(reading.pageColor))]) {
         if (_colorWaitBegun) return;
         _colorWaitBegun = YES;
         __weak SGRAlbumHero *weakSelf = self;
@@ -1242,7 +1256,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     CGFloat r, g, b, a;
     [background getRed:&r green:&g blue:&b alpha:&a];
     SGRLabToRGB(SGRCoverPageLab(SGRLabFromRGB(r, g, b), SGRIncreaseContrast()), &r, &g, &b);
-    _detailBackground = [UIColor colorWithRed:r green:g blue:b alpha:1];
+    _detailBackground = coverFieldColor([UIColor colorWithRed:r green:g blue:b alpha:1]);
     SGRPreserveArtworkColor(_detailBackground);
 }
 
