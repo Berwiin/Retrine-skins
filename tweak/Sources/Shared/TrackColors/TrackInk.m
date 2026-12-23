@@ -3,12 +3,15 @@
 
 static char playingKey, customKey, labelsKey, prefixKey;
 
-static UIColor *preservingAlpha(UIColor *color, UIColor *source) {
-    return source ? [color colorWithAlphaComponent:CGColorGetAlpha(source.CGColor)] : color;
-}
-
 static BOOL allowsCustomInk(UILabel *label) {
-    return label.enabled && !label.highlighted && !(label.accessibilityTraits & UIAccessibilityTraitNotEnabled);
+    if (!label.enabled || label.highlighted) return NO;
+    for (UIView *view = label; view; view = view.superview) {
+        if (view.accessibilityTraits & UIAccessibilityTraitNotEnabled) return NO;
+        if ([view isKindOfClass:UIControl.class] && (!((UIControl *)view).enabled || ((UIControl *)view).highlighted)) return NO;
+        if ([view isKindOfClass:UICollectionViewCell.class]) return !((UICollectionViewCell *)view).highlighted;
+        if ([view isKindOfClass:UITableViewCell.class]) return !((UITableViewCell *)view).highlighted;
+    }
+    return YES;
 }
 
 static void installTrackDraw(void) {
@@ -57,14 +60,13 @@ static void installTrackDraw(void) {
                     if (custom) {
                         [source enumerateAttributesInRange:inkRange options:0 usingBlock:^(NSDictionary *attributes, NSRange range, BOOL *stop) {
                             if (attributes[NSAttachmentAttributeName]) return;
-                            UIColor *ink = preservingAlpha(custom, attributes[NSForegroundColorAttributeName] ?: label.textColor);
-                            [text addAttribute:NSForegroundColorAttributeName value:ink range:range];
+                            [text addAttribute:NSForegroundColorAttributeName value:custom range:range];
                         }];
                     } else [text addAttribute:NSForegroundColorAttributeName value:bright range:inkRange];
                     renderer.attributedText = text;
                 } else {
                     renderer.text = label.text;
-                    renderer.textColor = custom ? preservingAlpha(custom, label.textColor) : bright;
+                    renderer.textColor = bright;
                 }
                 [renderer drawTextInRect:rect];
             }];

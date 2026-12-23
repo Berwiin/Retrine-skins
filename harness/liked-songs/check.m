@@ -148,8 +148,8 @@ static void checkList(void) {
     BOOL shuffle = YES;
     expect([[[SGLikedTracks playbackContextIn:binder shuffling:&shuffle] absoluteString] isEqual:@"spotify:artist:fixture"] &&
            !shuffle, @"header playback context");
-    expect([[SGLikedTracks artistTrackIn:binder row:0] isEqual:b.URL] &&
-           [SGLikedTracks artistTrackIn:binder row:2] == nil, @"row playback follows filtered order");
+    expect([[SGLikedTracks artistTrackIn:binder row:0 disabled:NULL] isEqual:b.URL] &&
+           [SGLikedTracks artistTrackIn:binder row:2 disabled:NULL] == nil, @"row playback follows filtered order");
     expect([[SGLikedTracks artistRowsIn:binder] isEqual:@[b.URL, a.URL]], @"selection in displayed order");
     list.source = @[a, c, b];
     expect([list.displayed isEqual:@[b, a]] && list.source.count == 3, @"snapshot preserves query and order");

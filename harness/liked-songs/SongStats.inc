@@ -9,6 +9,8 @@
 @implementation CreativeWorkFixture @end
 
 @interface SGSongFixture : UIView
+- (void)setDimmed:(BOOL)dimmed;
+- (void)setPlaylistEnabled:(BOOL)enabled;
 - (void)setRank:(NSInteger)rank preview:(BOOL)preview;
 - (void)setFooter;
 - (void)setSearch;
@@ -218,7 +220,7 @@ static void checkStreamInk(void) {
         NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:@"▶︎ 123 · "
             attributes:@{NSForegroundColorAttributeName:credit.textColor}];
         [text appendAttributedString:[[NSAttributedString alloc] initWithString:@"Artist"
-            attributes:@{NSForegroundColorAttributeName:[ink colorWithAlphaComponent:0.5]}]];
+            attributes:@{NSForegroundColorAttributeName:ink}]];
         reference.attributedText = text;
         expect([creditPixels(line) isEqual:creditPixels(reference)] && [badgePixels isEqual:creditPixels(badge)],
                @"late and refreshed streams color the artist only, leaving count and badge untouched");
@@ -233,6 +235,10 @@ static void checkStreamInk(void) {
     plain.text = @"▶︎ 123 · Artist";
     expect([creditPixels(line) isEqual:creditPixels(plain)], @"clearing custom ink restores plain stream text");
     SGSetTrackInk(row, nil, nil, credit, UIColor.greenColor);
+    credit.enabled = NO;
+    SGShowStreams(row, @"123");
+    expect([creditPixels(line) isEqual:creditPixels(plain)], @"disabled credits retain native ink even with a count");
+    credit.enabled = YES;
     SGShowStreams(row, @"123");
     SGShowStreams(row, nil);
     SGClearTrackInk(row);
@@ -272,6 +278,15 @@ static void checkSongStats(UIWindowScene *scene) {
     [retrieval removeFromSuperview];
     SGSongFixture *fixture = [SGSongFixture new];
     expect(!SGPopularSongIn(fixture).rank, @"release is not a ranked song");
+    [fixture setDimmed:YES];
+    expect([SGSongRow albumTrackDisabled:fixture], @"a dimmed album item is unavailable");
+    [fixture setDimmed:NO];
+    expect(![SGSongRow albumTrackDisabled:fixture], @"a reused active album item can be colored");
+    BOOL disabled = NO;
+    [fixture setPlaylistEnabled:NO];
+    expect([SGLikedTracks renderedTrackIn:fixture disabled:&disabled] && disabled, @"a disabled playlist item retains its identity without custom ink");
+    [fixture setPlaylistEnabled:YES];
+    expect([SGLikedTracks renderedTrackIn:fixture disabled:&disabled] && !disabled, @"a playable playlist item without play state is enabled");
     [fixture setSearch];
     expect([[SGSongRow searchTrack:fixture] isEqual:@"spotify:track:0123456789012345678901"], @"search model URI");
     [fixture setSearchEntity];

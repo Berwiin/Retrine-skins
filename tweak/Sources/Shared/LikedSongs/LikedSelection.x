@@ -16,9 +16,9 @@
 @interface SGLikedTracks : NSObject
 + (id)playlistModel:(id)controller;
 + (BOOL)isSupplementary:(NSIndexPath *)path inList:(UICollectionView *)list;
-+ (id)renderedTrackIn:(UIView *)content;
-+ (id)legacyTrackIn:(UIView *)view;
-+ (NSURL *)artistTrackIn:(id)binder row:(NSInteger)row;
++ (id)renderedTrackIn:(UIView *)content disabled:(BOOL *)disabled;
++ (id)legacyTrackIn:(UIView *)view disabled:(BOOL *)disabled;
++ (NSURL *)artistTrackIn:(id)binder row:(NSInteger)row disabled:(BOOL *)disabled;
 + (NSArray *)artistRowsIn:(id)binder;
 @end
 
@@ -39,26 +39,27 @@ BOOL SGLikedPlaylist(UIViewController *controller) {
         [validator isLikedSongsPlaylistWithUrl:url formatListType:model.formatListType];
 }
 
-NSString *SGListRowURI(UIScrollView *list, UIView *cell) {
+NSString *SGListRowURI(UIScrollView *list, UIView *cell, BOOL *disabled) {
+    if (disabled) *disabled = NO;
     NSString *uri;
     if ([list isKindOfClass:UITableView.class]) {
         UITableView *table = (id)list;
         NSIndexPath *path = [table indexPathForCell:(id)cell];
         // CollectionArtistTableViewBinder renders model.tracks in section zero, then albums.
         if (!path || path.section != 0) return nil;
-        uri = [SGLikedTracks artistTrackIn:table.dataSource row:path.row].absoluteString;
+        uri = [SGLikedTracks artistTrackIn:table.dataSource row:path.row disabled:disabled].absoluteString;
     } else {
         if (![cell.accessibilityIdentifier isEqualToString:@"Playlist.ItemCell"]) return nil;
         UICollectionView *collection = (id)list;
         NSIndexPath *path = [collection indexPathForCell:(id)cell];
         if (path && [SGLikedTracks isSupplementary:path inList:collection]) return nil;
         static char selectableKey, menuKey;
-        id track = [SGLikedTracks renderedTrackIn:((UICollectionViewCell *)cell).contentView];
+        id track = [SGLikedTracks renderedTrackIn:((UICollectionViewCell *)cell).contentView disabled:disabled];
         if (!track) {
             UIView *content = SGFindRemembered(cell, &selectableKey, ^BOOL(UIView *view) {
                 return SGClassEndsWith(view.class, @"SelectableContentView");
             });
-            if (content) track = [SGLikedTracks legacyTrackIn:content];
+            if (content) track = [SGLikedTracks legacyTrackIn:content disabled:disabled];
         }
         if (track == NSNull.null) return nil;
         if (track) uri = [track absoluteString];
@@ -72,7 +73,7 @@ NSString *SGListRowURI(UIScrollView *list, UIView *cell) {
 }
 
 NSString *SGLikedTrackURI(UIScrollView *list, UIView *cell) {
-    NSString *uri = SGListRowURI(list, cell);
+    NSString *uri = SGListRowURI(list, cell, NULL);
     return SGSpotifyValidURI(uri, @"track") ? uri : nil;
 }
 

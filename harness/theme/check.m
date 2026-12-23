@@ -1768,8 +1768,14 @@ static void checkTrackTitles(UIWindow *window) {
     SGSetTrackInk(cell, title, UIColor.redColor, artist, UIColor.blueColor);
     reference.attributedText = colored(@"Track", UIColor.redColor);
     HARNESS_CHECK([drawTitle(reference) isEqual:drawTitle(title)] && runColor(title.attributedText, 0) == 0x203040);
-    reference.attributedText = colored(@"Artist", [UIColor.blueColor colorWithAlphaComponent:0.4]);
+    reference.attributedText = colored(@"Artist", UIColor.blueColor);
     HARNESS_CHECK([drawTitle(reference) isEqual:drawTitle(artist)]);
+    artist.accessibilityTraits |= UIAccessibilityTraitNotEnabled;
+    HARNESS_CHECK([plainArtist isEqual:drawTitle(artist)]);
+    artist.accessibilityTraits &= ~UIAccessibilityTraitNotEnabled;
+    artist.highlighted = YES;
+    HARNESS_CHECK(![drawTitle(reference) isEqual:drawTitle(artist)]);
+    artist.highlighted = NO;
     SGSetTrackInk(cell, nil, nil, artist, UIColor.blueColor);
     HARNESS_CHECK([expected isEqual:drawTitle(title)]);
     SGClearTrackInk(cell);

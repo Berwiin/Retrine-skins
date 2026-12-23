@@ -786,6 +786,7 @@ static void checkUnavailablePage(void) {
 @property (nonatomic, copy) NSString *jamID, *picked;
 @property (nonatomic, strong) NSIndexPath *displayed;
 @property (nonatomic) BOOL loading;
+@property (nonatomic) CGFloat rowHeight, titleStart, iconStart, pointSize;
 @end
 @implementation _TtCE24ContextMenu_InternalImplO23ContextMenu_InternalAPI15ContextMenuItem11TableBinder
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table { return 3; }
@@ -795,6 +796,27 @@ static void checkUnavailablePage(void) {
     NSString *title = path.section == 0 ? @"Share" : path.section == 1 ? @"Notice" : path.row ? @"Credits" : @"Jam";
     cell.accessibilityIdentifier = path.section == 0 ? @"9" : path.row ? @"39" : self.jamID;
     cell.accessibilityLabel = title;
+    if (self.rowHeight) {
+        UIView *content = cell.contentView;
+        UILabel *word = [UILabel new];
+        word.font = [UIFont systemFontOfSize:self.pointSize weight:UIFontWeightMedium];
+        word.textColor = UIColor.orangeColor;
+        word.text = title;
+        UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"square"]];
+        word.translatesAutoresizingMaskIntoConstraints = icon.translatesAutoresizingMaskIntoConstraints = NO;
+        [content addSubview:word];
+        [content addSubview:icon];
+        NSLayoutConstraint *height = [content.heightAnchor constraintEqualToConstant:self.rowHeight];
+        height.priority = UILayoutPriorityRequired - 1;
+        [NSLayoutConstraint activateConstraints:@[
+            height, [word.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:self.titleStart],
+            [word.centerYAnchor constraintEqualToAnchor:content.centerYAnchor],
+            [icon.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:self.iconStart],
+            [icon.centerYAnchor constraintEqualToAnchor:content.centerYAnchor],
+            [icon.widthAnchor constraintEqualToConstant:24], [icon.heightAnchor constraintEqualToConstant:24]
+        ]];
+        return cell;
+    }
     if (!self.loading) cell.textLabel.text = title;
     UIControl *control = [UIControl new];
     [control addAction:[UIAction actionWithHandler:^(UIAction *action) { self.picked = title; }] forControlEvents:UIControlEventTouchUpInside];
@@ -907,6 +929,40 @@ static void checkSheet(void) {
     SGSheetMenuUpdate(table, SGKeyTrackMenuLayout, open);
     [button sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
     check(taps == 1 && [table numberOfRowsInSection:2] == 2, @"hidden color row is removed and stale taps are ignored");
+    table.rowHeight = UITableViewAutomaticDimension;
+    table.traitOverrides.displayScale = 2;
+    table.separatorStyle = UITableViewCellSeparatorStyleNone;
+    [prefs removeObjectForKey:SGKeyTrackMenuLayout];
+    for (NSArray *sample in @[@[SGKeyTrackMenuLayout, @56, @52, @16, @16],
+                              @[SGKeyNativeAlbumMenuLayout, @53, @58, @22, @17],
+                              @[SGKeyNativeAlbumMenuLayout, @72, @68, @24, @26]]) {
+        binder.rowHeight = [sample[1] doubleValue];
+        binder.titleStart = [sample[2] doubleValue];
+        binder.iconStart = [sample[3] doubleValue];
+        binder.pointSize = [sample[4] doubleValue];
+        [table reloadData];
+        [table layoutIfNeeded];
+        SGSheetMenuUpdate(table, sample[0], open);
+        [table layoutIfNeeded];
+        UITableViewCell *native = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:2]];
+        UITableViewCell *extra = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:2]];
+        UIButton *tap = (id)SGFirstView(extra, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqual:@"trackColors"]; });
+        UILabel *word = (id)SGFirstView(tap, ^BOOL(UIView *v) {
+            return [v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqual:@"Song text colors"];
+        });
+        UIImageView *icon = (id)SGFirstView(tap, ^BOOL(UIView *v) {
+            return [v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image;
+        });
+        check(native && extra && CGRectGetHeight(native.bounds) == binder.rowHeight &&
+              CGRectGetHeight(extra.bounds) == binder.rowHeight &&
+              CGRectGetMinX([word convertRect:word.bounds toView:extra]) == binder.titleStart &&
+              CGRectGetMinX([icon convertRect:icon.bounds toView:extra]) == binder.iconStart &&
+              word.font.pointSize == binder.pointSize && [word.textColor isEqual:UIColor.orangeColor] &&
+              [extra hitTest:CGPointMake(100, 1) withEvent:nil] == tap &&
+              [extra hitTest:CGPointMake(100, binder.rowHeight - 1) withEvent:nil] == tap,
+              [NSString stringWithFormat:@"%@ color row matches %.0fpt neighbor, text and full touch area", sample[0], binder.rowHeight]);
+    }
+    [prefs removeObjectForKey:@"spotifyglass.native.album.menuCatalog"];
     [root removeFromSuperview];
     [prefs removeObjectForKey:SGKeyTrackMenuLayout];
     [prefs removeObjectForKey:SGKeyTrackMenuCatalog];

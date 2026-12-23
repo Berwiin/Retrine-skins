@@ -380,7 +380,7 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
 %end
 
 @interface SGLikedTracks : NSObject
-+ (NSURL *)artistTrackIn:(id)binder row:(NSInteger)row;
++ (NSURL *)artistTrackIn:(id)binder row:(NSInteger)row disabled:(BOOL *)disabled;
 + (NSURL *)artistContextIn:(id)binder;
 + (NSURL *)playbackContextIn:(id)binder shuffling:(BOOL *)shuffle;
 @end
@@ -490,7 +490,7 @@ static BOOL playArtist(UITableView *table, NSURL *selected) {
 %hook _TtC27CollectionArtist_ArtistImpl31CollectionArtistTableViewBinder
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section == 0) {
-        NSURL *url = [SGLikedTracks artistTrackIn:self row:indexPath.row];
+        NSURL *url = [SGLikedTracks artistTrackIn:self row:indexPath.row disabled:NULL];
         if (url && playArtist(table, url)) {
             [table deselectRowAtIndexPath:indexPath animated:YES];
             return;

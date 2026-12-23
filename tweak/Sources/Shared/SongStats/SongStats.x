@@ -60,7 +60,8 @@ static void layoutElement(UICollectionViewCell *cell) {
         row = SGAlbumStreamRow(cell, &album);
         if (row) uri = menuTrack(row);
     }
-    paint(cell, row, album ? uri : nil, album);
+    BOOL colorable = album && uri && SGTrackColors().count && ![SGSongRow albumTrackDisabled:cell.contentView];
+    paint(cell, row, colorable ? uri : nil, album);
     if (albums || search) bindTrack(cell, row, album && !albums ? nil : uri, SGSpotifyTrackCounts.shared);
 }
 
@@ -144,8 +145,9 @@ static void layoutPlaylist(UIView *cell, BOOL artist) {
     }
     static char key;
     UIView *row = supported && (streams || colors) ? SGFindIdentifier(cell, artist ? @"Track.Row" : @"Encore.ListRow", &key) : nil;
-    NSString *uri = row ? SGListRowURI(list, cell) : nil;
-    paint(cell, row, colors && SGSongMenuTrack(uri) ? SGTrackColorSubject(uri) : nil, nil);
+    BOOL disabled = NO;
+    NSString *uri = row ? SGListRowURI(list, cell, colors ? &disabled : NULL) : nil;
+    paint(cell, row, colors && !disabled && SGSongMenuTrack(uri) ? SGTrackColorSubject(uri) : nil, nil);
     if (streams) bindTrack(cell, row, uri, SGSpotifyTrackCounts.shared);
     else unbind(cell);
 }

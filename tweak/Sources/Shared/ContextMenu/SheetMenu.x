@@ -1,4 +1,5 @@
 #import <objc/runtime.h>
+#import "Core/SGViewTree.h"
 #import "SheetMenu.h"
 #import "MenuLayout.h"
 #import "SGRContextMenuRows.h"
@@ -11,6 +12,10 @@ enum { Priority, Signalling, List, SectionCount };
 @property (nonatomic, weak) id binder;
 @property (nonatomic, copy) NSArray<NSArray *> *paths;
 @property (nonatomic, copy) dispatch_block_t openColors;
+@property (nonatomic, strong) UIFont *font;
+@property (nonatomic, strong) UIColor *ink;
+@property (nonatomic) CGFloat height, titleStart;
+@property (nonatomic) CGRect icon;
 @property (nonatomic) BOOL installing;
 @end
 @implementation SGSheetMenu
@@ -69,6 +74,48 @@ static NSArray *orderedPaths(NSString *layoutKey, NSArray<NSDictionary *> *items
     return ordered.count && ![ordered isEqual:paths] ? ordered : nil;
 }
 
+static CGRect leadingFrame(UIView *view, UIView *content) {
+    CGRect frame = [view convertRect:view.bounds toView:content];
+    if (content.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft)
+        frame.origin.x = CGRectGetWidth(content.bounds) - CGRectGetMaxX(frame);
+    return frame;
+}
+
+static void measureNeighbor(SGSheetMenu *menu, UITableView *table, NSArray *ordered, NSArray *paths, NSArray *items) {
+    NSUInteger slot = [ordered indexOfObject:NSNull.null];
+    if (slot == NSNotFound) return;
+    NSUInteger nearest = NSNotFound;
+    for (UITableViewCell *cell in table.visibleCells) {
+        NSIndexPath *path = [table indexPathForCell:cell];
+        if (!path || path.section == Signalling) continue;
+        NSUInteger index = [ordered indexOfObject:path];
+        if (index == NSNotFound) continue;
+        NSUInteger distance = MAX(slot, index) - MIN(slot, index);
+        if (!CGRectIsEmpty(menu.icon) && distance >= nearest) continue;
+        NSString *title = items[[paths indexOfObject:path]][@"title"];
+        UIView *content = cell.contentView;
+        UILabel *word = (id)SGFirstView(content, ^BOOL(UIView *view) {
+            return [view isKindOfClass:UILabel.class] && SGRContextMenuShows(view) &&
+                ((UILabel *)view).enabled && title.length && [((UILabel *)view).text isEqual:title];
+        });
+        if (!word || CGRectIsEmpty(word.bounds) || CGRectIsEmpty(content.bounds)) continue;
+        CGFloat start = CGRectGetMinX(leadingFrame(word, content));
+        UIView *glyph = SGFirstView(content, ^BOOL(UIView *view) {
+            if (!SGRContextMenuShows(view) || CGRectIsEmpty(view.bounds)) return NO;
+            if (![view isKindOfClass:UIImageView.class] && ![view.accessibilityIdentifier isEqual:@"Encore.IconView"] &&
+                !SGClassEndsWith(view.class, @"SPTEncoreIconView")) return NO;
+            return CGRectGetMaxX(leadingFrame(view, content)) <= start;
+        });
+        if (!glyph && (distance >= nearest || !CGRectIsEmpty(menu.icon))) continue;
+        nearest = distance;
+        menu.height = CGRectGetHeight(content.bounds);
+        menu.titleStart = start;
+        menu.icon = glyph ? leadingFrame(glyph, content) : CGRectZero;
+        menu.font = word.font;
+        menu.ink = word.textColor;
+    }
+}
+
 void SGSheetMenuUpdate(UITableView *table, NSString *layoutKey, dispatch_block_t openColors) {
     id binder = table.dataSource;
     if (![binder isMemberOfClass:%c(_TtCE24ContextMenu_InternalImplO23ContextMenu_InternalAPI15ContextMenuItem11TableBinder)]
@@ -98,6 +145,8 @@ void SGSheetMenuUpdate(UITableView *table, NSString *layoutKey, dispatch_block_t
     NSArray *ordered = orderedPaths(layoutKey, items, paths, openColors != nil);
     if (!ordered || objc_getAssociatedObject(table, &kMenu) != menu) return;
     menu.openColors = openColors;
+    measureNeighbor(menu, table, ordered, paths, items);
+    if (objc_getAssociatedObject(table, &kMenu) != menu) return;
     NSUInteger first = MIN((NSUInteger)priority, ordered.count);
     reloadPaths(table, menu, @[[ordered subarrayWithRange:NSMakeRange(0, first)], @[],
                               [ordered subarrayWithRange:NSMakeRange(first, ordered.count - first)]]);
@@ -108,25 +157,50 @@ static UITableViewCell *colorCell(UITableView *table) {
     UITableViewCell *cell = [UITableViewCell new];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.backgroundColor = UIColor.clearColor;
-    UIButtonConfiguration *style = UIButtonConfiguration.plainButtonConfiguration;
-    style.title = SGTrackColorsTitle();
-    style.image = [UIImage systemImageNamed:@"paintpalette"];
-    style.imagePadding = 16;
-    style.baseForegroundColor = UIColor.labelColor;
+    SGSheetMenu *style = objc_getAssociatedObject(table, &kMenu);
     __weak UITableView *weakTable = table;
-    __weak SGSheetMenu *weakMenu = objc_getAssociatedObject(table, &kMenu);
-    UIButton *button = [UIButton buttonWithConfiguration:style primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
+    __weak SGSheetMenu *weakMenu = style;
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+    [button addAction:[UIAction actionWithHandler:^(UIAction *action) {
         SGSheetMenu *menu = weakMenu;
         UITableView *live = weakTable;
         if (menu && live.window && menu == objc_getAssociatedObject(live, &kMenu) && menu.binder == live.dataSource)
             menu.openColors();
-    }]];
-    button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+    }] forControlEvents:UIControlEventPrimaryActionTriggered];
+    UILabel *word = [UILabel new];
+    word.text = SGTrackColorsTitle();
+    word.font = style.font ?: [UIFont preferredFontForTextStyle:UIFontTextStyleBody compatibleWithTraitCollection:table.traitCollection];
+    word.textColor = style.ink ?: UIColor.labelColor;
+    UIImageView *glyph = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"paintpalette"]];
+    glyph.contentMode = UIViewContentModeScaleAspectFit;
+    glyph.tintColor = word.textColor;
+    [button addSubview:glyph];
+    [button addSubview:word];
+    button.accessibilityLabel = word.text;
     button.accessibilityIdentifier = SGMenuTrackColors;
     button.translatesAutoresizingMaskIntoConstraints = NO;
+    glyph.translatesAutoresizingMaskIntoConstraints = word.translatesAutoresizingMaskIntoConstraints = NO;
     UIView *content = cell.contentView;
     [content addSubview:button];
+    CGFloat margin = table.layoutMargins.left;
+    CGFloat height = style.height ?: MAX(44, ceil(word.font.lineHeight) + margin);
+    CGRect icon = style.icon;
+    if (CGRectIsEmpty(icon)) {
+        CGFloat side = ceil(word.font.lineHeight);
+        icon = CGRectMake(margin, (height - side) / 2, side, side);
+    }
+    CGFloat start = style.titleStart >= CGRectGetMaxX(icon) ? style.titleStart : CGRectGetMaxX(icon) + margin;
+    NSLayoutConstraint *sizing = [button.heightAnchor constraintEqualToConstant:height];
+    sizing.priority = UILayoutPriorityRequired - 1;
     [NSLayoutConstraint activateConstraints:@[
+        sizing,
+        [glyph.leadingAnchor constraintEqualToAnchor:button.leadingAnchor constant:CGRectGetMinX(icon)],
+        [glyph.centerYAnchor constraintEqualToAnchor:button.centerYAnchor constant:CGRectGetMidY(icon) - height / 2],
+        [glyph.widthAnchor constraintEqualToConstant:CGRectGetWidth(icon)],
+        [glyph.heightAnchor constraintEqualToConstant:CGRectGetHeight(icon)],
+        [word.leadingAnchor constraintEqualToAnchor:button.leadingAnchor constant:start],
+        [word.trailingAnchor constraintEqualToAnchor:button.trailingAnchor constant:-margin],
+        [word.centerYAnchor constraintEqualToAnchor:button.centerYAnchor],
         [button.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
         [button.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
         [button.topAnchor constraintEqualToAnchor:content.topAnchor],
