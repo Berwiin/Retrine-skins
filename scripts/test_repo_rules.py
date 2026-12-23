@@ -28,7 +28,8 @@ class RepoRulesTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         for file, text in {ONBOARDING: VERSIONS, "Makefile": IPA, "version.txt": "1.2.3-beta.1\n",
-                           TABLE.format("en.lproj"): "", "README.md": "", "README.en.md": "", "AGENTS.md": "",
+                           TABLE.format("en.lproj"): "", "README.md": "", "README.en.md": "", "README.cs.md": "",
+                           "AGENTS.md": "",
                            ".release-please-manifest.json": '{".": "1.2.3-beta.1"}'}.items():
             self.write(file, text)
 
@@ -174,7 +175,7 @@ class RepoRulesTests(unittest.TestCase):
         valid = ('[guide](docs/a%20guide.md#build) [web](https://example.org/guide) [here](#build)\n'
                  '<a href="docs/a%20guide.md">guide</a> [email](mailto:guide@example.org)\n'
                  '`[example](missing.md)`')
-        for file in ("README.md", "README.en.md", "AGENTS.md"):
+        for file in ("README.md", "README.en.md", "README.cs.md", "AGENTS.md"):
             self.mutations(file, valid, (1, valid.replace("docs/a%20guide.md#build", "docs/removed.md")),
                            (2, valid.replace('href="docs/a%20guide.md"', 'href="docs/"')))
 
