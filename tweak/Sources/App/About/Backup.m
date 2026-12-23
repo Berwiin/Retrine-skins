@@ -333,7 +333,8 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "redesign.lyricsSize.fullScreen redesign.lyricsSize.player redesign.menuIcons redesign.navbar.minimize.expandOnScrollUp redesign.nowPlayingBar.artists "
             "redesign.player.coverCD redesign.player.shrinkOnPause redesign.player.lyricLine.small redesign.player.musicClose redesign.player.queueStyle redesign.playingBars "
             "redesign.playlist.fullCover redesign.search.resultColor redesign.search.spotifyCodes redesign.tabbar.accent" componentsSeparatedByString:@" "]];
-        strings = [NSSet setWithArray:[@"font.family font.library lyrics.pip.font lyrics.openai.model lyrics.claude.model lyrics.gemini.model lyrics.gemini.thinking lyrics.translationPrompt planLabel.text redesign.home.topPicksFrom dsp.eq.gains dsp.compander.gains dsp.geq.nodes "
+        strings = [NSSet setWithArray:[@"font.family font.library lyrics.pip.font lyrics.openai.model lyrics.claude.model lyrics.gemini.model "
+            "lyrics.openai.thinking lyrics.claude.thinking lyrics.gemini.thinking lyrics.translationPrompt planLabel.text redesign.home.topPicksFrom dsp.eq.gains dsp.compander.gains dsp.geq.nodes "
             "dsp.geq.headphone redesign.lyricsStyle visualizer.shader visualizer.shuffle.home" componentsSeparatedByString:@" "]];
         stringLists = [NSSet setWithArray:@[@"motion.sources", @"motion.artistSources", @"lyricsProviders", @"lyrics.knownProviders", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split"]];
         numberLists = [NSSet setWithArray:@[@"accent.recent", @"redesign.accent.recent", @"redesign.lyrics.autoTranslationOrder"]];

@@ -2,6 +2,7 @@
 #import <OSLog/OSLog.h>
 #import <sys/stat.h>
 #import "../harness-fail.h"
+#import "Shared/LyricsTranslation/LyricsTranslation.h"
 
 // Simulator log enumeration can outlast an export's deadline even for a short launch.
 @interface BackupLogEntry : NSObject
@@ -692,6 +693,26 @@ static void checkSongBackups(NSUserDefaults *store, NSString *suite) {
     [store removePersistentDomainForName:suite];
 }
 
+static void checkAIBackups(NSUserDefaults *store, NSString *suite) {
+    NSDictionary *saved = @{SGKeyAIThinking:@"high", SGKeyAIClaudeThinking:@"medium",
+        SGKeyAIOpenAIThinking:@"minimal", SGKeyAITimeout:@90};
+    NSDictionary *existing = @{SGKeyAIThinking:@"medium", SGKeyAIClaudeThinking:@"max",
+        SGKeyAIOpenAIThinking:@"high", SGKeyAITimeout:@0};
+    [store setPersistentDomain:existing forName:suite];
+    NSDictionary *backup = exportSettings(saved);
+    HARNESS_CHECK([backup isEqual:saved]);
+    importSettings(backup, store, existing);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:saved]);
+
+    NSDictionary *invalid = @{SGKeyAIThinking:@1, SGKeyAIClaudeThinking:@2,
+        SGKeyAIOpenAIThinking:@3, SGKeyAITimeout:@"60"};
+    HARNESS_CHECK(!exportSettings(invalid).count);
+    importSettings(invalid, store, saved);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:saved]);
+    importSettings(@{}, store, saved);
+    HARNESS_CHECK(![store persistentDomainForName:suite].count);
+}
+
 #import "theme-check.inc"
 
 static void checkPlayerPreferenceBackups(NSUserDefaults *store, NSString *suite) {
@@ -868,6 +889,7 @@ static void runChecks(UIWindowScene *scene) {
         checkSourceBackups(store, suite);
         checkCoverBackups(store, suite);
         checkSongBackups(store, suite);
+        checkAIBackups(store, suite);
         checkTrackColors();
         checkAppearanceBackups(store, suite);
         checkPlayerPreferenceBackups(store, suite);
