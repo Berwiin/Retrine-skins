@@ -726,7 +726,10 @@
 "settings.artist.logos.subtitle" = "아티스트의 이름이나 로고를 길게 눌러 원하는 로고를 선택하세요.";
 "settings.artist.logos.title" = "Apple Music 로고 사용";
 "settings.artist.preview.logos" = "아티스트 로고";
+"settings.artist.releases.featured.subtitle" = "아티스트 페이지와 홈 › 팔로잉의 최신 릴리스에 피처링으로 참여한 작품도 표시합니다.";
+"settings.artist.releases.featured.title" = "피처링 참여작 포함";
 "settings.artist.releases.header" = "릴리스";
+"settings.artist.releases.latest" = "최신 릴리스";
 "settings.artist.logo.choose" = "로고 선택";
 "settings.artist.logo.edit" = "로고 편집";
 "settings.artist.logo.automatic" = "자동 선택 사용";

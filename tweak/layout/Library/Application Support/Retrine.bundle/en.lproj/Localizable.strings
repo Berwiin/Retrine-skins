@@ -754,7 +754,10 @@
 "settings.artist.profile.edit" = "Edit artist photo or video";
 "settings.artist.profile.error" = "Couldn’t update artist artwork. Check the file and available storage.";
 "settings.artist.profile.hint" = "Only for this account on this device. Videos loop silently for up to 30 seconds.";
+"settings.artist.releases.featured.subtitle" = "Show guest appearances in Latest releases on artist pages and in Home › Following.";
+"settings.artist.releases.featured.title" = "Include featured releases";
 "settings.artist.releases.header" = "Releases";
+"settings.artist.releases.latest" = "Latest releases";
 "settings.artist.share_in_header.title" = "Share button in the header";
 "settings.artist.spotify_own.header" = "Spotify's own";
 "settings.artist.tabs.header" = "Tabs";

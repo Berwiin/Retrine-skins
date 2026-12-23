@@ -738,7 +738,10 @@
 "settings.artist.profile.edit" = "更改艺人照片或视频";
 "settings.artist.profile.error" = "无法更新艺人资料图片。请检查文件和可用存储空间。";
 "settings.artist.profile.hint" = "仅对此设备上的当前账号生效。视频将静音循环播放，最长 30 秒。";
+"settings.artist.releases.featured.subtitle" = "在艺人页面和「首页 › 正在关注」的最新发行中显示艺人客串参与的作品。";
+"settings.artist.releases.featured.title" = "包含客串作品";
 "settings.artist.releases.header" = "发行作品";
+"settings.artist.releases.latest" = "最新发行";
 "settings.artist.share_in_header.title" = "页头中的分享按钮";
 "settings.artist.spotify_own.header" = "Spotify 自带";
 "settings.artist.tabs.header" = "标签页";

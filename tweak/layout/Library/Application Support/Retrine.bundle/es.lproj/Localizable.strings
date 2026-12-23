@@ -738,7 +738,10 @@
 "settings.artist.profile.edit" = "Editar foto o vídeo del artista";
 "settings.artist.profile.error" = "No se pudo actualizar la imagen del artista. Comprueba el archivo y el espacio disponible.";
 "settings.artist.profile.hint" = "Solo para esta cuenta en este dispositivo. Se repiten hasta 30 segundos de vídeo sin sonido.";
+"settings.artist.releases.featured.subtitle" = "Muestra las colaboraciones en Últimos lanzamientos en los perfiles de artistas y en Inicio › Siguiendo.";
+"settings.artist.releases.featured.title" = "Incluir colaboraciones";
 "settings.artist.releases.header" = "Lanzamientos";
+"settings.artist.releases.latest" = "Últimos lanzamientos";
 "settings.artist.share_in_header.title" = "Botón Compartir en el encabezado";
 "settings.artist.spotify_own.header" = "Propio de Spotify";
 "settings.artist.tabs.header" = "Pestañas";

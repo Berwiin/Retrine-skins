@@ -660,7 +660,10 @@
 "settings.artist.profile.edit" = "Đổi ảnh hoặc video nghệ sĩ";
 "settings.artist.profile.error" = "Không thể cập nhật hình ảnh nghệ sĩ. Hãy kiểm tra tệp và dung lượng trống.";
 "settings.artist.profile.hint" = "Chỉ áp dụng cho tài khoản này trên thiết bị này. Video dài tối đa 30 giây được lặp lại không có âm thanh.";
+"settings.artist.releases.featured.subtitle" = "Hiện cả các bản có nghệ sĩ góp giọng trong mục Bản phát hành mới nhất trên trang nghệ sĩ và ở Trang chủ › Đang theo dõi.";
+"settings.artist.releases.featured.title" = "Bao gồm các bản góp giọng";
 "settings.artist.releases.header" = "Bản phát hành";
+"settings.artist.releases.latest" = "Bản phát hành mới nhất";
 "settings.artist.share_in_header.title" = "Nút Chia sẻ ở phần đầu";
 "settings.artist.spotify_own.header" = "Mặc định của Spotify";
 "settings.artist.tabs.header" = "Tab";

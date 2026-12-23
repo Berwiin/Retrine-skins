@@ -743,7 +743,10 @@
 "settings.artist.profile.edit" = "Редагувати фото або відео виконавця";
 "settings.artist.profile.error" = "Не вдалося оновити зображення виконавця. Перевірте файл і вільне місце.";
 "settings.artist.profile.hint" = "Лише для цього акаунта на цьому пристрої. Відео програються по колу без звуку до 30 секунд.";
+"settings.artist.releases.featured.subtitle" = "Показувати гостьові участі серед нових релізів на сторінках виконавців і в розділі «Головна › Підписки».";
+"settings.artist.releases.featured.title" = "Включати гостьові участі";
 "settings.artist.releases.header" = "Релізи";
+"settings.artist.releases.latest" = "Нові релізи";
 "settings.artist.share_in_header.title" = "Кнопка поширення в заголовку";
 "settings.artist.spotify_own.header" = "Власне від Spotify";
 "settings.artist.tabs.header" = "Вкладки";

@@ -29,6 +29,7 @@
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
+#import "HomeFollowing.h"
 #import "SGRPageAmbient.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
 
@@ -1352,7 +1353,7 @@ static void fadeRing(UIView *glass, CGFloat alpha) {
     turnRing(ring, YES);
 }
 
-static char kFirstTop, kWrittenInset, kExtraInset, kWritingInset, kLift;
+static char kFirstTop, kWrittenInset, kExtraInset, kWritingInset, kLift, kFollowingShelf;
 static const CGFloat kLegacyFeedGap = 12;
 
 static CGFloat feedAutoTopInset(UIScrollView *feed) {
@@ -1364,9 +1365,10 @@ static void insetFeed(UIScrollView *feed) {
     CGFloat extra = SGRGrid;
     if (SGBelowiOS26()) {
         NSNumber *first = objc_getAssociatedObject(feed, &kFirstTop);
-        if (!first) return;
-        extra = MAX(0, first.doubleValue - feedAutoTopInset(feed)) + kLegacyFeedGap;
+        extra = first ? MAX(0, first.doubleValue - feedAutoTopInset(feed)) + kLegacyFeedGap : 0;
     }
+    UIView *shelf = objc_getAssociatedObject(feed, &kFollowingShelf);
+    extra += shelf.bounds.size.height;
     UIEdgeInsets inset = feed.contentInset;
     NSNumber *written = objc_getAssociatedObject(feed, &kWrittenInset);
     CGFloat prior = written && fabs(written.doubleValue - inset.top) < 0.5 ?
@@ -1380,6 +1382,21 @@ static void insetFeed(UIScrollView *feed) {
     feed.contentInset = inset;
     if (rest) feed.contentOffset = CGPointMake(feed.contentOffset.x, -feed.adjustedContentInset.top);
     objc_setAssociatedObject(feed, &kWritingInset, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+void SGRHomeSetFollowingShelf(UICollectionView *list, UIView *shelf) {
+    UIView *old = objc_getAssociatedObject(list, &kFollowingShelf);
+    if (old != shelf) {
+        [old removeFromSuperview];
+        objc_setAssociatedObject(list, &kFollowingShelf, shelf, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (shelf) [list addSubview:shelf];
+    }
+    if (shelf) {
+        CGFloat height = shelf.bounds.size.height;
+        shelf.frame = CGRectMake(0, -height, list.bounds.size.width, height);
+        shelf.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    }
+    insetFeed(list);
 }
 
 static void liftFeed(UIView *page, UIView *element, UIScrollView *feed) {

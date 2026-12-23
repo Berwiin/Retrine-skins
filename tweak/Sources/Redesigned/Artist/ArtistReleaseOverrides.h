@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
+#import "Shared/SpotifyMetadata/SGSpotifyReleases.h"
 
 #define SGRKeyArtistReleaseOverrides @"spotifyglass.redesign.artist.releaseOverrides"
 
@@ -17,9 +18,7 @@ static inline BOOL SGRReleaseDateValid(NSString *date) {
     if (!year || date.length == 4) return year != 0;
     NSInteger month = [date substringWithRange:NSMakeRange(5, 2)].integerValue;
     NSInteger day = [date substringFromIndex:8].integerValue;
-    BOOL leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    NSInteger days[] = {31, 28 + leap, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    return month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
+    return SGSpotifyReleaseDayValid(year, month, day);
 }
 
 static inline BOOL SGRArtistReleaseOverridesValid(NSDictionary *value) {

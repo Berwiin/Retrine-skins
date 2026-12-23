@@ -738,7 +738,10 @@
 "settings.artist.profile.edit" = "Изменить фото или видео исполнителя";
 "settings.artist.profile.error" = "Не удалось обновить оформление. Проверьте файл и свободное место.";
 "settings.artist.profile.hint" = "Только для этого аккаунта на этом устройстве. Видео длиной до 30 секунд повторяется без звука.";
+"settings.artist.releases.featured.subtitle" = "Показывать релизы с участием исполнителя в новинках на его странице и в разделе «Главная › Подписки».";
+"settings.artist.releases.featured.title" = "Включать гостевые участия";
 "settings.artist.releases.header" = "Релизы";
+"settings.artist.releases.latest" = "Новые релизы";
 "settings.artist.share_in_header.title" = "Кнопка «Поделиться» в шапке";
 "settings.artist.spotify_own.header" = "Из Spotify";
 "settings.artist.tabs.header" = "Вкладки";

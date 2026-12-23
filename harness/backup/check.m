@@ -444,6 +444,10 @@ static void checkHiddenReleaseBackups(NSUserDefaults *store, NSString *suite) {
 }
 
 static void checkReleaseOverrides(NSUserDefaults *store, NSString *suite) {
+    NSDictionary *featured = @{@"spotifyglass.redesign.artist.featuredReleases":@YES};
+    importSettings(exportSettings(featured), store, @{});
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:featured]);
+    [store removePersistentDomainForName:suite];
     NSString *key = @"spotifyglass.redesign.artist.releaseOverrides";
     NSString *artist = @"spotify:artist:1dfeR4HaWDbWqFHLkxsg1d", *album = @"spotify:album:6i6folBtxKV28WX3msQ4FE";
     NSDictionary *edit = @{@"date":@"2000-02-29", @"type":@"mixtape"};

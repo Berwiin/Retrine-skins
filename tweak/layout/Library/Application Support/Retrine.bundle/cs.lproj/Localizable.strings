@@ -747,7 +747,10 @@
 "settings.artist.profile.edit" = "Upravit fotku nebo video interpreta";
 "settings.artist.profile.error" = "Obrázek interpreta se nepodařilo změnit. Zkontroluj soubor a volné místo.";
 "settings.artist.profile.hint" = "Jen pro tento účet v tomto zařízení. Videa se přehrávají ve smyčce bez zvuku, nejvýš 30 sekund.";
+"settings.artist.releases.featured.subtitle" = "Zobrazit hostování mezi nejnovějšími vydáními na stránkách interpretů a v části Domů › Sledovaní.";
+"settings.artist.releases.featured.title" = "Zahrnout vydání s hostováním";
 "settings.artist.releases.header" = "Vydání";
+"settings.artist.releases.latest" = "Nejnovější vydání";
 "settings.artist.share_in_header.title" = "Tlačítko sdílení v záhlaví";
 "settings.artist.spotify_own.header" = "Funkce samotného Spotify";
 "settings.artist.tabs.header" = "Panely";
