@@ -277,9 +277,13 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
             HARNESS_CHECK(list.contentSize.height == 2200);
             HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == 268);
         }
+        // At zero the inset feed is already scrolled, so UIKit anchors a shelf through the swap.
+        CGFloat rest = -list.adjustedContentInset.top;
+        list.contentOffset = CGPointMake(0, rest);
         expectTop(1);
         perform(headingButton(list, 2), use);
         expectTop(2);
+        HARNESS_CHECK(list.contentOffset.y == rest);
         [list scrollToItemAtIndexPath:slot(13) atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
         waitFor(@"offscreen first shelf", ^BOOL{
             [list layoutIfNeeded];
