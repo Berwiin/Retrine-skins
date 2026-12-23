@@ -1445,6 +1445,17 @@ static void placeTrack(UICollectionViewCell *cell, SGRAlbumTrackFit *fit) {
     if (!CGRectEqualToRect(content.frame, frame)) content.frame = frame;
 }
 
+static SGRAlbumTrackFit *startTrackFit(UICollectionViewCell *cell, CGSize natural) {
+    SGRAlbumTrackFit *fit = [SGRAlbumTrackFit new];
+    fit.content = cell.contentView.subviews.firstObject;
+    fit.category = cell.traitCollection.preferredContentSizeCategory;
+    fit.natural = natural;
+    fit.resizing = cell.contentView.autoresizingMask;
+    fit.clipped = cell.clipsToBounds;
+    objc_setAssociatedObject(cell, &kTrackFitKey, fit, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return fit;
+}
+
 static CGFloat wrapTrackLabel(SGRAlbumFrames *frames, UILabel *label, BOOL inGutter) {
     if (!label.text.length || !singleLineSource(frames, label)) return 0;
     CGRect frame = labelFrame(frames, label);
@@ -1497,13 +1508,7 @@ static CGFloat fitTrack(UICollectionViewCell *cell, UIView *row, SGRCreditChange
     CGFloat extra = heading + credits;
     if (!fit) {
         if (!compact && !extra) return bottom;
-        fit = [SGRAlbumTrackFit new];
-        fit.content = cell.contentView.subviews.firstObject;
-        fit.category = category;
-        fit.natural = cell.bounds.size;
-        fit.resizing = cell.contentView.autoresizingMask;
-        fit.clipped = cell.clipsToBounds;
-        objc_setAssociatedObject(cell, &kTrackFitKey, fit, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        fit = startTrackFit(cell, cell.bounds.size);
     }
     fit.titleOffset = -extra / 2;
     if (!extra && fit.unclipped) {
@@ -1747,7 +1752,21 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     UICollectionViewCell *cell = (id)self;
     SGRAlbumTrackFit *fit = objc_getAssociatedObject(cell, &kTrackFitKey);
-    if (!fit) return %orig;
+    if (!fit) {
+        // A returning row has a new cell, not a new height. Preserve the page's
+        // measurement across Spotify's native fit until the labels settle again.
+        if (!trackPage(cell) || ![cell.superview isKindOfClass:UICollectionView.class]) return %orig;
+        UICollectionView *list = (id)cell.superview;
+        SGRPageRowSizes *rows = SGRPageMeasurements(list.collectionViewLayout);
+        NSNumber *height = rows.sgr_pageRowHeights[attributes.indexPath];
+        if (!height || rows.width != attributes.size.width ||
+            ![rows.category isEqual:cell.traitCollection.preferredContentSizeCategory]) return %orig;
+        UICollectionViewLayoutAttributes *natural = %orig;
+        if (natural.size.height == height.doubleValue) return natural;
+        fit = startTrackFit(cell, natural.size);
+        fit.height = height.doubleValue;
+        rows.sgr_pageRowHeights[attributes.indexPath] = height;
+    }
     if (fit.content != cell.contentView.subviews.firstObject || !trackPage(cell) ||
         fit.natural.width != attributes.size.width || ![fit.category isEqual:cell.traitCollection.preferredContentSizeCategory]) {
         [UIView performWithoutAnimation:^{
@@ -1760,8 +1779,7 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
         [cell setNeedsLayout];
         return %orig;
     }
-    UICollectionViewLayoutAttributes *natural = %orig;
-    UICollectionViewLayoutAttributes *result = [natural copy];
+    UICollectionViewLayoutAttributes *result = [attributes copy];
     result.size = CGSizeMake(result.size.width, fit.height);
     return result;
 }
