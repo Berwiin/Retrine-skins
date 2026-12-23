@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Navigation/Links.h"
+#import "Shared/LikedSongs/TrackActions.inc"
 #import "Shared/LocalFiles/LocalMusicPages.h"
 #import "Shared/LocalFiles/LocalMusicStore.h"
 #import "Shared/SpotifyMetadata/SGSpotifyReleases.h"
@@ -120,6 +121,7 @@ static CGFloat songLineHeight(UIFont *font) {
 
 @interface SGRDiscSongCell : UITableViewCell
 @property (nonatomic, readonly) UILabel *songTitle, *credits;
+- (void)setTrackMenuForURI:(NSString *)uri;
 @end
 
 @implementation SGRDiscSongCell {
@@ -137,6 +139,33 @@ static CGFloat songLineHeight(UIFont *font) {
     _credits.textColor = SGRSecondary();
     for (UIView *part in @[_note, _songTitle, _credits]) [self.contentView addSubview:part];
     return self;
+}
+- (void)setTrackMenuForURI:(NSString *)uri {
+    if (!uri) {
+        self.accessoryView = nil;
+        return;
+    }
+    UIButton *more = [UIButton buttonWithType:UIButtonTypeSystem];
+    more.frame = CGRectMake(0, 0, SGRGlassCircleSize, SGRGlassCircleSize);
+    more.tintColor = SGRSecondary();
+    [more setImage:[UIImage systemImageNamed:@"ellipsis"] forState:UIControlStateNormal];
+    more.accessibilityLabel = SGL(@"settings.album.hide.more.title", @"More options");
+    more.accessibilityValue = _songTitle.text;
+    more.showsMenuAsPrimaryAction = YES;
+    __weak UIButton *anchor = more;
+    more.menu = [UIMenu menuWithChildren:@[
+        [UIAction actionWithTitle:SGL(@"settings.context_menu.quick.add_to_playlist", @"Add to Playlist")
+            image:[UIImage systemImageNamed:@"text.badge.plus"] identifier:nil handler:^(UIAction *action) {
+                if (!SGAddTracksToPlaylist(@[uri]))
+                    [SGGlassNotice showIn:anchor.window title:SGL(@"liked.failed", @"Couldn’t update the selected songs.")
+                                   detail:nil symbol:@"exclamationmark.circle"];
+            }],
+        [UIAction actionWithTitle:SGL(@"settings.album.queue.add", @"Add to Queue")
+            image:[UIImage systemImageNamed:@"text.line.first.and.arrowtriangle.forward"] identifier:nil handler:^(UIAction *action) {
+                SGQueueTracksWithConfirmation(@[uri], anchor.window, nil);
+            }]
+    ]];
+    self.accessoryView = more;
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
@@ -368,7 +397,6 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
         item.title = source.title;
         item.image = source.image;
         item.tracks = source.tracks;
-        item.artistIDs = source.artistIDs;
         item.date = date;
         item.featured = source.featured;
         item.editions = source.editions;
@@ -538,7 +566,7 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     if (!_pending) {
         NSMutableArray *missing = [NSMutableArray array];
         for (SGSpotifyRelease *item in _records) {
-            if (item.hydrated || (item.tracks.count && item.title.length)) continue;
+            if (item.hydrated || (item.tracks.count && item.title.length && (!item.featured || item.date.length))) continue;
             if (missing.count == 4 * SGReleaseShelfLimit) { _partial = YES; break; }
             [missing addObject:item.uri];
         }
@@ -625,7 +653,6 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
         BOOL displayed = item.local || [_albums containsObject:item.uri];
         if (!displayed && !_tokens.count) continue;
         if (displayed) available = YES;
-        BOOL eligible = displayed || [item.artistIDs containsObject:_artist];
         BOOL match = NO;
         if (_tokens.count) for (SGLocalMusicSong *song in item.local.songs) {
             if (!containsTokens(fold([NSString stringWithFormat:@"%@ %@ %@", song.title, song.performer, song.artist]), _tokens)) continue;
@@ -641,7 +668,6 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
         if (_tokens.count && _tracks.count) for (NSString *uri in item.tracks) {
             SGSpotifyCredit *track = _tracks[uri];
             if (!track || (item.featured && ![track.artistIDs containsObject:_artist])) continue;
-            eligible = YES;
             NSString *text = fold([NSString stringWithFormat:@"%@ %@", track.title, track.artists]);
             if (!containsTokens(text, _tokens)) continue;
             match = YES;
@@ -650,7 +676,8 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
                 contexts[uri] = item.title;
             }
         }
-        if (!match) match = eligible && containsTokens(item.searchText, _tokens);
+        // ArtistV4 establishes album membership; track credits only qualify individual songs.
+        if (!match) match = containsTokens(item.searchText, _tokens);
         if (!match) continue;
         [matches addObject:item.uri];
         if (_includesFeatured && !_tokens.count) {
@@ -898,14 +925,22 @@ static void editRelease(NSString *artist, SGRDiscRecord *item, NSArray *items, U
 - (CGFloat)songHeight {
     return _songs.hidden ? 0 : MIN(4, _results.count) * _songs.rowHeight;
 }
+- (void)setBelowNativeLatest:(BOOL)below {
+    if (_belowNativeLatest == below) return;
+    _belowNativeLatest = below;
+    [self setNeedsLayout];
+}
+- (CGFloat)barInset {
+    return _belowNativeLatest ? SGRGrid : 0;
+}
 - (CGFloat)height {
     if (!_bar || _bar.hidden) return 0;
-    return SGRReleaseHeadingHeight * (1 + !!_selection) + _messageHeight + [self songHeight] +
+    return [self barInset] + SGRReleaseHeadingHeight * (1 + !!_selection) + _messageHeight + [self songHeight] +
         _sections.count * (SGRReleaseHeadingHeight + SGRReleaseCoverSide + SGRReleaseCaptionHeight);
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat y = 0;
+    CGFloat y = [self barInset];
     if (!_bar || _bar.hidden) return;
     CGFloat measured = [self messageHeight];
     if (_messageHeight != measured) {
@@ -940,6 +975,7 @@ static void editRelease(NSString *artist, SGRDiscRecord *item, NSArray *items, U
     cell.credits.font = _songCreditsFont;
     cell.credits.text = [NSString stringWithFormat:@"%@ · %@", track.artists, _contexts[track.uri]];
     cell.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", cell.songTitle.text, cell.credits.text];
+    [cell setTrackMenuForURI:[track isKindOfClass:SGRLocalSongCredit.class] ? nil : track.uri];
     return cell;
 }
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {

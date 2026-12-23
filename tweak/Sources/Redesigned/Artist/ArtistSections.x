@@ -609,6 +609,8 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
             sizes.nativeLatest = latest;
             [owned addObject:latest];
         }
+        sizes.shelves.belowNativeLatest = latest && !sizes.nativeLatest &&
+            !(rows[latest] && hiddenAlbums[rows[latest]]) && ![droppedOf(list) containsObject:latest];
     }
     for (NSIndexPath *title in kinds) {
         if ([kinds[title] integerValue] != SGRArtistCellHeading) continue;
