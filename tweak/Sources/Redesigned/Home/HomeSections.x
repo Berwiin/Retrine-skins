@@ -750,9 +750,8 @@ static void restoreFollowingCell(UICollectionViewCell *cell) {
     } else if (kind == SGRHomeKindKeep) {
         // Cells are reused across kinds: one collapsed before holds a section to keep now.
         if (collapsed) SGRRestoreCell(cell, &kCollapsedKey);
-        // The page's color (HomeHeader.x) shows through a kept section; Spotify paints a shelf black on each configure.
         UIView *root = content.subviews.firstObject.subviews.firstObject;
-        if (state && SGRHomeLook() && result.size.height > 0 && [root isKindOfClass:UICollectionView.class]) {
+        if (state && result.size.height > 0 && [root isKindOfClass:UICollectionView.class]) {
             if ([root isKindOfClass:NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView")]) {
                 state.shelfHeights[@(section)] = @(result.size.height);
                 if (!state.shelfEstimate && !SGRHomeTopPicksHeight(state.layout, state.receipt, section)) {
@@ -766,6 +765,7 @@ static void restoreFollowingCell(UICollectionViewCell *cell) {
                 state.gridHeight = result.size.height;
             }
         }
+        // The page's color (HomeHeader.x) shows through a kept section; Spotify paints a shelf black on each configure.
         if (SGRHomeLook() && [root isKindOfClass:UICollectionView.class] && ![root.backgroundColor isEqual:UIColor.clearColor]) root.backgroundColor = UIColor.clearColor;
         if (log) SGLog(@"redesign home: kept a section of %@", rootName);
     } else if (log) {
