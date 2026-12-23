@@ -498,6 +498,11 @@ static BOOL keepsTitle(void) {
     if (!_lyrics) {
         _lyrics = [[SGRKaraokeView alloc] initWithFrame:_stage.bounds];
         _lyrics.sizePlace = SGRLyricsPlacePlayer;
+        if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
+            [_lyrics addRotationAction:[UIAction actionWithHandler:^(UIAction *action) {
+                SGRPlayerRotateLyrics();
+            }]];
+        }
         _lyrics.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         // Sing's mic goes with the controls when the lines are on their own unless Keep the mic is on or Sing is
         // (setAlone sets it each time).

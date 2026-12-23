@@ -3360,6 +3360,8 @@
 "settings.player.keep_paused.subtitle" = "Keep playback paused when skipping on this device";
 "settings.player.keep_paused.title" = "Stay paused on skip";
 "settings.player.landscape.awake" = "Keep screen on during playback";
+"settings.player.landscape.button1" = "Button 1";
+"settings.player.landscape.button2" = "Button 2";
 "settings.player.landscape.cinema" = "Cinema";
 "settings.player.landscape.clock" = "Show clock";
 "settings.player.landscape.first" = "Show lyrics when available";

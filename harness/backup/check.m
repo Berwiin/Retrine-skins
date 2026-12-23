@@ -777,6 +777,7 @@ static void runChecks(UIWindowScene *scene) {
                                    @"spotifyglass.redesign.player.landscape.clock":@YES, @"spotifyglass.redesign.player.landscape.progress":@YES,
                                    @"spotifyglass.redesign.player.landscape.lyricsFirst":@YES, @"spotifyglass.redesign.player.landscape.awake":@YES,
                                    @"spotifyglass.redesign.player.landscape.tapOnly":@YES,
+                                   @"spotifyglass.redesign.player.landscape.button1":@1, @"spotifyglass.redesign.player.landscape.button2":@2,
                                    SGRKeyNavbarHaptics:@NO, SGRKeyNavbarKeyboard:@YES, SGRKeyNavbarBlur:@34,
                                    SGRKeyNavbarStrength:@65, SGRKeyNavbarRange:@109,
                                    SGKeyShaderPortHDR:@YES, SGKeyShaderPortAmbience:@YES,

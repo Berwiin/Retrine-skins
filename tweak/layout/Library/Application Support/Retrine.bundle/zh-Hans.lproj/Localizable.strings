@@ -3352,6 +3352,8 @@
 "settings.player.landscape.play" = "播放";
 "settings.player.landscape.subtitle" = "在播放界面打开时旋转 iPhone，即使歌词已关闭也可以。";
 "settings.player.landscape.title" = "横屏播放器";
+"settings.player.landscape.button1" = "按钮 1";
+"settings.player.landscape.button2" = "按钮 2";
 "settings.player.landscape.layout" = "布局";
 "settings.player.landscape.split" = "并排";
 "settings.player.landscape.cinema" = "影院";

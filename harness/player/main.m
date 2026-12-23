@@ -4452,6 +4452,21 @@ static void installSettingsWorkProbes(void) {
 // and the largest text.
 - (void)runSettingsChecks {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSMutableArray<SGModRow *> *slots = [NSMutableArray array];
+    for (SGModSection *section in ((SGModPage *)SGRPlayerSettingsPage(@[])).sections)
+        for (SGModRow *row in section.rows)
+            if ([row.title isEqual:@"Button 1"] || [row.title isEqual:@"Button 2"]) [slots addObject:row];
+    HARNESS_CHECK(slots.count == (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone ? 2 : 0));
+    for (NSUInteger slot = 0; slot < slots.count; ++slot) {
+        NSString *key = slot ? SGRKeyLandscapeButton2 : SGRKeyLandscapeButton1;
+        SGModRow *row = slots[slot];
+        HARNESS_CHECK(row.choice && [row.value() isEqual:@"None"]);
+        UITableViewController *choices = (id)row.page();
+        [choices tableView:choices.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:slot + 1 inSection:0]];
+        HARNESS_CHECK([defaults integerForKey:key] == (NSInteger)slot + 1 && [row.value() isEqual:slot ? @"Save to Your Library" : @"Queue"]);
+        [defaults removeObjectForKey:key];
+        SGPrefsChanged();
+    }
     id hideMode = [defaults objectForKey:SGRKeyLyricsAutoHide];
     SGModRow *behindMic = SGRLyricsBehindMicRow();
     HARNESS_CHECK(!behindMic.defaultOn && [behindMic.key isEqual:SGRKeyLyricsBehindMic]);

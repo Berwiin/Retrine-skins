@@ -3318,6 +3318,8 @@
 "settings.player.keep_paused.subtitle" = "Залишати відтворення на паузі при пропуску на цьому пристрої";
 "settings.player.keep_paused.title" = "Лишатися на паузі при пропуску";
 "settings.player.landscape.awake" = "Не вимикати екран під час відтворення";
+"settings.player.landscape.button1" = "Кнопка 1";
+"settings.player.landscape.button2" = "Кнопка 2";
 "settings.player.landscape.cinema" = "Кіно";
 "settings.player.landscape.clock" = "Показувати годинник";
 "settings.player.landscape.first" = "Показувати тексти, коли доступні";

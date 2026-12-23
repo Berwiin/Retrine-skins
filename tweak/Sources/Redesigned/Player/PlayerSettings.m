@@ -1461,6 +1461,10 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
         [sections addObject:SGSection(SGL(@"settings.player.landscape.title", @"Landscape player"), @[
             landscape,
+            SGChoiceRow(SGL(@"settings.player.landscape.button1", @"Button 1"), nil, SGRKeyLandscapeButton1,
+                SGRLandscapeActionNames(), SGRLandscapeNone),
+            SGChoiceRow(SGL(@"settings.player.landscape.button2", @"Button 2"), nil, SGRKeyLandscapeButton2,
+                SGRLandscapeActionNames(), SGRLandscapeNone),
             SGChoiceRow(SGL(@"settings.player.landscape.layout", @"Layout"), nil, SGRKeyLandscapeCinema,
                 @[SGL(@"settings.player.landscape.split", @"Side by side"), SGL(@"settings.player.landscape.cinema", @"Cinema")], 0),
             SGChoiceRow(SGL(@"settings.player.landscape.side", @"Artwork in side-by-side mode"), nil, SGRKeyLandscapeRight,

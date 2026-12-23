@@ -38,6 +38,7 @@
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import "Core/SGLocalize.h"
 
 @class SGRArtworkField;
 
@@ -422,6 +423,17 @@ void SGRPlayerMusicIconsChanged(void);
 #define SGRKeyLandscapeLyricsFirst SGRKeyPlayerLandscape @".lyricsFirst"
 #define SGRKeyLandscapeAwake SGRKeyPlayerLandscape @".awake"
 #define SGRKeyLandscapeTapOnly SGRKeyPlayerLandscape @".tapOnly"
+#define SGRKeyLandscapeButton1 SGRKeyPlayerLandscape @".button1"
+#define SGRKeyLandscapeButton2 SGRKeyPlayerLandscape @".button2"
+typedef NS_ENUM(NSInteger, SGRLandscapeAction) {
+    SGRLandscapeNone, SGRLandscapeQueue, SGRLandscapeSave, SGRLandscapeShuffle, SGRLandscapeRepeat
+};
+static inline NSArray<NSString *> *SGRLandscapeActionNames(void) {
+    return @[SGL(@"settings.appearance.glass_tint.none", @"None"), SGL(@"settings.player.ipad.queue", @"Queue"),
+             SGL(@"player.menu.add.save", @"Save to Your Library"), SGL(@"settings.player.ipad.shuffle", @"Shuffle"),
+             SGL(@"settings.player.ipad.repeat", @"Repeat")];
+}
+void SGRPlayerRotateLyrics(void);
 // Goes up only over the player on screen, in its scene.
 void SGRPlayerShowLandscape(BOOL show);
 BOOL SGRPlayerLandscapeCovers(UIWindow *window);
@@ -634,6 +646,7 @@ UIMenu *SGRPlayerLyricsHoldMenu(UIView *glyph);
 // button and Spotify's X go (alpha, and out of VoiceOver's reach) and the ⋯ takes the add button's slot, or the row's
 // trailing one where there is none.
 void SGRPlayerMenuInTitleRow(UIView *title);
+UIControl *SGRPlayerSaveControl(void);
 // Whether the redesigned title-row ⋯ button is currently live and mounted in `window` (PlayerMenu.m).
 BOOL SGRPlayerMenuAvailableIn(UIWindow *window);
 // Register live-control query and selection-time fire callbacks for the hidden podcast Chapters control (PlayerMenu.m).

@@ -3223,6 +3223,8 @@
 "settings.player.keep_paused.title" = "넘겨도 일시정지 유지";
 "settings.player.landscape.subtitle" = "가사를 닫은 상태에서도 플레이어를 연 채 iPhone을 돌립니다.";
 "settings.player.landscape.title" = "가로 모드 플레이어";
+"settings.player.landscape.button1" = "버튼 1";
+"settings.player.landscape.button2" = "버튼 2";
 "settings.player.landscape.layout" = "레이아웃";
 "settings.player.landscape.split" = "나란히";
 "settings.player.landscape.cinema" = "시네마";

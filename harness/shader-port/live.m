@@ -212,7 +212,7 @@ static UIView *SGRPlayerField(void) { return nil; }
     CGFloat _fontSize, _margin;
     BOOL _browsing, _sweepsEstimates, _plain;
     CAGradientLayer *_fade;
-    UIView *_sing, *_extrasBox, *_statusBox, *_study;
+    UIView *_sing, *_extrasBox, *_rotateBox, *_statusBox, *_study;
     BOOL _extrasHidden, _behindMic;
     CGFloat _micScrollClearance;
     CGFloat _anchorTop;

@@ -3360,6 +3360,8 @@
 "settings.player.keep_paused.subtitle" = "Při přeskočení nechá přehrávání v tomto zařízení pozastavené";
 "settings.player.keep_paused.title" = "Zůstat pozastaveno při přeskočení";
 "settings.player.landscape.awake" = "Nechat obrazovku při přehrávání zapnutou";
+"settings.player.landscape.button1" = "Tlačítko 1";
+"settings.player.landscape.button2" = "Tlačítko 2";
 "settings.player.landscape.cinema" = "Kino";
 "settings.player.landscape.clock" = "Zobrazit hodiny";
 "settings.player.landscape.first" = "Zobrazit text, když je k dispozici";

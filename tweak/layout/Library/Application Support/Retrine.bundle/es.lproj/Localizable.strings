@@ -3352,6 +3352,8 @@
 "settings.player.landscape.play" = "Reproducir";
 "settings.player.landscape.subtitle" = "Gira tu iPhone con el reproductor abierto, incluso con las letras cerradas.";
 "settings.player.landscape.title" = "Reproductor en horizontal";
+"settings.player.landscape.button1" = "Botón 1";
+"settings.player.landscape.button2" = "Botón 2";
 "settings.player.landscape.layout" = "Diseño";
 "settings.player.landscape.split" = "En paralelo";
 "settings.player.landscape.cinema" = "Cine";

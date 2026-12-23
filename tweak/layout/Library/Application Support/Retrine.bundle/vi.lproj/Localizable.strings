@@ -3274,6 +3274,8 @@
 "settings.player.landscape.play" = "Phát";
 "settings.player.landscape.subtitle" = "Xoay ngang iPhone khi trình phát đang mở, ngay cả khi đã đóng lời bài hát.";
 "settings.player.landscape.title" = "Trình phát xoay ngang";
+"settings.player.landscape.button1" = "Nút 1";
+"settings.player.landscape.button2" = "Nút 2";
 "settings.player.landscape.layout" = "Bố cục";
 "settings.player.landscape.split" = "Song song";
 "settings.player.landscape.cinema" = "Điện ảnh";

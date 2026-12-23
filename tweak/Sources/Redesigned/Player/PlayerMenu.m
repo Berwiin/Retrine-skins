@@ -356,6 +356,12 @@ static BOOL shownBySpotify(UIView *button, UIView *row) {
     return YES;
 }
 
+UIControl *SGRPlayerSaveControl(void) {
+    UIView *row = sg_moreButton.superview;
+    UIControl *add = rowControl(row, @"Components.UI.AddToButton", &kAddKey);
+    return shownBySpotify(add, row) ? add : nil;
+}
+
 static UIAction *titleRowAction(UIControl *button, NSString *title, NSString *symbol, NSString *slot) {
     NSArray *identity = SGRPlayerMenuIdentity();
     BOOL selected = button.selected;

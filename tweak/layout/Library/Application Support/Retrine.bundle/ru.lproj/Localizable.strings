@@ -3356,6 +3356,8 @@
 "settings.player.landscape.play" = "Воспроизвести";
 "settings.player.landscape.subtitle" = "Поверните iPhone, когда открыт плеер, даже если текст песни закрыт.";
 "settings.player.landscape.title" = "Горизонтальный плеер";
+"settings.player.landscape.button1" = "Кнопка 1";
+"settings.player.landscape.button2" = "Кнопка 2";
 "settings.player.landscape.layout" = "Макет";
 "settings.player.landscape.split" = "В два столбца";
 "settings.player.landscape.cinema" = "Кино";
