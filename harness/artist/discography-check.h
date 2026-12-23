@@ -680,9 +680,9 @@ static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView
     });
 }
 
-static void latestAction(UICollectionViewCell *cell, NSString *action, dispatch_block_t done) {
+static void releaseAction(UICollectionViewCell *cell, NSString *action, NSString *alsoOffered, dispatch_block_t done) {
     UIViewController *root = cell.window.rootViewController;
-    holdRow(cell, @"Latest release hold", ^BOOL {
+    holdRow(cell, @"release hold", ^BOOL {
         UIViewController *sheet = root.presentedViewController;
         return !sheet.isBeingPresented && labelTitled(sheet.view, @"Edit release").window;
     }, ^{
@@ -691,15 +691,65 @@ static void latestAction(UICollectionViewCell *cell, NSString *action, dispatch_
             UIViewController *sheet = root.presentedViewController;
             return !sheet.isBeingPresented && labelTitled(sheet.view, action).window;
         }, ^{
+            if (alsoOffered) HARNESS_CHECK(labelTitled(root.presentedViewController.view, alsoOffered).window);
             discTapAction((id)root.presentedViewController, action);
-            HarnessWhen(@"Latest editor dismissed", ^BOOL { return !root.presentedViewController; }, done);
+            HarnessWhen(@"release editor dismissed", ^BOOL { return !root.presentedViewController; }, done);
+        });
+    });
+}
+
+static void verifyFilteredMoves(SGRArtistDiscography *view, dispatch_block_t done) {
+    HARNESS_CHECK(!view.includesFeatured);
+    CGFloat originalHeight = view.height;
+    UICollectionView *albums = (id)view.subviews[1];
+    UISearchTextField *search = discSearch(view);
+    SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, @"2007", @"album");
+    SGRArtistSetRelease(kHiddenArtist, kAlbumHandwritten, nil, @"album");
+    SGRArtistSetRelease(kHiddenArtist, @"spotify:album:0000000000000000000001", @"2007", @"album");
+    UICollectionViewCell *(^scrollTo)(NSInteger) = ^UICollectionViewCell *(NSInteger index) {
+        NSIndexPath *path = discPath(index);
+        [albums layoutIfNeeded];
+        [albums scrollToItemAtIndexPath:path atScrollPosition:UICollectionViewScrollPositionCenteredHorizontally animated:NO];
+        [albums layoutIfNeeded];
+        return [albums cellForItemAtIndexPath:path];
+    };
+    BOOL (^wonderFirst)(NSInteger) = ^BOOL(NSInteger count) {
+        if (view.height != view.bounds.size.height || [albums numberOfItemsInSection:0] != count) return NO;
+        UICollectionViewCell *first = scrollTo(0);
+        return [first.accessibilityLabel isEqual:@"Wonder"] && CGRectContainsRect(albums.bounds, first.frame);
+    };
+    discQuery(search, @"2007");
+    HarnessWhen(@"two nonadjacent albums match", ^BOOL { return wonderFirst(2); }, ^{
+        releaseAction([albums cellForItemAtIndexPath:discPath(0)], @"Move later", nil, ^{
+            discQuery(search, @"");
+            NSArray *expected = @[@"Shawn", @"Handwritten", @"Wonder", @"Single"];
+            [albums layoutIfNeeded];
+            HARNESS_CHECK([albums numberOfItemsInSection:0] == expected.count);
+            for (NSUInteger i = 0; i < expected.count; i++)
+                HARNESS_CHECK([scrollTo(i).accessibilityLabel isEqual:expected[i]]);
+            scrollTo(0);
+            discQuery(search, @"Wonder");
+            HarnessWhen(@"single album match retains both move actions", ^BOOL { return wonderFirst(1); }, ^{
+                releaseAction([albums cellForItemAtIndexPath:discPath(0)], @"Move earlier", @"Move later", ^{
+                    discQuery(search, @"");
+                    SGRArtistResetReleases(kHiddenArtist);
+                    HarnessWhen(@"restore categories after filtered moves", ^BOOL {
+                        [albums layoutIfNeeded];
+                        return view.bounds.size.height == originalHeight &&
+                            [[albums cellForItemAtIndexPath:discPath(0)].accessibilityLabel isEqual:@"Shawn"];
+                    }, ^{
+                        NSLog(@"[harness] PASS filtered move: Shawn, Handwritten, Wonder, Single; single match offers both directions");
+                        done();
+                    });
+                });
+            });
         });
     });
 }
 
 static void verifyLatestOrder(UICollectionView *list, SGRArtistDiscography *(^shelves)(void),
                               UICollectionViewCell *(^first)(void), dispatch_block_t done) {
-    latestAction(first(), @"Move later", ^{
+    releaseAction(first(), @"Move later", nil, ^{
         HarnessWhen(@"guest moved behind the adjacent album, not the next single", ^BOOL {
             return [first().accessibilityLabel isEqual:@"Shawn"];
         }, ^{
@@ -710,7 +760,7 @@ static void verifyLatestOrder(UICollectionView *list, SGRArtistDiscography *(^sh
                 UICollectionView *rail = (id)shelves().subviews[1];
                 return [[rail cellForItemAtIndexPath:discPath(1)].accessibilityLabel isEqual:@"Guest"];
             }, ^{
-                latestAction(first(), @"Reset artist’s release order", ^{
+                releaseAction(first(), @"Reset artist’s release order", nil, ^{
                     HarnessWhen(@"Latest date order restored", ^BOOL {
                         return [first().accessibilityLabel isEqual:@"Guest"] && !SGRArtistReleaseOverrides(kHiddenArtist)[@"order"];
                     }, done);
@@ -951,7 +1001,9 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
                         });
                     });
                 };
-                verifyOverrides(view, ^{ verifyDiscSelection(view, afterSelection); });
+                verifyOverrides(view, ^{
+                    verifyFilteredMoves(view, ^{ verifyDiscSelection(view, afterSelection); });
+                });
             });
             });
         });

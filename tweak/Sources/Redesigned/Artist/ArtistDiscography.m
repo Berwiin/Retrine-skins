@@ -17,8 +17,13 @@ typedef NS_ENUM(NSUInteger, ReleaseKind) { Latest = SGAlbums - 1, Albums = SGAlb
 @interface SGRDiscRecord : SGSpotifyRelease
 @property (nonatomic, copy) NSString *year, *searchText;
 @property (nonatomic) ReleaseKind shelf;
+- (BOOL)hiddenBy:(NSSet *)hidden;
 @end
-@implementation SGRDiscRecord @end
+@implementation SGRDiscRecord
+- (BOOL)hiddenBy:(NSSet *)hidden {
+    return [hidden containsObject:self.uri] || (self.featured && [hidden intersectsSet:self.editions]);
+}
+@end
 
 @interface SGRArtistDiscography () <UICollectionViewDataSource, UICollectionViewDelegate, UITableViewDataSource, UITableViewDelegate, SGRArtistReleaseTitles>
 @property (nonatomic, strong) NSMutableSet<NSString *> *selection;
@@ -474,7 +479,7 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     NSMutableArray *latest = [NSMutableArray array];
     NSSet *hidden = [NSSet setWithArray:_hidden.allKeys];
     for (SGRDiscRecord *item in _display) {
-        if (_hidden[item.uri] || (item.featured && [hidden intersectsSet:item.editions])) continue;
+        if ([item hiddenBy:hidden]) continue;
         BOOL displayed = [_albums containsObject:item.uri];
         if (!displayed && !_tokens.count) continue;
         if (displayed) available = YES;
@@ -618,7 +623,16 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
 }
 - (void)editRelease:(NSString *)uri inShelf:(NSInteger)tag {
     NSArray<SGRDiscRecord *> *items = _sections[@(tag)];
-    if (!items) return;
+    if (!items || ![_matches containsObject:uri]) return;
+    if (tag != Latest && _tokens.count) {
+        NSSet *hidden = [NSSet setWithArray:_hidden.allKeys];
+        NSMutableArray *category = [NSMutableArray array];
+        for (SGRDiscRecord *item in _display) {
+            if (item.shelf != (ReleaseKind)tag || [item hiddenBy:hidden]) continue;
+            if ([_albums containsObject:item.uri] || [_matches containsObject:item.uri]) [category addObject:item];
+        }
+        items = category;
+    }
     NSMutableArray *shelf = [[items valueForKey:@"uri"] mutableCopy];
     NSUInteger index = [shelf indexOfObject:uri];
     if (index == NSNotFound) return;
