@@ -93,8 +93,14 @@ NSString *SGURIString(id uri) {
     return nil;
 }
 
-// The harness's player has no queue after the track.
-SPTPlayerTrack *SGPlayerUpNextIn(SPTPlayerState *state) { return nil; }
+extern void (^SGRHarnessMixLookup)(NSString *, void (^)(NSURL *, NSString *));
+SPTPlayerTrack *SGPlayerUpNextIn(SPTPlayerState *state) {
+    if (!SGRHarnessMixLookup) return nil;
+    SPTPlayerTrack *next = state.future.firstObject;
+    if (![next isKindOfClass:SPTPlayerTrack.class]) return nil;
+    NSString *uri = SGURIString(next.URI);
+    return uri.length && ![uri isEqual:SGURIString(state.track.URI)] ? next : nil;
+}
 
 // A player that plays what the harness tells it to, reporting on the main thread the way
 // Shared/Player/PlayerState.x moves Spotify's reports onto it.

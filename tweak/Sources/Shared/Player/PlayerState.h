@@ -15,6 +15,11 @@
 // A URI Spotify types as id (NSURL or NSString) as a string; nil for anything else.
 NSString *SGURIString(id uri);
 
+static inline NSString *SGTrackUID(SPTPlayerTrack *track) {
+    id value = [track respondsToSelector:@selector(UID)] ? track.UID : nil;
+    return [value isKindOfClass:NSString.class] && [value length] ? value : nil;
+}
+
 static inline NSString *SGTrackAlbumURI(SPTPlayerTrack *track) {
     NSDictionary *metadata = [track respondsToSelector:@selector(metadata)] ? track.metadata : nil;
     id value = [metadata isKindOfClass:NSDictionary.class] ? metadata[@"album_uri"] : nil;

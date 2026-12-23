@@ -886,7 +886,7 @@ static BOOL liveReceipt(SGRMixPage *page) {
         objc_getAssociatedObject(bitmap, &kReceipt) == page &&
         objc_getAssociatedObject(page.cell, &kReceipt) == page &&
         objc_getAssociatedObject(page.cell, &kConfiguration) == page.configuration &&
-        matchesTrack(page.configuration, SGURIString(configured.URI), SGRPlayerTrackUID(configured)) &&
+        matchesTrack(page.configuration, SGURIString(configured.URI), SGTrackUID(configured)) &&
         coverCellOf(slot.superview) == page.cell && SGRPlayerSlotBitmap(slot) == bitmap &&
         page.provider == cell.coverArtView && [bitmap isDescendantOfView:page.provider] &&
         [page.writtenURL isEqual:[SGStoredField contentURLOn:bitmap.superview]];
@@ -1572,7 +1572,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     clearReceipt(self);
     SGRCoverConfiguration *config = [SGRCoverConfiguration new];
     config.uri = SGURIString(track.URI);
-    config.uid = SGRPlayerTrackUID(track);
+    config.uid = SGTrackUID(track);
     config.coverURLs = SGRPlayerNativeCoverURLs(track);
     objc_setAssociatedObject(self, &kConfiguration, config, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     %orig;
