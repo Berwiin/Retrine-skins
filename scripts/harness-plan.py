@@ -2471,7 +2471,7 @@ def _run_parallel_host_harnesses(harnesses, reports, jobs, *, fail_fast=False):
 
 
 def build_lease_slots(chosen):
-    if len(chosen) > 2 or any(
+    if any(
         is_simulator_harness(h) or h.get("kind") in ("sim", "simulator") or h.get("tier") in ("sim", "simulator")
         for h in chosen
     ):

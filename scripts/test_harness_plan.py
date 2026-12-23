@@ -40,7 +40,7 @@ class BuildLease(unittest.TestCase):
             ]:
                 with self.subTest(entry=entry):
                     self.assertEqual(planner.build_lease_slots([{}, entry]), slots)
-        self.assertEqual(planner.build_lease_slots([{}, {}, {}]), 2)
+        self.assertEqual(planner.build_lease_slots([{}, {"kind": "host"}, {"kind": "catalyst"}]), 1)
 
     def test_wraps_entire_selection_with_original_cli(self):
         with TemporaryDirectory() as home:
@@ -50,7 +50,7 @@ class BuildLease(unittest.TestCase):
             for held, names, slots, summary in [
                 ("0", "DJ queue,dj-queue,Flag catalog", "1", "DJ queue +1"),
                 ("0", "Tab organizer backup", "2", "Tab organizer backup"),
-                ("1", "DJ queue,Flag catalog,Fluid clips", "2", "DJ queue +2"),
+                ("1", "DJ queue,Flag catalog,Tab organizer backup", "2", "DJ queue +2"),
             ]:
                 argv = ["run", "--shard", "1/2", "--fail-fast", "-j3", "--names", names]
                 with self.subTest(names=names), patch.dict(os.environ, HOME=home,
@@ -69,7 +69,7 @@ class BuildLease(unittest.TestCase):
                 self.assertEqual(command[command.index("--") + 1:], [sys.executable, planner.__file__, *argv])
 
     def test_held_slots_and_missing_binary_respect_jobs(self):
-        entries = [dict(name=n, dir=n, run=n, weight=1) for n in ("A", "B")]
+        entries = [dict(name=n, dir=n, run=n, weight=1) for n in ("A", "B", "C")]
         with TemporaryDirectory() as home:
             for held, flags, parallel in [("0", [], True), ("1", [], False), ("1", ["--jobs", "2"], True),
                                           ("2", [], True)]:
@@ -85,7 +85,7 @@ class BuildLease(unittest.TestCase):
                                    VITRINE_BUILD_LEASE_HELD=held), patch.object(planner, "DEFAULT_JOBS", 2), \
                         patch.object(os, "execve", side_effect=AssertionError("unexpected lease")), \
                         patch.object(planner, "run_harness", run), redirect_stdout(io.StringIO()):
-                    self.assertEqual(planner.main(["run", *flags, "--names", "A,B"]), 0)
+                    self.assertEqual(planner.main(["run", *flags, "--names", "A,B,C"]), 0)
                     self.assertEqual(modes, {parallel})
 
 
