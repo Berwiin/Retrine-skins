@@ -13,6 +13,7 @@ UIViewController *SGAlbumSettingsPage(void) {
         ]),
         SGSection(SGL(@"settings.album.tracks.header", @"Tracks"), @[
             SGAlbumSearchRow(),
+            SGAlbumSearchButtonRow(),
             SGOptionRow(SGL(@"settings.streams.show", @"Show Spotify stream counts"), nil, SGKeyAlbumStreams),
         ]),
         SGSection(SGL(@"settings.album.hide_in_header.header", @"Hide in the header"), @[

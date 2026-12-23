@@ -170,6 +170,7 @@
 "liked.queue_failed" = "Không thể xác nhận đã thêm bài hát vào hàng chờ. Hãy kiểm tra hàng chờ trước khi thử lại.";
 "liked.remove" = "Xóa khỏi Bài hát đã thích";
 "liked.selected" = "Đã chọn: %lu";
+"liked.added" = "Đã thêm vào Bài hát đã thích";
 "liked.all" = "Chọn tất cả";
 "liked.search" = "Tên bài hát, nghệ sĩ hoặc album";
 "liked.search.loading" = "Đang tìm…";
@@ -442,7 +443,9 @@
 "album.search" = "Tên bài hát hoặc nghệ sĩ";
 "album.search.like" = "Thêm vào Bài hát đã thích";
 "album.search.menu_failed" = "Không thể mở tùy chọn bài hát. Hãy nhấn ⋯ bên cạnh bài hát trong album.";
+"album.search.order" = "Thứ tự bài hát";
 "settings.album.search" = "Kéo xuống để tìm bài hát";
+"settings.album.search_button" = "Hiện nút tìm kiếm";
 "settings.album.search_hint" = "Kéo xuống ở đầu album hoặc EP để tìm theo tên bài hát hoặc tên nghệ sĩ, kể cả nghệ sĩ góp giọng.";
 "settings.album.tracks.header" = "Bài hát";
 

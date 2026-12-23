@@ -201,6 +201,7 @@
 "liked.queue_failed" = "无法确认歌曲是否已加入播放队列。请先检查队列再重试。";
 "liked.remove" = "从“已点赞的歌曲”中移除";
 "liked.selected" = "已选择 %lu 首";
+"liked.added" = "已添加到已点赞的歌曲";
 "liked.all" = "全选";
 "liked.search" = "歌曲名、艺人或专辑";
 "liked.search.loading" = "正在搜索…";
@@ -520,7 +521,9 @@
 "album.search" = "歌曲名或艺人";
 "album.search.like" = "添加到已点赞的歌曲";
 "album.search.menu_failed" = "无法打开歌曲选项。请在专辑中轻点歌曲旁的 ⋯。";
+"album.search.order" = "曲目顺序";
 "settings.album.search" = "下拉搜索歌曲";
+"settings.album.search_button" = "显示搜索按钮";
 "settings.album.search_hint" = "在专辑或 EP 顶部下拉，即可按歌曲名或艺人名搜索，也能搜到合作艺人。";
 "settings.album.tracks.header" = "曲目";
 

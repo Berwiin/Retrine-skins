@@ -20,10 +20,14 @@ done
 "${CC[@]}" -c "$SRC/Settings/SGPageStyle.m" -o "$OUT/SGPageStyle.o"
 "${CC[@]}" -c "$SRC/Redesigned/Kit/SGRAccentContext.m" -o "$OUT/SGRAccentContext.o"
 sed '/^%hook/,$d' "$SRC/Shared/LikedSongs/LikedSelection.x" > "$OUT/LikedSelection.inc"
+sed -n '/^@protocol SGCollectionPlatform/,/^@end/p; /^static __weak id sg_platform;/p; /^BOOL SGAddLikedTracks(/,/^}/p' \
+    "$SRC/Shared/HeadGestures/HeadGestures.x" > "$OUT/BulkLike.inc"
 sed '/^%hook/,/^%end/d; /^@interface SGLikedTracks /,/^@end/d; /^static void observeArtistCommand/,$d' \
     "$SRC/Shared/LikedSongs/ArtistTracks.x" > "$OUT/ArtistTracks.inc"
 "${CC[@]}" -c "$SRC/Core/SGViewTree.m" -o "$OUT/SGViewTree.o"
 "${CC[@]}" -c "$SRC/Shared/AdBlock/Protobuf.m" -o "$OUT/Protobuf.o"
+"${CC[@]}" -c "$SRC/Shared/SpotifyMetadata/SGSpotifyCounts.m" -o "$OUT/SGSpotifyCounts.o"
+"${CC[@]}" -c "$SRC/Core/SGDataRoot.m" -o "$OUT/SGDataRoot.o"
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/LikedSearch.m" -o "$OUT/LikedSearch.o"
 "${CC[@]}" -c "$SRC/Shared/SongStats/Popular.m" -o "$OUT/Popular.o"
 "${CC[@]}" -c "$SRC/Shared/SongStats/StreamLabel.m" -o "$OUT/StreamLabel.o"
@@ -38,6 +42,7 @@ xcrun swiftc -target "$TARGET" -sdk "$SDK" -Fsystem "$SDK/System/iOSSupport/Syst
     "$SRC/Shared/LikedSongs/LikedTracks.swift" "$HERE/Fixture.swift" \
     "$OUT/ArtistList.o" "$OUT/ArtistControls.o" "$OUT/LikedMarks.o" "$OUT/SGPageStyle.o" "$OUT/SGRAccentContext.o" \
     "$OUT/LikedSearch.o" "$OUT/Protobuf.o" "$OUT/SGViewTree.o" "$OUT/SGRThemeStore.o" \
+    "$OUT/SGSpotifyCounts.o" "$OUT/SGDataRoot.o" \
     "$OUT/check.o" "$OUT/catalyst-start.o" -Xlinker -dead_strip -framework UIKit -framework QuartzCore \
     -framework CoreGraphics -o "$APP/Contents/MacOS/LikedSongs"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

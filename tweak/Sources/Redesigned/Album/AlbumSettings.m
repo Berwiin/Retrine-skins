@@ -153,6 +153,7 @@ UIViewController *SGRAlbumSettingsPage(void) {
         ], SGL(@"settings.album.apple_music.note", @"The artist's name and album title are sent to Apple Music. A cover stays still in Low Power Mode.")),
         SGNotedSection(SGL(@"settings.album.tracks.header", @"Tracks"), @[
             SGAlbumSearchRow(),
+            SGAlbumSearchButtonRow(),
             SGOptionRow(SGL(@"settings.album.track_numbers", @"Track numbers"), nil, SGRKeyAlbumTrackNumbers), plays, source],
                        SGL(@"settings.album.play_counts.sources_note", @"Your plays uses Listening stats on this phone, matched by album and track names. Spotify plays uses Spotify's track metadata and may be unavailable.")),
         SGSection(SGL(@"settings.album.hide_on_page.header", @"Hide on an album's page"), @[trackArtists]),

@@ -20,6 +20,7 @@
 "album.search" = "Track title or artist";
 "album.search.like" = "Add to Liked Songs";
 "album.search.menu_failed" = "Can’t open track options. Try ⋯ next to the track on the album.";
+"album.search.order" = "Track order";
 
 "bulk.all_saved" = "All songs already have a saved translation in this language.";
 
@@ -229,6 +230,7 @@
 "folder.cover.edit" = "Edit folder cover";
 "folder.cover.error" = "Couldn’t update the folder cover. Check the photo and available storage.";
 
+"liked.added" = "Added to Liked Songs";
 "liked.all" = "Select All";
 
 "liked.color" = "Multi-select color";
@@ -537,6 +539,7 @@
 "settings.album.queue.one_song" = "1 song";
 "settings.album.queue.songs_format" = "%lu songs";
 "settings.album.search" = "Pull down to search tracks";
+"settings.album.search_button" = "Show search button";
 "settings.album.search_hint" = "Pull down at the top of an album or EP to search by track title or artist, including featured artists.";
 "settings.album.title" = "Albums";
 "settings.album.track_numbers" = "Track numbers";

@@ -28,6 +28,7 @@
 "album.search" = "Назва треку або виконавець";
 "album.search.like" = "Додати до улюблених пісень";
 "album.search.menu_failed" = "Не вдається відкрити параметри треку. Спробуйте ⋯ біля треку в альбомі.";
+"album.search.order" = "Порядок треків";
 
 "bulk.all_saved" = "Усі пісні вже мають збережений переклад цією мовою.";
 
@@ -237,6 +238,7 @@
 "folder.cover.edit" = "Редагувати обкладинку папки";
 "folder.cover.error" = "Не вдалося оновити обкладинку папки. Перевірте фото та вільне місце.";
 
+"liked.added" = "Додано до улюблених пісень";
 "liked.all" = "Вибрати все";
 
 "liked.color" = "Колір множинного вибору";
@@ -536,6 +538,7 @@
 "settings.album.queue.one_song" = "1 пісня";
 "settings.album.queue.songs_format" = "Пісень: %lu";
 "settings.album.search" = "Потягніть вниз, щоб шукати треки";
+"settings.album.search_button" = "Показувати кнопку пошуку";
 "settings.album.search_hint" = "Потягніть вниз угорі альбому або EP, щоб шукати за назвою треку чи виконавцем, включно із запрошеними.";
 "settings.album.title" = "Альбоми";
 "settings.album.track_numbers" = "Номери треків";

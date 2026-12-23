@@ -3,6 +3,7 @@
 @class UITableView;
 
 NSString *SGLikedNormalized(NSString *text);
+NSComparisonResult SGCompareSongNames(NSString *left, NSString *right);
 
 typedef NS_ENUM(NSInteger, SGArtistOrder) {
     SGArtistRecent, SGArtistTitle, SGArtistName, SGArtistAlbum

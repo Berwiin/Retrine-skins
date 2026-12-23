@@ -201,6 +201,7 @@
 "liked.queue_failed" = "No se pudo confirmar si se añadieron las canciones. Revisa la cola antes de volver a intentarlo.";
 "liked.remove" = "Quitar de Tus me gusta";
 "liked.selected" = "Selección: %lu";
+"liked.added" = "Se ha añadido a Canciones que te gustan";
 "liked.all" = "Seleccionar todo";
 "liked.search" = "Título, artista o álbum";
 "liked.search.loading" = "Buscando…";
@@ -520,7 +521,9 @@
 "album.search" = "Título de la canción o artista";
 "album.search.like" = "Añadir a Canciones que te gustan";
 "album.search.menu_failed" = "No se pueden abrir las opciones. Pulsa ⋯ junto a la canción en el álbum.";
+"album.search.order" = "Orden de las pistas";
 "settings.album.search" = "Desliza hacia abajo para buscar canciones";
+"settings.album.search_button" = "Mostrar botón de búsqueda";
 "settings.album.search_hint" = "Desliza hacia abajo al inicio de un álbum o EP para buscar por título o artista, incluidos los artistas invitados.";
 "settings.album.tracks.header" = "Pistas";
 

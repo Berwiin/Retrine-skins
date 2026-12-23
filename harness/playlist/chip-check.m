@@ -13,7 +13,6 @@ CGFloat SGRPlaylistRestingOffset(UIScrollView *list) {
     if (list.contentInset.top == 572) return -445;
     return -list.adjustedContentInset.top;
 }
-BOOL SGRActivate(UIView *source) { return [source accessibilityActivate]; }
 
 @interface FindButton : UIView
 @property(nonatomic) BOOL opened;

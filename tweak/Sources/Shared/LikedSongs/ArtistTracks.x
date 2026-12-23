@@ -477,7 +477,7 @@ static BOOL playArtist(UITableView *table, NSURL *selected) {
         }
         if (!selected) selected = tracks[shuffle ? arc4random_uniform((uint32_t)tracks.count) : 0].URI;
         SPTPlayerContext *context = SGTrackContext(tracks, page);
-        SPTPlayOptions *options = SGTrackPlayOptions(selected, shuffle);
+        SPTPlayOptions *options = SGTrackPlayOptions(selected, nil, shuffle);
         if (!context || !options) return NO;
         SGLog(@"liked songs: artist play %lu tracks, shuffle %d", (unsigned long)tracks.count, shuffle);
         observeArtistCommand([player playContext:context options:options], @"play", player, queue);

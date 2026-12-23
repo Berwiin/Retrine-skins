@@ -2,14 +2,37 @@ import UIKit
 
 @MainActor private protocol LikedPlaylistSource {
     var playlistIdentifiers: [Any] { get }
+    func isSupplementary(_ path: IndexPath) -> Bool
 }
 
 extension UICollectionViewDiffableDataSource: LikedPlaylistSource {
-    fileprivate var playlistIdentifiers: [Any] { snapshot().itemIdentifiers }
+    private func afterItems(_ section: SectionIdentifierType) -> Bool {
+        Mirror(reflecting: section).descendant("afterItemListSection") != nil
+    }
+
+    fileprivate var playlistIdentifiers: [Any] {
+        let state = snapshot()
+        var items = [Any]()
+        for section in state.sectionIdentifiers where !afterItems(section) {
+            items.append(contentsOf: state.itemIdentifiers(inSection: section))
+        }
+        return items
+    }
+
+    fileprivate func isSupplementary(_ path: IndexPath) -> Bool {
+        if let section = sectionIdentifier(for: path.section), afterItems(section) { return true }
+        guard let identifier = itemIdentifier(for: path) else { return false }
+        return Mirror(reflecting: identifier).children.first?.label == "sectionElement"
+    }
 }
 
 @objc(SGLikedTracks)
 final class SGLikedTracks: NSObject {
+    @MainActor @objc(isSupplementary:inList:)
+    static func isSupplementary(_ path: IndexPath, in list: UICollectionView) -> Bool {
+        (list.dataSource as? LikedPlaylistSource)?.isSupplementary(path) == true
+    }
+
     @objc(playlistModel:)
     static func playlistModel(_ controller: NSObject) -> NSObject? {
         SGStoredField.child(controller, "playlistViewModel") as? NSObject

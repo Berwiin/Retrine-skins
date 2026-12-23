@@ -9,6 +9,7 @@
 #import "../harness-fail.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "LikedSelection.inc"
+#import "BulkLike.inc"
 
 @interface LikedFixture : NSObject
 - (instancetype)initWithURLs:(NSArray *)urls;
@@ -31,9 +32,22 @@
     return [url.absoluteString isEqual:@"spotify:collection:tracks"] && [type isEqual:@"liked"];
 }
 @end
+static NSString *notice;
 @implementation SGGlassNotice
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
-    HARNESS_FAIL(@"unexpected notice");
+    HARNESS_CHECK(!notice && window);
+    notice = title;
+}
+@end
+@interface CollectionFixture : NSObject
+@property (nonatomic, copy) NSArray *added;
+@property (nonatomic) BOOL succeed;
+@end
+@implementation CollectionFixture
+- (void)addURLs:(NSArray *)urls showUIConfirmation:(BOOL)show completion:(void (^)(BOOL))completion {
+    HARNESS_CHECK(!self.added && !show);
+    self.added = urls;
+    completion(self.succeed);
 }
 @end
 void SGShowQueueConfirmation(UIWindow *window, NSString *detail) { HARNESS_FAIL(@"unexpected queue"); }
@@ -1092,6 +1106,122 @@ static void waitDismissed(UIView *view) {
     waitFor(^BOOL { return view && !view.window; }, @"search left the window");
 }
 
+@interface PlaylistModel : NSObject <UICollectionViewDataSource>
+@property (nonatomic, strong) NSURL *playlistURL;
+@end
+@implementation PlaylistModel
+- (NSInteger)collectionView:(UICollectionView *)list numberOfItemsInSection:(NSInteger)section { return 2; }
+- (UICollectionViewCell *)collectionView:(UICollectionView *)list cellForItemAtIndexPath:(NSIndexPath *)path {
+    UICollectionViewCell *cell = [list dequeueReusableCellWithReuseIdentifier:@"item" forIndexPath:path];
+    cell.accessibilityIdentifier = path.item == 0 ? @"Playlist.ItemCell" : @"Playlist.Recommendation";
+    cell.contentView.accessibilityIdentifier = path.item == 0 ? @"Components.UI.ContextMenuButton-1111111111111111111111"
+        : @"Components.UI.ContextMenuButton-9999999999999999999999";
+    return cell;
+}
+@end
+
+static UIAction *menuAction(SGLikedSelection *selection, NSString *name) {
+    for (UIAction *item in [selection menuActions]) if ([item.title isEqual:name]) return item;
+    return nil;
+}
+
+@interface PlaylistNavigation : UINavigationController
+@property (nonatomic) BOOL appeared;
+@end
+@implementation PlaylistNavigation
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    self.appeared = YES;
+}
+@end
+
+static void checkOrdinaryPlaylist(UIWindowScene *scene) {
+    PlaylistModel *model = [PlaylistModel new];
+    NSArray *urls = @[[NSURL URLWithString:@"spotify:track:1111111111111111111111"],
+                      [NSURL URLWithString:@"spotify:track:2222222222222222222222"]];
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
+    window.traitOverrides.displayScale = 2;
+    UICollectionViewFlowLayout *layout = [UICollectionViewFlowLayout new];
+    layout.itemSize = CGSizeMake(300, 56);
+    PullList *list = [[PullList alloc] initWithFrame:CGRectMake(0, 0, 320, 120) collectionViewLayout:layout];
+    list.accessibilityIdentifier = @"SPTFreeTierPlaylistTableView";
+    list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    list.pull = [Pull new];
+    PlaylistPageFixture *page = [[PlaylistPageFixture alloc] initWithModel:model urls:urls];
+    [page.view addSubview:list];
+    UIBarButtonItem *original = [[UIBarButtonItem alloc] initWithTitle:@"Existing" style:UIBarButtonItemStylePlain target:nil action:nil];
+    page.navigationItem.leftBarButtonItems = @[original];
+    PlaylistNavigation *navigation = [[PlaylistNavigation alloc] initWithRootViewController:page];
+    window.rootViewController = navigation;
+    [window makeKeyAndVisible];
+    waitFor(^BOOL{ return navigation.appeared; }, @"playlist navigation appeared");
+    NSObject *source __attribute__((objc_precise_lifetime)) = [page dataSourceFor:list];
+    HARNESS_CHECK(source);
+    [window layoutIfNeeded];
+    model.playlistURL = [NSURL URLWithString:@"spotify:artist:1111111111111111111111"];
+    attach(page, NO);
+    expect(!objc_getAssociatedObject(page, &pageKey), @"FTP non-playlist ignored");
+    model.playlistURL = [NSURL URLWithString:@"spotify:playlist:1111111111111111111111"];
+    attach(page, NO);
+    SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
+    expect(!list.pull.receiver && selection.selectButton && page.navigationItem.leftBarButtonItems.firstObject == original,
+           @"playlist without ownership gate preserves native button and has no Liked Songs search");
+    [selection begin];
+    UIControl *sender = [UIControl new];
+    list.frame = CGRectMake(0, 0, 320, 420);
+    [list layoutIfNeeded];
+    UICollectionViewCell *suggestion = [list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:1]];
+    expect(suggestion && !objc_getAssociatedObject(suggestion, &markKey), @"extender reuses playlist cells but never receives a mark");
+    [sender sendAction:menuAction(selection, @"Select All")];
+    expect([selection.actions.accessibilityLabel isEqual:@"Selected: 2"] && !menuAction(selection, @"Remove from Liked Songs"),
+           @"Select All excludes section elements; playlist cannot remove likes");
+    UIViewController *sheet = [UIViewController new];
+    sheet.modalPresentationStyle = UIModalPresentationFullScreen;
+    __block BOOL presented = NO;
+    [page presentViewController:sheet animated:NO completion:^{ presented = YES; }];
+    waitFor(^BOOL{ return presented && sheet.view.window && !page.view.window; }, @"covered playlist");
+    expect(coveredBySheet(page), @"a covering sheet is not a departure");
+    [sheet dismissViewControllerAnimated:NO completion:^{ presented = NO; }];
+    waitFor(^BOOL{ return !presented && page.view.window && !page.presentedViewController; }, @"playlist uncovered");
+    attach(page, NO);
+    CollectionFixture *collection = [CollectionFixture new];
+    sg_platform = collection;
+    [sender sendAction:menuAction(selection, @"Add to Liked Songs")];
+    waitFor(^BOOL{ return notice != nil; }, @"one bulk failure");
+    expect([collection.added isEqual:urls] && [notice isEqual:@"Couldn’t update the selected songs."] && selection.selecting,
+           @"failed bulk like keeps selection");
+    collection.added = nil;
+    collection.succeed = YES;
+    notice = nil;
+    [sender sendAction:menuAction(selection, @"Add to Liked Songs")];
+    waitFor(^BOOL{ return notice != nil; }, @"one bulk confirmation");
+    expect([collection.added isEqual:urls] && [notice isEqual:@"Added to Liked Songs"] && !selection.selecting,
+           @"successful bulk like exits selection");
+    notice = nil;
+    detach(page);
+    expect([page.navigationItem.leftBarButtonItems isEqual:@[original]], @"restored leading items");
+    PlaylistPageFixture *partial = [[PlaylistPageFixture alloc] initWithModel:model urls:@[]];
+    [list removeFromSuperview];
+    list.dataSource = nil;
+    [list registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"item"];
+    list.dataSource = model;
+    [list reloadData];
+    [partial.view addSubview:list];
+    [page.navigationController setViewControllers:@[partial] animated:NO];
+    [window layoutIfNeeded];
+    [list layoutIfNeeded];
+    attach(partial, NO);
+    SGLikedSelection *visible = objc_getAssociatedObject(partial, &pageKey);
+    [visible begin];
+    UIAction *fallback = menuAction(visible, @"Select Visible Songs");
+    expect(fallback && !menuAction(visible, @"Select All"), @"unreadable playlist only selects visible songs");
+    [sender sendAction:fallback];
+    expect([visible.selected.array isEqual:@[@"spotify:track:1111111111111111111111"]], @"recommendation excluded from visible songs");
+    detach(partial);
+    expect(!visible.selecting && !partial.navigationItem.leftBarButtonItems.count, @"departure clears playlist selection");
+    window.hidden = YES;
+}
+
 static void checkPull(UIWindowScene *scene) {
     NSArray *urls = @[[NSURL URLWithString:@"spotify:track:1111111111111111111111"],
                       [NSURL URLWithString:@"spotify:track:2222222222222222222222"],
@@ -1177,6 +1307,8 @@ static void checkPull(UIWindowScene *scene) {
     waitDismissed(field);
     BOOL complete;
     [selection.choices selectAll:[selection bulkTracks:&complete]];
+    expect(menuAction(selection, @"Remove from Liked Songs") && !menuAction(selection, @"Add to Liked Songs"),
+           @"destructive removal only in Liked Songs");
     [list setNeedsLayout];
     [list layoutIfNeeded];
     SGLikedMark *mark = (id)SGFirstView(list, ^BOOL(UIView *v) { return [v isKindOfClass:SGLikedMark.class]; });
@@ -1239,6 +1371,7 @@ static void checkPull(UIWindowScene *scene) {
     checkPlaylist();
     checkSelection();
     checkPull((UIWindowScene *)scene);
+    checkOrdinaryPlaylist((UIWindowScene *)scene);
     checkMark();
     checkSongStats((UIWindowScene *)scene);
     printf("Liked Songs: %d checks passed\n", checks);

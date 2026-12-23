@@ -20,6 +20,7 @@
 "album.search" = "Název skladby nebo interpret";
 "album.search.like" = "Přidat do Oblíbených skladeb";
 "album.search.menu_failed" = "Možnosti skladby se nepodařilo otevřít. Zkus ⋯ vedle skladby v albu.";
+"album.search.order" = "Pořadí skladeb";
 
 "bulk.all_saved" = "Všechny skladby už mají v tomto jazyce uložený překlad.";
 
@@ -229,6 +230,7 @@
 "folder.cover.edit" = "Upravit obal složky";
 "folder.cover.error" = "Obal složky se nepodařilo změnit. Zkontroluj fotku a volné místo.";
 
+"liked.added" = "Přidáno do Oblíbených skladeb";
 "liked.all" = "Vybrat vše";
 
 "liked.color" = "Barva hromadného výběru";
@@ -537,6 +539,7 @@
 "settings.album.queue.one_song" = "1 skladba";
 "settings.album.queue.songs_format" = "Skladby: %lu";
 "settings.album.search" = "Hledat ve skladbách potažením dolů";
+"settings.album.search_button" = "Zobrazit tlačítko vyhledávání";
 "settings.album.search_hint" = "Potáhni dolů nahoře na stránce alba nebo EP a hledej podle názvu skladby nebo interpreta, včetně hostů.";
 "settings.album.title" = "Alba";
 "settings.album.track_numbers" = "Čísla skladeb";
