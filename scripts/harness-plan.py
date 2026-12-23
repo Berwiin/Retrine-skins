@@ -105,8 +105,8 @@ HARNESSES = [
      "builders": ["harness/artist/build.sh"],
      "run": "python3 harness/artist/title-check.py --logos"},
     {"name": "Artist hidden releases", "dir": "artist", "theos": True, "weight": 10, "simulator": True,
-     "inputs": [f"tweak/layout/Library/Application Support/Retrine.bundle/{locale}.lproj/Localizable.strings"
-                for locale in ("uk", "ko")],
+     "inputs": ["tweak/layout/Library/Application Support/Retrine.bundle/uk.lproj/Localizable.strings",
+                "tweak/layout/Library/Application Support/Retrine.bundle/ko.lproj/Localizable.strings"],
      "builders": ["harness/artist/build.sh"],
      "run": "python3 harness/artist/hidden-releases-check.py"},
     {"name": "Header decoder suspension", "dir": "album", "theos": True, "weight": 19, "simulator": True,

@@ -1906,5 +1906,11 @@ class PreferenceLockCoverage(unittest.TestCase):
         planner.check_preference_lock_coverage()
 
 
+class RegistryLiteral(unittest.TestCase):
+    def test_registry_change_can_be_isolated(self):
+        source = (ROOT / planner.PLANNER_PATH).read_bytes()
+        self.assertEqual(planner.changed_registry_entries(source, source), [])
+
+
 if __name__ == "__main__":
     unittest.main()
