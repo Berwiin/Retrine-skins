@@ -17,6 +17,7 @@ Python 3 standard library only: the plan job runs on ubuntu with no Apple SDK.
 import argparse
 import ast
 from collections import Counter
+from difflib import SequenceMatcher
 import errno
 import fcntl
 import hashlib
@@ -908,6 +909,7 @@ def derive_deps(harness, *, shared_dir=False):
     if harness.get("simulator"):
         deps.add("harness/sim-pool.py")
     roots = set()
+    script_dirs = set()
 
     # Follow executed runners, not every script beside them (manual/mutation runners stay out).
     entries = entry_scripts(harness)
@@ -930,6 +932,7 @@ def derive_deps(harness, *, shared_dir=False):
         if rel.endswith(".sh"):
             s_files, s_search, s_build = script_refs_for(rel)
             roots |= s_search
+            script_dirs.update(s_build)
             for path in s_files:
                 compiled.add(path)
                 if path.startswith(hdir + "/"):
@@ -968,6 +971,7 @@ def derive_deps(harness, *, shared_dir=False):
 
     # Quoted imports of the harness's own sources and of everything found above,
     # then the transitive closure.
+    direct = deps.union(harness.get("inputs", ()))
     queue = list(deps - (read_only - compiled))
     seen = set(queue)
     own_seed = own_used if shared_dir else own_all
@@ -996,7 +1000,8 @@ def derive_deps(harness, *, shared_dir=False):
     deps = {rel for rel in deps if not rel.startswith(hdir + "/")}
     deps.update(harness.get("inputs", ()))
     own = sorted(own_used) if shared_dir else own_all
-    return own, sorted(deps)
+    imported = [rel for rel in deps - direct if not any(rel.startswith(d + "/") for d in script_dirs)]
+    return own, sorted(deps), sorted(imported)
 
 
 def script_refs_for(script_rel):
@@ -1167,10 +1172,11 @@ def build_index():
         index = []
         for harness in HARNESSES:
             shared_dir = dir_counts[harness["dir"]] > 1
-            own, deps = derive_deps(harness, shared_dir=shared_dir)
+            own, deps, imported = derive_deps(harness, shared_dir=shared_dir)
             entry = dict(harness)
             entry["files"] = own
             entry["deps"] = deps
+            entry["imported"] = imported
             entry["shared_dir"] = shared_dir
             entry["weight"] = harness_weight(harness, deps)
             entry["always"] = not any(rel.startswith(TWEAK + "/") for rel in deps)
@@ -1251,12 +1257,331 @@ def registry_parts(source, *, check_runtime=False):
     return (prefix, suffix), entries
 
 
-def read_base_planner(base=None):
+def read_base_file(path, base):
     if base is None:
         base = os.environ.get("HARNESS_PLAN_BASE", "")
     if not re.fullmatch(r"[0-9a-fA-F]{40}", base):
         raise ValueError("missing or invalid HARNESS_PLAN_BASE")
-    return subprocess.check_output(["git", "show", base + ":" + PLANNER_PATH], cwd=REPO)
+    return subprocess.check_output(["git", "show", base + ":" + path], cwd=REPO, stderr=subprocess.PIPE)
+
+
+def read_base_planner(base=None):
+    return read_base_file(PLANNER_PATH, base)
+
+
+HEADER_LEXEMES = re.compile(r'''//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|/\*|\*/|["']''', re.S)
+IDENT = r"[A-Za-z_][A-Za-z_0-9]*"
+PROJECT_NAME = r"SG[A-Z_][A-Za-z_0-9]*"
+RESERVED_WORDS = set("""
+    auto break case char const continue default do double else enum extern float for goto if inline int
+    long register restrict return short signed sizeof static struct switch typedef union unsigned void
+    volatile while asm bool class constexpr delete false friend namespace new operator private protected
+    public template this throw true try typename using virtual YES NO nil NULL self super
+""".split())
+
+
+def balance(code, stack):
+    for token in re.findall(r"[(){}\[\]]", code):
+        if token in "([{":
+            stack.append(token)
+        elif not stack or stack.pop() != {")": "(", "]": "[", "}": "{"}[token]:
+            raise ValueError("unbalanced declaration")
+
+
+def header_units(text):
+    """Split only at file scope. Keep opaque declarations and conditional regions intact."""
+    if re.search(r"\\[ \t]*(?:\n|$)|\?\?|%:|##|__LINE__|__COUNTER__|__builtin_LINE|__TIMESTAMP__|\x00|\r", text):
+        raise ValueError("position-sensitive or preprocessing syntax")
+
+    def clean(match):
+        token = match.group()
+        if token in ('"', "'", "/*", "*/") or (token.startswith("/*") and "/*" in token[2:]):
+            raise ValueError("malformed comment or literal")
+        if token.startswith("/"):
+            return " " + "\n" * token.count("\n")
+        return token
+
+    source = HEADER_LEXEMES.sub(clean, text)
+    units, pending, stack, regions = [], [], [], []
+    objc = False
+    for raw, line in zip(text.split("\n"), source.split("\n")):
+        code = HEADER_LEXEMES.sub('""', line).strip()
+        if code.startswith("#"):
+            if pending or not (directive := re.match(r"#\s*(\w+)", code)):
+                raise ValueError("embedded or malformed directive")
+            op = directive[1]
+            protected = bool(regions) or op != "define"
+            if op in ("if", "ifdef", "ifndef"):
+                regions.append(False)
+            elif op in ("else", "elif", "endif"):
+                if not regions or (regions[-1] and op != "endif"):
+                    raise ValueError("unbalanced conditional")
+                if op == "endif":
+                    regions.pop()
+                elif op == "else":
+                    regions[-1] = True
+            units.append((raw, None if protected else line.strip(), not regions))
+            continue
+        if not pending and not code:
+            units.append((raw, None if regions else "", not regions))
+            continue
+        pending.append((raw, line.strip()))
+        balance(code, stack)
+        for token in re.findall(r"@(?:interface|protocol|end)\b", code):
+            if objc == (token != "@end"):
+                raise ValueError("unbalanced Objective-C declaration")
+            objc = not objc
+        if not objc and not stack and code.endswith((";", "}", "@end")):
+            unit = " ".join(s for _, s in pending if s)
+            units.append(("\n".join(r for r, _ in pending), None if regions else unit, not regions))
+            pending.clear()
+    if pending or regions:
+        raise ValueError("incomplete header")
+    return units
+
+
+def earlier_types(code, objects, scalars):
+    if not code or code.startswith("#") or '"' in code or "'" in code:
+        return
+    forward = re.fullmatch(rf"@class\s+({IDENT}(?:\s*,\s*{IDENT})*)\s*;", code)
+    if forward:
+        objects.update(re.findall(IDENT, forward[1]))
+        return
+    enum = re.fullmatch(rf"typedef NS_ENUM\(\s*NSU?Integer\s*,\s*({IDENT})\s*\)\s*\{{[^{{}}]+\}}\s*;", code)
+    if enum:
+        scalars.add(enum[1])
+        return
+    proto = re.fullmatch(rf"(?:extern\s+)?({IDENT}(?:<\w+\s*\*>)?)(\s*\*+|\s+){PROJECT_NAME}\s*\(([^;{{}}]*)\)\s*;", code)
+    if proto:
+        if "*" in proto[2]:
+            objects.add(proto[1])
+        elif proto[1][0].isupper():
+            scalars.add(proto[1])
+        # A bare identifier in a parameter list can be a K&R parameter name.
+        for arg in re.split(r",\s*", proto[3]):
+            match = re.fullmatch(r"([A-Z]\w*)(\s*\*+|\s+)\s*[a-z]\w*", arg.strip())
+            if match:
+                (objects if "*" in match[2] else scalars).add(match[1])
+    if proto or code.startswith(("@interface ", "@protocol ")):
+        objects.update(re.findall(r"(?:\(|@property\s*(?:\([^)]*\)\s*)?)\s*([A-Z]\w*(?:<\w+\s*\*>)?)\s*\*", code))
+
+
+def check_parameters(args, value, *, block=True):
+    if args.strip() == "void":
+        return
+    # ARC infers ownership for object double pointers only in parameter position.
+    parameter = rf"{value}(?:(?<=\*)\*)?"
+    params = set()
+    while True:
+        arg = re.match(rf"{parameter}(?:(?:(?<=\*)\s*|\s+)([a-z]\w*))?\s*(,|$)", args.strip(), re.ASCII)
+        if not arg and block:
+            arg = re.match(rf"(?:void|{value})\s*\(\^\s*([a-z]\w*)\)\s*\(([^()]*)\)\s*(,|$)", args.strip(), re.ASCII)
+            if arg:
+                check_parameters(arg[2], value, block=False)
+        if not arg or arg[1] in params or arg[1] in RESERVED_WORDS:
+            raise ValueError("unsupported parameter or non-prototype")
+        if arg[1]:
+            params.add(arg[1])
+        if not arg.groups()[-1]:
+            return
+        args = args.strip()[arg.end():]
+
+
+def declaration_names(code, framework, objects, scalars):
+    """Accept only project-owned symbols and types available at this declaration."""
+    name = PROJECT_NAME
+    macro = re.fullmatch(rf"#\s*define\s+({name})(?:\(([^()]*)\))?(?:\s+(.+))?", code)
+    if macro:
+        params = macro[2].split(",") if macro[2] else []
+        params = [p.strip() for p in params]
+        body = HEADER_LEXEMES.sub('""', macro[3] or "")
+        if (len(set(params)) == len(params) and all(re.fullmatch(IDENT, p) for p in params)
+                and not re.search(r'#|\\|__VA_|_Pragma|__has_|__attribute__', macro[3] or "")):
+            stack = []
+            balance(body, stack)
+            if not stack:
+                return {macro[1]}
+        raise ValueError("unsupported macro")
+    if re.fullmatch(rf"@class\s+{name}(?:\s*,\s*{name})*\s*;", code):
+        return set(re.findall(name, code))
+
+    scalar = r"int|double|float|long"
+    obj = set(objects)
+    if framework:
+        scalar += r"|BOOL|NSInteger|NSUInteger|NSTimeInterval"
+        obj.update(("NSString", "NSArray", "NSObject", "NSURL", "NSDictionary"))
+    if framework == "UIKit":
+        scalar += r"|CGFloat"
+    scalar = rf"(?:{scalar})"
+    classes = "|".join(map(re.escape, sorted(obj)))
+    value = rf"(?:{scalar}|(?:{classes})\s*\*)" if obj else scalar
+    typed = rf"{value}(?:(?<=\*)\s*|\s+)"
+    constant = re.fullmatch(rf"extern\s+(?:(?:const\s+)?{scalar}\s+|{typed}const\s+)({name})\s*;", code)
+    if constant:
+        return {constant[1]}
+    if scalars:
+        value = "(?:" + "|".join([value, *sorted(scalars)]) + ")"
+        typed = rf"{value}(?:(?<=\*)\s*|\s+)"
+    prototype = re.fullmatch(rf"(?:extern\s+)?(?:void\s+|{typed})({name})\s*\((.*)\)\s*;", code)
+    if prototype:
+        check_parameters(prototype[2], value)
+        return {prototype[1]}
+    if framework:
+        constant = re.fullmatch(rf'static\s+NSString\s*\*\s*const\s+({name})\s*=\s*@"[^"\\]*"\s*;', code)
+        if constant:
+            return {constant[1]}
+    constant = re.fullmatch(rf"static\s+const\s+(?!BOOL){scalar}\s+({name})\s*=\s*(?:0|[1-9]\d{{0,3}})\s*;", code)
+    if constant:
+        return {constant[1]}
+
+    enum = re.fullmatch(rf"(?:typedef\s+)?enum(?:\s+({name}))?\s*\{{([^{{}}]+)\}}\s*({name})?\s*;", code)
+    if framework and code.startswith("typedef NS_ENUM"):
+        enum = re.fullmatch(rf"typedef NS_ENUM\(\s*NSU?Integer\s*,\s*({name})\s*\)\s*\{{([^{{}}]+)\}}\s*();", code)
+    if enum and (code.startswith("typedef") == bool(enum[3]) or code.startswith("typedef NS_ENUM")):
+        names = {n for n in (enum[1], enum[3]) if n}
+        for field in enum[2].rstrip().removesuffix(",").split(","):
+            match = re.fullmatch(rf"\s*({name})(?:\s*=\s*(?:0|[1-9]\d{{0,3}}))?\s*", field)
+            if not match or match[1] in names:
+                raise ValueError("unsupported enum member")
+            names.add(match[1])
+        return names
+    struct = re.fullmatch(rf"(?:typedef\s+)?struct(?:\s+({name}))?\s*\{{([^{{}}]+)\}}\s*({name})?\s*;", code)
+    if struct and (struct[1] or struct[3]) and code.startswith("typedef") == bool(struct[3]):
+        names = {n for n in (struct[1], struct[3]) if n}
+        body = struct[2]
+        member = rf"{scalar}\s+({IDENT})"
+    else:
+        objc = re.fullmatch(rf"(?:@interface\s+({name})\s*:\s*NSObject|@protocol\s+({name}))\s+(.*?)@end", code)
+        if not objc or (objc[1] and not framework):
+            raise ValueError("unsupported declaration, type or inline body")
+        names = {objc[1] or objc[2]}
+        body = objc[3]
+        member = rf"(?:@property\s*(?:\(nonatomic(?:,\s*readonly)?\)\s*)?{scalar}\s+|[-+]\s*\((?:void|{scalar})\)\s*)({IDENT})"
+    if body.strip() and not body.strip().endswith(";"):
+        raise ValueError("incomplete member")
+    for field in body.strip().split(";")[:-1]:
+        match = re.fullmatch(member, field.strip())
+        if not match or match[1] in names or match[1] in RESERVED_WORDS or match[1].startswith("_"):
+            raise ValueError("unsupported member")
+        names.add(match[1])
+        if field.strip().startswith("@property"):
+            names.add("set" + match[1][0].upper() + match[1][1:])
+    return names
+
+
+def header_delta(old, new):
+    if old == new:
+        raise ValueError("no content difference")
+    if old.endswith("\n") and not new.endswith("\n"):
+        raise ValueError("missing final newline")
+    before, after = header_units(old), header_units(new)
+    names, remainder, identifiers = set(), [], set()
+    seen = [set(), set()]
+    objects, scalars = set(), set()
+    pointer = False
+
+    def keys(units):
+        return [(raw if code is None else code, code is None, top) for raw, code, top in units]
+
+    for tag, i, j, k, l in SequenceMatcher(None, keys(before), keys(after), autojunk=False).get_opcodes():
+        if tag == "equal":
+            for raw, code, top in before[i:j]:
+                if top:
+                    earlier_types(code, objects, scalars)
+                remainder.append(code if code is not None else raw)
+            continue
+        for side, (units, start, end) in enumerate(((before, i, j), (after, k, l))):
+            prefix = [raw.strip() for raw, code, top in units[:start] if code is None and top]
+            framework = None
+            for lib in ("Foundation", "UIKit"):
+                if f"#import <{lib}/{lib}.h>" in prefix:
+                    framework = lib
+            for raw, code, _ in units[start:end]:
+                if code is None:
+                    raise ValueError("directive or conditional changed")
+                if code:
+                    declared = declaration_names(code, framework, objects, scalars)
+                    if not code.startswith("#"):
+                        identifiers.update(re.findall(IDENT, code))
+                        pointer |= "*" in code or "^" in code
+                    if seen[side].intersection(declared):
+                        raise ValueError("multiple declarations of one name")
+                    seen[side].update(declared)
+                    names.update(declared)
+                    remainder.append(re.sub(r"\b(?:" + "|".join(sorted(declared)) + r")\b", "", code))
+    if pointer and re.search(r"(?i)nullable|nonnull|null_unspecified|null_resettable", old + "\n" + new):
+        raise ValueError("nullability context")
+    rest = HEADER_LEXEMES.sub(lambda m: " " if m[0].startswith("/") else m[0], "\n".join(remainder))
+    if identifiers.intersection(re.findall(r"#\s*define\s+(" + IDENT + ")", rest)):
+        raise ValueError("macro in declaration")
+    if any(name in rest for name in names):
+        raise ValueError("name used elsewhere in header")
+    return names, identifiers - names
+
+
+def selection_for_changes(index, changed, base, reasons):
+    @lru_cache(maxsize=None)
+    def usage(rel):
+        text = (REPO / rel).read_bytes().decode("utf-8", "replace").replace("\\\r\n", "").replace("\\\n", "")
+        script = rel.endswith((".sh", ".py"))
+        executable = "".join(shell_source(text)) if rel.endswith(".sh") else text
+        walk = (script or not rel.startswith(("tweak/", "vendor/"))) and re.search(
+            r"\b(?:r?glob|opendir|readdir)\s*\(|enumeratorAt|contentsOfDirectory", executable)
+        if script:
+            walk = walk or re.search(r"(?<!-)(?<!\.py )\bfind[ \t]+|[*?]\.h\b|\b(?:walk|iterdir|listdir|scandir)\s*\(", executable)
+        paste = False
+        if script or Path(rel).suffix in SOURCE_SUFFIXES | {".hpp", ".hh", ".cxx", ".xm", ".inl"}:
+            # Shell prefix removal and GNU comma elision cannot paste identifiers.
+            tokens = executable
+            if rel.endswith(".sh"):
+                tokens = re.sub(r"\$\{\w+##[^{}]*\}|/\^## ", "", tokens)
+            elif not script and "##" in tokens:
+                tokens = HEADER_LEXEMES.sub(" ", tokens)
+            paste = "%:%:" in tokens or "??=" in tokens or ("##" in tokens and
+                    "##" in re.sub(r",\s*##\s*__VA_ARGS__\b", "", tokens))
+        macros = set(re.findall(r"(?:#\s*define\s+|-[DU]\s*)(" + IDENT + ")", text))
+        return text, executable, bool(walk), paste, macros
+
+    def reached(entry, path, names, identifiers):
+        basename = posixpath.basename(path)
+        if (path not in entry.get("imported", ()) or basename in entry["run"]
+                or identifiers.intersection(re.findall(r"-[DU]\s*(" + IDENT + ")", entry["run"]))):
+            return True
+        if names and entry["shared_dir"]:
+            for rel in harness_files("harness/" + entry["dir"]):
+                if rel not in entry["files"] and any(n in usage(rel)[0] for n in names):
+                    return True
+        for rel in [*entry["files"], *entry["deps"]]:
+            if rel == path:
+                continue
+            text, executable, walk, paste, macros = usage(rel)
+            if walk or macros.intersection(identifiers) or names and (paste or any(n in text for n in names)):
+                return True
+            if basename in executable:
+                if Path(rel).suffix in SOURCE_SUFFIXES and not re.search(r'\b(?:u8|u|U|L)?R"[^()\s\\]*\(', executable):
+                    executable = re.sub(r"(?m)^[ \t]*//[^\n]*", "", IMPORT_RE.sub("", executable))
+                if basename in executable:
+                    return True
+        return any(n in entry["run"] for n in names)
+
+    for path in changed:
+        path = posixpath.normpath(path)
+        matches = selected_for(path, index)
+        if path.startswith(TWEAK + "/") and path.endswith(".h"):
+            try:
+                old = read_base_file(path, base).decode()
+                names, identifiers = header_delta(old, (REPO / path).read_bytes().decode())
+                kept = [h["name"] for h in index if h["name"] in matches and reached(h, path, names, identifiers)]
+                if len(kept) == len(matches):
+                    reasons.append(f"{path}: whole header (all dependents may use it)")
+                else:
+                    reasons.append(f"{path}: narrowed {len(matches)} to {len(kept)}")
+                matches = kept
+            except subprocess.CalledProcessError:
+                reasons.append(f"{path}: whole header (not found at base)")
+            except (OSError, ValueError) as error:
+                reasons.append(f"{path}: whole header ({error})")
+        yield path, matches
 
 
 def changed_registry_entries(old_source, new_source):
@@ -1355,8 +1680,8 @@ def plan(index, changed, all_harnesses, *, max_shards=DEFAULT_MAX_SHARDS, tier=N
             if PLANNER_PATH in changed:
                 reasons.append("registry change selects: " + (", ".join(registry_names) or "(none)"))
             names = set(registry_names)
-            for path in changed:
-                names.update(selected_for(path, index))
+            for _, matches in selection_for_changes(index, changed, base, reasons):
+                names.update(matches)
             selected = [h for h in index if h["always"] or h["name"] in names]
     if always and not all_harnesses:
         for name in always:
@@ -1414,7 +1739,8 @@ def cmd_plan(args):
     elif not args.all:
         print("error: plan needs --changed-from <file|-> (or --all)", file=sys.stderr)
         return 2
-    selected, matrix, reasons = plan(index, changed, unknown, max_shards=max_shards, tier=tier)
+    selected, matrix, reasons = plan(index, changed, unknown, max_shards=max_shards, tier=tier,
+                                     base=getattr(args, "base", None))
     manifest = json.dumps({"tier": tier, "scope": "all" if args.all else "changed",
                            "selected": len(selected), "eligible": sum(in_tier(h, tier) for h in index),
                            "registered": len(index)}, separators=(",", ":"))
@@ -2647,7 +2973,7 @@ def receipt_snapshots(harnesses):
                 runtimes[sim] = receipt_runtime(sim)
             runtime = runtimes[sim]
             directory = harness["dir"]
-            _, deps = derive_deps(harness, shared_dir=counts[directory] > 1)
+            _, deps, _ = derive_deps(harness, shared_dir=counts[directory] > 1)
             files = {p for p in paths if p.startswith(f"harness/{directory}/")}
             files.update(shared, paths.intersection(deps), ["tweak/Makefile"])
             inputs = {}
@@ -2910,10 +3236,12 @@ def cmd_run(args):
 def cmd_explain(args):
     index = build_index()
     failed = False
-    for raw in args.paths:
-        path = posixpath.normpath(raw)
-        names = selected_for(path, index)
+    reasons = []
+    for path, names in selection_for_changes(index, args.paths, args.base, reasons):
         print(path)
+        for reason in reasons:
+            print("  " + reason)
+        reasons.clear()
         if names:
             print("  " + "\n  ".join(names))
         else:
@@ -2928,6 +3256,7 @@ def main(argv=None):
 
     plan_parser = sub.add_parser("plan", help="select harnesses and shard them")
     plan_parser.add_argument("--changed-from", metavar="FILE", help="changed paths, one per line; - for stdin")
+    plan_parser.add_argument("--base", metavar="SHA", help="full base commit SHA (default: HARNESS_PLAN_BASE)")
     plan_parser.add_argument("--all", action="store_true", help="select every harness in the requested tier")
     plan_parser.add_argument("--tier", choices=PLAN_TIERS,
                              help="fast excludes simulators; full excludes weekly-only checks; weekly includes all "
@@ -2957,6 +3286,7 @@ def main(argv=None):
 
     explain_parser = sub.add_parser("explain", help="show which harnesses each path selects")
     explain_parser.add_argument("paths", nargs="+")
+    explain_parser.add_argument("--base", metavar="SHA", help="full base commit SHA (default: HARNESS_PLAN_BASE)")
     explain_parser.set_defaults(func=cmd_explain)
 
     args = parser.parse_args(argv)

@@ -219,6 +219,21 @@ class Receipts(unittest.TestCase):
             self.assertEqual(self.run_names(reuse=True), 0)
             self.assertEqual(self.executed, ["updated"])
 
+    def test_imported_header_edit_invalidates_selected_receipt(self):
+        self.host.pop("inputs")
+        self.host["run"] = "bash harness/demo/build.sh"
+        (self.root / "harness/demo/build.sh").write_text("clang harness/demo/use.m\n")
+        header = self.root / "tweak/Sources/Demo.h"
+        header.write_text("#define SGProbe 1\n")
+        (self.root / "harness/demo/use.m").write_text('#import "Demo.h"\nint n = SGProbe;\n')
+        self.assertEqual(self.run_names(), 0)
+        header.write_text("#define SGProbe 2\n")
+        with patch.object(subprocess, "check_output", return_value=b"#define SGProbe 1\n"):
+            selected, _, _ = planner.plan(planner.build_index(), ["tweak/Sources/Demo.h"], False, base="a"*40)
+        self.assertIn("Demo", [h["name"] for h in selected])
+        self.assertEqual(self.run_names(reuse=True), 0)
+        self.assertEqual(self.executed, ["bash harness/demo/build.sh"])
+
     def test_reduced_runs_do_not_cover_normal_run(self):
         for flag in ("HARNESS_DEVICE_PHASE", "SG_LYRICS_CLOCK_ONLY", "ONLY_GUARD", "OFFLINE_PREMIUM_CASES",
                      "MEANING_UI_ONLY", "REVIEW_REGRESSIONS", "PLAYER_MAIN", "ARTIST_SKIP_SOURCE", "ARTIST_SKIP"):
@@ -355,6 +370,8 @@ class Receipts(unittest.TestCase):
                 self.assertIn("--no-renames", command)
                 return changed.encode()
             if command[1] == "show":
+                if command[2].endswith(":tweak/Sources/Demo.h"):
+                    return b""
                 self.assertEqual(command[2], "a" * 40 + ":" + planner.PLANNER_PATH)
                 return b"HARNESSES = []\n"
             return original(command, **kwargs)
@@ -540,6 +557,199 @@ class IndexSnapshots(unittest.TestCase):
                          ["tweak/Sources/Link/Header.h"])
 
 
+class HeaderSelection(unittest.TestCase):
+    path = "tweak/Sources/Shared.h"
+    prefix = "#import <Foundation/Foundation.h>\n"
+    base = "a" * 40
+
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.header = self.root / self.path
+        self.header.parent.mkdir(parents=True)
+        self.old = self.prefix
+        entries = []
+        for name in ("Used", "Unused"):
+            directory = self.root / "harness" / name
+            directory.mkdir(parents=True)
+            (directory / "run.sh").write_text("clang main.m\n")
+            (directory / "main.m").write_text('#include "Bridge.h"\n')
+            entries.append(dict(name=name, dir=name, run=f"bash harness/{name}/run.sh"))
+        self.bridge = self.header.with_name("Bridge.h")
+        self.bridge.write_text('#import "Shared.h"\n')
+        self.used = self.root / "harness/Used"
+        self.use = self.used / "use.m"
+        self.use.write_text("int a = SGProbe;\n")
+
+        def show(cmd, **kwargs):
+            if cmd != ["git", "show", self.base + ":" + self.path]:
+                raise subprocess.CalledProcessError(128, cmd)
+            return self.old.encode()
+
+        for mock in (patch.multiple(planner, REPO=self.root, HARNESSES=entries),
+                     patch.object(subprocess, "check_output", show),
+                     patch.dict(os.environ, HARNESS_PLAN_BASE=self.base)):
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def select(self, addition, *other, base=None):
+        self.header.write_text(self.prefix + addition)
+        selected, _, _ = planner.plan(planner.build_index(), [self.path, *other], False, base=base)
+        return [h["name"] for h in selected]
+
+    def test_declarations_and_member_only_uses(self):
+        for code, use in [
+            ('#define SGProbe @"test"', "SGProbe"), ("#define SGProbe(x) ((x) + 1)", "SGProbe"),
+            ("extern NSString * const SGProbe;", "SGProbe"), ("static const int SGProbe = 1;", "SGProbe"),
+            ('static NSString * const SGProbe = @"v";', "SGProbe"),
+            ("BOOL SGProbe(NSString *key);", "SGProbe"), ("@class SGProbe;", "SGProbe"),
+            ("typedef NS_ENUM(NSInteger, SGType) { SGFirst, SGProbe };", "SGProbe"),
+            ("enum SGType { SGProbe };", "SGProbe"), ("typedef struct { int probe; } SGType;", "probe"),
+            ("@interface SGType : NSObject\n@property (nonatomic) int sgProbe;\n@end", "setSgProbe"),
+            ("@protocol SGType\n- (void)sgProbe;\n@end", "sgProbe"),
+        ]:
+            with self.subTest(code=code):
+                self.use.write_text(f'@"{use}"')
+                self.assertEqual(self.select(code + "\n"), ["Used"])
+
+    def test_removal_change_union_and_overrides(self):
+        self.old += "int SGProbe(void);\n"
+        self.assertEqual(self.select(""), ["Used"])
+        self.assertEqual(self.select("void SGProbe(int a);\n"), ["Used"])
+        for other in ("harness/Unused/main.m", "deleted.h", "tweak/Makefile"):
+            (self.root / "tweak/Makefile").touch()
+            self.assertEqual(self.select("", other), ["Used", "Unused"])
+        for base in ("", "bad", "b"*40):
+            self.assertEqual(self.select("", base=base), ["Used", "Unused"])
+
+    def test_plan_and_explain_use_explicit_base(self):
+        self.header.write_text(self.prefix + "#define SGProbe 1\n")
+        for argv in (["plan", "--changed-from", "-"], ["explain", self.path]):
+            with patch.dict(os.environ, HARNESS_PLAN_BASE=""), patch.object(sys, "stdin", io.StringIO(self.path)), \
+                    redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(planner.main([*argv, "--base", self.base]), 0)
+                self.assertIn("narrowed 2 to 1", out.getvalue())
+                self.assertIn("Used", out.getvalue())
+                self.assertNotIn("Unused", out.getvalue())
+
+    def test_unsafe_edits_keep_all_dependents(self):
+        for code in (
+            "void SGExtra();", "void SGExtra(Missing *x);", "Missing SGExtra(void);",
+            "void SGExtra(int x, int x);", "void SGExtra(void); broken;", "int SGExtra;",
+            "static inline int SGExtra(void) { return 0; }", "#include <math.h>", "#pragma once",
+            "#if DEBUG\n#endif", "#if DEBUG", "/* unfinished", '@"oops', "#define SGExtra(x) (x",
+            "void SGExtra(int x;", "struct SGExtra { Missing field; };", "@protocol SGExtra",
+            "#define EOF 1", "void abort(void);", "extern int errno;", "#define SGExtra __LINE__",
+            "#define SGExtra __COUNTER__", "#define SGExtra(x) SG##x", "#define SGExtra 1\\\n+2",
+            "#define SGExtra 1\n#define SGExtra 2",
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(self.select(code + "\n"), ["Used", "Unused"])
+        for context in ("#if FLAG\n{}\n#endif", "#ifdef FLAG\n#else\n{}\n#endif",
+                        "#define SGOther SGExtra\n{}",
+                        'static inline int f(void) {{return SGExtra;}}\n{}', "#define SGL __LINE__\n{}"):
+            with self.subTest(context=context):
+                self.old = self.prefix + context.format("// before") + "\n"
+                self.assertEqual(self.select(context.format("#define SGExtra 1") + "\n"), ["Used", "Unused"])
+        self.old = ""
+        self.prefix = ""
+        self.assertEqual(self.select("BOOL SGExtra(void);\n"), ["Used", "Unused"])
+
+    def test_indirect_uses_and_token_pasting(self):
+        self.use.write_text("")
+        (self.used / "run.sh").write_text("clang -Dparam=42 main.m")
+        self.assertEqual(self.select("int SGProbe(int param);\n"), ["Used"])
+        for flag in ("-DSGProbe=1", "-USGProbe"):
+            (self.used / "run.sh").write_text(f"clang {flag} main.m")
+            self.assertEqual(self.select("#define SGProbe 2\n"), ["Used"])
+        (self.used / "run.sh").write_text("clang main.m")
+        for use in ("#define CALL(x) SG##x", 'id s = @"SGProbe";', "int x = SG\\\nProbe;"):
+            self.bridge.write_text('#import "Shared.h"\n' + use)
+            self.assertEqual(self.select("#define SGProbe 2\n"), ["Used", "Unused"])
+
+    def test_only_preprocessor_pasting_blocks(self):
+        (self.used / "README.md").write_text("## Title")
+        (self.used / "asset.ttf").write_bytes(b"\0##\xff")
+        self.use.write_text('id title = @"## Title";')
+        script = self.used / "run.sh"
+        script.write_text('echo "${file##*/}"\n')
+        self.assertEqual(self.select("#define SGProbe 1\n"), [])
+        for source in ("printf '#define JOIN(x) SG##x\\n'", "cat <<'EOF'\n#define JOIN(x) SG##x\nEOF"):
+            script.write_text(source)
+            self.assertEqual(self.select("#define SGProbe 1\n"), ["Used"])
+        script.write_text("python3 harness/Used/generate.py")
+        (self.used / "generate.py").write_text("print('#define JOIN(x) SG##x')")
+        self.assertEqual(self.select("#define SGProbe 1\n"), ["Used"])
+
+    def test_app_and_harness_walkers(self):
+        walk = "void walkRoot(void) { opendir(root); }"
+        self.bridge.write_text('#import "Shared.h"\n' + walk)
+        self.assertEqual(self.select("// note\n"), [])
+        self.use.write_text(walk)
+        self.assertEqual(self.select("// note\n"), ["Used"])
+
+    def test_shared_directory_sibling_reader_and_uses(self):
+        self.use.write_text("")
+        (self.used / "run.sh").write_text("clang harness/Used/main.m")
+        (self.used / "sibling.sh").write_text("clang harness/Used/main.m\ncat tweak/Sources/Shared.h")
+        sibling = dict(name="Sibling", dir="Used", run="bash harness/Used/sibling.sh")
+        with patch.object(planner, "HARNESSES", [*planner.HARNESSES, sibling]):
+            self.assertEqual(self.select("#define SGProbe 1\n"), ["Sibling"])
+            self.use.write_text("int value = SGProbe;")
+            self.assertEqual(self.select("#define SGProbe 1\n"), ["Used", "Sibling"])
+
+    def test_same_header_comments_not_strings(self):
+        for context, expected in (("// SGProbe", ["Used"]), ("/* SGProbe */", ["Used"]),
+                                  ('#define SGOther @"SGProbe"', ["Used", "Unused"])):
+            self.old = self.prefix + context + "\n"
+            self.assertEqual(self.select(context + "\n#define SGProbe 1\n"), expected)
+
+    def test_out_pointer_and_block_type_witnesses(self):
+        signature = "void SGProbe(Custom **out, void (^picked)(Score score));\n"
+        proto = "Custom *SGRead(Score score);\n"
+        for prefix, expected in ((proto, ["Used"]), ("// " + proto, ["Used", "Unused"]),
+                                 ("#define DECLARE " + proto, ["Used", "Unused"]),
+                                 ("#if DEBUG\n" + proto + "#endif\n", ["Used", "Unused"])):
+            self.old = self.prefix + prefix
+            self.assertEqual(self.select(prefix + signature), expected)
+        self.old = self.prefix
+        self.assertEqual(self.select(proto + signature), ["Used", "Unused"])
+        self.old += proto
+        self.assertEqual(self.select(signature + proto), ["Used", "Unused"])
+        self.assertEqual(self.select(proto + signature.replace("Score", "Unknown")), ["Used", "Unused"])
+
+    def test_arc_double_pointers_require_parameter_position(self):
+        for code in ("NSString **SGProbe(void);", "extern NSString **const SGProbe;",
+                     "void SGProbe(NSString **(^done)(int n));"):
+            with self.subTest(code=code):
+                self.assertEqual(self.select(code + "\n"), ["Used", "Unused"])
+        self.assertEqual(self.select("void SGProbe(void (^done)(NSString **out));\n"), ["Used"])
+
+    def test_nullability_only_blocks_pointers(self):
+        context = "NSString * _Nullable SGRead(void);\n"
+        self.old = self.prefix + context
+        for code in ("#define SGProbe(x) ((x) * 2)", "enum { SGProbe };", "int SGProbe(void);"):
+            self.assertEqual(self.select(context + code + "\n"), ["Used"])
+        for code in ("void SGProbe(NSString *key);", "void SGProbe(void (^done)(int n));"):
+            self.assertEqual(self.select(context + code + "\n"), ["Used", "Unused"])
+
+    def test_comments_keep_text_consumers(self):
+        self.bridge.write_text('// Shared.h declares the keys.\n#import "Shared.h"\n')
+        self.assertEqual(self.select("// comment\n \n"), [])
+        for script in ("cat tweak/Sources/Shared.h", "cat tweak/Sources/*.h", "find tweak/Sources -type f",
+                       "python3 harness/Used/read.py"):
+            with self.subTest(script=script):
+                if "python" in script:
+                    (self.used / "read.py").write_text('from pathlib import Path\nlist(Path(".").rglob("*.h"))')
+                (self.used / "run.sh").write_text(script)
+                self.assertEqual(self.select("// comment\n"), ["Used"])
+        (self.used / "read.py").unlink()
+        (self.used / "run.sh").write_text("clang main.m")
+        self.use.write_text('fopen("tweak/Sources/Shared.h", "r");')
+        self.assertEqual(self.select("// comment\n"), ["Used"])
+
+
 class BuildInputSelection(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -629,8 +839,13 @@ class BuildInputSelection(unittest.TestCase):
     def test_hidden_releases_locale_inputs(self):
         for locale in ("uk", "ko"):
             path = f"tweak/layout/Library/Application Support/Retrine.bundle/{locale}.lproj/Localizable.strings"
-            selected, _, _ = planner.plan(self.index, [path], False)
-            self.assertIn("Artist hidden releases", {entry["name"] for entry in selected}, locale)
+            with TemporaryDirectory() as tmp, patch.object(planner, "REPO", Path(tmp)):
+                file = Path(tmp) / path
+                file.parent.mkdir(parents=True)
+                for content in ('"new.unrelated" = "value";', '"settings.artist.hidden_releases.title" = "edited";', '"broken'):
+                    file.write_text(content)
+                    selected, _, _ = planner.plan(self.index, [path], False, base="a" * 40)
+                    self.assertEqual([entry["name"] for entry in selected], ["Artist hidden releases"], locale)
 
     def test_artist_logo_choices_inputs_independently_select_host_check(self):
         groups = {

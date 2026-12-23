@@ -96,6 +96,11 @@ SIGKILL cannot be handled and may leave children running after the kernel
 releases the runner's locks.
 
 `plan --changed-from <file|->` prints the selection, shards and matrix JSON.
+Pass `--base <full-commit-SHA>` to `plan` or `explain` (or set `HARNESS_PLAN_BASE`)
+to compare `tweak/Sources` headers with that revision, as CI and `check-receipts`
+do. The output reports reductions for recognized declarations or why the whole
+header counts. Text readers stay selected; missing bases and uncertain edits
+keep path-based selection. Receipts still hash complete files.
 Selected assertion-based entries use isolated iOS simulators. No phone, Spotify
 installation, API credentials or visual review is used.
 
