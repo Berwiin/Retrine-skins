@@ -3481,6 +3481,7 @@
 "settings.player.rolling_digits.subtitle" = "进度条下方变化的数字会滚动切换。";
 "settings.player.rolling_digits.title" = "滚动时间数字";
 "settings.player.sheet_style.title" = "面板样式播放器";
+"settings.player.shrink_on_pause.title" = "暂停时缩小封面";
 "settings.player.sleep_fade.subtitle" = "Labs 的“淡出”强制开启时，Spotify 自带的睡眠定时器会按自己的方式淡出。";
 "settings.player.song_card.menu" = "分享歌曲卡片";
 "settings.player.sound_menu" = "速度、音高与混响";

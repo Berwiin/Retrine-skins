@@ -3496,6 +3496,7 @@
 "settings.player.rolling_digits.subtitle" = "The digits that change under the progress bar roll into place.";
 "settings.player.rolling_digits.title" = "Rolling time digits";
 "settings.player.sheet_style.title" = "Sheet style player";
+"settings.player.shrink_on_pause.title" = "Shrink cover when paused";
 "settings.player.sleep_fade.subtitle" = "While Labs' Fade out is forced on, Spotify's own timer fades its own way.";
 "settings.player.song_card.menu" = "Share Song Card";
 "settings.player.sound_menu" = "Speed, Pitch & Reverb";

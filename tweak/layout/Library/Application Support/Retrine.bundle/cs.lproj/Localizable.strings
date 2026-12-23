@@ -3489,6 +3489,7 @@
 "settings.player.rolling_digits.subtitle" = "Měnící se číslice pod ukazatelem průběhu se plynule přetočí.";
 "settings.player.rolling_digits.title" = "Přetáčení číslic času";
 "settings.player.sheet_style.title" = "Přehrávač jako okno";
+"settings.player.shrink_on_pause.title" = "Zmenšit obal při pozastavení";
 "settings.player.sleep_fade.subtitle" = "Když je v Laboratoři vynucené Postupné ztišení, vlastní časovač Spotify se ztišuje po svém.";
 "settings.player.song_card.menu" = "Sdílet kartu skladby";
 "settings.player.sound_menu" = "Rychlost, výška tónu a dozvuk";

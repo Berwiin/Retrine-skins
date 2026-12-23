@@ -3403,6 +3403,7 @@
 "settings.player.rolling_digits.subtitle" = "Các chữ số thay đổi bên dưới thanh tiến trình cuộn vào vị trí.";
 "settings.player.rolling_digits.title" = "Chữ số thời gian cuộn";
 "settings.player.sheet_style.title" = "Trình phát kiểu bảng";
+"settings.player.shrink_on_pause.title" = "Thu nhỏ ảnh bìa khi tạm dừng";
 "settings.player.sleep_fade.subtitle" = "Khi buộc bật Giảm âm lượng của Labs, bộ hẹn giờ của Spotify vẫn giảm âm lượng theo cách riêng của nó.";
 "settings.player.song_card.menu" = "Chia sẻ thẻ bài hát";
 "settings.player.sound_menu" = "Tốc độ, Cao độ & Vang";

@@ -13,7 +13,7 @@
 static UIImageView *sleeve;
 static const CGFloat SGRRadiusArtwork = 12;
 static NSString *const SGCurrentArtworkDidChange = @"harness.art";
-static CGFloat SGRPlayerCoverScale(void) { return 0.73; }
+static CGFloat SGRPlayerCoverScale(void) { return 0.80; }
 static CGRect SGRPlayerCoverFrameIn(UIView *host) { return [host convertRect:sleeve.bounds fromView:sleeve]; }
 static CGRect SGRPlayerOpeningCoverIn(UIView *host) { return CGRectNull; }
 static CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
@@ -183,7 +183,7 @@ int main(void) { @autoreleasepool { @try {
     sleeve.image = [UIImage systemImageNamed:@"music.note"];
     currentArtwork = sleeve.image;
     sleeve.layer.cornerRadius = 12;
-    sleeve.transform = CGAffineTransformMakeScale(0.73, 0.73);
+    sleeve.transform = CGAffineTransformMakeScale(SGRPlayerCoverScale(), SGRPlayerCoverScale());
     [overlay addSubview:sleeve];
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(24, 550, 260, 24)];
     title.text = @"A long track title that is wider than its available space";
@@ -204,7 +204,7 @@ int main(void) { @autoreleasepool { @try {
     HARNESS_CHECK(sleeve.hidden && ((UIImageView *)flyer).image == currentArtwork);
     CGRect frame = flyer.frame;
     CGPoint leading = [title convertPoint:CGPointZero toView:container];
-    HARNESS_CHECK(fabs(flyer.layer.cornerRadius - 8.76) < 0.001 && flyer.alpha == 1 && !flyer.hidden);
+    HARNESS_CHECK(fabs(flyer.layer.cornerRadius - 9.6) < 0.001 && flyer.alpha == 1 && !flyer.hidden);
     [morph finish];
     [morph finish];
     HARNESS_CHECK(retiredMorph == morph && retirements == 1);
@@ -212,7 +212,7 @@ int main(void) { @autoreleasepool { @try {
     CGRect restored = SGRPlayerCoverFrameIn(container);
     CGFloat pixels = container.traitCollection.displayScale;
     CGAffineTransform raster = CGAffineTransformMakeScale(pixels, pixels);
-    CGRect expected = CGRectMake(211, 589, 757, 757);
+    CGRect expected = CGRectMake(175, 553, 829, 829);
     HARNESS_CHECK(CGRectEqualToRect(CGRectIntegral(CGRectApplyAffineTransform(frame, raster)), expected));
     HARNESS_CHECK(CGRectEqualToRect(CGRectIntegral(CGRectApplyAffineTransform(restored, raster)), expected));
     HARNESS_CHECK(CGPointEqualToPoint(leading, CGPointMake(24, 550)) &&

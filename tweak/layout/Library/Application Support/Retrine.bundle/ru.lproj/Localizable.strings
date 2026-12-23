@@ -3485,6 +3485,7 @@
 "settings.player.rolling_digits.subtitle" = "Цифры времени под шкалой прогресса плавно прокручиваются при смене.";
 "settings.player.rolling_digits.title" = "Прокручивающиеся цифры времени";
 "settings.player.sheet_style.title" = "Плеер в виде листа";
+"settings.player.shrink_on_pause.title" = "Уменьшать обложку на паузе";
 "settings.player.sleep_fade.subtitle" = "Пока в «Экспериментах» принудительно включено «Плавное затухание», собственный таймер Spotify затухает по-своему.";
 "settings.player.song_card.menu" = "Поделиться карточкой песни";
 "settings.player.sound_menu" = "Скорость, тон и реверберация";

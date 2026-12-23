@@ -3481,6 +3481,7 @@
 "settings.player.rolling_digits.subtitle" = "Los dígitos que cambian bajo la barra de progreso ruedan a su posición.";
 "settings.player.rolling_digits.title" = "Dígitos de tiempo rodantes";
 "settings.player.sheet_style.title" = "Reproductor estilo hoja";
+"settings.player.shrink_on_pause.title" = "Reducir la portada al pausar";
 "settings.player.sleep_fade.subtitle" = "Mientras Fundido de salida de Laboratorios esté forzado, el temporizador de Spotify hace su propio fundido.";
 "settings.player.song_card.menu" = "Compartir tarjeta de canción";
 "settings.player.sound_menu" = "Velocidad, tono y reverberación";

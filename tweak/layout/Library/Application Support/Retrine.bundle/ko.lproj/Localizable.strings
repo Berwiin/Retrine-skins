@@ -3358,6 +3358,7 @@
 "settings.player.rolling_digits.subtitle" = "진행 막대 아래에서 바뀌는 숫자가 롤링 효과로 제자리에 표시됩니다.";
 "settings.player.rolling_digits.title" = "롤링 시간 숫자";
 "settings.player.sheet_style.title" = "시트 스타일 플레이어";
+"settings.player.shrink_on_pause.title" = "일시 정지 시 커버 축소";
 "settings.player.sleep_fade.subtitle" = "실험실의 페이드 아웃을 강제로 켜 두면 Spotify 자체 타이머는 Spotify 방식으로 페이드됩니다.";
 "settings.player.song_card.menu" = "곡 카드 공유";
 "settings.player.sound_menu" = "속도, 음정 및 리버브";
