@@ -643,7 +643,10 @@
 "settings.artist.hidden_releases.footer" = "Podržením vydání na stránce interpreta nebo v jeho seznamu Zobrazit vše ho tam skryješ. Přejetím ho tady zase zobrazíš.";
 "settings.artist.hidden_releases.hide.action" = "Skrýt vydání";
 "settings.artist.hidden_releases.hide.message" = "Jen na stránce tohoto interpreta a v jeho seznamu Zobrazit vše. Vrátíš ho v Obrazovky › Interpreti › Skrytá vydání.";
+"settings.artist.hidden_releases.hide.selected" = "Skrýt vybrané";
 "settings.artist.hidden_releases.note" = "Podržením vydání na stránce interpreta ho skryješ z jeho stránky a ze seznamu Zobrazit vše. Na samotném Spotify se nic nemění.";
+"settings.artist.hidden_releases.search" = "Název, rok nebo typ";
+"settings.artist.hidden_releases.selected_one" = "Vybraná vydání: 1";
 "settings.artist.hidden_releases.show" = "Zobrazit";
 "settings.artist.hidden_releases.title" = "Skrytá vydání";
 "settings.artist.hide.about.title" = "O interpretovi";

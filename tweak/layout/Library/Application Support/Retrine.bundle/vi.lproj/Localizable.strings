@@ -548,7 +548,10 @@
 "settings.artist.hidden_releases.footer" = "Chạm và giữ một bản phát hành trên trang nghệ sĩ hoặc danh sách Hiển thị tất cả để ẩn tại đó. Vuốt một mục tại đây để hiện lại.";
 "settings.artist.hidden_releases.hide.action" = "Ẩn bản phát hành";
 "settings.artist.hidden_releases.hide.message" = "Chỉ trên trang nghệ sĩ này và danh sách Hiển thị tất cả. Hiện lại trong Màn hình › Nghệ sĩ › Bản phát hành bị ẩn.";
+"settings.artist.hidden_releases.hide.selected" = "Ẩn mục đã chọn";
 "settings.artist.hidden_releases.note" = "Chạm và giữ một bản phát hành trên trang nghệ sĩ để ẩn khỏi trang đó và danh sách Hiển thị tất cả. Bản thân Spotify không bị thay đổi.";
+"settings.artist.hidden_releases.search" = "Tiêu đề, năm hoặc loại";
+"settings.artist.hidden_releases.selected_one" = "Đã chọn 1 bản phát hành";
 "settings.artist.hidden_releases.show" = "Hiện";
 "settings.artist.hidden_releases.title" = "Bản phát hành bị ẩn";
 "settings.artist.hide.about.title" = "Giới thiệu";

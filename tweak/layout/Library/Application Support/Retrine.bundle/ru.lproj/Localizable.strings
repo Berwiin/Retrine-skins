@@ -626,7 +626,10 @@
 "settings.artist.hidden_releases.footer" = "Удерживайте релиз на странице исполнителя или в списке «Показать все», чтобы скрыть его. Смахните здесь, чтобы вернуть.";
 "settings.artist.hidden_releases.hide.action" = "Скрыть релиз";
 "settings.artist.hidden_releases.hide.message" = "Только на странице этого исполнителя и в его списке «Показать все». Вернуть можно в Экраны › Исполнители › Скрытые релизы.";
+"settings.artist.hidden_releases.hide.selected" = "Скрыть выбранное";
 "settings.artist.hidden_releases.note" = "Удерживайте релиз на странице исполнителя, чтобы скрыть его на этой странице и в списке «Показать все». Сам Spotify не изменяется.";
+"settings.artist.hidden_releases.search" = "Название, год или тип";
+"settings.artist.hidden_releases.selected_one" = "Выбрано релизов: 1";
 "settings.artist.hidden_releases.show" = "Показать";
 "settings.artist.hidden_releases.title" = "Скрытые релизы";
 "settings.artist.hide.about.title" = "Об исполнителе";

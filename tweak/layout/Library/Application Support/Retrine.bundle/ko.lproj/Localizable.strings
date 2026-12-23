@@ -651,7 +651,10 @@
 "settings.artist.hidden_releases.footer" = "아티스트 페이지나 모두 보기 목록에서 릴리스를 길게 누르면 그곳에서 숨길 수 있습니다. 여기서 쓸어넘기면 다시 표시됩니다.";
 "settings.artist.hidden_releases.hide.action" = "릴리스 숨기기";
 "settings.artist.hidden_releases.hide.message" = "이 아티스트의 페이지와 모두 보기 목록에서만 숨겨집니다. 화면 › 아티스트 › 숨긴 릴리스에서 다시 표시할 수 있습니다.";
+"settings.artist.hidden_releases.hide.selected" = "선택 항목 숨기기";
 "settings.artist.hidden_releases.note" = "아티스트 페이지에서 릴리스를 길게 누르면 그 아티스트의 페이지와 모두 보기 목록에서 숨겨집니다. Spotify 자체는 바뀌지 않습니다.";
+"settings.artist.hidden_releases.search" = "제목, 연도 또는 유형";
+"settings.artist.hidden_releases.selected_one" = "발매작 1개 선택됨";
 "settings.artist.hidden_releases.show" = "표시";
 "settings.artist.hidden_releases.title" = "숨긴 릴리스";
 "settings.artist.hide.about.title" = "정보";

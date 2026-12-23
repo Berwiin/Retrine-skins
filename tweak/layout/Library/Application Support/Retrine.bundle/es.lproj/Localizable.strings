@@ -626,7 +626,10 @@
 "settings.artist.hidden_releases.footer" = "Mantén pulsado un lanzamiento en la página de un artista o en Ver todo para ocultarlo allí. Desliza uno aquí para mostrarlo de nuevo.";
 "settings.artist.hidden_releases.hide.action" = "Ocultar lanzamiento";
 "settings.artist.hidden_releases.hide.message" = "Solo en la página de este artista y su lista Ver todo. Recupéralo en Pantallas › Artistas › Lanzamientos ocultos.";
+"settings.artist.hidden_releases.hide.selected" = "Ocultar selección";
 "settings.artist.hidden_releases.note" = "Mantén pulsado un lanzamiento en la página de un artista para ocultarlo allí y en Ver todo. Spotify no se modifica.";
+"settings.artist.hidden_releases.search" = "Título, año o tipo";
+"settings.artist.hidden_releases.selected_one" = "1 lanzamiento seleccionado";
 "settings.artist.hidden_releases.show" = "Mostrar";
 "settings.artist.hidden_releases.title" = "Lanzamientos ocultos";
 "settings.artist.hide.about.title" = "Acerca de";

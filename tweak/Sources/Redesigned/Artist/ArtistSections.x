@@ -555,6 +555,7 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
             scheduleReleaseFit(weakList, current);
         }];
         sizes.shelves.activateNative = ^BOOL { return activateDiscography(weakList, weakSizes); };
+        sizes.shelves.heightChanged = ^{ scheduleReleaseFit(weakList, weakSizes); };
     }
     BOOL ready = key && sizes.shelves.albums && [required isSubsetOfSet:sizes.shelves.albums];
     NSString *reason = !artist ? @"no-artist" : !host ? @"no-run" : ready ? @"ready" :
@@ -765,7 +766,7 @@ static void watchReleaseHold(UICollectionViewCell *cell, BOOL onPage) {
     if (!onPage && !showAllOrigin(list)) return;
     SGRArtistAddReleaseHold(cell, ^NSString *(UICollectionViewCell *held, NSString **artist, NSString **title, NSString **name) {
         return heldRelease(held, artist, title, name);
-    });
+    }, nil);
     objc_setAssociatedObject(cell, &kHoldKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
