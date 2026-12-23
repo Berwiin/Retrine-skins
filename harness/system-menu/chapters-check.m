@@ -141,7 +141,7 @@ BOOL SGLocalFileIs(NSString *uri) { return NO; }
 NSDictionary *SGLocalFileInfo(NSString *uri) { return nil; }
 @interface SGSongMenuModel : NSObject @end
 @implementation SGSongMenuModel
-+ (id)model:(id)sheet { return nil; }
++ (id)model:(id)sheet { return [sheet respondsToSelector:@selector(uri)] ? sheet : nil; }
 @end
 @interface SGSongMenuAlbum : NSObject @end
 @implementation SGSongMenuAlbum @end
@@ -1031,11 +1031,14 @@ static void checkPlayerRefresh(SGRMenuAnchor *front, UIView *title, UIControl *h
 
 @interface _TtC24ContextMenu_InternalImpl25ContextMenuViewController : UITableViewController
 @property (nonatomic) BOOL old, checked, disabled, expanded;
-@property (nonatomic, copy) NSString *picked;
+@property (nonatomic, copy) NSString *picked, *uri, *album;
 @end
 
 @implementation _TtC24ContextMenu_InternalImpl25ContextMenuViewController
-- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; }
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if (self.uri) self.preferredContentSize = self.tableView.contentSize;
+}
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; }
 - (void)viewDidAppear:(BOOL)animated { [super viewDidAppear:animated]; }
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
@@ -1055,6 +1058,41 @@ static void checkPlayerRefresh(SGRMenuAnchor *front, UIView *title, UIControl *h
     self.picked = [table cellForRowAtIndexPath:path].textLabel.text;
 }
 @end
+
+static void checkExpandedTrackSheet(void) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    [prefs setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"spotify.id:39"]} forKey:SGKeyTrackMenuLayout];
+    __auto_type sheet = [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new];
+    sheet.uri = @"spotify:track:0123456789012345678901";
+    __auto_type binder = [_TtCE24ContextMenu_InternalImplO23ContextMenu_InternalAPI15ContextMenuItem11TableBinder new];
+    binder.jamID = @"76";
+    UITableView *table = [[_TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView alloc]
+        initWithFrame:CGRectMake(0, 0, 390, 500) style:UITableViewStylePlain];
+    sheet.tableView = table;
+    table.dataSource = binder;
+    table.delegate = binder;
+    table.rowHeight = 54;
+    table.estimatedRowHeight = 0;
+    __attribute__((objc_precise_lifetime)) UIWindow *window = [UIWindow new];
+    window.traitOverrides.displayScale = 3;
+    [window addSubview:sheet.view];
+    [table reloadData];
+    [sheet viewDidLayoutSubviews];
+    table.frame = CGRectMake(0, 0, 390, 600);
+    [sheet viewDidLayoutSubviews];
+    CGFloat expanded = sheet.preferredContentSize.height;
+    [table reloadData];
+    check([table numberOfRowsInSection:2] == 1, @"Spotify sees the filtered actions before post-reload layout");
+    [table layoutIfNeeded];
+    [sheet viewDidLayoutSubviews];
+    check(expanded == 162 && sheet.preferredContentSize.height == expanded,
+          @"an expanded track sheet never reports a hidden row's height when Spotify refreshes its actions");
+    [sheet viewDidDisappear:NO];
+    check([table numberOfRowsInSection:2] == 2, @"a disappearing sheet restores native actions even while attached");
+    [sheet.view removeFromSuperview];
+    [prefs removeObjectForKey:SGKeyTrackMenuLayout];
+    [prefs removeObjectForKey:SGKeyTrackMenuCatalog];
+}
 
 __attribute__((objc_runtime_name("NavigationUI_SheetImpl.ContainerViewController")))
 @interface LazyPlayerWrapper : UIViewController
@@ -1178,6 +1216,7 @@ static void checkDelayedSheet(UIWindowScene *scene, dispatch_block_t done) {
 static void runChecks(UIWindowScene *scene) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     checkSheet();
+    checkExpandedTrackSheet();
     checkAbandonedPage();
     checkSpotifyOptions();
     checkSpotifyIDShift();

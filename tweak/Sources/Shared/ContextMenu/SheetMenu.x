@@ -28,12 +28,19 @@ BOOL SGSheetMenuWillReload(UITableView *table) {
     return YES;
 }
 
+static void reloadPaths(UITableView *table, SGSheetMenu *menu, NSArray *paths) {
+    menu.paths = paths;
+    menu.installing = YES;
+    [table reloadData];
+    menu.installing = NO;
+}
+
 void SGSheetMenuDidDisappear(UITableView *table) {
     SGSheetMenu *menu = objc_getAssociatedObject(table, &kMenu);
     if (!menu) return;
-    objc_setAssociatedObject(table, &kMenu, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // UIKit also caches the filtered section counts and cells across presentations.
-    if (menu.paths && menu.binder == table.dataSource) [table reloadData];
+    if (menu.paths && menu.binder == table.dataSource) reloadPaths(table, menu, nil);
+    objc_setAssociatedObject(table, &kMenu, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static NSArray *orderedPaths(NSString *layoutKey, NSArray<NSDictionary *> *items, NSArray<NSIndexPath *> *paths) {
@@ -88,11 +95,8 @@ void SGSheetMenuUpdate(UITableView *table, NSString *layoutKey) {
     NSArray *ordered = orderedPaths(layoutKey, items, paths);
     if (!ordered || objc_getAssociatedObject(table, &kMenu) != menu) return;
     NSUInteger first = MIN((NSUInteger)priority, ordered.count);
-    menu.paths = @[[ordered subarrayWithRange:NSMakeRange(0, first)], @[],
-                   [ordered subarrayWithRange:NSMakeRange(first, ordered.count - first)]];
-    menu.installing = YES;
-    [table reloadData];
-    menu.installing = NO;
+    reloadPaths(table, menu, @[[ordered subarrayWithRange:NSMakeRange(0, first)], @[],
+                              [ordered subarrayWithRange:NSMakeRange(first, ordered.count - first)]]);
     [table invalidateIntrinsicContentSize];
 }
 

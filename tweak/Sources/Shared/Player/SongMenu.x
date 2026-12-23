@@ -62,6 +62,11 @@ static BOOL needsDiscovery(UIViewController *sheet, UITableView *table) {
         (SGNativeUI() || !SGPlayerMenuIsPlayers(sheet));
 }
 
+static void discoverRows(UITableView *table, SGSongMenuModel *model) {
+    NSString *key = sheetKey(model.uri);
+    if (key) SGSheetMenuUpdate(table, key);
+}
+
 static void update(UIViewController *sheet) {
     if (!sheet.viewIfLoaded.window) return;
     UITableView *table = SGTableIn(sheet.view, 6);
@@ -69,8 +74,7 @@ static void update(UIViewController *sheet) {
     BOOL showAlbum = SGHidden(SGKeySongMenuAlbum);
     if (!discover && !showAlbum) return;
     SGSongMenuModel *model = [SGSongMenuModel model:sheet];
-    NSString *key = discover ? sheetKey(model.uri) : nil;
-    if (key) SGSheetMenuUpdate(table, key);
+    if (discover) discoverRows(table, model);
     if (!showAlbum) return;
     UIView *root = nil;
     UILabel *label = SGSongMenuArtistLabel(sheet.view, &root);
@@ -141,7 +145,10 @@ static void update(UIViewController *sheet) {
         if ([owner isKindOfClass:UIViewController.class]) {
             UIViewController *sheet = (UIViewController *)owner;
             if (!sheet.viewIfLoaded.window) return;
-            if (SGHidden(SGKeySongMenuAlbum) || needsDiscovery(sheet, table)) [sheet.viewIfLoaded setNeedsLayout];
+            // Spotify lays out the table immediately after reloadData returns.
+            BOOL discover = needsDiscovery(sheet, table);
+            if (discover) discoverRows(table, [SGSongMenuModel model:sheet]);
+            if (SGHidden(SGKeySongMenuAlbum) || (discover && !SGSheetMenuRead(table))) [sheet.viewIfLoaded setNeedsLayout];
             break;
         }
     }
