@@ -28,6 +28,8 @@
   <a href="#플레이어와-가사">플레이어와 가사</a> ·
   <a href="#직접-빌드하기">빌드</a> ·
   <a href="#서명과-번들-id">서명</a> ·
+  <a href="docs/user-guide.md">사용자 가이드</a> ·
+  <a href="docs/faq.md">FAQ</a> ·
   <a href="#업데이트와-문제-해결">문제 해결</a> ·
   <a href="AGENTS.md">개발 안내</a> ·
   <a href="https://github.com/oneulddu/Retrine/issues/new/choose">버그 제보</a>
@@ -295,6 +297,8 @@ IPA에는 Pixie의 네이티브 다운로드 관리자가 기본으로 포함되
 릴리스에는 IPA가 첨부되지 않습니다. 업데이트하려면 포크를 동기화(**Sync fork**)한 뒤 워크플로를 다시 실행하거나, Mac에서 최신 코드를 받아 `make release`를 실행하세요.
 
 ### 자주 묻는 문제 해결
+
+전체 설정 메뉴와 기본값은 [사용자 가이드](docs/user-guide.md), 더 많은 질문과 증상별 해결 방법은 [FAQ 및 문제 해결](docs/faq.md)을 참고하세요.
 
 | 증상 | 확인 및 해결 방법 |
 |---|---|

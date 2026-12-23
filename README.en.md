@@ -28,6 +28,8 @@
   <a href="#player-and-lyrics">Player &amp; lyrics</a> ·
   <a href="#build-it-yourself">Build</a> ·
   <a href="#signing-and-bundle-id">Signing</a> ·
+  <a href="docs/user-guide.en.md">User guide</a> ·
+  <a href="docs/faq.en.md">FAQ</a> ·
   <a href="#updates-and-troubleshooting">Troubleshooting</a> ·
   <a href="AGENTS.md">Developer guide</a> ·
   <a href="https://github.com/oneulddu/Retrine/issues/new/choose">Report a bug</a>
@@ -295,6 +297,8 @@ Supported builds and limitations: [docs/pixie.md](docs/pixie.md)
 Releases do not attach an IPA. To update, sync your fork (**Sync fork**) and re-run the workflow, or pull the latest source and run `make release` on your Mac.
 
 ### Quick troubleshooting
+
+See the [User Guide](docs/user-guide.en.md) for the complete menu hierarchy and defaults, and the [FAQ & Troubleshooting Guide](docs/faq.en.md) for additional answers.
 
 | Symptom | What to check |
 |---|---|
