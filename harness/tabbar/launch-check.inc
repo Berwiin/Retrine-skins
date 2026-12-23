@@ -217,7 +217,11 @@ static void checkCustomSearch(UIStackView *row, UITabBar *main, SPNavigationCont
         ((UIView *)action.sender).hidden = YES;
     }] forControlEvents:UIControlEventPrimaryActionTriggered];
     [page.view addSubview:field];
-    if (split) [[_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl new] setSelectedViewController:page];
+    if (split) {
+        [nav.view layoutIfNeeded];
+        HARNESS_CHECK(field.window && field.window == main.window);
+        [[_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl new] setSelectedViewController:page];
+    }
     HarnessWhen(@"custom Search activated", ^BOOL { return openings > 0; }, ^{
         field.hidden = NO;
         [home layoutSubviews];
