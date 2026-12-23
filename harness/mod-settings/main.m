@@ -28,6 +28,15 @@
 #import <CoreText/SFNTLayoutTypes.h>
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Flags/Flags.h"
+
+static BOOL hasDenserRows;
+SGFlagCatalog SGGetFlagCatalog(void) {
+    static const SGFlagDef flags[] = {
+        {"ios-feature-yourlibaryx.denser_rows_enabled", SGFlagBool},
+        {"ios-feature-yourlibaryx.recents_enabled", SGFlagBool},
+    };
+    return hasDenserRows ? (SGFlagCatalog){flags, 2} : (SGFlagCatalog){flags + 1, 1};
+}
 #import "Shared/Gestures/Gestures.h"
 #import "App/About/About.h"
 #import "App/Pages.h"
@@ -217,6 +226,14 @@ static NSUInteger searchPlacesChecks(void) {
         NSString *libraryQuery = look.boolValue ? SGL(@"settings.library.compact.title", @"Compact library")
                                                 : SGL(@"settings.privacy.hide_search_carousel.title", @"Hide the video carousel in Search");
         check([[index hitsForQuery:libraryQuery].firstObject.place isEqual:libraryPlace], @"Search & Library indexes the selected look's settings");
+        if (!look.boolValue) {
+            NSString *denser = SGL(@"settings.home.library.denser_rows.title", @"Denser rows");
+            check(![index hitsForQuery:denser].count, @"an unavailable Library flag is not searchable");
+            hasDenserRows = YES;
+            [index startWithRoot:page];
+            while (index.running) [index step];
+            check([[index hitsForQuery:denser].firstObject.title isEqual:denser], @"the catalog enables Denser rows in Library search");
+        }
         SGSearchForgetRecents();
         // Seed as the previous release wrote them, without the current root's redirects.
         SGSettingsIndex *legacy = [SGSettingsIndex new];

@@ -53,7 +53,7 @@
 - (NSURL *)URI { return [NSURL URLWithString:@"spotify:internal:playlists:edit-profile-visibility"]; }
 @end
 
-__attribute__((objc_runtime_name("Creator_ReleasesPageImpl.ReleasesViewController")))
+__attribute__((objc_runtime_name("CreatorPages_ReleasesPageImpl.ReleasesViewController")))
 @interface ReleasesPage : UIViewController @end
 @implementation ReleasesPage @end
 

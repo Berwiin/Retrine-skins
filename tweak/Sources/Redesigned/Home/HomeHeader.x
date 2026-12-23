@@ -30,6 +30,7 @@
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
 #import "HomeFollowing.h"
+#import "Shared/Home/SGHomeFeed.h"
 #import "Redesigned/Radio/RadioBrowser.h"
 #import "SGRPageAmbient.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
@@ -460,7 +461,6 @@ static const NSInteger kFriday = 6;   // NSCalendarUnitWeekday counts Sunday as 
 static const float kFridaySeenOpacity = 0.01f;
 static NSString *const kFridayBrand = @"New Music Friday";
 static NSString *const kFridayBannerClass = @"_TtC19Discovery_BannerKit26FullBleedBannerElementView";
-static NSString *const kFeedControllerClass = @"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController";
 static NSString *const kShelfHeadingID = @"Components.UI.SectionHeadingHome", *const kHomeCardID = @"Components.UI.HomeCard";
 // A card's picture holder (10.txt:2280-2286), whose image view is Spotify's cover even where Top picks has made the
 // holder transparent and draws a copy of its own.
@@ -758,9 +758,7 @@ static UICollectionView *feedListIn(UIView *page) {
 }
 
 static BOOL isFeedPage(UIView *view) {
-    static Class feedController;
-    if (!feedController) feedController = NSClassFromString(kFeedControllerClass);
-    return feedController && [view.nextResponder isKindOfClass:feedController];
+    return SGHomeFeedController(view.nextResponder);
 }
 
 // The feed's page in front within `view`, shown in a window: later subviews and their own are drawn over earlier ones,
@@ -1855,15 +1853,27 @@ void SGRHomeContentChanged(UIView *view) {
 // in its view, the page view, for the Home the title is in, has its Home choose its page again (reconcileHome), and on a
 // Friday has the page read its artwork for the pill's ring once laid out; what its shelves show next comes with their
 // own passes (SGRHomeContentChanged).
-%hook _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController
-- (void)viewDidLayoutSubviews {
-    %orig;
-    UIView *view = ((UIViewController *)self).viewIfLoaded;
+static void layoutFeedPage(UIView *view) {
     UIView *root = homeRoot(view);
     if (!view.window || !root) return;
     reconcileHome(root);
     if (SGRHomeLook() && (isFriday() || legacyFeed())) scheduleFridayProbe(view);
 }
+
+%hook _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    layoutFeedPage(((UIViewController *)self).viewIfLoaded);
+}
+%end
+
+%group HomeIAHeader
+%hook HomeIAFeed
+- (void)viewDidLayoutSubviews {
+    %orig;
+    layoutFeedPage(((UIViewController *)self).viewIfLoaded);
+}
+%end
 %end
 
 %group SGRHomeThemeAppearance
@@ -1926,6 +1936,10 @@ void SGRInstallHomeThemeAppearance(void) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ SGLanguage(); });
     });
     %init;
+    Class homeIA = SGHomeIAFeedClass();
+    if (homeIA) {
+        %init(HomeIAHeader, HomeIAFeed = homeIA);
+    }
     SGRequireClasses(@[
         @"_TtC19Home_FunkisPageImpl20FunkisViewController",
         @"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController",
