@@ -23,6 +23,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRMotionPolicy.h"
 #import "Redesigned/Navbar/BarTint.h"
+#import "Redesigned/Radio/RadioPlacement.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Theme/SGRThemeStore.h"
 #import "Redesigned/Player/Player.h"
@@ -428,6 +429,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     }
     if ([key isEqual:SGRKeyLyricsColors]) return SGRLyricsColorsValid(value);
     if ([key isEqual:SGKeyTrackColors]) return SGTrackColorsValid(value);
+    if ([key isEqual:SGRKeyRadioPlacement]) return SGBackgroundValidNumber(value, SGRRadioHome);
     if ([key isEqual:SGKeyQueueToastStyle]) return SGBackgroundValidNumber(value, SGQueueToastHidden);
     if ([key isEqual:SGKeyQueueToastSeconds]) return SGBackgroundValidNumber(value, SGQueueToastMaxSeconds);
     if ([key isEqual:SGKeyLikedColor]) return [value isEqual:@(-1)] || SGBackgroundValidNumber(value, 0xFFFFFF);

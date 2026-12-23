@@ -821,6 +821,18 @@ static void runChecks(UIWindowScene *scene) {
         }
         NSString *suite = [@"retrine.backup.check." stringByAppendingString:NSUUID.UUID.UUIDString];
         NSUserDefaults *store = [[NSUserDefaults alloc] initWithSuiteName:suite];
+        NSString *radio = @"spotifyglass.redesign.radio.placement";
+        for (NSNumber *choice in @[@0, @1, @2]) {
+            NSDictionary *backup = exportSettings(@{radio:choice});
+            [store removePersistentDomainForName:suite];
+            importSettings(backup, store, @{});
+            HARNESS_CHECK([[store objectForKey:radio] isEqual:choice]);
+        }
+        for (id invalid in @[@YES, @(-1), @3, @0.5, @"1"]) {
+            importSettings(@{radio:invalid}, store, @{radio:@2});
+            HARNESS_CHECK([[store objectForKey:radio] isEqual:@2]);
+        }
+        [store removePersistentDomainForName:suite];
         NSDictionary *optedIn = @{SGKeyRedesign:@YES, SGKeyRedesignUntested:@YES, SGKeyRedesignStarting:@"active", SGKeyLegacyGlass:@YES};
         NSDictionary *portableGlass = exportSettings(optedIn);
         HARNESS_CHECK(([portableGlass isEqual:@{SGKeyRedesign:@YES, SGKeyLegacyGlass:@YES}]));

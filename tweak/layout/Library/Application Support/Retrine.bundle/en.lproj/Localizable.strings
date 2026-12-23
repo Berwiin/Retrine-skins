@@ -438,6 +438,35 @@
 
 "podcast.unavailable" = "No transcript is available for this episode.";
 
+"radio.all" = "All";
+"radio.ambient" = "Ambient";
+"radio.buffer" = "Connecting…";
+"radio.chill" = "Chill";
+"radio.classical" = "Classical";
+"radio.electronic" = "Electronic";
+"radio.energy" = "Energy";
+"radio.failed" = "Unable to play. Tap to retry.";
+"radio.focus" = "Focus";
+"radio.hiphop" = "Hip-hop";
+"radio.indie" = "Indie";
+"radio.jazz" = "Jazz";
+"radio.live" = "Live";
+"radio.lofi" = "Lo-fi";
+"radio.pause" = "Pause";
+"radio.paused" = "Paused";
+"radio.placement" = "Choose where to browse live stations by genre and mood.";
+"radio.play" = "Play";
+"radio.pop" = "Pop";
+"radio.retry" = "Retry";
+"radio.rock" = "Rock";
+"radio.shelf" = "Home shelf";
+"radio.sleep" = "Sleep";
+"radio.stop" = "Stop";
+"radio.tab" = "Dedicated tab";
+"radio.title" = "Radio";
+"radio.wait" = "Pausing Spotify…";
+"radio.world" = "World";
+
 "settings.addtab.action.use_link" = "Use Link";
 "settings.addtab.add_tab.title" = "Add a Tab";
 "settings.addtab.all_glyphs.header" = "All glyphs";
