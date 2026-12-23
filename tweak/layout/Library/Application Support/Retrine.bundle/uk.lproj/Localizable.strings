@@ -401,6 +401,8 @@
 "player.video.hide" = "Приховати музичне відео";
 "player.video.inline" = "Обкладинка альбому";
 "player.video.remove_error" = "Не вдалося прибрати музичне відео.";
+"player.video.rotate_landscape" = "Повернути горизонтально";
+"player.video.rotate_portrait" = "Повернути вертикально";
 "player.video.title" = "Музичне відео";
 "player.video.watch" = "Дивитися на весь екран";
 

@@ -352,6 +352,8 @@
 "player.video.hide" = "Скрыть клип";
 "player.video.inline" = "Обложка альбома";
 "player.video.remove_error" = "Не удалось удалить клип.";
+"player.video.rotate_landscape" = "Повернуть горизонтально";
+"player.video.rotate_portrait" = "Повернуть вертикально";
 "player.video.title" = "Клип";
 "player.video.watch" = "Смотреть на весь экран";
 

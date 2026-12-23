@@ -278,6 +278,8 @@
 "player.video.hide" = "Ẩn video nhạc";
 "player.video.inline" = "Ảnh bìa album";
 "player.video.remove_error" = "Không thể xóa video nhạc.";
+"player.video.rotate_landscape" = "Xoay ngang";
+"player.video.rotate_portrait" = "Xoay dọc";
 "player.video.title" = "Video nhạc";
 "player.video.watch" = "Xem toàn màn hình";
 "player.menu.add.save" = "Lưu vào Thư viện";

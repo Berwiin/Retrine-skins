@@ -352,6 +352,8 @@
 "player.video.hide" = "Ocultar vídeo musical";
 "player.video.inline" = "Portada del álbum";
 "player.video.remove_error" = "No se pudo eliminar el vídeo musical.";
+"player.video.rotate_landscape" = "Girar a horizontal";
+"player.video.rotate_portrait" = "Girar a vertical";
 "player.video.title" = "Vídeo musical";
 "player.video.watch" = "Ver a pantalla completa";
 

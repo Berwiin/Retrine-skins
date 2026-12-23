@@ -394,6 +394,8 @@
 "player.video.hide" = "Skrýt videoklip";
 "player.video.inline" = "Obal alba";
 "player.video.remove_error" = "Videoklip se nepodařilo odebrat.";
+"player.video.rotate_landscape" = "Otočit na šířku";
+"player.video.rotate_portrait" = "Otočit na výšku";
 "player.video.title" = "Videoklip";
 "player.video.watch" = "Přehrát na celé obrazovce";
 

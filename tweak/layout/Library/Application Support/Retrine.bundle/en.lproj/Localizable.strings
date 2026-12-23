@@ -394,6 +394,8 @@
 "player.video.hide" = "Hide Music Video";
 "player.video.inline" = "Album Cover";
 "player.video.remove_error" = "Couldn’t remove the music video.";
+"player.video.rotate_landscape" = "Rotate to landscape";
+"player.video.rotate_portrait" = "Rotate to portrait";
 "player.video.title" = "Music Video";
 "player.video.watch" = "Watch Full Screen";
 

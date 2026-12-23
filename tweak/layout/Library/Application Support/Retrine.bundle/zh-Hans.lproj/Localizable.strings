@@ -352,6 +352,8 @@
 "player.video.hide" = "隐藏音乐视频";
 "player.video.inline" = "专辑封面";
 "player.video.remove_error" = "无法移除音乐视频。";
+"player.video.rotate_landscape" = "旋转为横屏";
+"player.video.rotate_portrait" = "旋转为竖屏";
 "player.video.title" = "音乐视频";
 "player.video.watch" = "全屏观看";
 

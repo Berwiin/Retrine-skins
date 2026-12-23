@@ -30,12 +30,15 @@ NSURL *SGDataRoot(NSSearchPathDirectory directory) {
 @property (nonatomic) double duration;
 @property (nonatomic) BOOL isPaused, isPlaying, isLoading;
 @property (nonatomic) double position, positionAsOfTimestamp, playbackSpeed;
+@property (nonatomic) NSInteger queueIndex;
 @end
 @implementation Song
 - (id)track { return self; }
 - (id)pause:(id)options { self.isPaused = YES; return nil; }
 - (id)resume:(id)options { self.isPaused = NO; return nil; }
 - (void)seekTo:(double)seconds { self.position = self.positionAsOfTimestamp = seconds; }
+- (id)skipToPreviousTrackWithOptions:(id)options { check(!options, @"default previous options"); self.queueIndex--; return nil; }
+- (id)skipToNextTrackWithOptions:(id)options { check(!options, @"default next options"); self.queueIndex++; return nil; }
 @end
 
 static Song *song;
@@ -233,6 +236,19 @@ static UIViewController *watch(UIViewController *host, UIButton *cover) {
 @end
 BOOL SGInPlayerCover(UIView *view) { return [view.superview isKindOfClass:UICollectionViewCell.class]; }
 
+static void checkChrome(UIViewController *viewer, NSString *rotation) {
+    UIView *chrome = find(viewer.view, UIButton.class, rotation).superview;
+    check(chrome && !chrome.hidden && chrome.subviews.count == 12, @"all video controls present");
+    for (UIView *item in chrome.subviews) {
+        check(!item.hidden && !CGRectIsEmpty(item.frame) && CGRectContainsRect(chrome.bounds, item.frame), @"visible control inside canvas");
+        if ([item isKindOfClass:UIButton.class])
+            check(item.bounds.size.width >= 44 && item.bounds.size.height >= 44 && item.accessibilityLabel.length &&
+                  [(UIButton *)item currentImage], @"labeled transport and chrome buttons with usable targets");
+        for (UIView *other in chrome.subviews)
+            if (item != other) check(!CGRectIntersectsRect(item.frame, other.frame), @"no overlapping video controls");
+    }
+}
+
 static void checkViewer(UIViewController *host, NSString *track, NSString *local) {
     SGCustomVideo *videos = SGCustomVideos();
     UIScrollView *list = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, 320, 400)];
@@ -267,6 +283,7 @@ static void checkViewer(UIViewController *host, NSString *track, NSString *local
     check(option(videos, cover, @"Album Cover").state == UIMenuElementStateOn, @"cover checked");
     AVPlayer *first = movie(cover).player;
     UIViewController *viewer = watch(host, cover);
+    viewer.traitOverrides.displayScale = 2;
     check(viewer.modalPresentationStyle == UIModalPresentationFullScreen && viewer.prefersStatusBarHidden,
           @"full-screen presentation owns and hides the status bar");
     check(movie(viewer.view).player == first, @"opening viewer reuses player");
@@ -276,12 +293,38 @@ static void checkViewer(UIViewController *host, NSString *track, NSString *local
     check([movie(viewer.view).videoGravity isEqual:AVLayerVideoGravityResizeAspect], @"fit");
     UISlider *slider = (id)find(viewer.view, UISlider.class, nil);
     check(slider.maximumValue == 180 && slider.value == 1 && find(viewer.view, UILabel.class, @"3:00"), @"song clock, not clip length");
+    UIButton *back = (id)find(viewer.view, UIButton.class, @"Previous track");
+    UIButton *forward = (id)find(viewer.view, UIButton.class, @"Next track");
+    song.position = 3.1;
+    [back sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(song.position == 0 && song.queueIndex == 0, @"playing clock past three seconds restarts");
+    song.position = 3.1;
+    [back sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(song.queueIndex == -1 && song.position == 3.1, @"rapid previous skips despite stale playing clock");
+    [forward sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(song.queueIndex == 0, @"next advances queue");
+    song.position = song.positionAsOfTimestamp = 1;
     [(UIButton *)find(viewer.view, UIButton.class, @"Pause") sendActionsForControlEvents:UIControlEventTouchUpInside];
     selectSong(track);
     check(song.isPaused && !first.rate, @"Spotify and video paused");
+    song.position = 30;
+    song.positionAsOfTimestamp = 3;
+    [back sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(song.queueIndex == -1 && song.positionAsOfTimestamp == 3, @"paused at threshold skips using frozen position");
+    song.positionAsOfTimestamp = 4;
+    [back sendActionsForControlEvents:UIControlEventTouchUpInside];
+    report();
+    waitFor(^BOOL { return song.isPaused && song.positionAsOfTimestamp == 0 && slider.value == 0 &&
+        CMTimeGetSeconds(first.currentTime) == 0; }, @"paused restart rewinds both clocks without resuming");
+    song.position = song.positionAsOfTimestamp = 1;
+    report();
     [slider sendActionsForControlEvents:UIControlEventTouchDown];
     slider.value = 2;
     [slider sendActionsForControlEvents:UIControlEventValueChanged];
+    [back sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(song.queueIndex == -1, @"previous ignored during scrub");
+    [forward sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(song.queueIndex == -1, @"next ignored during scrub");
     report();
     check(song.position == 1 && slider.value == 2 && find(viewer.view, UILabel.class, @"0:02"), @"preview survives reports");
     [slider sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -306,6 +349,41 @@ static void checkViewer(UIViewController *host, NSString *track, NSString *local
     check(movie(viewer.view).bounds.size.width == 844, @"flat retains opposite landscape");
     [viewer orient:UIDeviceOrientationPortrait];
     check(movie(viewer.view).bounds.size.width == 390, @"portrait restored");
+    viewer.view.bounds = CGRectMake(0, 0, 375, 667);
+    [viewer.view layoutIfNeeded];
+    checkChrome(viewer, @"Rotate to landscape");
+    UIButton *rotate = (id)find(viewer.view, UIButton.class, @"Rotate to landscape");
+    [rotate sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(movie(viewer.view).bounds.size.width == 667, @"stationary portrait turns to landscape");
+    [rotate sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(movie(viewer.view).bounds.size.width == 375, @"stationary portrait restored");
+    [viewer orient:UIDeviceOrientationLandscapeRight];
+    check(movie(viewer.view).bounds.size.width == 667, @"first physical turn after stationary portrait round trip");
+    [rotate sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(movie(viewer.view).bounds.size.width == 375, @"stationary landscape right turns to portrait");
+    [rotate sendActionsForControlEvents:UIControlEventTouchUpInside];
+    UIView *chrome = rotate.superview;
+    CGPoint left = [chrome convertPoint:CGPointZero toView:viewer.view];
+    CGPoint right = [chrome convertPoint:CGPointMake(667, 0) toView:viewer.view];
+    check(movie(viewer.view).bounds.size.width == 667 && right.y < left.y, @"stationary landscape right restored upright");
+    [viewer orient:UIDeviceOrientationPortrait];
+    check(movie(viewer.view).bounds.size.width == 375, @"first physical turn after stationary landscape round trip");
+    [rotate sendActionsForControlEvents:UIControlEventTouchUpInside];
+    [viewer orient:UIDeviceOrientationPortrait];
+    [viewer orient:UIDeviceOrientationFaceUp];
+    check(movie(viewer.view).bounds.size.width == 667, @"manual landscape survives upright and flat notifications");
+    checkChrome(viewer, @"Rotate to portrait");
+    [viewer orient:UIDeviceOrientationLandscapeRight];
+    [rotate sendActionsForControlEvents:UIControlEventTouchUpInside];
+    [viewer orient:UIDeviceOrientationLandscapeRight];
+    check(movie(viewer.view).bounds.size.width == 375, @"manual portrait survives stale landscape");
+    checkChrome(viewer, @"Rotate to landscape");
+    [viewer orient:UIDeviceOrientationPortrait];
+    [viewer orient:UIDeviceOrientationLandscapeLeft];
+    check(movie(viewer.view).bounds.size.width == 667, @"rotation follows phone after alignment");
+    [viewer orient:UIDeviceOrientationPortrait];
+    [rotate sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(videos.fullscreen && movie(viewer.view).bounds.size.width == 667, @"manual landscape before swipe");
     Swipe *swipe = [Swipe new];
     swipe.phase = UIGestureRecognizerStateBegan;
     [viewer pan:swipe];

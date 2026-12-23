@@ -397,6 +397,8 @@
 "player.video.hide" = "뮤직비디오 숨기기";
 "player.video.inline" = "앨범 커버";
 "player.video.remove_error" = "뮤직비디오를 삭제할 수 없습니다.";
+"player.video.rotate_landscape" = "가로로 회전";
+"player.video.rotate_portrait" = "세로로 회전";
 "player.video.title" = "뮤직비디오";
 "player.video.watch" = "전체 화면으로 보기";
 "player.menu.add.save" = "내 라이브러리에 저장하기";
