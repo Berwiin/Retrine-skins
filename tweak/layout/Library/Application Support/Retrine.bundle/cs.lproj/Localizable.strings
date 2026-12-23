@@ -265,6 +265,13 @@
 "menu.album_discover_hint" = "Otevři u alba nabídku ⋯ a jeho možnosti Spotify se objeví tady.";
 
 "menu.chapters" = "Kapitoly";
+"menu.releases" = "Zobrazit vydání skladby";
+"menu.releases.current" = "Aktuální vydání";
+"menu.releases.empty" = "Nebyla nalezena žádná odpovídající vydání.";
+"menu.releases.failed" = "Kontrolu vydání se nepodařilo dokončit.";
+"menu.releases.only" = "Nebyla nalezena žádná další vydání.";
+"menu.releases.partial" = "Další shody se nenašly. Byla prohledána jen část katalogu.";
+"menu.releases.scope" = "Prohledává se část katalogu prvního interpreta na Spotify. Pokud chybí kód nahrávky, porovnává se název a interpret.";
 
 "menu.custom" = "Vlastní";
 

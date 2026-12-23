@@ -301,6 +301,20 @@
 
 "menu.playlist_discover_hint" = "Open the ⋯ menu on a playlist to list its Spotify options here.";
 
+"menu.releases" = "View Track Releases";
+
+"menu.releases.current" = "Current release";
+
+"menu.releases.empty" = "No matching releases found.";
+
+"menu.releases.failed" = "Couldn’t finish checking releases.";
+
+"menu.releases.only" = "No other releases found.";
+
+"menu.releases.partial" = "No other matches found. Only part of the catalog was checked.";
+
+"menu.releases.scope" = "Checks part of the first artist’s Spotify catalog. If a recording code is missing, matches are based on title and artist.";
+
 "menu.reset" = "Reset to default";
 
 "menu.section" = "Menus";

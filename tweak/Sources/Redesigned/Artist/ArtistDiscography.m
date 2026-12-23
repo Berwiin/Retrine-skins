@@ -1,7 +1,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Navigation/Links.h"
-#import "Shared/SpotifyMetadata/SGSpotifyTrack.h"
+#import "Shared/SpotifyMetadata/SGSpotifyDiscography.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Artist.h"
 #import "ArtistArtwork.h"
@@ -9,9 +9,8 @@
 #import "ArtistHiddenReleases.h"
 #import "ArtistReleaseOverrides.h"
 
-enum { ArtistV4 = 8, AlbumV4 = 9 };
 typedef NS_ENUM(NSUInteger, ReleaseKind) { Albums = 5, Singles, Compilations, Mixtapes };
-static const NSUInteger shelfLimit = 12, albumBatchSize = 10;
+static const NSUInteger shelfLimit = 12;
 
 @interface SGRDiscRecord : NSObject
 @property (nonatomic, copy) NSString *uri, *title, *year, *searchText;
@@ -20,19 +19,9 @@ static const NSUInteger shelfLimit = 12, albumBatchSize = 10;
 @end
 @implementation SGRDiscRecord @end
 
-static NSString *identifier(NSData *gid, NSString *kind) {
-    if (gid.length != 16) return nil;
-    const uint8_t *bytes = gid.bytes;
-    __uint128_t value = 0;
-    for (NSUInteger i = 0; i < gid.length; i++) value = (value << 8) | bytes[i];
-    unichar digits[22];
-    for (NSInteger i = 21; i >= 0; i--, value /= 62) digits[i] = [SGSpotifyBase62 characterAtIndex:value % 62];
-    return [NSString stringWithFormat:@"spotify:%@:%@", kind, [NSString stringWithCharacters:digits length:22]];
-}
-
 static NSDictionary *entities(NSData *data, NSUInteger kind, NSSet *wanted) {
     NSMutableDictionary *result = [NSMutableDictionary dictionary];
-    NSString *type = kind == ArtistV4 ? @"type.googleapis.com/spotify.metadata.Artist" : @"type.googleapis.com/spotify.metadata.Album";
+    NSString *type = kind == SGSpotifyArtistV4 ? @"type.googleapis.com/spotify.metadata.Artist" : @"type.googleapis.com/spotify.metadata.Album";
     for (SGPBField *field in SGTrackFields(SGPBParse(data), 2, 2)) {
         NSArray *array = SGPBParse(field.payload);
         SGPBField *status = SGPBFirst(SGTrackMessage(array, 1), 1);
@@ -44,33 +33,15 @@ static NSDictionary *entities(NSData *data, NSUInteger kind, NSSet *wanted) {
             NSArray *any = SGTrackMessage(item, 3);
             if (![SGPBText(SGPBFirst(any, 1)) isEqual:type]) continue;
             NSArray *fields = SGTrackMessage(any, 2);
-            if ([identifier(SGPBFirst(fields, 1).payload, kind == ArtistV4 ? @"artist" : @"album") isEqual:uri])
+            if ([SGSpotifyEntityURI(fields, kind == SGSpotifyArtistV4 ? @"artist" : @"album") isEqual:uri])
                 result[uri] = fields;
         }
     }
     return result;
 }
 
-static NSURL *cover(NSArray *fields) {
-    NSArray *images = [SGTrackFields(fields, 9, 2) arrayByAddingObjectsFromArray:SGTrackFields(SGTrackMessage(fields, 17), 1, 2)];
-    NSData *selected = nil;
-    for (SGPBField *entry in images) {
-        NSArray *image = SGPBParse(entry.payload);
-        NSData *file = SGPBFirst(image, 1).payload;
-        if (file.length != 20) continue;
-        uint64_t size = SGPBFirst(image, 2).varint;
-        if (!selected || size == 0 || size == 2) selected = file;
-        if (size == 2) break;
-    }
-    if (!selected) return nil;
-    NSMutableString *address = [@"https://i.scdn.co/image/" mutableCopy];
-    const uint8_t *bytes = selected.bytes;
-    for (NSUInteger i = 0; i < selected.length; i++) [address appendFormat:@"%02x", bytes[i]];
-    return [NSURL URLWithString:address];
-}
-
 static SGRDiscRecord *record(NSArray *fields, ReleaseKind group) {
-    NSString *uri = identifier(SGPBFirst(fields, 1).payload, @"album");
+    NSString *uri = SGSpotifyEntityURI(fields, @"album");
     if (!uri) return nil;
     switch (SGPBFirst(fields, 4).varint) {
         case 0: break;
@@ -83,9 +54,8 @@ static SGRDiscRecord *record(NSArray *fields, ReleaseKind group) {
     release.uri = uri;
     release.kind = group;
     release.title = SGPBText(SGPBFirst(fields, 2));
-    release.image = cover(fields);
-    uint64_t year = SGPBFirst(SGTrackMessage(fields, 6), 1).varint;
-    if (year && !(year & 1) && year / 2 <= 9999) release.year = @(year / 2).stringValue;
+    release.image = SGSpotifyAlbumCover(fields);
+    release.year = SGSpotifyAlbumYear(fields);
     return release;
 }
 
@@ -140,7 +110,7 @@ static void artistRecords(NSArray *artist, NSArray *rows, SGRDiscLoad *load, NSU
     NSMutableArray *batch = nil;
     for (NSString *uri in order) {
         if (complete(records[uri])) continue;
-        if (!batch || batch.count == albumBatchSize) {
+        if (!batch || batch.count == SGSpotifyAlbumBatchSize) {
             batch = [NSMutableArray array];
             [load.batches addObject:batch];
         }
@@ -301,9 +271,9 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     SGRDiscLoad *load = [SGRDiscLoad new];
     load.finished = finished;
     __weak SGRArtistDiscography *weakSelf = self;
-    NSData *ask = SGSpotifyExtensionRequest(@[artist], @[@(ArtistV4)]);
+    NSData *ask = SGSpotifyExtensionRequest(@[artist], @[@(SGSpotifyArtistV4)]);
     _cancel = SGSpotifyMetadataRequest(SGSpotifyExtendedMetadataPath, ask, ^(NSData *data, NSInteger status, NSError *error) {
-        NSArray *fields = !error && status == 200 ? entities(data, ArtistV4, [NSSet setWithObject:artist])[artist] : nil;
+        NSArray *fields = !error && status == 200 ? entities(data, SGSpotifyArtistV4, [NSSet setWithObject:artist])[artist] : nil;
         NSUInteger groups[3] = {}, missing = 0;
         if (fields.count) artistRecords(fields, rows, load, groups);
         for (NSArray *batch in load.batches) missing += batch.count;
@@ -344,9 +314,9 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     load.batch++;
     NSSet *required = _required;
     __weak SGRArtistDiscography *weakSelf = self;
-    NSData *ask = SGSpotifyExtensionRequest(batch, @[@(AlbumV4)]);
+    NSData *ask = SGSpotifyExtensionRequest(batch, @[@(SGSpotifyAlbumV4)]);
     _cancel = SGSpotifyMetadataRequest(SGSpotifyExtendedMetadataPath, ask, ^(NSData *data, NSInteger status, NSError *error) {
-        NSDictionary *details = !error && status == 200 ? entities(data, AlbumV4, [NSSet setWithArray:batch]) : nil;
+        NSDictionary *details = !error && status == 200 ? entities(data, SGSpotifyAlbumV4, [NSSet setWithArray:batch]) : nil;
         NSUInteger usable = 0, missing = 0;
         for (NSString *uri in details) {
             SGRDiscRecord *item = record(details[uri], load.records[uri].kind);

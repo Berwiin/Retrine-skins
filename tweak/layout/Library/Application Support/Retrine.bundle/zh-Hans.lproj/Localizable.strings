@@ -256,6 +256,13 @@
 "menu.album_discover_hint" = "打开专辑的 ⋯ 菜单后，其 Spotify 选项会列在这里。";
 
 "menu.chapters" = "章节";
+"menu.releases" = "查看收录此曲的发行作品";
+"menu.releases.current" = "当前发行作品";
+"menu.releases.empty" = "未找到匹配的发行作品。";
+"menu.releases.failed" = "未能完成发行作品查询。";
+"menu.releases.only" = "未找到其他发行作品。";
+"menu.releases.partial" = "未找到其他匹配的发行作品。仅查询了部分曲库。";
+"menu.releases.scope" = "仅查询第一位艺人在 Spotify 上的部分发行作品。缺少录音识别码时，将根据曲名和艺人进行匹配。";
 
 "menu.custom" = "自定义";
 
