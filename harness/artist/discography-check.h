@@ -569,13 +569,15 @@ static void detachDuringHydration(UICollectionView *list) {
     });
 }
 
+static void verifyNativeLatest(UICollectionViewCell *latest, SGRArtistDiscography *view, dispatch_block_t done);
+
 static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView *header, UIView *more,
                            SGRArtistDiscography *(^shelves)(void)) {
     prolific = YES;
     suspendNext = YES;
     albumRequests = [NSMutableArray array];
     NSArray *rows = hiddenReleasesMusicList();
-    source.items = @[@[@"Fixture.Waiting", @36], @[@"Components.UI.AlbumReleaseCard", @112],
+    source.items = @[@[@"Fixture.Waiting", @36], @[@"Fixture.Latest", @112, @"Wonder", kAlbumWonder],
                      rows[1], rows[2], rows[4], @[@"Fixture.Unrelated", @48]];
     [list reloadData];
     __block BOOL nativeOpened = NO;
@@ -655,6 +657,7 @@ static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView
             HARNESS_CHECK([rail numberOfItemsInSection:0] <= 12 && holdEngages([rail cellForItemAtIndexPath:discPath(0)]));
         }
         UICollectionView *albums = (id)view.subviews[1];
+        verifyNativeLatest(latest, view, ^{
         verifyScrolledSelection(view, albums);
         albums.contentOffset = CGPointMake(100, 0);
         discQuery(discSearch(view), @"Shawn");
@@ -699,23 +702,100 @@ static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView
                 });
             });
         });
+        });
     });
 }
 
-static void releaseAction(UICollectionViewCell *cell, NSString *action, NSString *alsoOffered, dispatch_block_t done) {
+static void openReleaseEditor(UICollectionViewCell *cell, void (^opened)(UIAlertController *)) {
     UIViewController *root = cell.window.rootViewController;
     holdRow(cell, @"release hold", ^BOOL {
         UIViewController *sheet = root.presentedViewController;
         return !sheet.isBeingPresented && labelTitled(sheet.view, @"Edit release").window;
     }, ^{
         discTapAction((id)root.presentedViewController, @"Edit release");
-        HarnessWhen(action, ^BOOL {
+        HarnessWhen(@"release editor", ^BOOL {
             UIViewController *sheet = root.presentedViewController;
-            return !sheet.isBeingPresented && labelTitled(sheet.view, action).window;
+            return !sheet.isBeingPresented && labelTitled(sheet.view, @"Release date").window;
         }, ^{
-            if (alsoOffered) HARNESS_CHECK(labelTitled(root.presentedViewController.view, alsoOffered).window);
-            discTapAction((id)root.presentedViewController, action);
-            HarnessWhen(@"release editor dismissed", ^BOOL { return !root.presentedViewController; }, done);
+            opened((id)root.presentedViewController);
+        });
+    });
+}
+
+static void releaseAction(UICollectionViewCell *cell, NSString *action, NSString *alsoOffered, dispatch_block_t done) {
+    UIViewController *root = cell.window.rootViewController;
+    openReleaseEditor(cell, ^(UIAlertController *sheet) {
+        if (alsoOffered) HARNESS_CHECK(labelTitled(sheet.view, alsoOffered).window);
+        discTapAction(sheet, action);
+        HarnessWhen(@"release editor dismissed", ^BOOL { return !root.presentedViewController; }, done);
+    });
+}
+
+static void editWonderDate(UICollectionViewCell *cell, BOOL moves, dispatch_block_t done) {
+    UIViewController *root = cell.window.rootViewController;
+    openReleaseEditor(cell, ^(UIAlertController *sheet) {
+        NSArray *titles = [sheet.actions valueForKey:@"title"];
+        HARNESS_CHECK([titles containsObject:@"Release type"]);
+        if (!moves) HARNESS_CHECK(![titles containsObject:@"Move earlier"] && ![titles containsObject:@"Move later"]);
+        discTapAction(sheet, @"Release date");
+        HarnessWhen(@"date input", ^BOOL {
+            UIAlertController *alert = (id)root.presentedViewController;
+            return !alert.isBeingPresented && alert.textFields.firstObject.window;
+        }, ^{
+            UIAlertController *alert = (id)root.presentedViewController;
+            UITextField *input = alert.textFields.firstObject;
+            input.text = @"2004";
+            [input sendActionsForControlEvents:UIControlEventEditingChanged];
+            discTapAction(alert, @"Save");
+            HarnessWhen(@"Wonder date saved", ^BOOL {
+                return !root.presentedViewController && [SGRArtistReleaseOverrides(kHiddenArtist)[@"releases"][kAlbumWonder][@"date"] isEqual:@"2004"];
+            }, done);
+        });
+    });
+}
+
+static void verifyNativeEditor(UICollectionViewCell *wonder, dispatch_block_t done) {
+    SGRArtistSetReleaseOrder(kHiddenArtist, @[kAlbumShawn, kAlbumWonder]);
+    editWonderDate(wonder, NO, ^{
+        releaseAction(wonder, @"Reset release details", nil, ^{
+            HARNESS_CHECK(!SGRArtistReleaseOverrides(kHiddenArtist)[@"releases"]);
+            releaseAction(wonder, @"Reset artist’s release order", nil, ^{
+                HARNESS_CHECK(!SGRArtistReleaseOverrides(kHiddenArtist));
+                done();
+            });
+        });
+    });
+}
+
+static void verifyNativeLatest(UICollectionViewCell *latest, SGRArtistDiscography *view, dispatch_block_t done) {
+    HARNESS_CHECK(!view.includesFeatured);
+    UIViewController *root = latest.window.rootViewController;
+    editWonderDate(latest, YES, ^{
+        openReleaseEditor(latest, ^(UIAlertController *sheet) {
+            discTapAction(sheet, @"Release type");
+            HarnessWhen(@"choose album", ^BOOL {
+                UIViewController *types = root.presentedViewController;
+                return !types.isBeingPresented && labelTitled(types.view, @"Album").window;
+            }, ^{
+                discTapAction((id)root.presentedViewController, @"Album");
+                HarnessWhen(@"Wonder type saved", ^BOOL {
+                    return !root.presentedViewController && [SGRArtistReleaseOverrides(kHiddenArtist)[@"releases"][kAlbumWonder][@"type"] isEqual:@"album"];
+                }, ^{
+                    SGRArtistSetReleaseOrder(kHiddenArtist, @[kAlbumShawn, kAlbumWonder]);
+                    releaseAction(latest, @"Move earlier", @"Move later", ^{
+                        HARNESS_CHECK([[SGRArtistReleaseOverrides(kHiddenArtist)[@"order"] firstObject] isEqual:kAlbumWonder]);
+                        UICollectionView *albums = (id)view.subviews[1];
+                        [albums layoutIfNeeded];
+                        UICollectionViewCell *first = [albums cellForItemAtIndexPath:discPath(0)];
+                        HARNESS_CHECK([first.accessibilityLabel isEqual:@"Wonder"] && [first.accessibilityValue isEqual:@"2004 · Album"]);
+                        SGRArtistResetReleases(kHiddenArtist);
+                        HarnessWhen(@"album shelf restored after native edits", ^BOOL {
+                            [albums layoutIfNeeded];
+                            return [[albums cellForItemAtIndexPath:discPath(0)].accessibilityLabel isEqual:@"Shawn"];
+                        }, done);
+                    });
+                });
+            });
         });
     });
 }
