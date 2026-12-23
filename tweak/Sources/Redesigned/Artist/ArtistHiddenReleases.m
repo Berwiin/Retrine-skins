@@ -43,6 +43,7 @@ void SGRArtistSetReleasesHidden(NSString *artistURI, NSDictionary<NSString *, NS
 @interface SGRReleaseHold : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, copy) SGRHeldRelease held;
 @property (nonatomic, copy) void (^selectRelease)(NSString *);
+@property (nonatomic, copy) void (^editRelease)(NSString *);
 @end
 
 @implementation SGRReleaseHold
@@ -71,6 +72,12 @@ void SGRArtistSetReleasesHidden(NSString *artistURI, NSDictionary<NSString *, NS
                                               style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         SGRArtistSetReleaseHidden(artist, album, title, name, YES);
     }]];
+    if (self.editRelease) {
+        [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"settings.artist.disc.edit", @"Edit release")
+                                                  style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            self.editRelease(album);
+        }]];
+    }
     if (self.selectRelease) {
         [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"settings.pixie.library.select", @"Select")
                                                   style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
@@ -85,10 +92,12 @@ void SGRArtistSetReleasesHidden(NSString *artistURI, NSDictionary<NSString *, NS
 }
 @end
 
-void SGRArtistAddReleaseHold(UICollectionViewCell *cell, SGRHeldRelease held, void (^selectRelease)(NSString *)) {
+void SGRArtistAddReleaseHold(UICollectionViewCell *cell, SGRHeldRelease held, void (^selectRelease)(NSString *),
+                             void (^editRelease)(NSString *)) {
     SGRReleaseHold *handler = [SGRReleaseHold new];
     handler.held = held;
     handler.selectRelease = selectRelease;
+    handler.editRelease = editRelease;
     UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:handler action:@selector(held:)];
     hold.delegate = handler;
     hold.delaysTouchesEnded = NO;

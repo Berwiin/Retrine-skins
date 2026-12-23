@@ -29,6 +29,7 @@
 #import "Redesigned/Player/PlayerElements.h"
 #import "Redesigned/Podcast/Podcast.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
+#import "Redesigned/Artist/ArtistReleaseOverrides.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
 #import "Redesigned/Library/SGRLikedArtwork.h"
 #import "Shared/LikedSongs/LikedSearch.h"
@@ -266,6 +267,7 @@ static BOOL streamSwitch(NSString *key) {
 }
 
 static Class settingClass(NSString *key, NSDictionary *registered) {
+    if ([key isEqual:SGRKeyArtistReleaseOverrides]) return NSDictionary.class;
     if ([key isEqual:SGKeyAppBackgroundMode] || [key isEqual:SGKeyAppBackgroundRGB]) return NSNumber.class;
     if (streamSwitch(key) || [key isEqual:SGKeyPopularLimit]) return NSNumber.class;
     if ([key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGRKeyTheme]) return NSDictionary.class;
@@ -475,6 +477,8 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
                 ![artist[@"name"] isKindOfClass:NSString.class]) return NO;
     } else if ([key isEqual:SGKeyArtistPhotoSources] || [key isEqual:SGKeyMotionSources]) {
         if (![value isEqual:SGArtworkOrder(value, [key isEqual:SGKeyMotionSources] ? SGArtworkCanvas : SGArtworkSpotify)]) return NO;
+    } else if ([key isEqual:SGRKeyArtistReleaseOverrides]) {
+        if (!SGRArtistReleaseOverridesValid(value)) return NO;
     } else if ([key isEqual:SGRKeyArtistHiddenReleases]) {
         if (!SGRArtistHiddenReleasesValid(value)) return NO;
     } else if ([key hasSuffix:@".navbar.layout"] || [key isEqual:@"spotifyglass.redesign.navbar.apart"]) {
@@ -546,9 +550,9 @@ static NSDictionary *fromSpotiExport(NSDictionary *settings) {
     return ours;
 }
 
-// What the user chose song by song. Files exported before these were kept do not have them, which is no reason to lose them.
+// Older files without per-item customizations should not erase them.
 static BOOL keptWhenMissing(NSString *key) {
-    return [key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGKeyLyricsPins] ||
+    return [key isEqual:SGRKeyArtistReleaseOverrides] || [key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGKeyLyricsPins] ||
         [key isEqual:SGKeyLyricsAlsongPins] || [key isEqual:SGKeySpeedPitchSongs];
 }
 

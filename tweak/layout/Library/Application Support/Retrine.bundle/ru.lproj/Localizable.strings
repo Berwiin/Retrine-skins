@@ -628,6 +628,17 @@
 "settings.artist.artist_facts.title" = "Факты об исполнителе";
 "settings.artist.cut_out_play.footer" = "Треугольник вырезан внутри кнопки.";
 "settings.artist.cut_out_play.title" = "Вырезанная кнопка Play";
+"settings.artist.disc.date" = "Дата релиза";
+"settings.artist.disc.earlier" = "Переместить ближе к началу";
+"settings.artist.disc.edit" = "Изменить релиз";
+"settings.artist.disc.ep" = "EP";
+"settings.artist.disc.format" = "ГГГГ или ГГГГ-ММ-ДД. Оставьте поле пустым, чтобы использовать дату Spotify.";
+"settings.artist.disc.later" = "Переместить ближе к концу";
+"settings.artist.disc.mixtape" = "Микстейп";
+"settings.artist.disc.mixtapes" = "Микстейпы";
+"settings.artist.disc.reset" = "Сбросить данные релиза";
+"settings.artist.disc.reset_order" = "Сбросить порядок релизов исполнителя";
+"settings.artist.disc.type" = "Тип релиза";
 "settings.artist.follow_heart.title" = "Сердце вместо кнопки «Подписаться»";
 "settings.artist.header.header" = "Шапка";
 "settings.artist.hidden_releases.empty" = "Нет скрытых релизов";

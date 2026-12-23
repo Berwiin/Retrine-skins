@@ -550,6 +550,17 @@
 "settings.artist.artist_facts.title" = "Thông tin thú vị về nghệ sĩ";
 "settings.artist.cut_out_play.footer" = "Hình tam giác được khoét rỗng trong nút.";
 "settings.artist.cut_out_play.title" = "Nút Phát khoét rỗng";
+"settings.artist.disc.date" = "Ngày phát hành";
+"settings.artist.disc.earlier" = "Chuyển lên trước";
+"settings.artist.disc.edit" = "Chỉnh sửa bản phát hành";
+"settings.artist.disc.ep" = "EP";
+"settings.artist.disc.format" = "YYYY hoặc YYYY-MM-DD. Để trống để dùng ngày của Spotify.";
+"settings.artist.disc.later" = "Chuyển ra sau";
+"settings.artist.disc.mixtape" = "Mixtape";
+"settings.artist.disc.mixtapes" = "Mixtape";
+"settings.artist.disc.reset" = "Đặt lại thông tin bản phát hành";
+"settings.artist.disc.reset_order" = "Đặt lại thứ tự bản phát hành của nghệ sĩ";
+"settings.artist.disc.type" = "Loại bản phát hành";
 "settings.artist.follow_heart.title" = "Biểu tượng trái tim cho nút Theo dõi";
 "settings.artist.header.header" = "Phần đầu";
 "settings.artist.hidden_releases.empty" = "Không có bản phát hành nào bị ẩn";

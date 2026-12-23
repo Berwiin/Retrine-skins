@@ -646,6 +646,17 @@
 "settings.artist.artist_facts.title" = "Fakta o interpretovi";
 "settings.artist.cut_out_play.footer" = "Trojúhelník je v tlačítku vyříznutý.";
 "settings.artist.cut_out_play.title" = "Vyříznuté Přehrát";
+"settings.artist.disc.date" = "Datum vydání";
+"settings.artist.disc.earlier" = "Posunout k začátku";
+"settings.artist.disc.edit" = "Upravit vydání";
+"settings.artist.disc.ep" = "EP";
+"settings.artist.disc.format" = "RRRR nebo RRRR-MM-DD. Ponechte prázdné pro použití data ze Spotify.";
+"settings.artist.disc.later" = "Posunout ke konci";
+"settings.artist.disc.mixtape" = "Mixtape";
+"settings.artist.disc.mixtapes" = "Mixtapy";
+"settings.artist.disc.reset" = "Obnovit údaje o vydání";
+"settings.artist.disc.reset_order" = "Obnovit pořadí vydání interpreta";
+"settings.artist.disc.type" = "Typ vydání";
 "settings.artist.follow_heart.title" = "Srdce jako ikona Sledovat";
 "settings.artist.header.header" = "Záhlaví";
 "settings.artist.hidden_releases.empty" = "Žádná skrytá vydání";

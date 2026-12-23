@@ -628,6 +628,17 @@
 "settings.artist.artist_facts.title" = "Datos del artista";
 "settings.artist.cut_out_play.footer" = "El triángulo queda recortado en el botón.";
 "settings.artist.cut_out_play.title" = "Reproducir recortado";
+"settings.artist.disc.date" = "Fecha de lanzamiento";
+"settings.artist.disc.earlier" = "Mover hacia delante";
+"settings.artist.disc.edit" = "Editar lanzamiento";
+"settings.artist.disc.ep" = "EP";
+"settings.artist.disc.format" = "AAAA o AAAA-MM-DD. Deja el campo vacío para usar la fecha de Spotify.";
+"settings.artist.disc.later" = "Mover hacia atrás";
+"settings.artist.disc.mixtape" = "Mixtape";
+"settings.artist.disc.mixtapes" = "Mixtapes";
+"settings.artist.disc.reset" = "Restablecer datos del lanzamiento";
+"settings.artist.disc.reset_order" = "Restablecer el orden de lanzamientos del artista";
+"settings.artist.disc.type" = "Tipo de lanzamiento";
 "settings.artist.follow_heart.title" = "Corazón en el botón Seguir";
 "settings.artist.header.header" = "Encabezado";
 "settings.artist.hidden_releases.empty" = "No hay lanzamientos ocultos";

@@ -653,6 +653,17 @@
 "settings.artist.artist_facts.title" = "아티스트 관련 정보";
 "settings.artist.cut_out_play.footer" = "재생 기호 모양으로 버튼을 뚫어 뒤 배경이 비칩니다.";
 "settings.artist.cut_out_play.title" = "뚫린 재생 버튼";
+"settings.artist.disc.date" = "발매일";
+"settings.artist.disc.earlier" = "앞으로 이동";
+"settings.artist.disc.edit" = "릴리스 편집";
+"settings.artist.disc.ep" = "EP";
+"settings.artist.disc.format" = "YYYY 또는 YYYY-MM-DD 형식으로 입력하세요. 비워 두면 Spotify 발매일을 사용합니다.";
+"settings.artist.disc.later" = "뒤로 이동";
+"settings.artist.disc.mixtape" = "믹스테이프";
+"settings.artist.disc.mixtapes" = "믹스테이프";
+"settings.artist.disc.reset" = "릴리스 정보 초기화";
+"settings.artist.disc.reset_order" = "아티스트 릴리스 순서 초기화";
+"settings.artist.disc.type" = "릴리스 유형";
 "settings.artist.follow_heart.title" = "팔로우 버튼을 하트로 표시";
 "settings.artist.header.header" = "헤더";
 "settings.artist.hidden_releases.empty" = "숨긴 릴리스 없음";

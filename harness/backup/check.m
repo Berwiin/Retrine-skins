@@ -443,6 +443,32 @@ static void checkHiddenReleaseBackups(NSUserDefaults *store, NSString *suite) {
     puts("backup: hidden releases round-trip; a malformed list is skipped alone");
 }
 
+static void checkReleaseOverrides(NSUserDefaults *store, NSString *suite) {
+    NSString *key = @"spotifyglass.redesign.artist.releaseOverrides";
+    NSString *artist = @"spotify:artist:1dfeR4HaWDbWqFHLkxsg1d", *album = @"spotify:album:6i6folBtxKV28WX3msQ4FE";
+    NSDictionary *edit = @{@"date":@"2000-02-29", @"type":@"mixtape"};
+    NSDictionary *page = @{@"releases":@{album:edit}, @"order":@[album]};
+    NSDictionary *snapshot = @{key:@{artist:page}};
+    NSData *data = [NSJSONSerialization dataWithJSONObject:exportSettings(snapshot) options:0 error:nil];
+    importSettings([NSJSONSerialization JSONObjectWithData:data options:0 error:nil], store, @{});
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:snapshot]);
+    importSettings(@{}, store, snapshot);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:snapshot]);
+    NSMutableArray *bad = [@[@[], @{}, @{album:page}, @{artist:@{}}, @{artist:@{@"order":@[album, album]}},
+        @{artist:@{@"order":@[artist]}}, @{artist:@{@"order":@[]}}, @{artist:@{@"order":@YES}},
+        @{artist:@{@"releases":@{artist:edit}}}, @{artist:@{@"releases":@{}}}] mutableCopy];
+    for (id invalid in @[@{}, @YES, @{@"type":@"EP"}, @{@"type":@YES}, @{@"date":@2024},
+                          @{@"date":@"0000"}, @{@"date":@"1900-02-29"}, @{@"date":@"2024-04-31"},
+                          @{@"date":@"2024-13-01"}, @{@"date":@"2024-1-01"}, @{@"type":@"album", @"extra":@1}])
+        [bad addObject:@{artist:@{@"releases":@{album:invalid}}}];
+    for (id invalid in bad) {
+        importSettings(@{key:invalid}, store, snapshot);
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:snapshot] && !exportSettings(@{key:invalid}).count);
+    }
+    [store removePersistentDomainForName:suite];
+    puts("backup: release overrides round-trip, older backups and malformed input");
+}
+
 void SGRRefreshTabBar(void) {}
 
 static void checkStockLanguages(NSUserDefaults *store, NSString *suite, NSString *main, NSString *apart, NSString *legacy) {
@@ -765,6 +791,7 @@ static void runChecks(UIWindowScene *scene) {
         checkStockLanguages(store, suite, main, apart, legacy);
         checkPresetBackups(store, suite);
         checkHiddenReleaseBackups(store, suite);
+        checkReleaseOverrides(store, suite);
         checkSourceBackups(store, suite);
         checkCoverBackups(store, suite);
         checkSongBackups(store, suite);

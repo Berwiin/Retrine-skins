@@ -766,7 +766,7 @@ static void watchReleaseHold(UICollectionViewCell *cell, BOOL onPage) {
     if (!onPage && !showAllOrigin(list)) return;
     SGRArtistAddReleaseHold(cell, ^NSString *(UICollectionViewCell *held, NSString **artist, NSString **title, NSString **name) {
         return heldRelease(held, artist, title, name);
-    }, nil);
+    }, nil, nil);
     objc_setAssociatedObject(cell, &kHoldKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 

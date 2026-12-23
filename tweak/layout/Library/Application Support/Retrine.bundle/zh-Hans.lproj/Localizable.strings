@@ -628,6 +628,17 @@
 "settings.artist.artist_facts.title" = "艺人信息";
 "settings.artist.cut_out_play.footer" = "按钮中的三角形被镂空。";
 "settings.artist.cut_out_play.title" = "镂空播放";
+"settings.artist.disc.date" = "发行日期";
+"settings.artist.disc.earlier" = "向前移动";
+"settings.artist.disc.edit" = "编辑发行作品";
+"settings.artist.disc.ep" = "EP";
+"settings.artist.disc.format" = "请输入 YYYY 或 YYYY-MM-DD。留空以使用 Spotify 的日期。";
+"settings.artist.disc.later" = "向后移动";
+"settings.artist.disc.mixtape" = "混音带";
+"settings.artist.disc.mixtapes" = "混音带";
+"settings.artist.disc.reset" = "重置发行信息";
+"settings.artist.disc.reset_order" = "重置该艺人的作品顺序";
+"settings.artist.disc.type" = "发行类型";
 "settings.artist.follow_heart.title" = "将关注按钮显示为爱心";
 "settings.artist.header.header" = "页头";
 "settings.artist.hidden_releases.empty" = "没有隐藏的发行作品";

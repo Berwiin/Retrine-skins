@@ -36,4 +36,5 @@ void SGRArtistSetReleasesHidden(NSString *artistURI, NSDictionary<NSString *, NS
 typedef NSString *(^SGRHeldRelease)(UICollectionViewCell *cell, NSString **artistURI, NSString **title, NSString **artistName);
 // A hold on `cell` that offers to hide the release `held` reads off it, and only on a release: other holds inside the
 // cell wait for it there, and anywhere else it takes no touch.
-void SGRArtistAddReleaseHold(UICollectionViewCell *cell, SGRHeldRelease held, void (^selectRelease)(NSString *album));
+void SGRArtistAddReleaseHold(UICollectionViewCell *cell, SGRHeldRelease held, void (^selectRelease)(NSString *album),
+                             void (^editRelease)(NSString *album));
