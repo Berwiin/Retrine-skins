@@ -53,6 +53,37 @@
 @implementation SPTEncoreIconView @end
 @interface _TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button8Tertiary : UIView @end
 @implementation _TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button8Tertiary @end
+@interface _TtC18Search_FeatureImplP33_559EC12468D116245D704246CB34AE0722TransitionProxyControl : UIControl @end
+@implementation _TtC18Search_FeatureImplP33_559EC12468D116245D704246CB34AE0722TransitionProxyControl @end
+@interface _TtC18Search_FeatureImplP33_559EC12468D116245D704246CB34AE0729BrowseToSearchBarPushAnimator : NSObject
+@property(nonatomic, strong) UIView *containerView;
+@property(nonatomic, strong) UIViewController *destination;
+@property(nonatomic, strong) UIView *backing;
+@property(nonatomic, strong) UIViewPropertyAnimator *animation;
+@end
+@implementation _TtC18Search_FeatureImplP33_559EC12468D116245D704246CB34AE0729BrowseToSearchBarPushAnimator
+- (UIViewController *)viewControllerForKey:(UITransitionContextViewControllerKey)key {
+    return [key isEqual:UITransitionContextToViewControllerKey] ? self.destination : nil;
+}
+- (UIViewPropertyAnimator *)buildAnimation {
+    if (!_animation) {
+        UIView *backing = self.backing;
+        UIView *snapshot = [[UIView alloc] initWithFrame:backing.frame];
+        snapshot.clipsToBounds = YES;
+        [self.containerView addSubview:backing];
+        [self.containerView addSubview:snapshot];
+        _animation = [[UIViewPropertyAnimator alloc] initWithDuration:0.3 curve:UIViewAnimationCurveEaseInOut animations:^{
+            backing.frame = snapshot.frame = CGRectMake(16, 49, 310, 37);
+        }];
+        [_animation addCompletion:^(UIViewAnimatingPosition position) {
+            [snapshot removeFromSuperview];
+        }];
+    }
+    return _animation;
+}
+- (void)animateTransition:(id)context { [[self buildAnimation] startAnimation]; }
+- (id)interruptibleAnimatorForTransition:(id)context { return [self buildAnimation]; }
+@end
 @interface _TtC28YourLibrary_YourLibraryXImpl15YourLibraryView : UIView @end
 @implementation _TtC28YourLibrary_YourLibraryXImpl15YourLibraryView @end
 @interface _TtC21YourLibrary_CommonKit22YourLibraryContentView : UIView @end
@@ -550,6 +581,47 @@ static UILabel *sortLabel(UIView *parent, NSString *identifier) {
     return label;
 }
 
+static void checkSearchTransition(UIView *page, UIView *field) {
+    UIView *container = page.superview;
+    UIControl *proxy = [_TtC18Search_FeatureImplP33_559EC12468D116245D704246CB34AE0722TransitionProxyControl new];
+    field.alpha = 0;
+    UIView *backing = [[UIView alloc] initWithFrame:field.frame];
+    backing.backgroundColor = UIColor.whiteColor;
+    backing.clipsToBounds = YES;
+    backing.userInteractionEnabled = NO;
+    _TtC18Search_FeatureImplP33_559EC12468D116245D704246CB34AE0729BrowseToSearchBarPushAnimator *push =
+        [_TtC18Search_FeatureImplP33_559EC12468D116245D704246CB34AE0729BrowseToSearchBarPushAnimator new];
+    push.containerView = container;
+    push.destination = [UIViewController new];
+    push.backing = backing;
+    [push animateTransition:push];
+    UIView *pane = backing.subviews.firstObject;
+    HARNESS_CHECK(!SGIsVisibleColor(backing.layer.backgroundColor) && [pane isKindOfClass:UIVisualEffectView.class] &&
+                  [pane.layer animationForKey:@"bounds.size"]);
+    [push.animation stopAnimation:NO];
+    [push.animation finishAnimationAtPosition:UIViewAnimatingPositionEnd];
+    [backing removeFromSuperview];
+
+    UIView *overlay = [[UIView alloc] initWithFrame:page.bounds];
+    UIImage *content = [UIImage systemImageNamed:@"magnifyingglass"];
+    UIImageView *bitmap = [[UIImageView alloc] initWithImage:content];
+    bitmap.frame = field.frame;
+    bitmap.clipsToBounds = YES;
+    [page addSubview:overlay];
+    [overlay addSubview:[UIImageView new]];
+    [overlay addSubview:bitmap];
+    [overlay addSubview:[UIView new]];
+    [container addSubview:proxy];
+    UIVisualEffectView *glass = (id)bitmap.subviews.firstObject;
+    UIImageView *ink = (id)bitmap.subviews.lastObject;
+    HARNESS_CHECK([glass isKindOfClass:UIVisualEffectView.class] && glass.effect &&
+                  CGRectEqualToRect(glass.frame, bitmap.bounds) && [ink isKindOfClass:UIImageView.class] &&
+                  ink.image == content && field.alpha == 0);
+    [proxy removeFromSuperview];
+    [overlay removeFromSuperview];
+    field.alpha = 1;
+}
+
 static void checkListCanvasAndSearch(UIWindow *window) {
     UIWindow *other = [[UIWindow alloc] initWithWindowScene:window.windowScene];
     UIViewController *browse = [_TtC21Browse_BrowsePageImpl24BrowsePageViewController new];
@@ -584,6 +656,7 @@ static void checkListCanvasAndSearch(UIWindow *window) {
     [search addSubview:field];
     [window addSubview:search];
     HARNESS_CHECK(rgb(label.textColor) == 0xFFFFFF && rgb(glassIcon.foregroundColor) == 0xFFFFFF);
+    checkSearchTransition(search, field);
     HARNESS_CHECK(SGRThemeSelect(@"light"));
     HARNESS_CHECK(browseList.window == other && rgb(browseList.backgroundColor) == 0xF2F4F8 && rgb(browse.view.backgroundColor) == 0xF2F4F8);
     browseList.layer.backgroundColor = browse.view.layer.backgroundColor = UIColor.blackColor.CGColor;
