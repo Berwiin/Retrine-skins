@@ -1042,6 +1042,7 @@ static SGRAlbumFrames *beginLabelLayout(UIView *cell) {
     SGRAlbumFrames *frames = objc_getAssociatedObject(cell, &kLabelFrames);
     for (UILabel *label in frames.keyEnumerator.allObjects) {
         SGRAlbumLabelFrame *frame = [frames objectForKey:label];
+        [label.superview layoutIfNeeded];
         CGRect current = layoutFrame(label);
         if (!CGRectEqualToRect(current, frame.settled)) frame.natural = current;
         frame.settled = frame.natural;
@@ -1090,12 +1091,14 @@ static void restoreLabels(UIView *cell) {
 
 // Encore solves the label's constraints independently of the cell. Keep the final
 // geometry after all decorators, whether or not the row has an ordinal.
-static void keepLabelLayout(UIView *cell, UILabel *title, CGRect frame, NSMutableArray<dispatch_block_t> *checks) {
+static void keepLabelLayout(UIView *cell, UILabel *title, SGRAlbumLabelFrame *placement, NSMutableArray<dispatch_block_t> *checks) {
     UIView *owner = title.superview;
     if (!owner) return;
     __weak UILabel *weakTitle = title;
     __weak UIView *weakCell = cell, *weakOwner = owner;
     CGSize size = owner.bounds.size;
+    CGRect frame = placement.settled;
+    CGFloat naturalWidth = placement.natural.size.width;
     SGRTitleGeometry settled = titleGeometry(title);
     settled.bounds.size = frame.size;
     settled.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
@@ -1104,7 +1107,10 @@ static void keepLabelLayout(UIView *cell, UILabel *title, CGRect frame, NSMutabl
     [checks addObject:^{
         UILabel *label = weakTitle;
         if (!label || label.superview != weakOwner) return;
-        if (!CGSizeEqualToSize(weakOwner.bounds.size, size)) [weakCell setNeedsLayout];
+        // A new trailing constraint can resize the label without resizing its owner.
+        CGFloat width = label.bounds.size.width;
+        if (!CGSizeEqualToSize(weakOwner.bounds.size, size) ||
+            (width != naturalWidth && width != settled.bounds.size.width)) [weakCell setNeedsLayout];
         else if (!hasTitleGeometry(label, settled)) setTitleGeometry(label, settled);
     }];
     // A shared owner has one observer even when it lays out several labels.
@@ -1619,7 +1625,7 @@ static void applyRow(UIView *cell, UIView *page) {
             if (!wrapped && frame.wrapped && label.numberOfLines == kTrackLines) label.numberOfLines = 1;
             frame.wrapped = wrapped;
             BOOL restored = CGRectEqualToRect(frame.natural, frame.settled);
-            keepLabelLayout(cell, label, frame.settled, restored ? nil : checks);
+            keepLabelLayout(cell, label, frame, restored ? nil : checks);
             if (restored) [frames removeObjectForKey:label];
         }
         objc_setAssociatedObject(cell, &kLabelFrames, frames, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
