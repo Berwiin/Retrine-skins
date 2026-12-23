@@ -528,35 +528,86 @@ static BOOL hiddenRun(UICollectionView *list, SGRReleaseSizes *sizes, NSIndexPat
     return found;
 }
 
-static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDictionary *rows, NSString *artist, NSDictionary *hiddenAlbums) {
+static NSArray<NSIndexPath *> *discographyRows(UICollectionView *list, SGRReleaseSizes *sizes, NSDictionary *rows,
+                                             NSIndexPath **heading, NSIndexPath **latest, NSIndexPath **footer) {
     NSDictionary *kinds = kindsOf(list);
-    NSIndexPath *heading = nil, *latest = nil, *host = nil, *footer = nil;
-    NSMutableOrderedSet *albums = [NSMutableOrderedSet orderedSet];
-    NSMutableDictionary *slots = [NSMutableDictionary dictionary];
     for (NSIndexPath *path in [rows.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
         if (!ordinarySlot(rows, kinds, sizes, path)) continue;
         NSIndexPath *before = neighbor(list, path, -1);
         BOOL hasLatest = before && [kinds[before] integerValue] == SGRArtistCellLatest;
         NSIndexPath *title = hasLatest ? neighbor(list, before, -1) : before;
         if (!title || [kinds[title] integerValue] != SGRArtistCellHeading) continue;
-        heading = title;
-        latest = hasLatest ? before : nil;
-        host = hasLatest ? path : title;
+        *heading = title;
+        *latest = hasLatest ? before : nil;
+        NSMutableArray *paths = [NSMutableArray array];
         NSIndexPath *p = path;
         while (ordinarySlot(rows, kinds, sizes, p)) {
-            [albums addObject:rows[p]];
-            if (![p isEqual:host]) slots[p] = rows[p];
+            [paths addObject:p];
             p = neighbor(list, p, 1);
         }
-        if (p && [kinds[p] integerValue] == SGRArtistCellNavigation) footer = p;
-        break;
+        if (p && [kinds[p] integerValue] == SGRArtistCellNavigation) *footer = p;
+        return paths;
     }
-    BOOL featured = SGFlag(SGRKeyFeaturedReleases, NO);
+    return nil;
+}
+
+static NSOrderedSet *discographyAlbums(NSArray *paths, NSDictionary *rows, NSIndexPath *latest, BOOL featured) {
+    NSMutableOrderedSet *albums = [NSMutableOrderedSet orderedSet];
+    for (NSIndexPath *path in paths) [albums addObject:rows[path]];
     if (featured && latest && SGSpotifyValidURI(rows[latest], @"album")) [albums addObject:rows[latest]];
+    return albums;
+}
+
+static NSArray *discographyKey(NSString *artist, NSSet *required, BOOL featured) {
+    return artist && required.count ? @[artist, required, @(featured)] : nil;
+}
+
+static BOOL matchesRequest(SGRArtistDiscography *shelves, NSArray *key) {
+    return [discographyKey(shelves.artist, shelves.required, shelves.includesFeatured) isEqual:key];
+}
+
+// UIKit can paint this pass before the queued snapshot fit. Keep the measured heights
+// until that fit takes ownership or restores cells that aren't in the snapshot's run.
+static void concealFirstRun(UICollectionView *list, SGRReleaseSizes *sizes, UICollectionViewCell *cell,
+                            UICollectionViewLayoutAttributes *result) {
+    NSString *artist = sizes ? SGRArtistPageArtist(SGRArtistPageOf(list), NULL) : nil;
+    if (!artist) return;
+    NSDictionary *rows = sizes.rows ?: sizes.measured;
+    NSIndexPath *heading = nil, *latest = nil, *footer = nil;
+    NSMutableArray *paths = [discographyRows(list, sizes, rows, &heading, &latest, &footer) mutableCopy];
+    if (!paths.count) return;
+    BOOL featured = SGFlag(SGRKeyFeaturedReleases, NO);
+    NSSet *required = discographyAlbums(paths, rows, latest, featured).set;
+    NSArray *key = discographyKey(artist, required, featured);
+    if ([sizes.failures containsObject:key]) return;
+    BOOL ready = sizes.host && matchesRequest(sizes.shelves, key);
+    [paths addObject:heading];
+    if (footer) [paths addObject:footer];
+    if (latest && (ready ? sizes.shelves.showsLatest : featured) && [required containsObject:rows[latest]])
+        [paths addObject:latest];
+    for (NSIndexPath *path in paths) {
+        if (ready && [sizes.host isEqual:path]) continue;
+        BOOL fitting = [path isEqual:result.indexPath];
+        UICollectionViewCell *native = fitting ? cell : [list cellForItemAtIndexPath:path];
+        if (!native || objc_getAssociatedObject(native, &kSettledKey)) continue;
+        CGFloat height = fitting ? result.size.height : native.bounds.size.height;
+        sizes.natural[path] = @(height);
+        SGRCollapseCell(native, height, &kSettledKey);
+    }
+}
+
+static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDictionary *rows, NSString *artist, NSDictionary *hiddenAlbums) {
+    NSDictionary *kinds = kindsOf(list);
+    NSIndexPath *heading = nil, *latest = nil, *footer = nil;
+    NSArray *paths = discographyRows(list, sizes, rows, &heading, &latest, &footer);
+    NSIndexPath *host = latest ? paths.firstObject : heading;
+    NSMutableDictionary *slots = [NSMutableDictionary dictionary];
+    for (NSIndexPath *path in paths) slots[path] = rows[path];
+    BOOL featured = SGFlag(SGRKeyFeaturedReleases, NO);
+    NSOrderedSet *albums = discographyAlbums(paths, rows, latest, featured);
     NSSet *required = albums.set;
-    NSArray *key = artist && host ? @[artist, required, @(featured)] : nil;
-    if (sizes.shelves && (sizes.shelves.includesFeatured != featured ||
-        ![sizes.shelves.artist isEqual:artist] || ![sizes.shelves.required isEqual:required])) {
+    NSArray *key = discographyKey(artist, required, featured);
+    if (sizes.shelves && !matchesRequest(sizes.shelves, key)) {
         [sizes.shelves invalidate];
         mountShelves((id)sizes.shelves.superview, nil, 0);
         sizes.shelves = nil;
@@ -595,17 +646,20 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
         sizes.hostAlbum = nil;
         ready = NO;
     }
-    sizes.nativeHeading = ready ? heading : nil;
+    BOOL pending = key && sizes.shelves && !sizes.shelves.albums;
+    BOOL replacing = pending || ready;
+    if (ready) [slots removeObjectForKey:host];
+    sizes.nativeHeading = replacing ? heading : nil;
     sizes.nativeLatest = nil;
-    sizes.footer = ready ? footer : nil;
-    sizes.slots = ready ? slots : nil;
+    sizes.footer = replacing ? footer : nil;
+    sizes.slots = replacing ? slots : nil;
     NSMutableSet *owned = [NSMutableSet setWithArray:sizes.slots.allKeys ?: @[]];
-    if (ready) {
+    if (replacing) {
         [owned addObject:heading];
         [owned addObject:host];
         if (footer) [owned addObject:footer];
-        [sizes.shelves filterHidden:hiddenAlbums ?: @{}];
-        if (latest && sizes.shelves.showsLatest && [required containsObject:rows[latest]]) {
+        if (ready) [sizes.shelves filterHidden:hiddenAlbums ?: @{}];
+        if (latest && (pending ? featured : sizes.shelves.showsLatest) && [required containsObject:rows[latest]]) {
             sizes.nativeLatest = latest;
             [owned addObject:latest];
         }
@@ -766,8 +820,11 @@ static void measureRelease(UICollectionView *list, UICollectionViewCell *cell, i
 
 static void refitReleaseLists(UIView *page) {
     for (UICollectionView *list in releaseLists) {
-        if (!page || SGRArtistPageOf(list) == page || showAllOrigin(list) == page)
-            scheduleReleaseFit(list, objc_getAssociatedObject(list, &kReleaseSizesKey));
+        BOOL artistChanged = page && SGRArtistPageOf(list) == page;
+        if (page && !artistChanged && showAllOrigin(list) != page) continue;
+        SGRReleaseSizes *sizes = objc_getAssociatedObject(list, &kReleaseSizesKey);
+        if (artistChanged) concealFirstRun(list, sizes, nil, nil);
+        scheduleReleaseFit(list, sizes);
     }
 }
 
@@ -883,9 +940,9 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         result.size = CGSizeMake(result.size.width, sizes.shelves.height);
         return result;
     }
-    BOOL live = sizes.host && [sizes.shelves.artist isEqual:SGRArtistPageArtist(owner, NULL)];
-    if (live && ((sizes.hostAlbum && [sizes.nativeHeading isEqual:path] && kind == SGRArtistCellHeading) ||
-                 ([sizes.nativeLatest isEqual:path] && kind == SGRArtistCellLatest && [sizes.shelves.albums containsObject:row]) ||
+    BOOL live = sizes.nativeHeading && [sizes.shelves.artist isEqual:SGRArtistPageArtist(owner, NULL)];
+    if (live && (([sizes.nativeHeading isEqual:path] && kind == SGRArtistCellHeading && ![sizes.host isEqual:path]) ||
+                 ([sizes.nativeLatest isEqual:path] && kind == SGRArtistCellLatest && [sizes.shelves.required containsObject:row]) ||
                  ([sizes.footer isEqual:path] && kind == SGRArtistCellNavigation) ||
                  ([sizes.slots[path] isEqual:row] && kind == SGRArtistCellOther && ![sizes.cards containsObject:path])))
         return dropCell(cell, result);
@@ -899,6 +956,8 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         return dropCell(cell, result);
     if (!hide && !release && ![droppedOf(list) containsObject:path] && ![sizes.emptySectionItems containsObject:path]) {
         if (objc_getAssociatedObject(cell, &kSettledKey)) SGRRestoreCell(cell, &kSettledKey);
+        if (sizes.scheduled && (row || kind == SGRArtistCellHeading || kind == SGRArtistCellNavigation))
+            concealFirstRun(list, sizes, cell, result);
         return result;
     }
     return dropCell(cell, result);

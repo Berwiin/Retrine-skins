@@ -612,7 +612,7 @@ static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView
     albumRequests = [NSMutableArray array];
     NSArray *rows = hiddenReleasesMusicList();
     source.items = @[@[@"Fixture.Waiting", @36], @[@"Fixture.Latest", @112, @"Wonder", kAlbumWonder],
-                     rows[1], rows[2], rows[4], @[@"Fixture.Unrelated", @48]];
+                     rows[1], rows[2], rows[4], @[@"Fixture.Waiting", @40], @[@"Fixture.Unrelated", @48]];
     [list reloadData];
     __block BOOL nativeOpened = NO;
     HarnessWhen(@"late heading after ordinary releases", ^BOOL {
@@ -639,6 +639,11 @@ static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView
         source.items = expanded;
         HARNESS_CHECK(configureReleaseFixture(rows[3], fourth, list.bounds.size.width));
         fitFixture(list, 4);
+        HARNESS_CHECK(fourth.contentView.hidden && fourth.accessibilityElementsHidden);
+        UICollectionViewCell *footer = [list cellForItemAtIndexPath:discPath(5)];
+        footer.contentView.subviews.firstObject.accessibilityIdentifier = @"Components.UI.NavigationButtonHome";
+        fitFixture(list, 5);
+        HARNESS_CHECK(footer.contentView.hidden && footer.accessibilityElementsHidden);
         HarnessWhen(@"required rows grew during hydration", ^BOOL { return suspendedDetails != nil; }, ^{
             stale();
             dispatch_block_t previousArtist = suspendedDetails;
@@ -685,7 +690,7 @@ static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView
         HARNESS_CHECK(!latest.contentView.hidden && latest.bounds.size.height == 112);
         checkDiscFit(view, YES);
         HARNESS_CHECK(SGFirstView(latest, ^BOOL(UIView *part) { return [part isKindOfClass:UIVisualEffectView.class]; }));
-        HARNESS_CHECK([list layoutAttributesForItemAtIndexPath:discPath(5)].size.height == 48);
+        HARNESS_CHECK([list layoutAttributesForItemAtIndexPath:discPath(6)].size.height == 48);
         for (NSUInteger i = 0; i < 3; i++) {
             UICollectionView *rail = (id)view.subviews[i * 2 + 1];
             [rail layoutIfNeeded];
@@ -1038,12 +1043,14 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
     HARNESS_CHECK([NSURLProtocol registerClass:DiscCoverProtocol.class]);
     UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton", NULL);
     featuredFixture = [NSUserDefaults.standardUserDefaults boolForKey:SGRKeyFeaturedReleases];
+    NSArray *rows = hiddenReleasesMusicList();
+    NSArray *footer = @[@"Components.UI.NavigationButtonHome", @48, @"Show all"];
+    suspendNext = YES;
     if (featuredFixture) {
         missingCover = NO;
-        NSArray *rows = hiddenReleasesMusicList();
-        source.items = @[rows[0], @[@"Fixture.Latest", @112, @"Shawn", kAlbumShawn], rows[2], rows[4]];
-        [list reloadData];
-    }
+        source.items = @[rows[0], @[@"Fixture.Latest", @112, @"Shawn", kAlbumShawn], rows[2], footer, rows[4]];
+    } else source.items = @[rows[0], rows[1], rows[2], rows[3], footer, rows[4]];
+    [list reloadData];
     HarnessWhen(@"release rows measured without artist identity", ^BOOL {
         [list layoutIfNeeded];
         return list.visibleCells.count == source.items.count;
@@ -1052,11 +1059,22 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
         verifyBatchChanges();
         more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-7n2wHs1TKAczGzO7Dd2rGr";
         [header setNeedsLayout];
+        [header layoutIfNeeded];
+        for (NSInteger i = 0; i < (NSInteger)source.items.count - 1; i++)
+            HARNESS_CHECK([list cellForItemAtIndexPath:discPath(i)].contentView.hidden);
     });
     SGRArtistDiscography *(^shelves)(void) = ^SGRArtistDiscography *{
         [list layoutIfNeeded];
         return (id)SGFirstView(list, ^BOOL(UIView *view) { return [view isKindOfClass:SGRArtistDiscography.class]; });
     };
+    HarnessWhen(@"Popular releases awaiting album details", ^BOOL { return suspendedDetails != nil; }, ^{
+        HARNESS_CHECK(!shelves());
+        NSArray *pending = featuredFixture ? @[@0,@0,@0,@0,@64] : @[@0,@0,@0,@0,@0,@64];
+        HARNESS_CHECK(fittedRows(list, pending));
+        dispatch_block_t deliver = suspendedDetails;
+        suspendedDetails = nil;
+        deliver();
+    });
     if (featuredFixture) {
         NSString *guest = @"spotify:album:0000000000000000000002";
         UICollectionViewCell *(^first)(void) = ^UICollectionViewCell *{
@@ -1073,6 +1091,7 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
         }, ^{
             SGRArtistDiscography *view = shelves();
             UICollectionView *rail = (id)view.subviews[1];
+            HARNESS_CHECK([list layoutAttributesForItemAtIndexPath:discPath(3)].size.height == 0);
             HARNESS_CHECK([view.subviews.firstObject.accessibilityLabel isEqual:@"Latest releases"]);
             checkDiscFit(view, NO);
             HARNESS_CHECK([rail numberOfItemsInSection:0] == 3 && [first().accessibilityValue isEqual:@"2024-06-02 · Appears on"]);
@@ -1116,7 +1135,7 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
     HarnessWhen(@"incomplete album details delivered", ^BOOL { return incompleteDetailsDelivered; }, ^{
         SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumWonder, @"Wonder", @"Shawn Mendes", YES);
         HarnessWhen(@"native release list refitted after incomplete cover metadata", ^BOOL {
-            return wonderHeight(list, source.items, 0);
+            return fittedRows(list, @[@36,@64,@0,@64,@48,@64]);
         }, ^{
             HARNESS_CHECK(!shelves());
             HARNESS_CHECK(artistRequests == 1);
@@ -1126,7 +1145,14 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
                 HARNESS_CHECK(cell && !cell.contentView.hidden && cell.bounds.size.height == 64);
             }
             SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumWonder, nil, nil, NO);
+            UICollectionViewCell *last = [list cellForItemAtIndexPath:discPath(3)];
+            fitFixture(list, 3);
+            HARNESS_CHECK(!last.contentView.hidden);
+            HARNESS_CHECK(configureReleaseFixture(rows[1], last, list.bounds.size.width));
+            fitFixture(list, 3);
+            HARNESS_CHECK(last.contentView.hidden && last.accessibilityElementsHidden);
             missingCover = NO;
+            source.items = rows;
             [list reloadData];
         });
     });
