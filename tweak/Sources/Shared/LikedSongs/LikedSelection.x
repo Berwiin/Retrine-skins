@@ -127,7 +127,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     }
     if (self.album) {
         static char key;
-        UIView *row = SGAlbumStreamRow((id)cell);
+        UIView *row = SGAlbumStreamRow((id)cell, NULL);
         return SGSpotifyTrackFromMenu(SGFindIdentifier(row, SGAlbumQueueButtonPrefix, &key).accessibilityIdentifier);
     }
     return SGLikedTrackURI(self.list, cell);
