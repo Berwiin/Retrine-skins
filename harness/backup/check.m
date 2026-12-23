@@ -594,6 +594,48 @@ static void checkCoverBackups(NSUserDefaults *store, NSString *suite) {
     [store removePersistentDomainForName:suite];
 }
 
+static void checkTrackColors(void) {
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    NSString *key = @"spotifyglass.trackColors";
+    id previous = [store objectForKey:key];
+    NSString *track = @"spotify:track:0123456789012345678901", *album = @"spotify:album:0123456789012345678901";
+    NSString *local = @"spotify:local:A#B:Record:Song?:300";
+    NSDictionary *choices = @{@"global":@{@"title":@0x102030, @"artist":@0xFFFFFF}, album:@{@"artist":@0},
+                              track:@{@"title":@0x445566}, local:@{@"artist":@0xABCDEF}};
+    NSDictionary *saved = @{key:choices};
+    NSData *json = [NSJSONSerialization dataWithJSONObject:exportSettings(saved) options:0 error:nil];
+    importSettings([NSJSONSerialization JSONObjectWithData:json options:0 error:nil], store, @{});
+    HARNESS_CHECK([[store objectForKey:key] isEqual:choices]);
+    HARNESS_CHECK([SGTrackColorRGB(@"title", track, album) isEqual:@0x445566] && [SGTrackColorRGB(@"artist", track, album) isEqual:@0]);
+    HARNESS_CHECK([SGTrackColorRGB(@"artist", track, nil) isEqual:@0xFFFFFF]);
+    HARNESS_CHECK([SGTrackColorRGB(@"title", @"spotify:track:0123456789012345678902", album) isEqual:@0x102030]);
+    HARNESS_CHECK([SGTrackColorRGB(@"artist", SGTrackColorSubject(@"spotify:local:A#B:Record:Song?:300?ctx"), nil) isEqual:@0xABCDEF]);
+    for (id invalid in @[@[], @{}, @{@"global":@{}}, @{@"global":@{@"title":@YES}}, @{album:@{@"artist":@1.5}},
+                         @{track:@{@"title":@(-1)}}, @{track:@{@"title":@0x1000000}}, @{track:@{@"title":@"123"}},
+                         @{track:@{@"title":@1, @"unknown":@42}}, @{@"spotify:local:a:b:c:no":@{@"title":@1}},
+                         @{@"spotify:show:0123456789012345678901":@{@"title":@1}},
+                         @{[track stringByAppendingString:@"?ctx"]:@{@"artist":@1}}]) {
+        importSettings(@{key:invalid}, store, saved);
+        HARNESS_CHECK([[store objectForKey:key] isEqual:choices] && !exportSettings(@{key:invalid})[key]);
+    }
+    NSMutableDictionary *full = [@{@"global":@{@"title":@0}} mutableCopy];
+    for (int i = 0; i < 500; i++) full[[NSString stringWithFormat:@"spotify:track:%022d", i]] = @{@"artist":@7};
+    importSettings(@{key:full}, store, saved);
+    HARNESS_CHECK(SGTrackColorsFullFor(album) && !SGSetTrackColor(album, @"title", @9));
+    HARNESS_CHECK([[store objectForKey:key] isEqual:full]);
+    NSDictionary *atLimit = @{key:[full copy]};
+    full[album] = @{@"artist":@2};
+    importSettings(@{key:full}, store, atLimit);
+    HARNESS_CHECK([[store objectForKey:key] isEqual:atLimit[key]] && !exportSettings(@{key:full})[key]);
+    HARNESS_CHECK(SGSetTrackColor(@"spotify:track:0000000000000000000001", @"title", @3));
+    HARNESS_CHECK(SGSetTrackColor(@"spotify:track:0000000000000000000001", nil, nil) && SGSetTrackColor(album, @"title", @9));
+    importSettings(@{}, store, @{key:[store objectForKey:key]});
+    HARNESS_CHECK(![store objectForKey:key] && !SGTrackColorRGB(@"title", track, album));
+    HARNESS_CHECK(SGSetTrackColor(track, @"title", @0) && SGSetTrackColor(track, @"title", nil) && ![store objectForKey:key]);
+    if (previous) [store setObject:previous forKey:key];
+    SGReloadTrackColors();
+}
+
 static void checkSongBackups(NSUserDefaults *store, NSString *suite) {
     NSMutableDictionary *songs = [NSMutableDictionary dictionary];
     NSDictionary *record = @{@"speed":@1.25, @"pitch":@-2, @"follows":@YES, @"reverb":@10, @"timestamp":@100};
@@ -746,7 +788,9 @@ static void runChecks(UIWindowScene *scene) {
         HARNESS_CHECK([dump containsString:SGKeyDJQueuePickButton] && ![dump containsString:SGKeyDJQueueSession]);
         HARNESS_CHECK(![dump containsString:correctionsKey] && ![dump containsString:@"private123"] && ![dump containsString:@"private edited words"]);
         HARNESS_CHECK(([exportSettings(@{correctionsKey: corrections, SGKeySponsorBlock: @YES}) isEqual:@{SGKeySponsorBlock: @YES}]));
+        [defaults setObject:@{@"global":@{@"title":@12}} forKey:SGKeyTrackColors];
         resetAll();
+        HARNESS_CHECK(![defaults objectForKey:SGKeyTrackColors]);
         HARNESS_CHECK(![defaults objectForKey:SGKeyDJQueueSession] && ![defaults objectForKey:correctionsKey]);
         if (initialDomain) [defaults setPersistentDomain:initialDomain forName:domain];
         else [defaults removePersistentDomainForName:domain];
@@ -795,6 +839,7 @@ static void runChecks(UIWindowScene *scene) {
         checkSourceBackups(store, suite);
         checkCoverBackups(store, suite);
         checkSongBackups(store, suite);
+        checkTrackColors();
         checkAppearanceBackups(store, suite);
         checkPlayerPreferenceBackups(store, suite);
         NSDictionary *switches = @{@"spotifyglass.speed.remember":@NO, @"spotifyglass.redesign.player.litDevice":@NO,

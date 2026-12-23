@@ -178,6 +178,8 @@ static char kChipsKey, kFade, kBackingKey, kFoldedKey;
 #undef objc_setAssociatedObject
 #undef NSNotificationCenter
 #import "home-labels.inc"
+#import "Shared/TrackColors/TrackInk.h"
+#import "Shared/TrackColors/TrackColorSettings.h"
 #import "track-ink.inc"
 
 SGFlagCatalog SGGetFlagCatalog(void) { return (SGFlagCatalog){0}; }
@@ -1644,6 +1646,76 @@ static void checkHeading(UIView *heading, NSInteger primary, UIColor *secondary)
     HARNESS_CHECK([caption.textColor isEqual:secondary] && [chevron.tintColor isEqual:secondary]);
 }
 
+@interface ColorPresenter : UIViewController
+@property (nonatomic, strong) UINavigationController *sheet;
+@end
+@implementation ColorPresenter
+- (void)presentViewController:(UIViewController *)page animated:(BOOL)animated completion:(void (^)(void))completion {
+    self.sheet = (id)page;
+    if (completion) completion();
+}
+@end
+
+static void checkColorChoice(SGModPage *page, NSInteger index, NSUInteger chosen) {
+    NSIndexPath *path = [NSIndexPath indexPathForRow:index inSection:0];
+    UIButton *button = (id)[page.tableView cellForRowAtIndexPath:path].accessoryView;
+    HARNESS_CHECK(button.menu.children.count == 2);
+    HARNESS_CHECK([button.accessibilityValue isEqual:chosen ? @"Custom" : @"Default"]);
+    HARNESS_CHECK(((UIAction *)button.menu.children[chosen]).state == UIMenuElementStateOn);
+    HARNESS_CHECK(((UIAction *)button.menu.children[1-chosen]).state == UIMenuElementStateOff);
+}
+
+static void checkColorPages(UIWindow *main) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    id previous = [prefs objectForKey:SGKeyTrackColors];
+    [prefs removeObjectForKey:SGKeyTrackColors];
+    SGReloadTrackColors();
+    ColorPresenter *host = [ColorPresenter new];
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:main.windowScene];
+    window.rootViewController = host;
+    [window makeKeyAndVisible];
+    for (NSNumber *item in @[@NO, @YES]) {
+        SGModPage *page;
+        if (item.boolValue) {
+            SGShowTrackColors(host, @"spotify:album:0000000000000000000001");
+            page = (id)host.sheet.topViewController;
+        } else page = [[SGTrackColorPage alloc] initWithTitle:@"Appearance" intro:nil sections:@[SGTrackColorSection()] footer:nil];
+        UIViewController *container = page.navigationController ?: page;
+        [host addChildViewController:container];
+        container.view.frame = window.bounds;
+        [host.view addSubview:container.view];
+        [container didMoveToParentViewController:host];
+        [container.view layoutIfNeeded];
+        [page.tableView layoutIfNeeded];
+        checkColorChoice(page, 0, 0);
+        for (NSNumber *confirm in @[@NO, @YES]) {
+            page.sections.firstObject.rows.firstObject.chosen(1);
+            [page.tableView reloadData];
+            [page.tableView layoutIfNeeded];
+            UIViewController *picker = host.sheet.topViewController;
+            HARNESS_CHECK([picker isKindOfClass:UIColorPickerViewController.class]);
+            UIBarButtonItem *button = confirm.boolValue ? picker.navigationItem.rightBarButtonItem : picker.navigationItem.leftBarButtonItem;
+            HARNESS_CHECK([UIApplication.sharedApplication sendAction:button.action to:button.target from:button forEvent:nil]);
+            checkColorChoice(page, 0, confirm.unsignedIntegerValue);
+        }
+        if (item.boolValue) {
+            SGSetTrackColor(@"spotify:album:0000000000000000000001", @"artist", @0);
+            checkColorChoice(page, 1, 1);
+            [page tableView:page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1]];
+            checkColorChoice(page, 1, 0);
+        } else page.sections.firstObject.rows.firstObject.chosen(0);
+        checkColorChoice(page, 0, 0);
+        [container willMoveToParentViewController:nil];
+        [container.view removeFromSuperview];
+        [container removeFromParentViewController];
+    }
+    window.hidden = YES;
+    [main makeKeyAndVisible];
+    if (previous) [prefs setObject:previous forKey:SGKeyTrackColors];
+    SGReloadTrackColors();
+    puts("theme: picker cancel, confirm, Default and Reset both update menu values and checkmarks immediately");
+}
+
 static void checkTrackTitles(UIWindow *window) {
     HARNESS_CHECK(SGRThemeSelect(@"light"));
     UIView *cell = [UIView new], *row = [UIView new];
@@ -1689,6 +1761,19 @@ static void checkTrackTitles(UIWindow *window) {
     HARNESS_CHECK(![expected isEqual:drawTitle(title)]);
     SGRFieldStyleTrack(cell, title, nil, [UIView new], row, UIColor.yellowColor);
     HARNESS_CHECK([expected isEqual:drawTitle(title)]);
+    UILabel *artist = [[UILabel alloc] initWithFrame:title.bounds];
+    artist.font = title.font;
+    artist.attributedText = colored(@"Artist", [UIColor.grayColor colorWithAlphaComponent:0.4]);
+    NSData *plainArtist = drawTitle(artist);
+    SGSetTrackInk(cell, title, UIColor.redColor, artist, UIColor.blueColor);
+    reference.attributedText = colored(@"Track", UIColor.redColor);
+    HARNESS_CHECK([drawTitle(reference) isEqual:drawTitle(title)] && runColor(title.attributedText, 0) == 0x203040);
+    reference.attributedText = colored(@"Artist", [UIColor.blueColor colorWithAlphaComponent:0.4]);
+    HARNESS_CHECK([drawTitle(reference) isEqual:drawTitle(artist)]);
+    SGSetTrackInk(cell, nil, nil, artist, UIColor.blueColor);
+    HARNESS_CHECK([expected isEqual:drawTitle(title)]);
+    SGClearTrackInk(cell);
+    HARNESS_CHECK([plainArtist isEqual:drawTitle(artist)]);
     SGRFieldStyleTrack(cell, title, nil, nil, row, UIColor.yellowColor);
     HARNESS_CHECK(runColor(title.attributedText, 0) == 0x203040 && ![expected isEqual:drawTitle(title)]);
     SGSetEnabled(SGRKeyPlayingTrackInPageColour, NO);
@@ -2476,6 +2561,7 @@ static void checkLive(UIView *home, UICollectionView *search) {
     checkHeaders(home.window);
     checkArtistControls(home.window);
     checkHomeReset(home);
+    checkColorPages(home.window);
     checkTrackTitles(home.window);
     checkListCanvasAndSearch(home.window);
     checkSearchInk(home.window);

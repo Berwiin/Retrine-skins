@@ -19,6 +19,7 @@
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/QueueToast.h"
 #import "Shared/Player/SongMenu.h"
+#import "Shared/TrackColors/TrackColorSettings.h"
 #import "Shared/Player/AudioQuality.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
@@ -172,7 +173,7 @@ UIViewController *SGAppearancePage(void) {
     studio.value = ^NSString *{ return SGArtworkCount(); };
     SGSearchKeywords(studio, SGL(@"studio.keywords", @"custom album covers artist logos artwork photos design effects focus scale"));
     [sections addObject:SGSection(nil, @[SGWithSymbol(studio, @"photo.stack")])];
-    return [[SGModPage alloc] initWithTitle:SGL(@"settings.appearance.title", @"Appearance")
+    return [[SGTrackColorPage alloc] initWithTitle:SGL(@"settings.appearance.title", @"Appearance")
         intro:SGRedesignedUIStored()
             ? SGL(@"settings.appearance.intro", @"Explicit badge applies immediately. Restart Spotify to apply Saved mark and some color and layout changes.")
             : SGL(@"settings.appearance.native.intro", @"Hide explicit badge applies immediately. Some color and layout changes require restarting Spotify.")

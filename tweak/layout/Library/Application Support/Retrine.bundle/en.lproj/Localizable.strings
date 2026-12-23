@@ -4486,3 +4486,19 @@
 "studio.x" = "Horizontal focus";
 
 "studio.y" = "Vertical focus";
+
+"trackcolors.album_hint" = "On this album page, song colors take priority over album colors. Default uses the global setting.";
+
+"trackcolors.artist" = "Artist name color";
+
+"trackcolors.global" = "Global: #%06lX";
+
+"trackcolors.limit" = "You can customize up to %lu songs and albums. Reset another song or album first.";
+
+"trackcolors.menu" = "Song text colors";
+
+"trackcolors.reset" = "Reset both";
+
+"trackcolors.song_hint" = "For this song in lists, Default uses the album color on its album page, then the global setting.";
+
+"trackcolors.title" = "Song title color";

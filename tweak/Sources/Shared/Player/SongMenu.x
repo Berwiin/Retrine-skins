@@ -3,6 +3,7 @@
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/ContextMenu/SheetMenu.h"
+#import "Shared/TrackColors/TrackColorSettings.h"
 #import "SpeedPitch.h"
 #import "PlayerState.h"
 #import "SongMenuHeader.h"
@@ -62,9 +63,23 @@ static BOOL needsDiscovery(UIViewController *sheet, UITableView *table) {
         (SGNativeUI() || !SGPlayerMenuIsPlayers(sheet));
 }
 
-static void discoverRows(UITableView *table, SGSongMenuModel *model) {
+static void discoverRows(UIViewController *sheet, UITableView *table, SGSongMenuModel *model) {
     NSString *key = sheetKey(model.uri);
-    if (key) SGSheetMenuUpdate(table, key);
+    if (!key) return;
+    NSString *subject = SGTrackColorSubject(model.uri);
+    dispatch_block_t open = nil;
+    if (subject && SGTrackColorMenuEnabled()) {
+        __weak UIViewController *weakSheet = sheet;
+        open = ^{
+            UIViewController *live = weakSheet;
+            UIViewController *presenter = live.presentingViewController;
+            if (!presenter || live.isBeingDismissed || ![subject isEqual:[SGSongMenuModel model:live].uri]) return;
+            [presenter dismissViewControllerAnimated:YES completion:^{
+                SGShowTrackColors(presenter, subject);
+            }];
+        };
+    }
+    SGSheetMenuUpdate(table, key, open);
 }
 
 static void update(UIViewController *sheet) {
@@ -74,7 +89,7 @@ static void update(UIViewController *sheet) {
     BOOL showAlbum = SGHidden(SGKeySongMenuAlbum);
     if (!discover && !showAlbum) return;
     SGSongMenuModel *model = [SGSongMenuModel model:sheet];
-    if (discover) discoverRows(table, model);
+    if (discover) discoverRows(sheet, table, model);
     if (!showAlbum) return;
     UIView *root = nil;
     UILabel *label = SGSongMenuArtistLabel(sheet.view, &root);
@@ -147,7 +162,7 @@ static void update(UIViewController *sheet) {
             if (!sheet.viewIfLoaded.window) return;
             // Spotify lays out the table immediately after reloadData returns.
             BOOL discover = needsDiscovery(sheet, table);
-            if (discover) discoverRows(table, [SGSongMenuModel model:sheet]);
+            if (discover) discoverRows(sheet, table, [SGSongMenuModel model:sheet]);
             if (SGHidden(SGKeySongMenuAlbum) || (discover && !SGSheetMenuRead(table))) [sheet.viewIfLoaded setNeedsLayout];
             break;
         }

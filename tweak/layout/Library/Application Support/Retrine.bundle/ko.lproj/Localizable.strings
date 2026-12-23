@@ -299,6 +299,15 @@
 "studio.edit_cover" = "커버 편집";
 "studio.x" = "가로 초점";
 "studio.y" = "세로 초점";
+
+"trackcolors.album_hint" = "이 앨범 페이지에서만 적용되며, 곡별로 지정한 색상이 우선합니다. 기본값을 선택하면 전체 설정을 따릅니다.";
+"trackcolors.artist" = "아티스트 이름 색상";
+"trackcolors.global" = "전체 설정: #%06lX";
+"trackcolors.limit" = "곡과 앨범을 합쳐 최대 %lu개까지 설정할 수 있습니다. 다른 곡이나 앨범의 색상을 먼저 초기화하세요.";
+"trackcolors.menu" = "곡 글자 색상";
+"trackcolors.reset" = "두 색상 모두 초기화";
+"trackcolors.song_hint" = "목록에서 이 곡에 적용됩니다. 기본값을 선택하면 앨범 페이지에서는 해당 앨범의 색상을 우선 적용하고, 그 외에는 전체 설정을 따릅니다.";
+"trackcolors.title" = "곡 제목 색상";
 "studio.effect" = "디자인 효과";
 "studio.shadow" = "선명한 그림자";
 "studio.glow" = "은은한 빛";

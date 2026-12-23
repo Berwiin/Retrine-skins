@@ -173,6 +173,15 @@
 "studio.edit_cover" = "编辑封面";
 "studio.x" = "水平焦点";
 "studio.y" = "垂直焦点";
+
+"trackcolors.album_hint" = "仅在此专辑页面生效。单曲颜色优先于专辑颜色。选择默认值可使用全局设置。";
+"trackcolors.artist" = "艺人名称颜色";
+"trackcolors.global" = "全局设置：#%06lX";
+"trackcolors.limit" = "歌曲和专辑合计最多可自定义 %lu 项。请先重置其他歌曲或专辑的颜色。";
+"trackcolors.menu" = "歌曲文字颜色";
+"trackcolors.reset" = "重置两种颜色";
+"trackcolors.song_hint" = "默认情况下，这首歌在专辑页面优先使用专辑颜色，未设置时以及在其他列表中使用全局设置。";
+"trackcolors.title" = "歌曲标题颜色";
 "studio.effect" = "设计效果";
 "studio.shadow" = "清晰阴影";
 "studio.glow" = "柔光";

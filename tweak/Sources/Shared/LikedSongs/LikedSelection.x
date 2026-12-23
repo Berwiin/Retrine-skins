@@ -39,7 +39,7 @@ BOOL SGLikedPlaylist(UIViewController *controller) {
         [validator isLikedSongsPlaylistWithUrl:url formatListType:model.formatListType];
 }
 
-NSString *SGLikedTrackURI(UIScrollView *list, UIView *cell) {
+NSString *SGListRowURI(UIScrollView *list, UIView *cell) {
     NSString *uri;
     if ([list isKindOfClass:UITableView.class]) {
         UITableView *table = (id)list;
@@ -68,7 +68,12 @@ NSString *SGLikedTrackURI(UIScrollView *list, UIView *cell) {
             if (identifier.length) uri = [@"spotify:track:" stringByAppendingString:identifier];
         }
     }
-    return SGLikedValidTrack(uri);
+    return SGSongMenuCanonicalURI(uri);
+}
+
+NSString *SGLikedTrackURI(UIScrollView *list, UIView *cell) {
+    NSString *uri = SGListRowURI(list, cell);
+    return SGSpotifyValidURI(uri, @"track") ? uri : nil;
 }
 
 static char pageKey, selectionKey, markKey, titleKey, listKey;

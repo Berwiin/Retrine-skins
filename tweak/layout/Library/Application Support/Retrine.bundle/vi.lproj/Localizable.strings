@@ -148,6 +148,15 @@
 "studio.edit_cover" = "Chỉnh sửa ảnh bìa";
 "studio.x" = "Tiêu điểm ngang";
 "studio.y" = "Tiêu điểm dọc";
+
+"trackcolors.album_hint" = "Trên trang album này, màu riêng của từng bài hát được ưu tiên. Chọn Mặc định để dùng cài đặt chung.";
+"trackcolors.artist" = "Màu tên nghệ sĩ";
+"trackcolors.global" = "Cài đặt chung: #%06lX";
+"trackcolors.limit" = "Bạn có thể tùy chỉnh tổng cộng tối đa %lu bài hát và album. Hãy đặt lại màu của một bài hát hoặc album khác trước.";
+"trackcolors.menu" = "Màu chữ của bài hát";
+"trackcolors.reset" = "Đặt lại cả hai màu";
+"trackcolors.song_hint" = "Khi chọn Mặc định, bài hát này dùng màu của album trên trang album nếu có, còn trong các danh sách khác thì dùng cài đặt chung.";
+"trackcolors.title" = "Màu tên bài hát";
 "studio.effect" = "Hiệu ứng thiết kế";
 "studio.shadow" = "Bóng đổ rõ nét";
 "studio.glow" = "Ánh sáng dịu";

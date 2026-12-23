@@ -37,6 +37,7 @@
 #import "Shared/AlbumSearch/AlbumSearch.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/SongStats/SongStats.h"
+#import "Shared/TrackColors/TrackColors.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Player/DJQueue.h"
 #import "Shared/Player/QueueToast.h"
@@ -426,6 +427,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
             [value isKindOfClass:NSNumber.class] || (def->type == SGFlagUnknown && [value isKindOfClass:NSString.class]);
     }
     if ([key isEqual:SGRKeyLyricsColors]) return SGRLyricsColorsValid(value);
+    if ([key isEqual:SGKeyTrackColors]) return SGTrackColorsValid(value);
     if ([key isEqual:SGKeyQueueToastStyle]) return SGBackgroundValidNumber(value, SGQueueToastHidden);
     if ([key isEqual:SGKeyQueueToastSeconds]) return SGBackgroundValidNumber(value, SGQueueToastMaxSeconds);
     if ([key isEqual:SGKeyLikedColor]) return [value isEqual:@(-1)] || SGBackgroundValidNumber(value, 0xFFFFFF);
@@ -605,6 +607,7 @@ static NSError *importSettings(NSDictionary *settings, NSUserDefaults *store, NS
         else skipped++;
     }
     if (![store boolForKey:SGKeyRedesign]) [store removeObjectForKey:SGKeyRedesignUntested];
+    if (store == NSUserDefaults.standardUserDefaults) SGReloadTrackColors();
     SGLog(@"import: set %lu keys, skipped %lu", (unsigned long)(settings.count - skipped), (unsigned long)skipped);
     return nil;
 }

@@ -4486,3 +4486,19 @@
 "studio.x" = "Vodorovné zaostření";
 
 "studio.y" = "Svislé zaostření";
+
+"trackcolors.album_hint" = "Na stránce tohoto alba mají barvy jednotlivých skladeb přednost před barvami alba. Výchozí volba použije globální nastavení.";
+
+"trackcolors.artist" = "Barva jména interpreta";
+
+"trackcolors.global" = "Globální barva: #%06lX";
+
+"trackcolors.limit" = "Celkem lze upravit až %lu skladeb a alb. Nejprve obnovte výchozí barvy jiné skladby nebo alba.";
+
+"trackcolors.menu" = "Barvy textu v seznamu skladeb";
+
+"trackcolors.reset" = "Obnovit obě výchozí barvy";
+
+"trackcolors.song_hint" = "Ve výchozím nastavení se pro tuto skladbu na stránce alba použije barva alba, pokud je nastavená. Jinak platí globální nastavení.";
+
+"trackcolors.title" = "Barva názvu skladby";

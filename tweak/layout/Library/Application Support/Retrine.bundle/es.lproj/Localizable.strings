@@ -173,6 +173,15 @@
 "studio.edit_cover" = "Editar portada";
 "studio.x" = "Enfoque horizontal";
 "studio.y" = "Enfoque vertical";
+
+"trackcolors.album_hint" = "En la página de este álbum, los colores de cada canción tienen prioridad. La opción predeterminada usa el ajuste global.";
+"trackcolors.artist" = "Color del nombre del artista";
+"trackcolors.global" = "Global: #%06lX";
+"trackcolors.limit" = "Puedes personalizar hasta %lu canciones y álbumes en total. Restablece primero los colores de otra canción o álbum.";
+"trackcolors.menu" = "Colores del texto de las canciones";
+"trackcolors.reset" = "Restablecer ambos colores";
+"trackcolors.song_hint" = "En las listas, esta canción usa por defecto el color del álbum en su página y, en los demás casos, el ajuste global.";
+"trackcolors.title" = "Color del título de la canción";
 "studio.effect" = "Efecto de diseño";
 "studio.shadow" = "Sombra nítida";
 "studio.glow" = "Resplandor suave";

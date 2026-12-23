@@ -22,6 +22,7 @@
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/ContextMenu/MenuSettings.h"
 #import "Shared/ContextMenu/SheetMenu.h"
+#import "Shared/TrackColors/TrackColors.h"
 #import "Settings/SGPage.h"
 #import "Shared/ContextMenu/SGRContextMenuRows.h"
 #import "Redesigned/Player/Player.h"
@@ -206,6 +207,8 @@ void SGFolderMenuInstall(UIViewController *menu) {}
 UIView *SGFolderMenuSource(UIViewController *menu) { return nil; }
 SGRMirrorButton *SGRPinnedMoreRecentButton(void) { return nil; }
 void SGRPresentBulkTranslation(UIViewController *presenter, NSString *uri) {}
+static NSString *shownColors;
+void SGShowTrackColors(UIViewController *presenter, NSString *uri) { shownColors = uri; }
 void SGRPinnedMoreTaken(void) {}
 void SGRGlassGroupMenuOpened(UIView *source, id<UIContextMenuInteractionAnimating> animator) {}
 void SGRGlassGroupDropdownOpened(UIView *source, void (*hold)(UIView *, BOOL)) {}
@@ -711,11 +714,13 @@ static void checkPageMenus(void) {
         [session rowsChanged];
         [session rowsChanged];
         NSString *bulk = @"Translate Lyrics in Bulk";
-        check([actionTitles(anchor.menu.children) isEqual:album ? @[stock.title, control.accessibilityLabel, bulk] : @[control.accessibilityLabel, stock.title, bulk]],
+        NSString *colors = @"Song text colors";
+        check([actionTitles(anchor.menu.children) isEqual:album ? @[stock.title, control.accessibilityLabel, bulk, colors] : @[control.accessibilityLabel, stock.title, bulk]],
               @"late controls refresh the open menu once in their header or footer position");
         page = (UITableViewController *)SGRMenuSettingsPage(key, page.title);
         [page loadViewIfNeeded];
-        check([editorTitles(page, 0) isEqual:@[stock.title, control.accessibilityLabel, @"Other Spotify options", bulk]],
+        NSArray *editorOrder = @[stock.title, control.accessibilityLabel, @"Other Spotify options", bulk];
+        check([editorTitles(page, 0) isEqual:album ? [editorOrder arrayByAddingObject:colors] : editorOrder],
               @"each page discovers only its own native and injected actions");
         [page.tableView.delegate tableView:page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
         stock.identifier = @"114";
@@ -724,7 +729,7 @@ static void checkPageMenus(void) {
         [session storeRows];
         UIMenu *menu = [session menu];
         UIMenu *more = findSubmenu(menu.children, @"More");
-        check([actionTitles(menu.children) isEqual:@[stock.title, @"New", bulk, control.accessibilityLabel]] &&
+        check([actionTitles(menu.children) isEqual:album ? @[stock.title, @"New", bulk, colors, control.accessibilityLabel] : @[stock.title, @"New", bulk, control.accessibilityLabel]] &&
               [actionTitles(more.children) isEqual:@[control.accessibilityLabel]], @"ID migration preserves main order, remainder and More");
         invokeAction(findAction(menu.children, @"spotify.id:114"));
         if (session.pick) session.pick();
@@ -752,7 +757,8 @@ static void checkPageMenus(void) {
         UIMenu *custom = [session menu];
         check([actionTitles(findSubmenu(custom.children, @"More").children) isEqual:@[bulk]],
               @"bulk translation can be the only action in More");
-        [prefs setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"bulkTranslate", @"spotify.id:114"]} forKey:key];
+        NSArray *hidden = album ? @[@"bulkTranslate", @"spotify.id:114", @"trackColors"] : @[@"bulkTranslate", @"spotify.id:114"];
+        [prefs setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":hidden} forKey:key];
         [session storeRows];
         check([actionTitles([session menu].children) isEqual:album ? @[@"New", @"Updated"] : @[@"Updated", @"New"]],
               @"hidden page actions stay out of Main and More without moving header or footer controls");
@@ -844,15 +850,15 @@ static void checkSheet(void) {
     playerSheet = NO;
     SGSetEnabled(SGKeySongMenuAlbum, NO);
     binder.loading = YES;
-    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout, nil);
     binder.loading = NO;
     for (UITableViewCell *cell in table.visibleCells) cell.textLabel.text = cell.accessibilityLabel;
-    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout, nil);
     UITableViewController *page = (UITableViewController *)SGRMenuSettingsPage(SGKeyTrackMenuLayout, @"Track menu");
     [page loadViewIfNeeded];
     UITableView *editor = page.tableView;
     NSArray *discovered = editorTitles(page, 0);
-    if (![discovered isEqual:@[@"Share", @"Jam", @"Credits", @"Other Spotify options"]])
+    if (![discovered isEqual:@[@"Share", @"Jam", @"Credits", @"Other Spotify options", @"Song text colors"]])
         HARNESS_FAIL(@"Expected actions after placeholder cells gained titles, got %@", discovered);
     [editor.delegate tableView:editor didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
     NSIndexPath *top = [NSIndexPath indexPathForRow:0 inSection:0];
@@ -863,7 +869,7 @@ static void checkSheet(void) {
     check(root.requested, @"new Spotify rows request discovery without the album header");
     SGSetEnabled(SGKeySongMenuAlbum, YES);
     root.requested = NO;
-    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout, nil);
     check(!root.requested, @"installing the sheet order does not request another layout even with the header enabled");
     if (previous) [prefs setObject:previous forKey:SGKeySongMenuAlbum];
     else [prefs removeObjectForKey:SGKeySongMenuAlbum];
@@ -878,13 +884,29 @@ static void checkSheet(void) {
     SGSheetMenuDidDisappear(table);
     [prefs removeObjectForKey:SGKeyTrackMenuCatalog];
     [prefs setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"spotify.title:Share"]} forKey:SGKeyTrackMenuLayout];
-    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout, nil);
     check([[table.dataSource tableView:table cellForRowAtIndexPath:top].textLabel.text isEqual:@"Jam"] &&
           [table numberOfRowsInSection:2] == 1, @"reused native sheet reads a restored title rule instead of its previous paths");
     [prefs setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"spotify.id:39", @"spotify.title:Share", @"spotify.id:99"]} forKey:SGKeyTrackMenuLayout];
     [table reloadData];
-    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout);
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout, nil);
     check([table numberOfRowsInSection:2] == 2, @"hiding every available action restores the sheet");
+    __block int taps = 0;
+    dispatch_block_t open = ^{ taps++; };
+    [prefs setObject:@{@"main":@[@"trackColors", @"spotify"], @"more":@[]} forKey:SGKeyTrackMenuLayout];
+    [table reloadData];
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout, open);
+    UITableViewCell *color = [table.dataSource tableView:table cellForRowAtIndexPath:top];
+    binder.displayed = nil;
+    [table.delegate tableView:table willDisplayCell:color forRowAtIndexPath:top];
+    UIButton *button = (id)SGFirstView(color, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqual:@"trackColors"]; });
+    [button sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    check(taps == 1 && !binder.displayed && [table numberOfRowsInSection:2] == 3, @"promoted color row owns selection and display");
+    [prefs setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"trackColors"]} forKey:SGKeyTrackMenuLayout];
+    [table reloadData];
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout, open);
+    [button sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    check(taps == 1 && [table numberOfRowsInSection:2] == 2, @"hidden color row is removed and stale taps are ignored");
     [root removeFromSuperview];
     [prefs removeObjectForKey:SGKeyTrackMenuLayout];
     [prefs removeObjectForKey:SGKeyTrackMenuCatalog];
@@ -1495,11 +1517,30 @@ static void runChecks(UIWindowScene *scene) {
           [NSString stringWithFormat:@"Korean labels verified (chapters=%@, audio=%@)", ko[@"menu.chapters"], ko[@"player.video_switch.audio"]]);
 
     [defaults removeObjectForKey:SGRKeyPlayerMenuLayout];
-    checkDelayedSheet(scene, ^{
-        [defaults removeObjectForKey:SGRKeyPlayerMenuRows @".track"];
-        printf("chapters-menu checks: %d of %d right -- %s\n", checked - failed, checked, failed ? "FAIL" : "PASS");
-        fflush(stdout);
-        exit(failed ? 1 : 0);
+    gTrack.mockURI = @"spotify:track:0VjIjW4GlUZAMYd2vXMi3b?context=spotify:playlist:37i9dQZF1F5p3rmiWPIYgZ";
+    SGSetEnabled(SGKeyStock, YES);
+    check(!findAction(buildMenuForMoreButton(moreBtn).children, @"trackColors"), @"stock does not inject song colors");
+    [defaults setObject:@{@"main":@[@"spotify"], @"more":@[]} forKey:SGKeyNativeAlbumMenuLayout];
+    check(!findAction(buildMenuForMoreButton(moreBtn).children, @"trackColors"), @"a legacy layout is not an opt-in");
+    [defaults setObject:@{@"main":@[@"spotify", @"trackColors"], @"more":@[]} forKey:SGKeyNativeAlbumMenuLayout];
+    check(findAction(buildMenuForMoreButton(moreBtn).children, @"trackColors") != nil, @"explicit native album layout enables the redesigned song entry");
+    [defaults removeObjectForKey:SGKeyNativeAlbumMenuLayout];
+    SGSetTrackColor(@"global", @"artist", @0);
+    check(findAction(buildMenuForMoreButton(moreBtn).children, @"trackColors") != nil, @"explicit black in Appearance enables song colors on stock");
+    SGSetEnabled(SGKeyStock, NO);
+    SGSetTrackColor(@"global", @"artist", nil);
+    UIAction *colorAction = findAction(buildMenuForMoreButton(moreBtn).children, @"trackColors");
+    HARNESS_CHECK(colorAction != nil);
+    invokeAction(colorAction);
+    [((SGRMenuAnchor *)moreBtn).session menuEnded];
+    HarnessWhen(@"player color page", ^BOOL{ return shownColors != nil; }, ^{
+        check([shownColors isEqual:@"spotify:track:0VjIjW4GlUZAMYd2vXMi3b"], @"player opens song colors for the canonical subject");
+        checkDelayedSheet(scene, ^{
+            [defaults removeObjectForKey:SGRKeyPlayerMenuRows @".track"];
+            printf("chapters-menu checks: %d of %d right -- %s\n", checked - failed, checked, failed ? "FAIL" : "PASS");
+            fflush(stdout);
+            exit(failed ? 1 : 0);
+        });
     });
 }
 

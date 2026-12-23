@@ -54,7 +54,7 @@ sed -n -e '/^#import /p' -e '/^static const CGFloat kCardShare =/p' -e '/^static
     -e '/^static __weak UICollectionView \*sg_largeShelf;/p' \
     -e '/^static char kPartsKey,/,/^BOOL SGRHomeInTopPicks(/{ /^BOOL SGRHomeInTopPicks(/!p; }' \
     "$SRC/Redesigned/Home/HomeTopPicks.x" > "$OUT/LargeCard.m"
-sed -n '/^static char kTrackTitleInk;/,/^SGRArtworkField \*SGRPageFieldOn(/{ /^SGRArtworkField \*SGRPageFieldOn(/!p; }' \
+sed -n '/^@interface SGRTrackInk :/,/^SGRArtworkField \*SGRPageFieldOn(/{ /^SGRArtworkField \*SGRPageFieldOn(/!p; }' \
     "$SRC/Redesigned/Kit/SGRField.m" > "$OUT/track-ink.inc"
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$SDK" -Wl,-dead_strip \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -I"$SRC/Redesigned/Kit" -I"$SRC/Redesigned/Theme" \
@@ -62,6 +62,8 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$
     -I"$OUT" -I"$SRC/Redesigned/Library" -I"$SRC/Redesigned/Home" "$HERE/check.m" "$OUT/SGRTheme.m" "$OUT/SearchField.m" \
     -I"$SRC/Redesigned/Search" "$OUT/SearchPage.m" "$OUT/SearchResultColor.m" "$OUT/HomeHeadings.m" "$OUT/LargeCard.m" "$OUT/SGRAmoled.m" "$OUT/SGRAccent.m" \
     "$SRC/Shared/LikedSongs/LikedMarks.m" "$SRC/Redesigned/Kit/SGRRestyle.m" "$SRC/Redesigned/Kit/SGRRollingDigits.m" \
+    "$SRC/Shared/TrackColors/TrackInk.m" "$SRC/Shared/TrackColors/TrackColors.m" \
+    "$SRC/Shared/TrackColors/TrackColorSettings.m" \
     "$HERE/../catalyst-start.c" "$SRC/Redesigned/Kit/SGRRefinements.m" "$SRC/Redesigned/Kit/SGRPress.m" \
     "$OUT/SGRRepaint.m" "$OUT/SGAppBackground.m" -I"$SRC/Shared/AppBackground" \
     "$SRC/Shared/AppBackground/SGAppBackgroundView.m" "$SRC/Shared/AppBackground/SGAppBackgroundStore.m" \
