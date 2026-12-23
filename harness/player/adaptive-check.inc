@@ -111,6 +111,7 @@ static void checkMicFade(SGRKaraokeView *lyrics) {
 }
 
 - (void)runAdaptiveChecks {
+    extern BOOL HarnessLyricsMoving(void);
     BOOL checkCompactHeader = !getenv("HARNESS_NO_LYRICS");
     BOOL checkLandscapeBadge = getenv("HARNESS_LANDSCAPE") != NULL;
     __block CGRect originalHost, originalBand;
@@ -351,7 +352,8 @@ static void checkMicFade(SGRKaraokeView *lyrics) {
         @[^BOOL {
             if (!checkCompactHeader) return YES;
             UIView *thumb = [compactOverlay valueForKey:@"thumb"], *stage = [compactOverlay valueForKey:@"stage"];
-            return thumb.layer.presentationLayer && !thumb.layer.animationKeys.count &&
+            // The last drawn frame can precede the completion that hands scrolling back to the queue.
+            return !HarnessLyricsMoving() && thumb.layer.presentationLayer && !thumb.layer.animationKeys.count &&
                    stage.layer.presentationLayer.opacity > 0.99;
         }, ^{
             if (!checkCompactHeader) return;
