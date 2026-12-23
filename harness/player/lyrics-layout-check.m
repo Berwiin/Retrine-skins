@@ -11,9 +11,9 @@ static CGRect artworkArea, artworkCover;
 static const CGFloat SGRSideMargin = 24, SGRGrid = 8;
 static const CGFloat SGRRadiusArtwork = 12, SGRRadiusCover = 8;
 static CGFloat SGRPlayerCoverScale(void) { return 0.73; }
-static UIView *SGRowIn(UIView *view) { return view; }
+UIStackView *SGRowIn(UIView *view) { return [view isKindOfClass:UIStackView.class] ? (UIStackView *)view : nil; }
 static void SGRShownTitleSlide(CGFloat slide) {}
-static CGRect SGFrameIn(UIView *view, UIView *host) { return [view convertRect:view.bounds toView:host]; }
+CGRect SGFrameIn(UIView *view, UIView *host) { return [view convertRect:view.bounds toView:host]; }
 static CGRect SGRPlayerArtworkAreaIn(UIView *host) { return artworkArea; }
 static CGRect SGRPlayerCoverFrameIn(UIView *host) { return artworkCover; }
 static BOOL wideIn(UIView *host) { return NO; }
