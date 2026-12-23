@@ -1,15 +1,46 @@
 #import <UIKit/UIKit.h>
+#import <OSLog/OSLog.h>
 #import <sys/stat.h>
+#import "../harness-fail.h"
+
+// Simulator log enumeration can outlast an export's deadline even for a short launch.
+@interface BackupLogEntry : NSObject
+@property NSString *composedMessage;
+@end
+@implementation BackupLogEntry
+- (NSDate *)date { return [NSDate dateWithTimeIntervalSince1970:0]; }
+@end
+
+@interface BackupLogStore : NSObject
+@end
+@implementation BackupLogStore
++ (instancetype)storeWithScope:(OSLogStoreScope)scope error:(NSError **)error {
+    HARNESS_CHECK(!NSThread.isMainThread && scope == OSLogStoreCurrentProcessIdentifier);
+    return [self new];
+}
+- (NSEnumerator *)entriesEnumeratorWithOptions:(OSLogEnumeratorOptions)options position:(OSLogPosition *)position
+                                    predicate:(NSPredicate *)predicate error:(NSError **)error {
+    NSMutableArray *entries = [NSMutableArray array];
+    for (NSString *message in @[@"[spotifyglass]", @"[spotifyglass] settings opened", @"[spotifyglass] screen dump 1"]) {
+        BackupLogEntry *entry = [BackupLogEntry new];
+        entry.composedMessage = message;
+        [entries addObject:entry];
+    }
+    return [[entries filteredArrayUsingPredicate:predicate] objectEnumerator];
+}
+@end
+
 static NSString *exportDirectory;
 static NSUInteger restartCount;
 static void recordRestart(void) { restartCount++; }
 #define NSTemporaryDirectory() exportDirectory
 #define SGRestartSpotify recordRestart
+#define OSLogStore BackupLogStore
 #import "App/About/Backup.m"
+#undef OSLogStore
 #import "App/About/AboutSettings.m"
 #undef SGRestartSpotify
 #undef NSTemporaryDirectory
-#import "../harness-fail.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Shared/ShaderPort/SGShaderPort.h"
 #import "flag-conversions.inc"
@@ -64,6 +95,7 @@ static void checkDiagnostics(NSString *expected) {
         if (synchronous) {
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
                 NSURL *file = SGWriteDiagnosticsFile();
+                HARNESS_CHECK(file);
                 dispatch_async(dispatch_get_main_queue(), ^{ result = file; });
             });
         } else {
@@ -77,11 +109,12 @@ static void checkDiagnostics(NSString *expected) {
         NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 10;
         while (!result && NSProcessInfo.processInfo.systemUptime < deadline)
             CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, false);
-        HARNESS_CHECK(result);
+        if (!result) HARNESS_FAIL(@"timed out waiting for %@ diagnostics", synchronous ? @"synchronous" : @"async");
         NSString *text = [NSString stringWithContentsOfURL:result encoding:NSUTF8StringEncoding error:nil];
         HARNESS_CHECK(![text containsString:@"X-Phone-Token"]);
         NSString *section = [@"\n[redacted]\n\n== playback transitions\n" stringByAppendingString:expected];
-        HARNESS_CHECK([text containsString:[section stringByAppendingString:@"\n== log, this launch\n"]]);
+        HARNESS_CHECK([text containsString:[section stringByAppendingString:
+            @"\n== log, this launch\n1970-01-01 00:00:00 +0000 settings opened\n\n== config Spotify's server last sent\n"]]);
     }
 }
 
@@ -692,11 +725,6 @@ static void runChecks(UIWindowScene *scene) {
         if (initialDomain) [defaults setPersistentDomain:initialDomain forName:domain];
         else [defaults removePersistentDomainForName:domain];
         restartCount = 0;
-        NSArray *messages = @[@{@"composedMessage": @"[spotifyglass]"},
-                              @{@"composedMessage": @"[spotifyglass] settings opened"},
-                              @{@"composedMessage": @"[spotifyglass] screen dump 1"}];
-        NSArray *exportable = [messages filteredArrayUsingPredicate:diagnosticLogPredicate()];
-        HARNESS_CHECK([exportable isEqual:@[messages[1]]]);
         for (oldOverride in @[@[], @{}]) {
             @try {
                 HARNESS_CHECK(boolFor(@"bad", YES) && intFor(@"bad", 0, 10, 7) == 7);
