@@ -30,8 +30,8 @@
   <a href="#přehrávač-a-texty">Přehrávač a texty</a> ·
   <a href="#vlastní-sestavení">Sestavení</a> ·
   <a href="#podepsání-a-id-balíčku">Podepsání</a> ·
-  <a href="docs/user-guide.en.md">Uživatelská příručka</a> ·
-  <a href="docs/faq.en.md">Časté dotazy</a> ·
+  <a href="docs/user-guide.cs.md">Uživatelská příručka</a> ·
+  <a href="docs/faq.cs.md">Časté dotazy</a> ·
   <a href="#aktualizace-a-řešení-potíží">Řešení potíží</a> ·
   <a href="AGENTS.md">Pro vývojáře</a> ·
   <a href="https://discord.gg/mWHvvFhBrz">Discord</a> ·
@@ -83,7 +83,7 @@ Vzhled si vybereš v **Nastavení modu → Nový vzhled**, pak Spotify znovu ote
 
 Nový vzhled vypíná úpravy určené pro původní obrazovky. Oba vzhledy mají společné nastavení reklam a soukromí, zdroje textů, gesta, seznamy blokovaných skladeb a interpretů, vibrace, rychlost a výšku tónu a Živou aktivitu.
 
-Konkrétní volbu najdeš rovnou hledáním v Nastavení modu, nebo si projdi jeho šest částí: **Vzhled a navigace**, **Obrazovky**, **Zvuk a přehrávání**, **Mimo Spotify a zařízení**, **Soukromí, síť a stahování** a **Pokročilé a informace**.
+Konkrétní volbu najdeš rovnou hledáním v Nastavení modu, nebo si projdi jeho šest částí: **Vzhled a navigace**, **Obrazovky**, **Zvuk, přehrávání a vibrace**, **Mimo Spotify a zařízení**, **Soukromí, síť a stahování** a **Další**.
 
 Ze 48 **ikon aplikace** si vybereš v části **Vzhled → Ikona aplikace**. Seznam a postup výroby ikon popisuje [icons/README.md](icons/README.md).
 
@@ -302,7 +302,7 @@ K vydáním se IPA nepřikládá. Aktualizuješ tak, že synchronizuješ svůj f
 
 ### Rychlé řešení potíží
 
-Všechny nabídky a výchozí hodnoty popisuje [uživatelská příručka](docs/user-guide.en.md) (anglicky), další odpovědi najdeš v [častých dotazech a řešení potíží](docs/faq.en.md) (anglicky).
+Všechny nabídky a výchozí hodnoty popisuje [uživatelská příručka](docs/user-guide.cs.md), další odpovědi najdeš v [častých dotazech a řešení potíží](docs/faq.cs.md).
 
 | Příznak | Co zkontrolovat |
 |---|---|
