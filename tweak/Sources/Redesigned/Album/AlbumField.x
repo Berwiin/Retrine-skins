@@ -99,9 +99,9 @@ UIColor *SGRAlbumResolvedColor(UIView *view) {
     return SGRPageFieldOn(view, &kFieldKey).resolvedColor;
 }
 
-void SGRAlbumSetArtwork(UIView *view, UIImage *image) {
+void SGRAlbumSetArtwork(UIView *view, UIImage *image, BOOL fullCover) {
     SGRArtworkField *field = SGRPageFieldOn(view, &kFieldKey);
-    field.mainColor = !SGRPageFullCover(SGRKeyAlbumFullCover);
+    field.mainColor = !fullCover;
     if (image) [field setArtwork:image identity:nil animated:YES];
     else [field clearArtwork];
 }
@@ -131,10 +131,8 @@ SGRArtworkField *SGRAlbumField(UIView *view) {
 }
 %end
 
-void SGRClearPageNavigationBar(UIView *view) {
+static void clearBarAppearance(UIViewController *page, UIView *view) {
     static char kInstalledKey;
-    UIViewController *page = SGRNavigationPage(view);
-    if (!page) return;
     UINavigationItem *item = page.navigationItem;
     // Episodes share the album template's paint, but not its replacement title.
     if (item.largeTitleDisplayMode != UINavigationItemLargeTitleDisplayModeNever &&
@@ -153,6 +151,41 @@ void SGRClearPageNavigationBar(UIView *view) {
         item.compactAppearance, item.compactScrollEdgeAppearance], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+void SGRClearPageNavigationBar(UIView *view) {
+    static char transitionKey;
+    UIViewController *page = SGRNavigationPage(view);
+    if (!page) return;
+    UINavigationController *nav = page.navigationController;
+    if (!SGBelowiOS26()) {
+        // Both headers can lay out while UIKit is morphing the shared glass platters.
+        // Change only the winning item's appearance, once UIKit has finished the transition.
+        id<UIViewControllerTransitionCoordinator> transition = nav.transitionCoordinator;
+        if (transition && ([transition viewControllerForKey:UITransitionContextFromViewControllerKey] == page ||
+                           [transition viewControllerForKey:UITransitionContextToViewControllerKey] == page)) {
+            if (objc_getAssociatedObject(view, &transitionKey) == transition) return;
+            objc_setAssociatedObject(view, &transitionKey, transition, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            __weak UIView *weakView = view;
+            __weak id weakTransition = transition;
+            BOOL registered = [transition animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+                UIView *live = weakView;
+                id current = weakTransition;
+                if (!live || !current || objc_getAssociatedObject(live, &transitionKey) != current) return;
+                objc_setAssociatedObject(live, &transitionKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                UIViewController *winner = [context viewControllerForKey:context.isCancelled ?
+                    UITransitionContextFromViewControllerKey : UITransitionContextToViewControllerKey];
+                UINavigationController *navigation = winner.navigationController;
+                if (winner && navigation.topViewController == winner && SGRNavigationPage(live) == winner &&
+                    (!navigation.transitionCoordinator || navigation.transitionCoordinator == current))
+                    clearBarAppearance(winner, live);
+            }];
+            if (registered) return;
+            objc_setAssociatedObject(view, &transitionKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        if (nav.topViewController != page) return;
+    }
+    clearBarAppearance(page, view);
+}
+
 // The list paints itself the base surface from its own pass. Its collection view is a private class whose
 // name carries a build hash, so the list view around it -- one public name, one child -- is where it is
 // cleared.
@@ -161,8 +194,8 @@ void SGRClearPageNavigationBar(UIView *view) {
     %orig;
     UIView *list = (UIView *)self;
     if (!SGRAlbumPageOf(list)) return;
-    if (list.backgroundColor && SGIsBaseSurface(list.backgroundColor.CGColor)) list.backgroundColor = UIColor.clearColor;
-    for (UIView *sub in list.subviews) {
+    // A show tab loaded late has painted its container before it was on the page.
+    for (UIView *sub in [@[list.superview, list] arrayByAddingObjectsFromArray:list.subviews]) {
         if (sub.backgroundColor && SGIsBaseSurface(sub.backgroundColor.CGColor)) sub.backgroundColor = UIColor.clearColor;
     }
 }
@@ -188,7 +221,10 @@ static void clearCards(UIView *cell) {
 - (void)layoutSubviews {
     %orig;
     UIView *cell = (UIView *)self;
-    if (isPageCell(cell)) SGRClearCellPaint(cell);
+    if (isPageCell(cell)) {
+        SGRClearCellPaint(cell);
+        if (!SGRIsTrackContent(((UICollectionViewCell *)cell).contentView.subviews.firstObject)) SGRLiftGrays(cell);
+    }
     if (SGRAlbumPageOf(cell)) clearCards(cell);
 }
 %end
@@ -217,6 +253,20 @@ static void paintFilter(UIView *header, UIView *heading) {
         paint.frame = heading.bounds;
         [heading insertSubview:paint atIndex:0];
     }
+    UIScrollView *list = (UIScrollView *)header.superview;
+    if ([list isKindOfClass:UIScrollView.class]) {
+        static char kFilterListKey;
+        __block BOOL over = list.contentOffset.y > 0.5;
+        paint.hidden = !over;
+        SGRFollowOffset(list, &kFilterListKey, ^(UIScrollView *scroll) {
+            if (over == (scroll.contentOffset.y > 0.5)) return;
+            over = !over;
+            for (UIView *other in filterHeaders.allObjects) {
+                if (other.superview == scroll) ((UIView *)objc_getAssociatedObject(other, &key)).hidden = !over;
+            }
+        });
+    }
+    if (heading.layer.backgroundColor && CGColorGetAlpha(heading.layer.backgroundColor) > 0) heading.backgroundColor = UIColor.clearColor;
     UIColor *color = SGRAlbumFieldColor(heading);
     if (![paint.backgroundColor isEqual:color]) paint.backgroundColor = color;
 }

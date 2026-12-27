@@ -8,6 +8,8 @@
 //
 // Failures are logged and exit nonzero; "all passed" exits 0.
 #import <UIKit/UIKit.h>
+#import "Core/SGDataRoot.h"
+#import "Core/SGViewTree.h"
 #import "Shared/AudioEffects/AudioEffects.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
 #import "Shared/AudioEffects/AudioEffectsPresets.h"
@@ -16,6 +18,8 @@
 @interface UIViewController (PresetsPageHarness)
 - (void)askForName;
 @end
+
+typedef NS_ENUM(NSInteger, ImportCase) { InvalidExtension, InvalidScript, InvalidPreset, KeepBoth, Replace };
 
 @interface PresetsPageHarness : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
@@ -64,6 +68,7 @@
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    [store removeObjectForKey:SGKeyDSPUserPresets];
     for (NSString *key in store.dictionaryRepresentation.allKeys) {
         if ([key hasPrefix:@"spotifyglass.dsp"]) [store removeObjectForKey:key];
     }
@@ -106,8 +111,140 @@ static void checkOutputPicker(void) {
     NSLog(@"[harness] ok   G2/G4: only the selected section checks Bass boost; unresolved presets show None");
 }
 
+- (void)checkImport:(ImportCase)scenario {
+    BOOL preset = scenario >= InvalidPreset;
+    BOOL duplicate = scenario >= KeepBoth;
+    NSString *extension = preset ? @"json" : scenario == InvalidExtension ? @"txt" : @"eel";
+    NSURL *url = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:
+                  [NSUUID.UUID.UUIDString stringByAppendingPathExtension:extension]];
+    NSString *name = scenario == Replace ? @"Replace me" : @"Keep me";
+    NSData *data = [@"invalid" dataUsingEncoding:NSUTF8StringEncoding];
+    if (duplicate) {
+        SGDSPSaveUserPresetValues(name, @{SGKeyDSPBass: @YES});
+        data = [NSJSONSerialization dataWithJSONObject:@{@"format": @"retrine.audio-preset", @"version": @1,
+                @"name": name, @"values": @{SGKeyDSPTube: @YES}} options:0 error:nil];
+    }
+    HARNESS_CHECK([data writeToURL:url atomically:YES]);
+    UITableViewController *page = (id)(preset ? SGDSPPresetsPage() : SGDSPLibraryPage(SGDSPFileLiveprog));
+    [self.nav pushViewController:page animated:NO];
+    HarnessWhen(@"visible audio import page", ^BOOL { return page.view.window && !self.nav.transitionCoordinator; }, ^{
+        [page.tableView.delegate tableView:page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:preset ? 1 : 0 inSection:2]];
+        HarnessWhen(@"attached document picker", ^BOOL {
+            UIViewController *dialog = self.nav.presentedViewController;
+            return [dialog isKindOfClass:UIDocumentPickerViewController.class] && dialog.view.window && !dialog.transitionCoordinator;
+        }, ^{
+            UIDocumentPickerViewController *picker = (id)self.nav.presentedViewController;
+            id<UIDocumentPickerDelegate> delegate = picker.delegate;
+            HARNESS_CHECK((id)delegate == page);
+            if (scenario == InvalidExtension || scenario == Replace) [picker dismissViewControllerAnimated:YES completion:nil];
+            [delegate documentPicker:picker didPickDocumentsAtURLs:@[url]];
+            HarnessWhen(@"dark result after document picker dismissal", ^BOOL {
+                UIViewController *dialog = self.nav.presentedViewController;
+                return !picker.viewIfLoaded.window && [dialog isKindOfClass:UIAlertController.class] && dialog.view.window && !dialog.transitionCoordinator;
+            }, ^{
+                HARNESS_CHECK([NSFileManager.defaultManager removeItemAtURL:url error:nil]);
+                UIAlertController *alert = (id)self.nav.presentedViewController;
+                HARNESS_CHECK(alert.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
+                void (^next)(void) = ^{
+                    [self.nav popViewControllerAnimated:NO];
+                    NSLog(@"[harness] ok   picker import %ld", (long)scenario);
+                    if (scenario == Replace) {
+                        NSLog(@"[harness] all passed");
+                        exit(0);
+                    }
+                    [self checkImport:scenario + 1];
+                };
+                if (!duplicate) {
+                    NSString *expected = scenario == InvalidExtension ? @"Not a file this effect takes" :
+                                         scenario == InvalidScript ? @"Could not import the file" : @"Preset not imported";
+                    HARNESS_CHECK([alert.title isEqual:expected] && alert.actions.count == 1);
+                    [alert dismissViewControllerAnimated:NO completion:next];
+                    return;
+                }
+                HARNESS_CHECK(alert.actions.count == 3 && [alert.title containsString:name]);
+                HARNESS_CHECK([SGDSPUserPresetValues(name)[SGKeyDSPBass] boolValue]);
+                UIAlertAction *action = alert.actions[scenario == Replace ? 2 : 1];
+                HARNESS_CHECK([action.title isEqual:scenario == Replace ? @"Replace" : @"Keep both"]);
+                void (^handler)(UIAlertAction *) = [action valueForKey:@"handler"];
+                HARNESS_CHECK(handler && action.enabled);
+                [alert dismissViewControllerAnimated:YES completion:nil];
+                handler(action);
+                HarnessWhen(@"preset saved and confirmation replaced with success notice", ^BOOL {
+                    UIViewController *notice = self.nav.presentedViewController;
+                    return notice != alert && [notice.title isEqual:@"Preset imported"] && notice.view.window && !notice.transitionCoordinator;
+                }, ^{
+                    if (scenario == KeepBoth) {
+                        HARNESS_CHECK([SGDSPUserPresetValues(@"Keep me")[SGKeyDSPBass] boolValue]);
+                        HARNESS_CHECK([SGDSPUserPresetValues(@"Keep me 2")[SGKeyDSPTube] boolValue]);
+                    } else {
+                        HARNESS_CHECK([SGDSPUserPresetValues(@"Replace me")[SGKeyDSPTube] boolValue]);
+                        HARNESS_CHECK(!SGDSPUserPresetExists(@"Replace me 2"));
+                    }
+                    [self.nav dismissViewControllerAnimated:NO completion:next];
+                });
+            });
+        });
+    });
+}
+
+enum { Output, Remembered, Search, NoneRow, Message, Results };
+
+static UISearchBar *checkSearchSpacing(UITableView *table, CGRect above, NSInteger below) {
+    UISearchBar *bar = (id)SGFirstView(table, ^BOOL(UIView *v) { return [v isKindOfClass:UISearchBar.class]; });
+    UIView *form = SGFirstView(table, ^BOOL(UIView *v) { return [v isKindOfClass:UISegmentedControl.class]; });
+    UIView *row = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:below]];
+    HARNESS_CHECK(bar.searchTextField.window && form.window && row.window);
+    CGRect field = SGFrameIn(bar.searchTextField, table);
+    HARNESS_CHECK(!CGRectIsEmpty(field) && !CGRectIsEmpty(above) && !CGRectIsEmpty(form.bounds));
+    CGRect search = CGRectUnion(field, SGFrameIn(bar, table));
+    CGRect filter = SGFrameIn(form, table);
+    CGFloat top = CGRectGetMinY(search) - CGRectGetMaxY(above);
+    CGFloat middle = CGRectGetMinY(filter) - CGRectGetMaxY(search);
+    CGFloat bottom = CGRectGetMinY(SGFrameIn(row, table)) - CGRectGetMaxY(filter);
+    NSLog(@"[harness] headphone gaps (pt): above %.1f, between %.1f, below %.1f", top, middle, bottom);
+    HARNESS_CHECK(top >= 12 && middle >= 8 && bottom >= 12);
+    return bar;
+}
+
 - (void)run {
     checkOutputPicker();
+    NSURL *folder = [SGDataRoot(NSCachesDirectory) URLByAppendingPathComponent:@"AutoEq" isDirectory:YES];
+    HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil]);
+    NSURL *index = [folder URLByAppendingPathComponent:@"INDEX.md"];
+    HARNESS_CHECK([@"- [Test](./Test) by Harness" writeToURL:index atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    UITableViewController *page = (id)SGDSPHeadphonesPage();
+    [self.nav pushViewController:page animated:NO];
+    UITableView *table = page.tableView;
+    HarnessWhen(@"loaded headphone list", ^BOOL {
+        return table.window && ![table numberOfRowsInSection:Message] && [table numberOfRowsInSection:Results] == 1;
+    }, ^{
+        HARNESS_CHECK([NSFileManager.defaultManager removeItemAtURL:index error:nil]);
+        NSIndexPath *remembered = [NSIndexPath indexPathForRow:0 inSection:Remembered];
+        HARNESS_CHECK([table numberOfRowsInSection:Remembered] == 1);
+        [table scrollToRowAtIndexPath:remembered atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+        [table layoutIfNeeded];
+        UIView *card = [table cellForRowAtIndexPath:remembered];
+        HARNESS_CHECK(card.window);
+        checkSearchSpacing(table, SGFrameIn(card, table), NoneRow);
+
+        SGAutoEqForgetOutput(SGAutoEqOutputUID());
+        [table layoutIfNeeded];
+        HARNESS_CHECK(![table numberOfRowsInSection:Remembered]);
+        UISearchBar *bar = checkSearchSpacing(table, [table rectForFooterInSection:Output], NoneRow);
+        bar.text = @"Test";
+        [bar.delegate searchBar:bar textDidChange:bar.text];
+        HarnessWhen(@"headphone search results", ^BOOL {
+            return ![table numberOfRowsInSection:NoneRow] && ![table numberOfRowsInSection:Output];
+        }, ^{
+            [table layoutIfNeeded];
+            checkSearchSpacing(table, SGFrameIn(table.tableHeaderView, table), Results);
+            [self.nav popViewControllerAnimated:NO];
+            [self checkSave];
+        });
+    });
+}
+
+- (void)checkSave {
     [self round:nil done:^(BOOL pageFreed, BOOL alertFreed) {
         HARNESS_CHECK(alertFreed);
         HARNESS_CHECK(pageFreed);
@@ -118,8 +255,7 @@ static void checkOutputPicker(void) {
             HARNESS_CHECK(alertFreed);
             HARNESS_CHECK(pageFreed);
             NSLog(@"[harness] ok   a saved dialog and its popped page are freed");
-            NSLog(@"[harness] all passed");
-            exit(0);
+            [self checkImport:InvalidExtension];
         }];
     }];
 }

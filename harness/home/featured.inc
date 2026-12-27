@@ -10,6 +10,7 @@ static BOOL headersReady, holdPage, cancelled;
 static NSUInteger failedKind;
 static NSString *requestedCursor;
 static SGSpotifyMetadataReply pending;
+static NSMutableArray<SGSpotifyMetadataReply> *heldArtists;
 NSNotificationName const SGAccountDidChange = @"fixtureAccount";
 NSNotificationName const SGScopedHeadersDidChange = @"fixtureHeaders";
 @implementation SGAccountScope
@@ -45,9 +46,13 @@ static NSArray *albumFields(uint8_t number, NSString *title, uint32_t month, uin
 static SGPBField *release(uint32_t group, uint8_t number, NSString *title, uint32_t month, uint32_t day, NSString *upc) {
     return message(group, @[message(1, albumFields(number, title, month, day, upc))]);
 }
+static NSData *firstArtistPage(void) {
+    NSString *artist = @"spotify:artist:0000000000000000000001";
+    return SGPBSerialize(@[message(1, @[SGPBString(1, artist)]), message(1, @[SGPBString(1, artist)]),
+        message(1, @[SGPBString(1, @"spotify:artist:0000000000000000000002"), SGPBVarint(3, 1)]), SGPBString(2, @"page-two")]);
+}
 dispatch_block_t SGSpotifyReadArtistPage(NSData *body, SGSpotifyMetadataReply done) {
     HARNESS_CHECK(headersReady && account);
-    NSString *artist = @"spotify:artist:0000000000000000000001";
     requestedCursor = [[NSString alloc] initWithData:body encoding:NSUTF8StringEncoding];
     if (holdPage) {
         pending = done;
@@ -55,13 +60,17 @@ dispatch_block_t SGSpotifyReadArtistPage(NSData *body, SGSpotifyMetadataReply do
     }
     NSData *response = requestedCursor.length ?
         SGPBSerialize(@[message(1, @[SGPBString(1, @"spotify:artist:0000000000000000000003")])]) :
-        SGPBSerialize(@[message(1, @[SGPBString(1, artist)]), message(1, @[SGPBString(1, artist)]),
-            message(1, @[SGPBString(1, @"spotify:artist:0000000000000000000002"), SGPBVarint(3, 1)]), SGPBString(2, @"page-two")]);
+        firstArtistPage();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ done(response, 200, nil); });
     return ^{};
 }
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
     NSArray *fields = SGPBParse(body);
+    if (heldArtists) {
+        SGSpotifyMetadataReply reply = [done copy];
+        [heldArtists addObject:reply];
+        return ^{ [heldArtists removeObjectIdenticalTo:reply]; };
+    }
     HARNESS_CHECK([path isEqual:@"/extended-metadata/v0/extended-metadata"] && fields.count == 1);
     NSArray *entity = SGPBParse(SGPBFirst(fields, 2).payload);
     NSString *uri = SGPBText(SGPBFirst(entity, 1));
@@ -149,16 +158,38 @@ static void checkMore(UICollectionView *list, UICollectionView *rail, BOOL detac
     }
 }
 
-static void checkFeatured(UIViewController *home, UICollectionView *list) {
+static void checkFeatured(UIViewController *home, UICollectionView *list, UIControl *following) {
+    __attribute__((objc_precise_lifetime)) SGSpotifyReleaseLoad *load = [SGSpotifyReleaseLoad new];
+    heldArtists = [NSMutableArray array];
+    NSMutableArray *artists = [NSMutableArray array];
+    for (int i = 1; i <= 9; i++) [artists addObject:[NSString stringWithFormat:@"spotify:artist:%022d", i]];
+    __block BOOL failed = NO;
+    [load following:artists finished:^(NSArray *items) { failed = items == nil; }];
+    HARNESS_CHECK(heldArtists.count == 2);
+    SGSpotifyMetadataReply second = heldArtists.lastObject;
+    [heldArtists removeLastObject];
+    second(nil, 429, nil);
+    waitFor(@"failed parallel load cancels sibling and stops pagination", ^BOOL { return failed && !heldArtists.count; });
+    heldArtists = nil;
     HARNESS_CHECK([NSURLProtocol registerClass:FollowingArt.class]);
     CGFloat initial = list.contentInset.top;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     account = [SGAccountScope new];
+    selectChip(following, NO);
     [defaults setBool:YES forKey:SGRKeyFeaturedReleases];
     [home viewDidLayoutSubviews];
     HARNESS_CHECK(list.contentInset.top == initial);
+    holdPage = YES;
     headersReady = YES;
     [NSNotificationCenter.defaultCenter postNotificationName:SGScopedHeadersDidChange object:account];
+    SGSpotifyMetadataReply warm = pending;
+    HARNESS_CHECK(warm && !requestedCursor.length && list.contentInset.top == initial);
+    selectChip(following, YES);
+    [home viewDidLayoutSubviews];
+    HARNESS_CHECK(!cancelled && pending == warm);
+    holdPage = NO;
+    pending = nil;
+    warm(firstArtistPage(), 200, nil);
     __block UICollectionView *rail;
     waitFor(@"latest releases mounted in Following", ^BOOL {
         [list layoutIfNeeded];

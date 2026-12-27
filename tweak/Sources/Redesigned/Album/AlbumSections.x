@@ -60,7 +60,7 @@ static BOOL isKept(UIView *content) {
     SGForEachView(kept, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)v;
-        if (![label.textColor isEqual:SGRTertiary()]) label.textColor = SGRTertiary();
+        if (![label.textColor isEqual:SGRPageSecondary()]) label.textColor = SGRPageSecondary();
     });
     return YES;
 }
@@ -77,9 +77,7 @@ static void settle(UICollectionViewCell *cell, CGFloat natural, CGFloat lead, CG
     UIView *content = cell.contentView;
     objc_setAssociatedObject(cell, &kSettledKey, @[@(natural), @(lead), @(width), textSize ?: @""],
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (content.autoresizingMask & UIViewAutoresizingFlexibleHeight) content.autoresizingMask &= ~UIViewAutoresizingFlexibleHeight;
-    CGRect frame = CGRectMake(0, lead, cell.bounds.size.width, natural);
-    if (!CGRectEqualToRect(content.frame, frame)) content.frame = frame;
+    SGRHoldContent(cell, CGRectMake(0, lead, cell.bounds.size.width, natural));
     BOOL dropped = lead == 0;
     if (content.hidden != dropped) content.hidden = dropped;
     if (!cell.clipsToBounds) cell.clipsToBounds = YES;

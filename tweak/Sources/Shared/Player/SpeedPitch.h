@@ -28,6 +28,11 @@ double SGPlayerSpeed(void);
 // Whether speed can apply: Spotify's output was taken over when it wired it.
 BOOL SGPlayerSpeedAllowed(void);
 void SGSetPlayerSpeed(double speed);
+// Main thread. An item boundary drains PCM already consumed by this mixer.
+BOOL SGPlayerSetTrimsSilence(BOOL on, BOOL itemChanged);
+#define SGPlayerSilenceTrimmedNotification @"spotifyglass.player.silenceTrimmed"
+double SGPlayerTrimmedSeconds(void);
+double SGPlayerTrimTimeSaved(void);
 // Main thread, after an admitted effective speed change (manual or per-song restore).
 FOUNDATION_EXPORT NSNotificationName const SGPlayerSpeedDidChangeNotification;
 // Semitones Spotify's output is moved by, 0 when it is not.
@@ -57,6 +62,9 @@ BOOL SGPlayerPitchAvailable(void);
 // unit plays, in the output's own format, so a Connect device is left as it was, and it
 // does nothing when Spotify's output was never reached (AudioOutputUnitStart not rebound). Not stored.
 void SGPlayerSetGain(float gain);
+BOOL SGPlayerFades(void);
+void SGPlayerSpeak(NSData *samples, double rate, BOOL alone);
+double SGPlayerSaid(void);
 // Any thread. Silence final buffers on every output without interrupting their gain envelopes.
 void SGPlayerSetHoldMuted(BOOL muted);
 // Main thread. The render callback applies this deadline to the selected output only.
@@ -88,6 +96,10 @@ void SGPlayerStylePanel(UIView *content);
 typedef OSStatus (*SGPlayerPull)(void *context, UInt32 frames, AudioBufferList *data, UInt32 *sounding);
 typedef OSStatus (*SGPlayerStage)(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, void *context, bool gap);
 void SGPlayerSetStage(SGPlayerStage stage);
+typedef OSStatus (*SGPlayerMixStage)(UInt32 frames, AudioBufferList *data, UInt32 *sounding, SGPlayerPull pull, void *context);
+void SGPlayerSetMixStage(SGPlayerMixStage stage);
+// From the stage callback only: whether the final output limits peaks in this buffer.
+bool SGPlayerStageHasOutputLimiter(void *context);
 @class SPTPlayerState;
 // Spotify's own rate before the local clock multiplier, including zero while stopped.
 double SGPlayerNativePlaybackSpeed(SPTPlayerState *state);
@@ -145,7 +157,7 @@ void SGPlayerEndProcessing(void);
 typedef void (*SGPlayerOutputProcessor)(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data);
 // Effects receive normalized float lanes, with headroom preserved until output
 // control and final quantization. False leaves the lanes unchanged.
-typedef BOOL (*SGPlayerOutputEffects)(float *left, float *right, UInt32 frames, double sampleRate);
+typedef BOOL (*SGPlayerOutputEffects)(float *left, float *right, UInt32 frames, double sampleRate, uint64_t hostTime);
 void SGPlayerSetOutputProcessing(SGPlayerOutputEffects effects, SGPlayerOutputProcessor reader);
 void SGPlayerSetOutputEffects(SGPlayerOutputEffects effects);
 void SGPlayerSetOutputReader(SGPlayerOutputProcessor reader);

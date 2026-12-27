@@ -16,12 +16,13 @@
 //                      shelf covers, the DJ card at the card radius without its Beta badge, what the DJ says kept
 //     HomeTiles.m      a shortcut tile's picture run across the tile, blurred behind its title
 //     HomeTopPicks.x   Top picks: the shelf nearest the top drawn large and moved above the shortcuts, each card
-//                      the cover over a footer in its color
+//                      styled independently of the Home layout
 //     HomePerf.x       FLEX builds: the frames of each scroll of Home and the time the hooks above took
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
+#import "Redesigned/Kit/SGRLayout.h"
 
 // The Home look (the first row of the Home page): Top picks and the color behind it, the title's glass pill with the
 // filter menu and the page's color. Off, none of those hooks install and Home has the plain title. On until switched
@@ -29,6 +30,8 @@
 #define SGRKeyHomeLook @"spotifyglass.redesign.home.look"
 #define SGRKeyHomePlayingColour @"spotifyglass.redesign.home.playingColor"
 BOOL SGRHomeLook(void);
+BOOL SGRHomeShowcase(void);
+UIView *SGRHomePreviewFeed(void);
 void SGRInstallHomeThemeAppearance(void);
 // HomeHeader publishes the enclosing Home as object and its active Following list (if any) in userInfo.
 #define SGRHomeFilterResolved @"SGRHomeFilterResolved"
@@ -44,6 +47,10 @@ BOOL SGRHomeShortcutGlass(void);
 BOOL SGRHomeShortcutGlassStored(void);
 // Top picks (HomeTopPicks.x): the shelf nearest the top drawn large above the shortcuts. On until switched off.
 #define SGRKeyHomeTopPicks @"spotifyglass.redesign.home.topPicks"
+#define SGRKeyHomeTopPicksStyle @"spotifyglass.redesign.home.topPicksStyle"
+static inline NSInteger SGRHomeStoredTopPicksStyle(void) {
+    return [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyHomeTopPicksStyle];
+}
 // The shelf Top picks draws, by its identity (SGRHomeShelfIdentity); unset, the first shelf.
 #define SGRKeyHomeTopPicksFrom @"spotifyglass.redesign.home.topPicksFrom"
 // The footer of a large card in its cover's color. On until switched off; off, the footer is the plain surface.
@@ -93,6 +100,9 @@ UICollectionView *SGRHomeShelfList(UIView *shelf);
 id SGRHomeFeedReceipt(UICollectionView *list);
 NSArray *SGRHomeFeedModel(UICollectionView *list);
 BOOL SGRHomeTopPicksActive(void);
+BOOL SGRHomeCanEditShelves(UICollectionView *list);
+void SGRHomePinShelf(UICollectionView *list, NSString *identity);
+UIMenu *SGRHomeOptionsMenu(UICollectionView *list);
 CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id receipt, NSInteger section);
 NSString *SGRHomeShelfHideKey(NSString *identity);
 BOOL SGRHomeShelfHidden(NSString *identity);
@@ -112,7 +122,10 @@ void SGRHomeStyleTile(UIView *tile);
 // tile's surface and glass otherwise.
 void SGRHomeUnstyleTile(UIView *button);
 // A tile's corner radius: 14, measured off the reference's 48pt pills (41px at 3px/pt), continuous.
-extern const CGFloat SGRHomeTileRadius;
+extern CGFloat SGRHomeTileRadius;
+extern CGFloat SGRHomeCardRadius;
+UIImageView *SGRHomeLargeCardCover(UIView *card);
+void SGRHomeNoteMovingCard(UIView *card, BOOL entered);
 
 // The surface color a cover gives a tile or a card (Kit/SGRPalette.h, +tintForImage:), kept by the image while it
 // lives: from the cache at once, else worked out off the main thread. nil when the image has no bitmap to read.

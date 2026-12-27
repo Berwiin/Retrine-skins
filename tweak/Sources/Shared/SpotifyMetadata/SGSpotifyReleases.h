@@ -17,6 +17,7 @@ static const NSUInteger SGReleaseShelfLimit = 12;
 @property (nonatomic, copy) NSString *upc;
 @property (nonatomic, strong) NSURL *image;
 @property (nonatomic) SGReleaseKind kind;
+@property (nonatomic) BOOL ep;
 @property (nonatomic) BOOL featured;
 - (void)mergeAlbum:(SGSpotifyRelease *)details creditsOnly:(BOOL)creditsOnly;
 @end
@@ -34,11 +35,13 @@ static inline BOOL SGSpotifyReleaseDayValid(NSUInteger year, NSUInteger month, N
     return year && year <= 9999 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
 }
 
-// Main queue, one transfer at a time. A profile requires the albums it replaces.
+// Main queue. Only Following overlaps independent artist batches.
 @interface SGSpotifyReleaseLoad : NSObject
 @property (nonatomic, readonly) BOOL limited;
 @property (nonatomic, readonly) NSSet<NSString *> *albums;
 - (void)profile:(NSString *)artist rows:(NSArray<NSString *> *)rows includeFeatured:(BOOL)include
        finished:(void (^)(NSArray<SGSpotifyRelease *> *))finished;
+- (void)discography:(NSString *)artist rows:(NSArray<NSString *> *)rows
+           finished:(void (^)(NSArray<SGSpotifyRelease *> *))finished;
 - (void)following:(NSArray<NSString *> *)artists finished:(void (^)(NSArray<SGSpotifyRelease *> *))finished;
 @end

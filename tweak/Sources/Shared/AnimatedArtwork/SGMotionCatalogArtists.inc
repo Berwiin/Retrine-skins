@@ -1,7 +1,8 @@
 #pragma mark - artist logos
 
 static void artistRecords(NSString *artist, void (^done)(NSArray *records)) {
-    lookUp([@"artist-records\n" stringByAppendingString:artistNameKey(artist)], done, ^(void (^answer)(id, BOOL)) {
+    lookUpWithStatus([@"artist-records\n" stringByAppendingString:artistNameKey(artist)],
+        ^(NSArray *records, BOOL definitive) { done(records); }, ^(void (^answer)(id, BOOL)) {
         NSString *url = [NSString stringWithFormat:@"%@?term=%@&types=artists&limit=10&extend=editorialArtwork,editorialVideo"
             "&include=albums&fields%%5Balbums%%5D=name", searchURLForStorefront(@"us"), escaped(artist)];
         askCatalog(url, @"results/artists/data", YES, ^(NSArray *found, BOOL answered) { answer(found, answered); });
@@ -26,12 +27,12 @@ static NSURL *logoURL(id logo, CGFloat pixels) {
 }
 
 void SGMotionArtistLogo(NSString *artist, CGFloat pixels, void (^done)(UIImage *logo)) {
-    SGMotionArtistLogoLookup(artist, pixels, ^(UIImage *logo, BOOL definitive) { done(logo); });
+    SGMotionArtistLogoLookup(artist, pixels, nil, ^(UIImage *logo, BOOL definitive) { done(logo); });
 }
 
-void SGMotionArtistLogoLookup(NSString *artist, CGFloat pixels, void (^done)(UIImage *logo, BOOL definitive)) {
+void SGMotionArtistLogoLookup(NSString *artist, CGFloat pixels, void (^uncached)(void), void (^done)(UIImage *logo, BOOL definitive)) {
     if (!NSThread.isMainThread) {
-        dispatch_async(dispatch_get_main_queue(), ^{ SGMotionArtistLogoLookup(artist, pixels, done); });
+        dispatch_async(dispatch_get_main_queue(), ^{ SGMotionArtistLogoLookup(artist, pixels, uncached, done); });
         return;
     }
     NSString *artistKey = SGMotionNameKey(artist);
@@ -39,7 +40,9 @@ void SGMotionArtistLogoLookup(NSString *artist, CGFloat pixels, void (^done)(UII
         done(nil, YES);
         return;
     }
-    lookUpWithStatus([@"logo\n" stringByAppendingString:artistKey], done, ^(void (^answer)(id, BOOL)) {
+    NSString *key = [NSString stringWithFormat:@"logo\n%ld\n%@", lround(pixels), artistKey];
+    NSUInteger generation = sg_generation;
+    void (^ask)(void (^)(id, BOOL)) = ^(void (^answer)(id, BOOL)) {
         artistRecords(artist, ^(NSArray *found) {
             if (!found) {
                 answer(nil, NO);
@@ -48,18 +51,46 @@ void SGMotionArtistLogoLookup(NSString *artist, CGFloat pixels, void (^done)(UII
             NSURL *url = nil;
             for (id result in found) {
                 id attributes = dig(result, @"attributes");
-                if (![SGMotionNameKey(dig(attributes, @"name")) isEqualToString:artistKey]) continue;
-                url = logoURL(dig(attributes, @"editorialArtwork/musicContentColorLogoTrimmed"), pixels);
+                id name = dig(attributes, @"name");
+                if (![name isKindOfClass:NSString.class]) { answer(nil, NO); return; }
+                if (![SGMotionNameKey(name) isEqualToString:artistKey]) continue;
+                id artwork = dig(attributes, @"editorialArtwork/musicContentColorLogoTrimmed");
+                url = logoURL(artwork, pixels);
+                if (artwork && !url) { answer(nil, NO); return; }
                 break;
             }
             SGLog(@"motion: %@ has %@", artist, url ? @"a logo" : @"no logo");
             if (!url) {
+                if (generation == sg_generation) SGCatalogSave(key, nil);
                 answer(nil, YES);
                 return;
             }
-            fetch(requestFor(url), ^id(NSData *data) { return [UIImage imageWithData:data]; }, ^(UIImage *logo, NSInteger status) {
+            __block NSData *encoded;
+            fetch(requestFor(url), ^id(NSData *data) {
+                encoded = data;
+                return [UIImage imageWithData:data];
+            }, ^(UIImage *logo, NSInteger status) {
+                if (logo && generation == sg_generation) SGCatalogSave(key, encoded);
                 answer(logo, logo != nil && status == 200);
             });
+        });
+    };
+    void (^lookup)(void) = ^{
+        if (!sg_kept[key] && uncached) uncached();
+        lookUpWithStatus(key, done, ask);
+    };
+    if (sg_kept[key] || sg_waiting[key]) { lookup(); return; }
+    // Coalesce disk reads separately so each waiting header learns about a miss.
+    lookUpWithStatus([@"disk\n" stringByAppendingString:key], ^(id saved, BOOL kept) {
+        if (generation != sg_generation) { done(nil, NO); return; }
+        if (saved) done(saved == NSNull.null ? nil : saved, YES);
+        else lookup();
+    }, ^(void (^answer)(id, BOOL)) {
+        SGCatalogRead(key, 30 * 24 * 3600, ^id(id saved) {
+            return [saved isKindOfClass:NSData.class] ? [UIImage imageWithData:saved] : nil;
+        }, ^(UIImage *logo, BOOL found) {
+            if (found && generation == sg_generation) keepValue(key, logo);
+            answer(found ? logo ?: (id)NSNull.null : nil, NO);
         });
     });
 }
@@ -122,7 +153,7 @@ static void artistTopSongs(NSArray *records, void (^done)(NSDictionary *songsByI
     NSString *ids = [[identifiers sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@","];
     lookUp([@"artist-top-songs\n" stringByAppendingString:ids], done, ^(void (^answer)(id, BOOL)) {
         NSString *url = [NSString stringWithFormat:@"https://amp-api.music.apple.com/v1/catalog/us/artists?ids=%@"
-            "&views=top-songs&fields%%5Bartists%%5D=name&fields%%5Bsongs%%5D=name&limit%%5Btop-songs%%5D=25", ids];
+            "&views=top-songs&fields%%5Bartists%%5D=name&fields%%5Bsongs%%5D=name&limit%%5Btop-songs%%5D=50", ids];
         askCatalog(url, @"data", YES, ^(NSArray *found, BOOL answered) {
             NSMutableDictionary *songs = [NSMutableDictionary dictionary];
             for (id item in found) {

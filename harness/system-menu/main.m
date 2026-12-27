@@ -12,9 +12,13 @@
 // submenu is opened the way a finger on the menu does it, through the menu view's own selection
 // (_UIContextMenuView's _handleSelectionForElement:, the harness's only private call).
 #import <UIKit/UIKit.h>
+#import "../automix/editor-stubs.h"
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import "Redesigned/ContextMenu/ContextMenu.h"
+UIAction *SGRPlayerSkinDeviceItem(void) { return nil; }
+BOOL SGRIsLandscapePlayer(UIWindow *window) { return NO; }
+UIView *SGRPlayerSpotifyView(void) { return nil; }
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
 #import "Redesigned/Theme/SGRTheme.h"
 atomic_bool SGRThemeActive;
@@ -27,6 +31,8 @@ void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 #import "Redesigned/Album/Album.h"
 #import "Core/SGViewTree.h"
 #import "Headers/SPTPlayer.h"
+#import "Core/SGPrefs.h"
+#import "Shared/Player/SongMenu.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "../harness-fail.h"
 #import "../background-work.h"
@@ -36,6 +42,7 @@ void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 void SGAlbumQueueInstall(UIViewController *menu) {}
 void SGArtistProfileInstall(UIViewController *menu) {}
 void SGFolderMenuInstall(UIViewController *menu) {}
+void SGStatsMenuInstall(UIViewController *menu) {}
 UIView *SGFolderMenuSource(UIViewController *menu) { return nil; }
 
 #import "Shared/ContextMenu/MenuLayout.h"
@@ -101,11 +108,16 @@ static BOOL is(NSString *run) {
 }
 
 BOOL SGRStarAddOn(void) { return is(@"star"); }
+static BOOL lyricsOff;
+BOOL SGRPlayerLyricLineOn(void) { return is(@"lyrics-switch") || is(@"lyrics-missing"); }
+BOOL SGRPlayerLyricsSwitchedOff(void) { return lyricsOff; }
 
 static void check(BOOL ok, NSString *what) {
     if (!ok) HARNESS_FAIL(@"%@", what);
     NSLog(@"[harness] %@ %@", ok ? @"PASS" : @"FAIL", what);
 }
+
+#import "timer-stubs.h"
 
 static void after(NSTimeInterval seconds, dispatch_block_t block) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
@@ -189,6 +201,8 @@ BOOL SGSetPlayerPitchFollowsSpeed(BOOL follows) { sg_follows = follows; return Y
 float SGPlayerReverb(void) { return sg_reverb; }
 void SGPlayerSetReverb(float amount) { sg_reverb = amount; }
 BOOL SGPlayerMenuOffersAnimatedArtwork(void) { return YES; }
+BOOL SGSponsorBlockContributeAvailable(void) { return NO; }
+void SGSponsorBlockShowContribute(void) {}
 BOOL SGPlayerMenuAnimatedArtwork(void) { return sg_animated; }
 void SGPlayerMenuSetAnimatedArtwork(BOOL on) { sg_animated = on; NSLog(@"[harness] animated artwork %d", on); }
 static NSUInteger sg_marked;
@@ -227,18 +241,29 @@ dispatch_block_t SGRPlayerBackgroundPresentation(UIView *anchor, BOOL (^current)
 @property (nonatomic, readwrite) id URI;
 @end
 @implementation SPTPlayerTrack
+- (NSString *)artistName { return @"Leader"; }
+- (NSString *)trackTitle { return @"Track"; }
+- (NSDictionary *)metadata { return @{@"album_title":@"Player", @"artist_name":@"Leader", @"artist_name:1":@"Guest"}; }
 @end
-@interface SGSongMenuModel : NSObject @end
+BOOL SGLocalFileIs(NSString *uri) { return NO; }
+NSDictionary *SGLocalFileInfo(NSString *uri) { return nil; }
+@interface SGSongMenuModel : NSObject
+@property (nonatomic, copy) NSString *uri;
+@end
 @implementation SGSongMenuModel
-+ (id)model:(id)sheet { return nil; }
++ (id)model:(id)sheet { return [sheet respondsToSelector:@selector(uri)] && [sheet uri] ? sheet : nil; }
 @end
 @interface SPTPlayerState ()
 @property (nonatomic, readwrite) SPTPlayerTrack *track;
+@property (nonatomic, readwrite) id contextURI;
+@property (nonatomic, readwrite) double position;
+@property (nonatomic, readwrite) double duration;
 @end
 @implementation SPTPlayerState
 @end
 static SPTPlayerState *sg_state;
 SPTPlayerState *SGPlayerState(void) { return sg_state; }
+NSInteger SGKaraokePositionMs(void) { return -1; }
 NSString *SGURIString(id uri) {
     if ([uri isKindOfClass:NSString.class]) return uri;
     if ([uri isKindOfClass:NSURL.class]) return ((NSURL *)uri).absoluteString;
@@ -279,6 +304,17 @@ UIAction *SGRLyricsSearchAction(NSString *trackID) { return nil; }
 // ShareCards.m is not built; with no track playing, the menu offers no song card.
 void SGRShareSongCard(UIView *source) {}
 void SGShowTrackReleases(NSString *track, UIViewController *menu) {}
+static NSString *sg_colorTrack;
+NSDictionary<NSString *, UIAction *> *SGSongMenuActions(UIViewController *sheet, NSString *uri) {
+    if (![uri isEqual:[[SGSongMenuModel model:sheet] uri]]) HARNESS_FAIL(@"track actions require the current sheet's URI");
+    if (!is(@"songs")) return @{};
+    __weak UIViewController *weakSheet = sheet;
+    return @{SGMenuTrackColors: [UIAction actionWithTitle:@"Song text colors" image:nil identifier:SGMenuTrackColors handler:^(UIAction *action) {
+        if (!weakSheet.viewIfLoaded.window || ![uri isEqual:[[SGSongMenuModel model:weakSheet] uri]] || sg_colorTrack)
+            HARNESS_FAIL(@"track colors must fire once on a live matching sheet");
+        sg_colorTrack = uri;
+    }]};
+}
 NSString *SGLyricsPiPMenuTitle(void) { return @"Open lyrics Picture in Picture"; }
 void SGLyricsPiPToggle(UIView *from) { NSLog(@"[harness] lyrics PiP"); }
 // LyricsStyle.m and PlayerQueue.m are not built. Playing Next presents a real navigation panel, after the
@@ -340,6 +376,7 @@ static void storePlaylistRows(void) {
 
 // The rows of 9.1.78's player sheet, with their item numbers; Sleep timer last, below what the sheet shows.
 static NSArray<NSArray<NSString *> *> *spotifyRows(void) {
+    if (is(@"songcredits")) return @[@[@"person.2", @"Credits", @"22"]];
     if (is(@"podcast")) return @[@[@"text.badge.plus", @"Add to queue", @"11"], @[@"square.stack", @"Go to show", @"40"], @[@"square.and.arrow.up", @"Share", @"9"]];
     NSMutableArray *rows = [@[@[@"plus.circle", @"Add to playlist", @"19"], @[@"text.badge.plus", @"Add to queue", @"11"],
                               @[@"square.and.arrow.up", @"Share", @"9"]] mutableCopy];
@@ -348,7 +385,9 @@ static NSArray<NSArray<NSString *> *> *spotifyRows(void) {
     if (!is(@"titleitems") && !is(@"layout-missing")) [rows addObject:@[@"heart", @"Add to Liked Songs", @"18"]];
     // Hide in this playlist (7), the X's action, as those sheets have it in a playlist.
     if (sg_inPlaylist) [rows addObject:@[@"eye.slash", @"Hide in this playlist", @"7"]];
-    [rows addObjectsFromArray:@[@[@"square.stack", @"Go to album", @"1"], @[@"quote.bubble", @"Lyrics", @"28"]]];
+    [rows addObjectsFromArray:@[@[@"square.stack", @"Go to album", @"1"], @[@"quote.bubble", @"Lyrics", @"30"]]];
+    if (is(@"lyrics-switch"))
+        [rows insertObject:lyricsOff ? @[@"quote.bubble", @"Lyrics • Off", @"28"] : @[@"quote.bubble", @"Lyrics • On", @"29"] atIndex:0];
     for (int i = 0; i < 8; i++) [rows addObject:@[@"circle", [NSString stringWithFormat:@"Row %d", i + 1], [NSString stringWithFormat:@"%d", 60 + i]]];
     [rows addObject:@[@"moon", @"Sleep timer", @"44"]];
     return rows;
@@ -409,12 +448,38 @@ static NSTimeInterval sg_rowsAfter;
 static SGHarnessPlayer *sg_player;
 
 @interface _TtC24ContextMenu_InternalImpl25ContextMenuViewController : UIViewController <UITableViewDataSource>
+@property (nonatomic, copy) NSString *uri, *artist, *album;
 @property (nonatomic, strong) UITableView *table;
 @property (nonatomic) BOOL loaded, sleepOptions, laidOutInWindow;
 - (void)giveRows;
 @end
 
+@interface _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow : UIView @end
+@implementation _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow @end
+@interface _TtC19LegacyUI_ECMCoreKitP33_7AC6ABDB5A3E514EA5239D6986C3C90912EncoreButton : UIButton @end
+@implementation _TtC19LegacyUI_ECMCoreKitP33_7AC6ABDB5A3E514EA5239D6986C3C90912EncoreButton @end
+
+@interface _TtC22NavigationUI_SheetImpl20TransitionController : NSObject <UIViewControllerTransitioningDelegate, UIPopoverPresentationControllerDelegate>
+@property (nonatomic, weak) UIView *more;
+@end
+@implementation _TtC22NavigationUI_SheetImpl20TransitionController
+- (UIPresentationController *)presentationControllerForPresentedViewController:(UIViewController *)presented presentingViewController:(UIViewController *)presenting sourceViewController:(UIViewController *)source {
+    UIPopoverPresentationController *popover = [[UIPopoverPresentationController alloc] initWithPresentedViewController:presented presentingViewController:presenting];
+    popover.sourceView = self.more;
+    popover.sourceRect = self.more.bounds;
+    popover.delegate = self;
+    return popover;
+}
+- (UIModalPresentationStyle)adaptivePresentationStyleForPresentationController:(UIPresentationController *)controller traitCollection:(UITraitCollection *)traits {
+    return UIModalPresentationNone;
+}
+@end
+
 @interface SGHarnessPlayer : UIViewController <UIPopoverPresentationControllerDelegate>
+@property (nonatomic, strong) _TtC22NavigationUI_SheetImpl20TransitionController *transition;
+@property (nonatomic, strong) _TtC22NavigationUI_SheetImpl20TransitionController *creditsTransition;
+@property (nonatomic, weak) UIViewController *credits;
+@property (nonatomic, weak) UIButton *song;
 @property (nonatomic, strong) UIButton *more, *arrow, *add;
 @property (nonatomic, strong) UIControl *ban;
 @property (nonatomic, strong) UIView *header, *titleElement, *addElement, *banElement;
@@ -508,9 +573,32 @@ static SGHarnessPlayer *sg_player;
     sg_selectionCount++;
     sg_selected = row.title;
     sg_selectedRowID = row.accessibilityIdentifier;
+    if ([row.title hasPrefix:@"Lyrics • "]) lyricsOff = !lyricsOff;
     NSLog(@"[harness] selected %@", row.title);
+    if (is(@"songcredits")) {
+        UIViewController *panel = [UIViewController new];
+        panel.preferredContentSize = CGSizeMake(220, 120);
+        panel.modalPresentationStyle = UIModalPresentationCustom;
+        sg_player.creditsTransition = [_TtC22NavigationUI_SheetImpl20TransitionController new];
+        sg_player.creditsTransition.more = self.table;
+        panel.transitioningDelegate = sg_player.creditsTransition;
+        sg_player.credits = panel;
+        UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
+        [close setTitle:@"Close credits" forState:UIControlStateNormal];
+        close.frame = CGRectMake(20, 20, 160, 48);
+        [close addAction:[UIAction actionWithHandler:^(UIAction *action) {
+            [sg_player dismissViewControllerAnimated:NO completion:nil];
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [panel.view addSubview:close];
+        check(self.table.window && self.table.window != sg_player.view.window, @"Credits starts from Spotify's hidden table");
+        sg_player.song.frame = CGRectOffset(sg_player.song.frame, -60, 0);
+        [self presentViewController:panel animated:NO completion:nil];
+        return;
+    }
     if (is(@"player-presenter")) {
         UIViewController *panel = [UIViewController new];
+        panel.modalPresentationStyle = UIModalPresentationPageSheet;
+        panel.sheetPresentationController.detents = @[UISheetPresentationControllerDetent.largeDetent];
         sg_player.sleepSheet = panel;
         [self presentViewController:panel animated:NO completion:nil];
         return;
@@ -688,6 +776,12 @@ static UIView *menuView(UIView *root) {
     }
     return nil;
 }
+
+// Ordinary primary-action buttons are converted to dropdowns on legacy iOS.
+@interface SGHarnessUIKitMenuButton : UIButton <SGRDropdownSessionSource>
+@end
+@implementation SGHarnessUIKitMenuButton
+@end
 
 static UIView *openMenu(void) {
     for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -945,7 +1039,16 @@ static void pick(NSString *title) {
 - (void)presentMenuSheet {
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:[_TtC24ContextMenu_InternalImpl25ContextMenuViewController new]];
     self.sheet = navigation;
-    if (is(@"popover")) {
+    if (is(@"songs") || is(@"songcredits")) {
+        BOOL search = [self.song.superview.accessibilityIdentifier isEqual:@"Components.UI.TrackRowSearch"];
+        self.mockSheet.uri = search ? @"spotify:track:0000000000000000000002" : @"spotify:track:0000000000000000000001";
+        self.mockSheet.artist = search ? @"A" : @"A, B";
+        self.mockSheet.album = search ? nil : @"Playlist";
+        navigation.modalPresentationStyle = UIModalPresentationCustom;
+        self.transition = [_TtC22NavigationUI_SheetImpl20TransitionController new];
+        self.transition.more = self.song;
+        navigation.transitioningDelegate = self.transition;
+    } else if (is(@"popover")) {
         // As on an iPad (9.2.0): a popover from Spotify's ⋯, in the app's window, kept a popover at any width.
         navigation.modalPresentationStyle = UIModalPresentationPopover;
         navigation.popoverPresentationController.sourceView = self.more;
@@ -1234,11 +1337,11 @@ static BOOL noIcons(UIMenuElement *item) {
                 if (reverse) {
                     [main addObject:@"Speed, Pitch & Reverb"];
                     [main addObjectsFromArray:spotify];
-                    [main addObjectsFromArray:@[@"Background", @"Audio effects", @"Open lyrics Picture in Picture", @"[Lyrics Style]"]];
+                    [main addObjectsFromArray:@[@"Customize Player", @"Audio effects", @"Open lyrics Picture in Picture", @"[Lyrics Style]"]];
                     [more addObjectsFromArray:controls];
                     [more addObject:@"Playing Next"];
                 } else {
-                    [main addObject:@"Background"];
+                    [main addObject:@"Customize Player"];
                     [main addObjectsFromArray:controls];
                     [main addObjectsFromArray:@[@"[Lyrics Style]", @"Open lyrics Picture in Picture"]];
                     [more addObject:@"Playing Next"];
@@ -1278,6 +1381,7 @@ static BOOL noIcons(UIMenuElement *item) {
             sg_selected = sg_selectedRowID = sg_created = nil;
             sg_marked = sg_selectionCount = sg_spotifyTaps = sg_creates = sg_createRequests = 0;
             sg_inPlaylist = sg_hideGrayed = sg_sheetHeld = sg_rowsHeld = sg_rowsNever = NO;
+            lyricsOff = NO;
             sg_sheetAskedAt = sg_rowsGivenAt = sg_sheetCompletedAt = sg_rowsAfter = 0;
             scenarioIndex++;
             sg_player = [SGHarnessPlayer new];
@@ -1287,6 +1391,152 @@ static BOOL noIcons(UIMenuElement *item) {
     };
     if (self.presentedViewController) [self dismissViewControllerAnimated:NO completion:next];
     else next();
+}
+
+- (void)songTapped:(UIButton *)more {
+    self.song = more;
+    [self moreTapped];
+}
+
+- (void)runSongs:(dispatch_block_t)finish {
+    SGSetEnabled(SGKeySongMenuAlbum, is(@"songs"));
+    if (is(@"songs")) [NSUserDefaults.standardUserDefaults setObject:
+        @{@"main":@[SGMenuTrackColors, @"spotify.id:1", @"spotify"], @"more":@[], @"hidden":@[@"spotify.id:9"]}
+        forKey:SGKeyTrackMenuLayout];
+    NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+    for (NSInteger i = 0; i < 3; i++) {
+        UIView *row = i == 0 ? [_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow new] : [UIView new];
+        if (i == 1) row.accessibilityIdentifier = @"Components.UI.TrackRowSearch";
+        row.accessibilityLabel = [NSString stringWithFormat:@"Song %ld", (long)i];
+        row.frame = CGRectMake(0, 180 + i * 64, self.view.bounds.size.width, 64);
+        [self.view addSubview:row];
+        UIButton *more = [_TtC19LegacyUI_ECMCoreKitP33_7AC6ABDB5A3E514EA5239D6986C3C90912EncoreButton buttonWithType:UIButtonTypeCustom];
+        more.frame = CGRectMake(row.bounds.size.width - 56, 8, 48, 48);
+        more.accessibilityIdentifier = @"Components.UI.ContextMenuButton";
+        more.accessibilityLabel = @"More options";
+        more.isAccessibilityElement = YES;
+        [more addTarget:self action:@selector(songTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [row addSubview:more];
+        [buttons addObject:more];
+    }
+    UIButton *one = buttons[0], *two = buttons[1];
+    UIView *(^target)(UIButton *) = ^UIView *(UIButton *button) {
+        return [button hitTest:CGPointMake(24, 24) withEvent:nil];
+    };
+    BOOL (^lit)(UIButton *) = ^BOOL(UIButton *button) {
+        UIView *behind = button.superview.subviews.firstObject;
+        return behind != button && behind.alpha > 0;
+    };
+    check(target(buttons[2]) == buttons[2], @"an unrelated ⋯ keeps its own action");
+    check(target(one).isAccessibilityElement && [target(one).accessibilityLabel isEqual:@"More options"], @"VoiceOver retains the song's action");
+    sg_rowsHeld = YES;
+    [self touch:one];
+    [self touch:two];
+    HarnessWhen(@"hidden song sheet", ^BOOL { return self.sheetWindow && !self.sheet.isBeingPresented; }, ^{
+        check(self.song == one && sg_spotifyTaps == 1 && lit(one) && !lit(two), @"only the first song is highlighted and requested");
+        check(!openMenu() && !self.sheetShown && self.sheetWindow != self.view.window, @"the first song waits on its own hidden sheet");
+        if (is(@"songnever")) {
+            HarnessWhen(@"unreadable sheet revealed", ^BOOL { return self.sheetShown; }, ^{
+                check(!openMenu() && !lit(one), @"fallback leaves no lit row or menu");
+                [self.sheet dismissViewControllerAnimated:NO completion:finish];
+            });
+            return;
+        }
+        if (is(@"songreuse")) {
+            one.superview.accessibilityLabel = @"A different song";
+            [self.mockSheet giveRows];
+            HarnessWhen(@"reused song released", ^BOOL { return self.sheetGone && !lit(one); }, ^{
+                check(!openMenu() && !sg_selected, @"a reused song never gets its predecessor's menu");
+                finish();
+            });
+            return;
+        }
+        check([self.sheet.presentationController isKindOfClass:UIPopoverPresentationController.class], @"Spotify supplied the popover");
+        UIPopoverPresentationController *initial = (id)self.sheet.presentationController;
+        UIView *source = initial.sourceView;
+        UIWindow *host = self.sheetWindow;
+        check(source.window == host, [NSString stringWithFormat:@"Spotify's popover belongs to the sheet window (source %@ in %@, sheet %@)",
+                                     NSStringFromClass(source.class), NSStringFromClass(source.window.class), NSStringFromClass(host.class)]);
+        CGRect wanted = [host convertRect:[one convertRect:one.bounds toView:nil] fromWindow:one.window];
+        check(CGRectEqualToRect([source convertRect:initial.sourceRect toView:host], wanted), @"the hidden popover points to the original song's ⋯");
+        [self.mockSheet giveRows];
+        if (is(@"songcredits")) {
+            HarnessWhen(@"Credits available in song menu", ^BOOL { return menuShows(@"Credits"); }, ^{
+                check(!menuShows(@"A, B • Playlist"), @"disabled album option leaves the track menu untitled");
+                // A deliberate pick outside the opening double-tap interval.
+                after(0.6, ^{
+                    pick(@"Credits");
+                    HarnessWhen(@"Credits remains after the hidden song sheet closes", ^BOOL {
+                        return self.credits.viewIfLoaded.window && !self.credits.isBeingPresented && !openMenu() && self.sheetGone;
+                    }, ^{
+                        UIViewController *panel = self.credits;
+                        UIWindow *window = self.view.window;
+                        check(self.presentedViewController == panel && panel.view.window == window && !lit(one),
+                              @"Credits is presented in the visible app window");
+                        check([panel.presentationController isKindOfClass:UIPopoverPresentationController.class], @"Credits remains a popover");
+                        UIPopoverPresentationController *popover = (id)panel.presentationController;
+                        CGRect source = [popover.sourceView convertRect:popover.sourceRect toView:window];
+                        check(popover.sourceView.window == window && CGRectEqualToRect(source, [one convertRect:one.bounds toView:window]),
+                              @"Credits points to the song's current ⋯, not the hidden sheet or its old position");
+                        UIView *close = SGFirstView(panel.view, ^BOOL(UIView *view) { return [view isKindOfClass:UIButton.class]; });
+                        check(close.window == window && panel.presentationController.containerView.alpha == 1, @"Credits has a visible close button");
+                        [self touch:close];
+                        HarnessWhen(@"Credits closes on a touch", ^BOOL { return !panel.view.window && !self.presentedViewController; }, finish);
+                    });
+                });
+            });
+            return;
+        }
+        HarnessWhen(@"album artist request with an existing header", ^BOOL { return giveSong != nil; }, ^{
+            check(!openMenu(), @"playlist waits for the final album artist before opening");
+            giveSong();
+            giveSong = nil;
+        });
+        HarnessWhen(@"Spotify's live song rows", ^BOOL { return menuShows(@"Go to album"); }, ^{
+            void (^checkOrder)(void) = ^{
+                NSMutableArray *titles = [NSMutableArray array];
+                for (UIMenuElement *child in visibleMenu((UIButton *)sg_groupOpened).children) flatten(child, titles);
+                check([titles.firstObject isEqual:@"Song text colors"] && [titles indexOfObject:@"Go to album"] == 1 &&
+                      ![titles containsObject:@"Share"], @"the first track menu applies the configured order and hidden item");
+            };
+            checkOrder();
+            check(lit(one) && !self.sheetShown && menuShowsAll(@[@"A • Playlist", @"Song text colors"]),
+                  @"first playlist menu already has final album credits and track colors");
+            CFTimeInterval shown = CACurrentMediaTime();
+            HarnessWhen(@"playlist opening double-tap interval elapsed", ^BOOL { return CACurrentMediaTime() - shown > 0.5; }, ^{
+                pick(@"Song text colors");
+            });
+            HarnessWhen(@"first song closed", ^BOOL { return !openMenu() && self.sheetGone && !lit(one) && !self.presentedViewController; }, ^{
+                check([sg_colorTrack isEqual:@"spotify:track:0000000000000000000001"], @"playlist action targets the first song");
+                sg_colorTrack = nil;
+                [self touch:two];
+                HarnessWhen(@"Search sheet awaiting rows", ^BOOL {
+                    return self.song == two && self.sheetWindow && !self.mockSheet.loaded && giveSong;
+                }, ^{
+                    check(lit(two) && !lit(one) && !openMenu(), @"Search highlights without presenting stale rows");
+                    [self.mockSheet giveRows];
+                    [self.mockSheet.view setNeedsLayout];
+                    [self.mockSheet.view layoutIfNeeded];
+                    check(!openMenu(), @"no short menu while the album is unresolved");
+                    giveSong();
+                    giveSong = nil;
+                    HarnessWhen(@"first Search menu", ^BOOL { return menuShows(@"Go to album"); }, ^{
+                        checkOrder();
+                        check(menuShowsAll(@[@"A • Record", @"Song text colors"]) && !menuShows(@"A • Playlist"),
+                              @"Search opens with its own header and track colors");
+                        CFTimeInterval opened = CACurrentMediaTime();
+                        HarnessWhen(@"Search opening double-tap interval elapsed", ^BOOL { return CACurrentMediaTime() - opened > 0.5; }, ^{
+                            pick(@"Go to album");
+                            [self gone:@"picked Search song" selected:@"Go to album" from:CACurrentMediaTime() finish:^{
+                                check(sg_selectionCount == 1 && self.song == two, @"the second song's action ran once");
+                                finish();
+                            }];
+                        });
+                    });
+                });
+            });
+        });
+    });
 }
 
 - (void)run:(NSString *)run {
@@ -1343,6 +1593,30 @@ static BOOL noIcons(UIMenuElement *item) {
     void (^finish)(void) = ^{
         dispatch_async(dispatch_get_main_queue(), ^{ [self finishScenario]; });
     };
+    if (is(@"songplayer")) {
+        SGSetEnabled(SGKeySongMenuAlbum, YES);
+        sg_state = [SPTPlayerState new];
+        sg_state.track = [SPTPlayerTrack new];
+        sg_state.track.URI = @"spotify:track:0000000000000000000003";
+        [self touch:self.front];
+        HarnessWhen(@"player menu falls back to track credits while loading", ^BOOL {
+            return self.mockSheet.loaded && giveSong && [visibleMenu(self.front).title isEqual:@"Leader, Guest • Player"];
+        }, ^{
+            giveSong();
+            giveSong = nil;
+            HarnessWhen(@"player menu drops the track-only guest", ^BOOL {
+                return [visibleMenu(self.front).title isEqual:@"Leader • Player"];
+            }, ^{
+                [self.front.contextMenuInteraction dismissMenu];
+                HarnessWhen(@"player menu dismissed", ^BOOL { return !openMenu() && self.sheetGone; }, finish);
+            });
+        });
+        return;
+    }
+    if (is(@"songs") || is(@"songcredits") || is(@"songnever") || is(@"songreuse")) {
+        [self runSongs:finish];
+        return;
+    }
     if ([run isEqual:@"cover-repeat"]) {
         UIView *art = [[UIView alloc] initWithFrame:CGRectMake(0, 120, 180, 180)];
         [self.view addSubview:art];
@@ -1408,18 +1682,95 @@ static BOOL noIcons(UIMenuElement *item) {
         return;
     }
     if ([run isEqual:@"legacy-replace"]) {
+        __block NSString *waiting = @"the dropdown's live Player rows";
+        // HarnessWhen's 60 s deadline is later than this scenario's 45 s launcher limit.
+        after(30, ^{
+            if (waiting) HARNESS_FAIL(@"still waiting for %@", waiting);
+        });
         [self touch:self.front];
         waitFor(^BOOL { return dropdownRow(self.view.window, @"Go to album") != nil; }, 4, ^{
             check(dropdownRow(self.view.window, @"Go to album") && self.sheetAlpha == 0, @"dropdown read the live Player sheet rows");
-            UIViewController *replacement = [UIViewController new];
-            [self presentViewController:replacement animated:NO completion:^{
-                check(self.presentedViewController == replacement && !dropdownRow(self.view.window, @"Go to album") && sg_spotifyTaps == 1, @"modal replaces the dropdown without reopening it on finger-up");
-                waitFor(^BOOL { return self.sheetGone; }, 3, ^{
-                    check(self.sheetGone && self.presentedViewController == replacement, @"dropdown cleanup dismissed the replacement");
-                    finish();
+            UIButton *button = [[SGHarnessUIKitMenuButton alloc] initWithFrame:CGRectMake(20, 100, 44, 44)];
+            button.menu = [UIMenu menuWithChildren:@[[UIAction actionWithTitle:@"Test" image:nil identifier:nil handler:^(UIAction *action) {}]]];
+            button.showsMenuAsPrimaryAction = YES;
+            [self.view addSubview:button];
+            check(button.showsMenuAsPrimaryAction, @"the fixture still opens a UIKit menu");
+            waiting = @"UIKit to present its own menu and finish transitioning";
+            [button performPrimaryAction];
+            HarnessWhen(waiting, ^BOOL { return openMenu() && !self.transitionCoordinator; }, ^{
+                check(SGRDropdownSource(self.view.window) == self.front && self.sheetAlpha == 0,
+                      @"UIKit's menu did not interrupt the dropdown or discard its live sheet");
+                waiting = @"UIKit to close its menu and release its presentation";
+                [button.contextMenuInteraction dismissMenu];
+                HarnessWhen(waiting, ^BOOL { return !openMenu() && !self.presentedViewController; }, ^{
+                    [button removeFromSuperview];
+                    check(SGRDropdownSource(self.view.window) == self.front && self.sheetAlpha == 0,
+                          @"the dropdown and live sheet survived UIKit menu dismissal");
+                    UIViewController *replacement = [UIViewController new];
+                    waiting = @"replacement modal presentation completion";
+                    [self presentViewController:replacement animated:NO completion:^{
+                        check(self.presentedViewController == replacement && !dropdownRow(self.view.window, @"Go to album") && sg_spotifyTaps == 1, @"modal replaces the dropdown without reopening it on finger-up");
+                        waiting = @"the hidden Player sheet to close";
+                        waitFor(^BOOL { return self.sheetGone; }, 3, ^{
+                            check(self.sheetGone && self.presentedViewController == replacement, @"dropdown cleanup preserved the replacement");
+                            waiting = nil;
+                            finish();
+                        });
+                    }];
                 });
-            }];
+            });
         });
+        return;
+    }
+    if (is(@"chapters") || is(@"nochapters")) {
+        BOOL found = is(@"chapters");
+        NSString *uri = [NSString stringWithFormat:@"spotify:episode:harness%lu", (unsigned long)scenarioIndex];
+        chapterReply = nil;
+        timerMode = SGSleepTimerOff;
+        sg_state = [SPTPlayerState new];
+        sg_state.track = [SPTPlayerTrack new];
+        sg_state.track.URI = uri;
+        sg_state.contextURI = @"spotify:show:harness";
+        sg_state.position = 10;
+        sg_state.duration = 1200;
+        _TtC30PlaybackControl_SleepTimerImpl21OptionsViewController *sheet = [_TtC30PlaybackControl_SleepTimerImpl21OptionsViewController new];
+        [self presentViewController:sheet animated:NO completion:^{
+            HarnessWhen(@"native options visible with metadata still pending", ^BOOL {
+                return chapterReply && timerButton(sheet.options, @"5 Minutes") && timerButton(sheet.options, @"End of Episode");
+            }, ^{
+                UICollectionView *options = sheet.options;
+                CGFloat height = options.bounds.size.height;
+                check(!timerButton(options, @"End of Chapter"), @"no chapter option before metadata arrives");
+                deliverChapters(uri, found);
+                HarnessWhen(@"chapter request settled", ^BOOL {
+                    return found ? SGPodcastChaptersForURI(uri).count > 0 : SGPodcastChaptersFailedForURI(uri);
+                }, ^{
+                    [sheet.view layoutIfNeeded];
+                    UIButton *chapter = timerButton(options, @"End of Chapter");
+                    UIButton *ordinary = timerButton(options, @"End of Episode");
+                    check(timerButton(options, @"5 Minutes") && ordinary && [options numberOfItemsInSection:0] == 2,
+                          @"both ordinary options survive the metadata response");
+                    check((chapter != nil) == found && timerMode == SGSleepTimerOff, @"only available chapters add an option, initially off");
+                    if (!found) {
+                        check(options.bounds.size.height == height, @"offline response leaves no blank row");
+                        [self touch:ordinary];
+                        HarnessWhen(@"original option still works", ^BOOL { return [sheet.picked isEqual:@"End of Episode"]; }, ^{
+                            check(timerMode == SGSleepTimerOff, @"ordinary tap did not arm a chapter timer");
+                            [sheet dismissViewControllerAnimated:NO completion:finish];
+                        });
+                        return;
+                    }
+                    CGRect last = [ordinary convertRect:ordinary.bounds toView:options];
+                    check(CGRectGetMinY(chapter.frame) >= CGRectGetMaxY(last) && CGRectContainsRect(options.bounds, chapter.frame),
+                          @"chapter button is below the original options and inside the sheet");
+                    [self touch:chapter];
+                    HarnessWhen(@"chapter selection dismissed the sheet", ^BOOL { return !self.presentedViewController && !sheet.view.window; }, ^{
+                        check(timerMode == SGSleepTimerEndOfChapter && !sheet.picked, @"chapter tap activated only the chapter timer");
+                        finish();
+                    });
+                });
+            });
+        }];
         return;
     }
     if ([run isEqual:@"layout-empty"]) {
@@ -1512,8 +1863,15 @@ static BOOL noIcons(UIMenuElement *item) {
         pinned.frame = CGRectMake(self.view.bounds.size.width - 60, 62, 44, 44);
         [self.view addSubview:pinned];
         sg_pinnedMore = pinned;
+        if (is(@"pinned-icons")) sg_rowsHeld = YES;
         CFTimeInterval tapped = CACurrentMediaTime();
         [self presentMenuSheet];
+        if (is(@"pinned-icons")) HarnessWhen(@"album sheet presented without rows", ^BOOL {
+            return self.sheetWindow && !self.sheet.isBeingPresented;
+        }, ^{
+            check(!openMenu(), @"album takeover does not present a short loading menu");
+            [self.mockSheet giveRows];
+        });
         waitFor(^BOOL { return openMenu() != nil; }, 3, ^{
             check(openMenu() && !self.sheetShown, @"the pinned ⋯'s sheet is taken over: its menu is up, the sheet unseen");
             UIButton *anchor = nil;
@@ -1695,7 +2053,7 @@ static BOOL noIcons(UIMenuElement *item) {
         return;
     }
     sg_rowsHeld = is(@"loading") || is(@"quick") || is(@"quicklate") || is(@"podcast") || is(@"stored") || is(@"playlist") || is(@"stalecache")
-               || is(@"slowsheet") || is(@"star");
+               || is(@"slowsheet") || is(@"star") || is(@"lyrics-switch");
     sg_rowsNever = is(@"quicklate");
     sg_rowsAfter = is(@"slowsheet") ? 3.4 : 0;
 
@@ -1791,7 +2149,17 @@ static BOOL noIcons(UIMenuElement *item) {
                             pick(@"Go to album");
                             HarnessWhen(@"row presents on the player after the pull-down closes", ^BOOL {
                                 return self.sleepSheet.viewIfLoaded.window == self.view.window && self.presentedViewController == self.sleepSheet;
-                            }, finish);
+                            }, ^{
+                                UIViewController *panel = self.sleepSheet;
+                                HarnessWhen(@"backing card gone; first page remains visible", ^BOOL {
+                                    return self.sheetGone && !panel.isBeingPresented;
+                                }, ^{
+                                    check(self.presentedViewController == panel && panel.view.window == self.view.window &&
+                                          panel.view.bounds.size.height > 0 && panel.presentationController.containerView.alpha == 1,
+                                          @"the row opened a nonempty page in the app window");
+                                    [self dismissViewControllerAnimated:NO completion:finish];
+                                });
+                            });
                         });
                     }];
                 }];
@@ -2049,7 +2417,7 @@ static BOOL noIcons(UIMenuElement *item) {
                       : sg_rowsHeld && ![run isEqualToString:@"stalecache"] && ![run isEqualToString:@"notup-stored"] ? @"Save to Your Library" : nil;
         NSMutableArray<NSString *> *want = [quickTitles() mutableCopy];
         if (add) [want addObject:add];
-        if (rows != NSNotFound) [want addObjectsFromArray:@[order[rows], @"Speed, Pitch & Reverb", @"Background"]];
+        if (rows != NSNotFound) [want addObjectsFromArray:@[order[rows], @"Speed, Pitch & Reverb", @"Customize Player"]];
         check(rows != NSNotFound && inOrder(order, want) && ![order containsObject:@"[More]"],
               [NSString stringWithFormat:@"the quick row, the add button, Spotify's rows, then the player's own: %@", [order componentsJoinedByString:@" | "]]);
         if ([run hasPrefix:@"notup"]) {
@@ -2095,6 +2463,48 @@ static BOOL noIcons(UIMenuElement *item) {
 }
 
 - (void)run:(NSString *)run finish:(dispatch_block_t)finish {
+    if (is(@"lyrics-missing")) {
+        HarnessWhen(@"live Spotify rows", ^BOOL { return menuShows(@"Go to album"); }, ^{
+            check(!menuShows(@"Lyrics Line"), @"no switch when the sheet has no lyrics toggle");
+            pick(@"Go to album");
+            [self gone:@"album" selected:@"Go to album" from:CACurrentMediaTime() finish:finish];
+        });
+        return;
+    }
+    if (is(@"lyrics-switch")) {
+        [self.mockSheet giveRows];
+        HarnessWhen(@"live lyrics switch", ^BOOL { return menuShows(@"Lyrics Line"); }, ^{
+            check(!menuShows(@"Lyrics • On") && [sg_elements[@"Lyrics Line"].subtitle isEqual:@"On"], @"one Lyrics Line, on");
+            pick(@"Lyrics Line");
+            [self gone:@"hide" selected:@"Lyrics • On" from:CACurrentMediaTime() finish:^{
+                check(lyricsOff && sg_selectionCount == 1, @"hide fires once");
+                [NSUserDefaults.standardUserDefaults setObject:@{@"main":@[SGRMenuLyricsSwitch, @"spotify"], @"more":@[]}
+                                                        forKey:SGRKeyPlayerMenuLayout];
+                sg_rowsHeld = NO;
+                [self tap:^(CFTimeInterval took) {
+                    HarnessWhen(@"lyrics off", ^BOOL {
+                        return menuShows(@"Lyrics Line") && [sg_elements[@"Lyrics Line"].subtitle isEqual:@"Off"];
+                    }, ^{
+                        check(!menuShows(@"Lyrics • Off"), @"no duplicate native switch");
+                        check(inOrder(shownOrder(self.front), @[@"Lyrics Line", @"Go to album"]), @"Lyrics Line moves before Spotify rows");
+                        pick(@"Lyrics Line");
+                        [self gone:@"show" selected:@"Lyrics • Off" from:CACurrentMediaTime() finish:^{
+                            check(!lyricsOff && sg_selectionCount == 2, @"show fires once");
+                            [NSUserDefaults.standardUserDefaults setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[SGRMenuLyricsSwitch]}
+                                                                    forKey:SGRKeyPlayerMenuLayout];
+                            [self tap:^(CFTimeInterval took) {
+                                HarnessWhen(@"hidden switch with live rows", ^BOOL { return self.mockSheet.loaded && menuShows(@"Go to album"); }, ^{
+                                    check(!menuShowsAny(@[@"Lyrics Line", @"Lyrics • On"]), @"hiding Lyrics Line also suppresses the source toggle");
+                                    finish();
+                                });
+                            }];
+                        }];
+                    });
+                }];
+            }];
+        });
+        return;
+    }
     if ([run hasPrefix:@"notup"]) {
         // Never up, the sheet has no rows to give: the wait for them ends with the request window (3 s from Spotify's
         // ⋯ action), the loading row (`notup`) gives way, and the add button and the X are in the menu, also where
@@ -2418,10 +2828,10 @@ static BOOL noIcons(UIMenuElement *item) {
     if ([run isEqualToString:@"animated"]) {
         check([self.secondTitle.superview.subviews.lastObject isKindOfClass:UIButton.class] &&
               self.secondTitle.superview.subviews.lastObject != self.front, @"two distinct title rows have installed menu buttons");
-        check([((UIAction *)sg_elements[@"Background"]).subtitle isEqual:@"Fluid"], @"Background shows the current choice");
-        pick(@"Background");
-        check(sg_backgroundFrom == self.front, @"Background from row A uses A's button after row B lays out");
-        [self gone:@"picked Background" selected:nil from:CACurrentMediaTime() finish:finish];
+        check([((UIAction *)sg_elements[@"Customize Player"]).subtitle isEqual:@"Fluid"], @"Customize Player shows the current choice");
+        pick(@"Customize Player");
+        check(sg_backgroundFrom == self.front, @"Customize Player from row A uses A's button after row B lays out");
+        [self gone:@"picked Customize Player" selected:nil from:CACurrentMediaTime() finish:finish];
         return;
     }
     if ([run isEqualToString:@"effects"]) {
@@ -2446,14 +2856,14 @@ static BOOL noIcons(UIMenuElement *item) {
     if (is(@"normalize")) {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         NSArray *all = @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", @"trackReleases", @"blockSong",
-                         @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", @"trackColors"];
+                         @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", @"trackColors", SGRMenuLyricsSwitch];
         for (id corrupt in @[@"not a dictionary", @{@"main": @1, @"more": @{}}]) {
             [defaults setObject:corrupt forKey:SGRKeyPlayerMenuLayout];
             check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":all, @"more":@[], @"hidden":@[]}], @"malformed layout restores default order");
         }
         [defaults setObject:@{@"main":@[@"queue", @17, @"invalid", @"queue"], @"more":@[@"queue", @"sound", @"sound", @{}]} forKey:SGRKeyPlayerMenuLayout];
         check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":@[@"queue", @"save", @"hide", @"chapters", @"spotify", @"audioEffects", @"songCard", @"trackReleases", @"blockSong",
-             @"lyricsPiP", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", @"trackColors"], @"more":@[@"sound"], @"hidden":@[]}], @"main wins duplicates and missing known items return in default order");
+             @"lyricsPiP", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", @"trackColors", SGRMenuLyricsSwitch], @"more":@[@"sound"], @"hidden":@[]}], @"main wins duplicates and missing known items return in default order");
         exit(0);
     }
     if (is(@"lyrics-hold")) {
@@ -2518,7 +2928,10 @@ static void resetMenuPrefs(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     [defaults setBool:YES forKey:@"spotifyglass.redesign"];
     [defaults removeObjectForKey:SGRKeyMenuIcons];
+    [defaults removeObjectForKey:SGKeySongMenuAlbum];
     [defaults removeObjectForKey:SGRKeyPlayerMenuLayout];
+    [defaults removeObjectForKey:SGKeyTrackMenuLayout];
+    [defaults removeObjectForKey:SGKeyTrackMenuCatalog];
     for (NSString *key in defaults.dictionaryRepresentation.allKeys) {
         if ([key hasPrefix:@"spotifyglass.redesign.player.menuRows"]) [defaults removeObjectForKey:key];
     }

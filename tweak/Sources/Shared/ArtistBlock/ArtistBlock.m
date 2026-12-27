@@ -1,6 +1,7 @@
 #import "ArtistBlock.h"
 #import "Headers/SPTPlayer.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SongMenuURI.h"
 
 NSString *const SGArtistURI = @"uri";
 NSString *const SGArtistName = @"name";
@@ -9,14 +10,31 @@ NSString *const SGBlockedSongsDidChangeNotification = @"SGBlockedSongsDidChange"
 static NSString *const kSongListKey = @"spotifyglass.blockedSongs";
 
 NSDictionary<NSString *, NSArray<NSString *> *> *SGBlockedSongs(void) {
-    return [NSUserDefaults.standardUserDefaults dictionaryForKey:kSongListKey] ?: @{};
+    NSDictionary *songs = [NSUserDefaults.standardUserDefaults dictionaryForKey:kSongListKey] ?: @{};
+    NSMutableDictionary *normalized = nil;
+    for (NSString *key in songs) {
+        NSArray *credit = songs[key];
+        if (![credit isKindOfClass:NSArray.class] || credit.count != 2 ||
+            ![credit.firstObject isKindOfClass:NSString.class] || ![credit.lastObject isKindOfClass:NSString.class]) {
+            if (!normalized) normalized = [songs mutableCopy];
+            [normalized removeObjectForKey:key];
+            continue;
+        }
+        NSString *uri = SGSongMenuCanonicalURI(key);
+        if ([uri isEqual:key]) continue;
+        if (!normalized) normalized = [songs mutableCopy];
+        if (!normalized[uri]) normalized[uri] = songs[key];
+        [normalized removeObjectForKey:key];
+    }
+    return normalized ?: songs;
 }
 
 BOOL SGSongBlocked(NSString *uri) {
-    return uri.length && SGBlockedSongs()[uri] != nil;
+    return uri.length && SGBlockedSongs()[SGSongMenuCanonicalURI(uri)] != nil;
 }
 
 void SGSetSongBlocked(NSString *uri, NSString *title, NSString *artist, BOOL blocked) {
+    uri = SGSongMenuCanonicalURI(uri);
     if (![uri hasPrefix:@"spotify:track:"] || uri.length <= @"spotify:track:".length) return;
     if (SGSongBlocked(uri) == blocked) return;
     NSMutableDictionary *songs = [SGBlockedSongs() mutableCopy];
@@ -26,11 +44,25 @@ void SGSetSongBlocked(NSString *uri, NSString *title, NSString *artist, BOOL blo
     [NSNotificationCenter.defaultCenter postNotificationName:SGBlockedSongsDidChangeNotification object:uri];
 }
 
+void SGUpdateBlockedSongCredit(NSString *uri, NSArray<NSString *> *previous, NSString *title, NSString *artist) {
+    NSMutableDictionary *songs = [SGBlockedSongs() mutableCopy];
+    if (![songs[uri] isEqual:previous]) return;
+    NSArray *updated = @[title.length ? title : previous.firstObject, artist.length ? artist : previous.lastObject];
+    if ([updated isEqual:previous]) return;
+    songs[uri] = updated;
+    [NSUserDefaults.standardUserDefaults setObject:songs forKey:kSongListKey];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGBlockedSongCreditChanged object:uri];
+}
+
 static const NSInteger kMaxCredits = 32;
 
 NSArray<NSDictionary *> *SGBlockedArtists(void) {
     NSArray *list = [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyArtistBlockList];
-    return list ?: @[];
+    NSIndexSet *valid = [list indexesOfObjectsPassingTest:^BOOL(id item, NSUInteger index, BOOL *stop) {
+        return [item isKindOfClass:NSDictionary.class] && [item[SGArtistURI] isKindOfClass:NSString.class] &&
+               [item[SGArtistURI] length] && (!item[SGArtistName] || [item[SGArtistName] isKindOfClass:NSString.class]);
+    }];
+    return valid.count == list.count ? list ?: @[] : [list objectsAtIndexes:valid];
 }
 
 static void save(NSArray<NSDictionary *> *list) {

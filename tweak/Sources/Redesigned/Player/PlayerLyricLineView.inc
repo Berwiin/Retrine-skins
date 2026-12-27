@@ -77,6 +77,7 @@
     [center addObserver:self selector:@selector(sceneActivityChanged:) name:SGSceneActivityDidChangeNotification object:nil];
     // Lyrics kept for the track, or the Lyrics page's Delay changed: the line and its portions are read again.
     [center addObserver:self selector:@selector(linesChanged) name:SGKaraokeLinesKeptNotification object:nil];
+    [center addObserver:self selector:@selector(linesChanged) name:SGPlayerVoiceDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(linesChanged) name:SGLyricsOffsetsDidChangeNotification object:nil];
     // A translation saved, removed or deleted, or a job of the lyrics page's starting or ending (all posted on main):
     // the saved ones are read onto the lines again and the line looks again.
@@ -176,7 +177,7 @@
     CGFloat floor = ceil(_normalSide * 2 / 3);
     CGFloat available = bottom - CGRectGetMinY(_room) - (_overClip ? 0 : SGRGrid + floor);
     NSInteger rows = SGRPlayerCompactRows(available, row, &tr);
-    if (!rows) { SGRPlayerReserveCover(nil, 0); return NO; }
+    if (!rows) { SGRPlayerReserveCover(nil, 0, YES); return NO; }
     CGRect slot = CGRectMake(_room.origin.x, bottom - rows * row - tr, _room.size.width, rows * row + tr);
     if (!CGRectEqualToRect(slot, _slot) || _label.numberOfLines != rows) {
         _slot = slot;
@@ -185,7 +186,7 @@
         [self setNeedsLayout];
     }
     CGFloat side = MIN(_normalSide, CGRectGetMinY(slot) - SGRGrid - CGRectGetMinY(_room));
-    SGRPlayerReserveCover(_overClip ? nil : _ownedTilt, _overClip ? 0 : side);
+    SGRPlayerReserveCover(_overClip ? nil : _ownedTilt, _overClip ? 0 : side, YES);
     BOOL pair = tr > 0 && _translation.length;
     if (pair != _translationShown) {
         _translationShown = pair;
@@ -471,7 +472,7 @@
 - (void)tick {
     if (!_running || !SGViewForegroundActive(self)) return;
     [self watchCovers:SGRPlayerCoverList()];
-    _obscured = SGRPlayerPageOpen() || (_covers && _covers.alpha <= 0.01);
+    _obscured = SGPlayerVoice() || SGRPlayerPageOpen() || (_covers && _covers.alpha <= 0.01);
     if (_obscured) {
         [_timer invalidate];
         _timer = nil;

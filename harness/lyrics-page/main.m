@@ -19,6 +19,7 @@
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Lyrics/LyricsText.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
+#import "../harness-wait.h"
 
 static int sg_failures;
 
@@ -52,18 +53,32 @@ static BOOL lit(UIButton *chip) {
     return (chip.accessibilityTraits & UIAccessibilityTraitSelected) != 0;
 }
 
+static BOOL appleMusicMarks(NSArray<NSArray<SGModRow *> *> *groups) {
+    NSArray<SGModRow *> *rows = [groups valueForKeyPath:@"@unionOfArrays.self"];
+    if (rows.count != 12 || ![rows[0].neutral isEqual:@30] || ![rows[1].neutral isEqual:@24] ||
+        ![rows[0].format(30) isEqual:@"30 pt"] || ![rows[1].format(24) isEqual:@"24 pt"]) return NO;
+    for (NSUInteger i = 2; i < rows.count; i++) if (![rows[i].neutral isEqual:@1]) return NO;
+    return YES;
+}
+
 static void runChecks(UIViewController *page) {
     SGRKaraokeView *preview = [page valueForKey:@"preview"];
     NSArray<UIButton *> *chips = chipsOf(page);
     expect(chips.count == SGRLyricsLookPresetNames().count && lit(chips[0]), @"with nothing stored Apple Music is lit");
-    expect([[preview valueForKey:@"fontSize"] doubleValue] == 34 && [[preview valueForKey:@"margin"] doubleValue] == 32,
-           [NSString stringWithFormat:@"with nothing stored the lines are the Music app's 34 pt, 32 pt in from the sides (%@ pt, %@ pt)",
+    expect([[preview valueForKey:@"fontSize"] doubleValue] == 30 && [[preview valueForKey:@"margin"] doubleValue] == 32,
+           [NSString stringWithFormat:@"with nothing stored the lines are the Music app's 30 pt, 32 pt in from the sides (%@ pt, %@ pt)",
             [preview valueForKey:@"fontSize"], [preview valueForKey:@"margin"]]);
     expect([preview valueForKey:@"tops"] != nil && !preview.hidden, @"the preview plays its lines");
     UIView *header = ((UITableViewController *)page).tableView.tableHeaderView;
     expect(CGRectGetMaxY([chips[0] convertRect:chips[0].bounds toView:header]) < header.bounds.size.height,
            [NSString stringWithFormat:@"the header holds the preview and the presets (%.0f pt tall)", header.bounds.size.height]);
 
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    NSDictionary *saved = @{@"size": @34, @"spacing": @26};
+    [store setObject:saved forKey:SGRKeyLyricsLook];
+    SGRLyricsLook custom = SGRLyricsLookNow();
+    expect(custom.size == 34 && custom.spacing == 26 && [saved isEqual:[store dictionaryForKey:SGRKeyLyricsLook]],
+           @"a saved 34 pt look is read without rewriting it");
     [chips[1] sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
     expect(lit(chips[1]) && !lit(chips[0]) && [[preview valueForKey:@"fontSize"] doubleValue] == 36,
            @"a tap on Large lights it and sets the preview's lines at 36 pt");
@@ -80,34 +95,88 @@ static void runChecks(UIViewController *page) {
     [adjust sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
     after(1.2, ^{
         UINavigationController *nav = (UINavigationController *)page.presentedViewController;
-        UITableViewController *sheet = (UITableViewController *)nav.topViewController;
+        SGModPage *sheet = (SGModPage *)nav.topViewController;
         expect([nav isKindOfClass:UINavigationController.class] && [NSStringFromClass(sheet.class) isEqualToString:@"SGRLyricsStyleSheet"],
                @"the sliders' button opens the sheet");
         NSArray<UISlider *> *sliders = find(sheet.tableView, UISlider.class);
-        expect([sheet.tableView numberOfRowsInSection:1] == 2,
-               @"only player and landscape/full-screen lyrics have a percentage size");
-        expect(sliders.count == 5, [NSString stringWithFormat:@"the sheet has five sliders (%lu)", (unsigned long)sliders.count]);
-        UISlider *spacing = nil;
+        NSArray<SGModRow *> *places = sheet.sections.lastObject.rows;
+        SGModRow *player = places.firstObject, *full = places.lastObject;
+        expect(places.count == 2 && [player.title isEqual:@"In the player"] && [full.title isEqual:@"Landscape and full screen"],
+               @"only player and landscape/full-screen lyrics have size overrides");
+        NSArray<SGModRow *> *controls = sheet.sections.firstObject.rows;
+        expect([controls.firstObject.title isEqual:@"Base lyrics size"] && [player.value() isEqual:@"Default · 32 pt"],
+               @"the place default follows the base lyrics size");
+        expect(appleMusicMarks(@[controls, sheet.sections[1].rows, sheet.sections[2].rows]),
+               @"the Apple Music markers match its size, spacing and effects");
+        NSMutableArray<SGModRow *> *effects = [NSMutableArray array];
+        for (SGModSection *section in sheet.sections) for (SGModRow *row in section.rows) {
+            if (!row.number || row == controls[0] || row == controls[1]) continue;
+            [effects addObject:row];
+            expect([row.format(1) isEqual:@"100%"] && (row.minimum > 0 || [row.format(0) isEqual:@"Off"]), row.title);
+        }
+        expect(effects.count == 10 && sheet.tableView.contentSize.height > sheet.tableView.bounds.size.height,
+               @"ten percentage sliders follow the two point sliders in a scrollable sheet");
+        for (SGModRow *effect in effects) {
+            double before = effect.number();
+            effect.setNumber(effect.minimum);
+            expect(effect.number() == effect.minimum && lit(adjust), effect.title);
+            effect.setNumber(before);
+        }
+        UISlider *spacing = nil, *base = nil;
         for (UISlider *slider in sliders) {
             if (slider.maximumValue == 40 && slider.minimumValue == 12) spacing = slider;
+            if (slider.minimumValue == 22) base = slider;
         }
-        spacing.value = 34;
+        base.value = 40;
+        [base sendActionsForControlEvents:UIControlEventValueChanged];
+        expect([player.menu isEqual:@[@"Default · 40 pt", @"30 pt", @"34 pt", @"46 pt", @"52 pt"]] && [full.menu isEqual:player.menu],
+               @"both menus update as the base slider moves");
+        spacing.value = 33;
         [spacing sendActionsForControlEvents:UIControlEventValueChanged];
-        expect([[preview valueForKey:@"lineGap"] doubleValue] == 34 && lit(adjust) && [adjust.accessibilityValue isEqualToString:@"Custom"],
+        expect([[preview valueForKey:@"lineGap"] doubleValue] == 33 && lit(adjust) && [adjust.accessibilityValue isEqualToString:@"Custom"],
                [NSString stringWithFormat:@"a slider moves the preview's lines apart (%@ pt) and the look reads Custom",
                 [preview valueForKey:@"lineGap"]]);
         // A preset picked over the sheet is read back into its sliders.
+        effects.lastObject.setNumber(0.6);
         [chips[0] sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+        expect(effects.lastObject.number() == 1, @"the preset resets backing brightness");
         [sheet.tableView layoutIfNeeded];
         UISlider *again = nil;
         for (UISlider *slider in find(sheet.tableView, UISlider.class)) {
             if (slider.maximumValue == 40 && slider.minimumValue == 12) again = slider;
         }
         expect(again.value == 24 && lit(chips[0]), [NSString stringWithFormat:@"Apple Music picked over the sheet puts its slider back to 24 (%.0f)", again.value]);
-        after(0.8, ^{
-            printf("%d failed\n", sg_failures);
-            fflush(stdout);
-            exit(sg_failures);
+        NSArray *expected = @[@"Default · 30 pt", @"23 pt", @"26 pt", @"35 pt", @"39 pt"];
+        expect([full.menu isEqual:expected] && [player.menu isEqual:expected], @"preset changes refresh both point menus");
+        for (NSInteger i = 1; i <= 4; i++) {
+            [store setInteger:i forKey:SGRKeyLyricsSizePlayer];
+            expect([player.value() isEqual:expected[i]], @"legacy player index displays its rounded size");
+        }
+        full.chosen(2);
+        expect([full.value() isEqual:@"26 pt"] && [store integerForKey:SGRKeyLyricsSizeFullScreen] == 2 &&
+               [player.value() isEqual:@"39 pt"], @"selecting full-screen points keeps the player override independent");
+        full.chosen(0);
+        player.chosen(0);
+        expect(![store objectForKey:SGRKeyLyricsSizePlayer] && ![store objectForKey:SGRKeyLyricsSizeFullScreen],
+               @"default clears both overrides");
+        HarnessWhen(@"Apple Music preview layout", ^BOOL {
+            return [[preview valueForKey:@"topsGap"] doubleValue] == 24 && [[preview valueForKey:@"tops"] count] > 1;
+        }, ^{
+            UIScrollView *scroll = [preview valueForKey:@"scroll"];
+            [scroll.delegate scrollViewWillBeginDragging:scroll];
+            CGFloat before = scroll.contentInset.top + scroll.contentInset.bottom;
+            NSArray<NSNumber *> *tops = [preview valueForKey:@"tops"];
+            [chips[1] sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+            HarnessWhen(@"large preview lines", ^BOOL {
+                return [[[preview valueForKey:@"tops"] lastObject] doubleValue] > tops.lastObject.doubleValue;
+            }, ^{
+                CGFloat room = scroll.contentInset.top + scroll.contentInset.bottom;
+                CGFloat last = [[[preview valueForKey:@"tops"] lastObject] doubleValue];
+                expect(room >= last && room > before, @"the last enlarged line stays reachable while scrolling by hand");
+                printf("%d failed\n", sg_failures);
+                fflush(stdout);
+                exit(sg_failures);
+            });
         });
     });
 }
@@ -160,7 +229,7 @@ static void runPushCase(UINavigationController *nav, NSArray *cases, NSUInteger 
     SGRSetLyricsLook(look, nil);
     NSString *name = preset < 0 ? @"the sliders' own look" : SGRLyricsLookPresetNames()[(NSUInteger)preset];
     if (preset < 0) expect(SGRLyricsLookPresetIndex(SGRLyricsLookNow()) < 0, @"the sliders' own look is no preset");
-    UIViewController *page = SGRLyricsSettingsPage(@"Lyrics", SGRestartNote, @[]);
+    UIViewController *page = SGRLyricsSettingsPage(@"Lyrics", @[]);
     CADisplayLink *link;
     SGStripSampler *sampler = sampling(page, &link);
     [nav pushViewController:page animated:YES];
@@ -249,10 +318,10 @@ static void runTextChecks(UINavigationController *nav) {
            && near(weightOf(translation), weightOf([UIFont systemFontOfSize:16 weight:UIFontWeightSemibold]))
            && near(weightOf(generated), weightOf([UIFont systemFontOfSize:20 weight:UIFontWeightBold])),
            @"unset weights stay bold, bold, semibold and the generated pronunciation bold");
-    expect(near([[style valueForKey:@"translationDim"] doubleValue], 0.3) && near([[style valueForKey:@"translationLit"] doubleValue], 0.6)
-           && near([[style valueForKey:@"spokenDim"] doubleValue], 0.3) && near([[style valueForKey:@"spokenLit"] doubleValue], 0.6)
+    expect(near([[style valueForKey:@"translationDim"] doubleValue], 0.35) && near([[style valueForKey:@"translationLit"] doubleValue], 0.6)
+           && near([[style valueForKey:@"spokenDim"] doubleValue], 0.35) && near([[style valueForKey:@"spokenLit"] doubleValue], 0.6)
            && near([[style valueForKey:@"spokenSung"] doubleValue], 1) && near([[style valueForKey:@"noteDim"] doubleValue], 0.22)
-           && near([[style valueForKey:@"noteLit"] doubleValue], 0.6), @"unset brightness stays 0.3 waiting, 0.6 sung, the note 0.22");
+           && near([[style valueForKey:@"noteLit"] doubleValue], 0.6), @"unset brightness is 0.35 waiting, 0.6 sung, the note 0.22");
     UIFont *note = ((id (*)(id, SEL, CGFloat))objc_msgSend)(style, NSSelectorFromString(@"noteAt:"), 14);
     UIFont *furigana = ((id (*)(id, SEL, CGFloat))objc_msgSend)(style, NSSelectorFromString(@"furiganaAt:"), 11);
     expect(note.pointSize == 14 && near(weightOf(note), weightOf([UIFont systemFontOfSize:14 weight:UIFontWeightMedium]))
@@ -273,9 +342,9 @@ static void runTextChecks(UINavigationController *nav) {
     lyrics = [style valueForKey:@"lyrics"];
     expect(posted == 2, @"each change is posted, so every lyrics view sets its lines again");
     expect(translation.pointSize == 18 && near(weightOf(translation), weightOf([UIFont systemFontOfSize:18 weight:UIFontWeightRegular]))
-           && near([[style valueForKey:@"translationDim"] doubleValue], 0.42) && near([[style valueForKey:@"translationLit"] doubleValue], 0.84)
+           && near([[style valueForKey:@"translationDim"] doubleValue], 0.49) && near([[style valueForKey:@"translationLit"] doubleValue], 0.84)
            && near([[style valueForKey:@"noteDim"] doubleValue], 0.308),
-           [NSString stringWithFormat:@"the translation at 115%%, regular, 140%% is 18 pt and 0.42 to 0.84, its note after it (%@)", fontText(translation)]);
+           [NSString stringWithFormat:@"the translation at 115%%, regular, 140%% is 18 pt and 0.49 to 0.84, its note after it (%@)", fontText(translation)]);
     expect(lyrics.pointSize == 36 && near(weightOf(lyrics), weightOf([UIFont systemFontOfSize:36 weight:UIFontWeightSemibold]))
            && SGRLyricsTextLookOf(SGRLyricsTextLyrics).brightness == 100
            && ![NSUserDefaults.standardUserDefaults objectForKey:[SGRKeyLyricsTextLook stringByAppendingString:@".lyrics.brightness"]],
@@ -285,11 +354,11 @@ static void runTextChecks(UINavigationController *nav) {
            @"the backing row follows the lyrics' size and weight");
     SGRSetLyricsTextLook(SGRLyricsTextPronunciation, (SGRLyricsTextLook){100, 2, 140});
     style = styleNow(YES, NO);
-    expect(near([[style valueForKey:@"spokenSung"] doubleValue], 1) && near([[style valueForKey:@"spokenDim"] doubleValue], 0.42),
+    expect(near([[style valueForKey:@"spokenSung"] doubleValue], 1) && near([[style valueForKey:@"spokenDim"] doubleValue], 0.49),
            @"a bright pronunciation never goes past white as it is sung");
     SGRSetLyricsTextLook(SGRLyricsTextPronunciation, (SGRLyricsTextLook){100, 2, 40});
     style = styleNow(YES, NO);
-    expect(near([[style valueForKey:@"spokenSung"] doubleValue], 0.4) && near([[style valueForKey:@"spokenDim"] doubleValue], 0.12),
+    expect(near([[style valueForKey:@"spokenSung"] doubleValue], 0.4) && near([[style valueForKey:@"spokenDim"] doubleValue], 0.14),
            @"a dim pronunciation is dimmer waiting and sung");
     // What a sung word shows is its lit copy over the waiting one still under it: composited, that is the brightness asked for.
     SGKaraokeWord *(^word)(NSString *, NSInteger, NSInteger) = ^SGKaraokeWord *(NSString *text, NSInteger start, NSInteger end) {
@@ -320,7 +389,7 @@ static void runTextChecks(UINavigationController *nav) {
         CGFloat shown = over + under * (1 - over);
         CGFloat lyricShown = alphaOf([lyricWord valueForKey:@"lit"]) + alphaOf(lyricWord.subviews.firstObject) * (1 - alphaOf([lyricWord valueForKey:@"lit"]));
         CGFloat want = MIN(1, bright.doubleValue / 100);
-        expect(near(shown, want) && near(under, MIN(1, 0.3 * bright.doubleValue / 100)) && near(lyricShown, 1),
+        expect(near(shown, want) && near(under, MIN(1, 0.35 * bright.doubleValue / 100)) && near(lyricShown, 1),
                [NSString stringWithFormat:@"a sung pronunciation at %@%% shows %.3f over its waiting %.3f (wants %.3f), the lyrics 1 (%.3f)",
                 bright, shown, under, want, lyricShown]);
     }
@@ -342,14 +411,25 @@ static void runTextChecks(UINavigationController *nav) {
     clearTextLooks();
 
     // The page: the order's rows open each text's own page under a preview showing the pronunciation and translation.
-    UITableViewController *order = (UITableViewController *)SGRLyricsTextSizesRow().page();
+    SGModRow *types = SGRLyricsTextSizesRow();
+    UITableViewController *order = (UITableViewController *)types.page();
+    expect([types.title isEqual:@"Lyrics order and style"] && [order.title isEqual:@"Lyrics order and style"] &&
+           [types.subtitle isEqual:@"Choose which is largest: lyrics, pronunciation or translation"],
+           @"the order row and its hint distinguish per-type styling from the base size slider");
     [nav pushViewController:order animated:NO];
     [order.view layoutIfNeeded];
     UITableView *table = order.tableView;
     UITableViewCell *first = [order tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:0]];
     NSString *summary = ((UIListContentConfiguration *)first.contentConfiguration).secondaryText;
-    expect([summary containsString:@"100%"] && [summary containsString:@"Semibold"] && [summary containsString:@"Brightness"],
+    expect([summary containsString:@"16 pt"] && [summary containsString:@"Semibold"] && [summary containsString:@"Brightness 100%"],
            [NSString stringWithFormat:@"the translation's row reads its look (%@)", summary]);
+    [store setInteger:110 forKey:[SGRKeyLyricsTextLook stringByAppendingString:@".translation.scale"]];
+    NSIndexPath *top = [NSIndexPath indexPathForRow:0 inSection:0], *bottom = [NSIndexPath indexPathForRow:2 inSection:0];
+    [order tableView:table moveRowAtIndexPath:bottom toIndexPath:top];
+    UITableViewCell *moved = [order tableView:table cellForRowAtIndexPath:top];
+    expect([((UIListContentConfiguration *)moved.contentConfiguration).secondaryText containsString:@"33 pt"],
+           @"moving translation first applies its saved scale to the base size");
+    [order tableView:table moveRowAtIndexPath:top toIndexPath:bottom];
     [order tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:0]];
     after(1.0, ^{
         UITableViewController *page = (UITableViewController *)nav.topViewController;
@@ -373,10 +453,13 @@ static void runTextChecks(UINavigationController *nav) {
             if (slider.maximumValue == 130) size = slider;
             if (slider.maximumValue == 140) brightness = slider;
         }
+        expect([size.accessibilityValue isEqual:@"18 pt"], @"third-place translation shows its saved scale in points");
         size.value = 120;
         [size sendActionsForControlEvents:UIControlEventValueChanged];
         brightness.value = 70;
         [brightness sendActionsForControlEvents:UIControlEventValueChanged];
+        expect([size.accessibilityValue isEqual:@"19 pt"] && [brightness.accessibilityValue isEqual:@"70%"],
+               @"size is selected in points and brightness in percent");
         SGRLyricsTextLook look = SGRLyricsTextLookOf(SGRLyricsTextTranslation);
         expect(look.scale == 120 && look.brightness == 70, [NSString stringWithFormat:@"the sliders store 120%% and 70%% (%ld, %ld)", (long)look.scale, (long)look.brightness]);
         UIView *header = [page valueForKey:@"header"];
@@ -394,8 +477,7 @@ static void runTextChecks(UINavigationController *nav) {
         expect(fabs(scrolled - onScreen) < 0.5, [NSString stringWithFormat:@"scrolling leaves the preview where it was (%.1f)", scrolled]);
         after(1.0, ^{
             id restyled = styleOf([page valueForKey:@"preview"]);
-            // The default Apple Music look is 34 pt: its third-place text is 18 pt, then 22 at 120%.
-            expect([[restyled valueForKey:@"translation"] pointSize] == 22, @"the preview sets its translation at 120% once restyled");
+            expect([[restyled valueForKey:@"translation"] pointSize] == 19, @"the preview matches the selected 19 pt translation");
             [nav popViewControllerAnimated:NO];
             [nav pushViewController:SGRLyricsTextLookPage(SGRLyricsTextLyrics) animated:NO];
             after(0.6, ^{
@@ -419,15 +501,18 @@ static void runTextChecks(UINavigationController *nav) {
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     NSUserDefaults *args = NSUserDefaults.standardUserDefaults;
     [args removeObjectForKey:SGRKeyLyricsLook];   // each launch starts from its own arguments
+    [args removeObjectForKey:SGRKeyLyricsSizePlayer];
+    [args removeObjectForKey:SGRKeyLyricsSizeFullScreen];
     if ([args objectForKey:@"preset"]) SGRSetLyricsLook(SGRLyricsLookPreset((NSUInteger)[args integerForKey:@"preset"]), nil);
     SGModSection *stand = SGSection(@"Sources", @[SGSwitchRow(@"Lyrics for every track", @"Even where Spotify has none", @"harness.everyTrack")]);
     BOOL push = [args boolForKey:@"pushCheck"];
     UIViewController *page = push ? [[UITableViewController alloc] initWithStyle:UITableViewStyleInsetGrouped]
-                                  : SGRLyricsSettingsPage(@"Lyrics", SGRestartNote, @[stand]);
+                                  : SGRLyricsSettingsPage(@"Lyrics", @[stand]);
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:page];
     nav.navigationBar.prefersLargeTitles = NO;
     nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.traitOverrides.displayScale = 2;
     self.window.rootViewController = nav;
     [self.window makeKeyAndVisible];
     if ([args objectForKey:@"sheet"]) {

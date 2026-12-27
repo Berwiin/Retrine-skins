@@ -85,6 +85,17 @@ static NSString *primaryGenre(id names) {
     return nil;
 }
 
+// A note without a short form: about three lines, never cut inside a character.
+static NSString *albumTeaser(NSString *note) {
+    static const NSUInteger kTeaserLength = 120;
+    NSString *line = [note componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].firstObject;
+    if (line.length <= kTeaserLength) return line;
+    NSUInteger end = [line rangeOfComposedCharacterSequenceAtIndex:kTeaserLength].location;
+    NSRange space = [line rangeOfString:@" " options:NSBackwardsSearch range:NSMakeRange(0, end)];
+    if (space.location != NSNotFound && space.location > kTeaserLength / 2) end = space.location;
+    return [[line substringToIndex:end] stringByAppendingString:@"…"];
+}
+
 static NSDictionary *albumMetadataIn(NSArray *records, NSString *artist, NSString *album, NSDictionary *edition, BOOL *conclusiveMiss) {
     if (conclusiveMiss) *conclusiveMiss = NO;
     NSString *artistKey = plain(artist), *editionKey = plain(album);
@@ -136,8 +147,9 @@ static NSDictionary *albumMetadataIn(NSArray *records, NSString *artist, NSStrin
     }
     NSString *shortText = SGMotionEditorialText(dig(match, @"editorialNotes/short"));
     NSString *standard = SGMotionEditorialText(dig(match, @"editorialNotes/standard"));
-    BOOL accepted = shortText.length && standard.length;
-    if (!accepted) reason = @"short/standard editorial text missing or empty after cleanup";
+    if (!shortText.length) shortText = albumTeaser(standard);
+    BOOL accepted = shortText.length > 0;
+    if (!accepted) reason = @"editorial text missing or empty after cleanup";
     catalogDiagnostic(identity, accepted ? @"accepted" : reason,
         accepted ? @"accept: exact edition and editorial text" : [@"refuse: " stringByAppendingString:reason]);
     NSString *genre = primaryGenre(match[@"genreNames"]);
@@ -145,7 +157,7 @@ static NSDictionary *albumMetadataIn(NSArray *records, NSString *artist, NSStrin
     NSMutableDictionary *result = [NSMutableDictionary dictionary];
     if (accepted) {
         result[@"short"] = shortText;
-        result[@"standard"] = standard;
+        result[@"standard"] = standard.length ? standard : shortText;
     }
     result[@"genre"] = genre;
     return result;
@@ -192,6 +204,8 @@ static NSDictionary *artistMatch(NSArray *records, NSString *artist, NSArray<NSS
     }
     if (evidence.count < 2) return nil;
     NSDictionary *match = nil;
+    NSMutableSet *seen = songsByID ? [NSMutableSet set] : nil, *shared = songsByID ? [NSMutableSet set] : nil;
+    NSUInteger matchedCount = 0, qualifying = 0;
     for (id record in records) {
         id name = dig(record, @"attributes/name");
         if (![name isKindOfClass:NSString.class] || ![artistNameKey(name) isEqual:artistNameKey(artist)]) continue;
@@ -208,10 +222,19 @@ static NSDictionary *artistMatch(NSArray *records, NSString *artist, NSArray<NSS
         SGLog(@"catalog artist %@: candidate id=%@ name=%@ %@=%lu overlap=%lu first=%@",
             artist, dig(record, @"id"), name, songsByID ? @"top-songs" : @"releases", (unsigned long)[items count], (unsigned long)overlap.count,
             [sample componentsJoinedByString:@" | "]);
+        if (songsByID) {
+            for (NSString *key in overlap) if ([seen containsObject:key]) [shared addObject:key];
+            [seen unionSet:overlap];
+        }
         if (overlap.count < 2) continue;
-        if (match) return nil;
+        if (++qualifying > 1 && !songsByID) return nil;
+        if (overlap.count <= matchedCount) continue;
         match = record;
+        matchedCount = overlap.count;
     }
+    // A namesake may chart the same songs. Resolve competing charts only if
+    // one explains every hit and still has two titles exclusive to it.
+    if (qualifying > 1 && (matchedCount != seen.count || seen.count - shared.count < 2)) return nil;
     return match;
 }
 

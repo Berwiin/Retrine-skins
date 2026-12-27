@@ -39,13 +39,14 @@ FLEX_DEB="$ROOT/vendor/com.hopeless.autoflex_0.0.1_iphoneos-arm.deb"
 # reads that App ID out of the profile and can do it safely.
 BUNDLE_ID="${BUNDLE_ID:-}"
 
-IN="" OUT="" WITH_FLEX=1 INSTALL=0 NAME="" ICON="" KEEP_WATCH="" PIXIE="${PIXIE:-1}" NO_PLUGINS=0 CLEAN=0 PREBUILT=""
+IN="" OUT="" WITH_FLEX=1 INSTALL=0 NAME="" ICON="" ICON_PACK="${ICON_PACK:-}" KEEP_WATCH="" PIXIE="${PIXIE:-1}" NO_PLUGINS=0 CLEAN=0 PREBUILT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) OUT="$2"; shift 2 ;;
     --prebuilt) PREBUILT="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
     --icon) ICON="$2"; shift 2 ;;
+    --icon-pack) ICON_PACK="$2"; shift 2 ;;
     --no-flex) WITH_FLEX=0; shift ;;
     --pixie|--require-pixie) PIXIE=1; shift ;;
     --no-pixie) PIXIE=0; shift ;;
@@ -162,6 +163,7 @@ else
   # staged tweak and resources, not the on-demand Go sibling.
   STAGE="$(find "$ROOT/tweak/.theos/_" -type d -path '*/Library/Application Support/Retrine.bundle')"
 fi
+[ "$PIXIE" = 0 ] || python3 -B "$ROOT/scripts/check-pixie.py" "$TWEAK_DYLIB"
 cp -R "$STAGE" "$WORK/Retrine.bundle"
 if [ -n "$PREBUILT" ]; then
   cp -R "$ROOT/tweak/CloverShaders" "$WORK/Retrine.bundle/"
@@ -184,7 +186,8 @@ elif [ -n "$PREBUILT" ]; then
 elif xcrun --sdk iphoneos --find swiftc >/dev/null 2>&1; then
   EXT_DIR="$ROOT/out/extension"
   # Built again only when what it is made from changed: its sources, the host's Info.plist or Xcode.
-  EXT_STAMP="$( { cat "$ROOT/scripts/build-extension.sh" "$ROOT/scripts/extension-plist.py" "$ROOT"/extension/LiveActivity/* \
+  EXT_STAMP="$( { cat "$ROOT/scripts/build-extension.sh" "$ROOT/scripts/extension-plist.py" \
+    "$ROOT"/extension/LiveActivity/*.{swift,plist} "$ROOT"/extension/LiveActivity/*.lproj/*.strings \
     "$ROOT"/extension/OpenInRetrine/*.{m,plist} "$ROOT"/extension/OpenInRetrine/*.lproj/*.strings \
     "$ROOT"/tweak/Sources/Shared/Navigation/LinkURL.{h,m} \
     "$ROOT"/tweak/Sources/Shared/LiveActivity/*.swift "$HOST_INFO_PLIST" "$ROOT/icons/Retrine.png"
@@ -284,7 +287,9 @@ fi
 echo "==> Localized permission prompts (InfoPlist.strings)"
 python3 -B "$ROOT/scripts/patch-infoplist-ko.py" "$APP" "$APP_DIR" "$IN"
 
-if [ -n "$PREBUILT" ]; then
+if [ -n "$ICON_PACK" ]; then
+  "$ROOT/scripts/add-icons.sh" --pack "$ICON_PACK" "$APP"
+elif [ -n "$PREBUILT" ]; then
   "$ROOT/scripts/add-icons.sh" "$APP" "$PREBUILT/icons"
 elif compgen -G "$ROOT/icons/*.png" >/dev/null; then
   "$ROOT/scripts/add-icons.sh" "$APP"

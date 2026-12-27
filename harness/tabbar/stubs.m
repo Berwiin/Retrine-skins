@@ -1,16 +1,23 @@
 // What the harness does not compile: the accent hook (SGRAccent.x), the repaint hook (SGRRepaint.x), the
 // tab bar's composition (Navbar.x) and Mod Settings. Spotify's order of tabs stays as the mock has it.
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
+#import "Core/SGLog.h"
 #import "Shared/Fonts/Fonts.h"
+#import "Shared/Gestures/TapActions.h"
+#import "Shared/Navigation/StartPage.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Redesigned/Radio/RadioStream.h"
+#import "Redesigned/Radio/RadioDirectory.h"
+#import "../harness-fail.h"
 
 SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
 
 UIColor *SGRAccentColor(void) { return nil; }
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.artwork";
 UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) { return nil; }
+BOOL SGAlbumCoverShowsSelection(UIImageView *host, NSString *owner, NSString *album) { return NO; }
 __weak UIView *sgr_nowPlayingRoot = nil;
 NSHashTable<UIView *> *sgr_nowPlayingPainted = nil;
 __weak UIView *sgr_lyricsPageRoot = nil;
@@ -23,6 +30,9 @@ NSUInteger sgHarnessTabBarRefreshes = 0;
 BOOL sgHarnessTabBarRefreshedOffMain = NO;
 
 #ifndef HARNESS_COMPOSED
+BOOL SGRSystemTabBarOn(void) { return NO; }
+NSArray *SGRSystemTabGroups(NSArray *visible) { return visible; }
+UIImage *SGRSystemTabGlyph(NSString *title, BOOL active) { return nil; }
 NSDictionary *SGRTabPresentation(UIView *source) { return nil; }
 NSString *SGRLastStockID(UIView *source) { return nil; }
 void SGRComposeTabBar(UIView *tabBar, NSMapTable *pass) {}
@@ -64,11 +74,46 @@ void SGRRefreshTabBar(void) {
 NSUInteger sgHarnessModSettingsOpens = 0;
 void SGOpenModSettings(UIView *source) { sgHarnessModSettingsOpens++; }
 
-// The full player never covers the mini player in this harness.
+// The double taps and holds (TapActions.x): only that they were performed.
+void SGTapPerform(NSString *place, SGTapKind kind) { SGLog(@"taps: %@ on %@", kind == SGTapDouble ? @"double tap" : @"hold", place); }
+NSString *sgHarnessHeldPlace;
+void SGTapHeld(NSString *place) {
+    sgHarnessHeldPlace = [place copy];
+    SGTapPerform(place, SGTapHold);
+}
+void SGTapSpeak(UIView *view, NSString *place) {}
+void SGTapActionsChanged(void) {}
+
+@class SGRArtworkField;
+__weak UIView *sgHarnessRadioField;
+SGRArtworkField *SGRPlayerField(void) { return (id)sgHarnessRadioField; }
+BOOL SGRPlayerIsVisible(void) { return sgHarnessRadioField.window != nil; }
+CGFloat SGRPlayerCoverRadius(void) { return 12; }
+UIFont *SGRPlayerTitleFont(UIContentSizeCategory largest) { return [UIFont boldSystemFontOfSize:22]; }
+UIFont *SGRPlayerArtistFont(UIContentSizeCategory largest) { return [UIFont systemFontOfSize:17]; }
+SGRStation *sgHarnessDiscoveredStation;
+void SGRRadioDiscover(NSString *country, void (^receive)(NSArray<SGRStation *> *)) {
+    NSArray *stations = SGRStations(SGRRadioAll);
+    if (sgHarnessDiscoveredStation) stations = [stations arrayByAddingObject:sgHarnessDiscoveredStation];
+    dispatch_async(dispatch_get_main_queue(), ^{ receive(stations); });
+}
+void SGRRadioDownload(NSURL *url, void (^receive)(NSData *)) { HARNESS_FAIL(@"unexpected radio network access"); }
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"SGRPlayerVisibilityDidChange";
 CGRect SGRSettledPlayerRect(UIWindow *window) { return CGRectNull; }
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
-void SGRObserveVisibility(UIView *view, dispatch_block_t changed) {}
+@class SGRLook;
+SGRLook *SGRLookNow(void) { return nil; }
+void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {}
+void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius) {}
+UIFont *SGRLookFont(UIFont *font) { return font; }
+static char visibilityKey;
+void SGRObserveVisibility(UIView *view, dispatch_block_t changed) {
+    objc_setAssociatedObject(view, &visibilityKey, changed, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+void SGHarnessVisibilityChanged(UIView *view) {
+    dispatch_block_t changed = objc_getAssociatedObject(view, &visibilityKey);
+    if (changed) changed();
+}
 
 #import "../shared/placeholder-artwork.m"
 #include "../shared/bar-title-notifications.inc"
@@ -80,10 +125,12 @@ NSString *SGRShownTitle(NSString *trackID, NSString *title, NSString *artist, NS
 // card's text is split by its line alone.
 @class SPTPlayerState;
 SPTPlayerState *SGPlayerState(void) { return nil; }
+void SGRBarMotionStop(void) {}
+BOOL SGRPageFullCover(NSString *key) { return NO; }
 id SGPublishedPlayer(void) { return nil; }
 id SGPlayerInstance(void) { return nil; }
 @implementation SGRRadioStream
-- (void)start:(NSURL *)url station:(NSString *)name {
+- (void)start:(NSURL *)url station:(SGRStation *)station {
     dispatch_async(dispatch_get_main_queue(), ^{
         [SGRRadioPlayer.shared stream:self changed:SGRRadioPlaying];
         [SGRRadioPlayer.shared stream:self metadata:@"Quartet"];
@@ -94,6 +141,11 @@ id SGPlayerInstance(void) { return nil; }
 @end
 void SGRProgressVisibilityChanged(void) {}
 NSString *SGURIString(id uri) { return [uri description]; }
+@interface SGStoredField : NSObject
+@end
+@implementation SGStoredField
++ (NSString *)stringField:(NSString *)name on:(id)value { return nil; }
+@end
 // The player the card's next button skips on (NowPlayingBar.x): none here, so a tap on it does nothing.
 id SGPlayer(void) { return nil; }
 // Shared/Player/PlayerState.x's observers and repeat, which NowPlayingBar.x reaches for: no player here, so nothing
@@ -103,7 +155,10 @@ id SGPlayerAdvanceRepeat(id player, id options) { return nil; }
 // Redesigned/Kit's accent (SGRAccent.x), Spotify's green with no change of it, and the player's lyrics and queue
 // (Redesigned/Player), which the card's buttons open: nothing opened.
 NSNotificationName const SGRAccentDidChangeNotification = @"spotifyglass.redesign.accentDidChange";
-NSInteger SGRAccentRGB(void) { return 0x1ED760; }
+NSInteger sgHarnessAccentRGB = 0x1ED760;
+NSInteger SGRAccentRGB(void) { return sgHarnessAccentRGB; }
+NSInteger SGRPickedAccentRGB(void) { return 0x1ED760; }
+void SGRAccentPreferencesChanged(void) {}
 // SGRRestyle.m's lookup, which NowPlayingBar.x finds the glass tab bar with: the first view with the identifier, depth
 // first, uncached (the harness's ids are exact).
 UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cacheKey) {
@@ -118,10 +173,12 @@ void SGRPlayerShowLyricsOnOpen(void) {}
 void SGRPlayerShowQueue(UIView *from, BOOL fromBar) {}
 // Shared/Player/PlayerEvents.x
 NSString *const SGPlayerTransitionNotification = @"spotifyglass.playerTransition";
+CFTimeInterval SGPlayerTransitionEnds(void) { return 0; }
+BOOL SGRSideways(UIView *view) { return NO; }
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
 NSUInteger sgHarnessSelections;
 void SGPlayFeedback(SGFeedback feedback) {
-    if (feedback == SGFeedbackToggle) sgHarnessSelections++;
+    if (feedback == SGFeedbackGrab) sgHarnessSelections++;
 }
 void SGPrepareFeedback(SGFeedback feedback) {}
 SGShownTrack *SGShownTrackUpcoming(SPTPlayerTrack *track) { return nil; }

@@ -98,7 +98,8 @@ BOOL SGHidden(NSString *key) {
     if (getenv("LOSSLESS_OFF")) return NO;
     return [key isEqual:SGKeyLossless];
 }
-BOOL SGSingOn(void) { return sing; }
+BOOL SGSingChangesSound(void) { return sing; }
+BOOL SGSingRuns(void) { return sing; }
 double SGSingSourcePosition(SPTPlayerState *s) { return s.position; }
 NSNotificationName const SGSingChangedNotification = @"sing";
 NSString *SGURIString(id uri) { return uri; }
@@ -359,7 +360,7 @@ static void restoreQuality(void) {
     loaded = NO;
     SGLosslessLowerQuality(NO);
     HARNESS_CHECK(writes == before + 2 && [defaults arrayForKey:SGKeyLosslessSavedQuality].count == 2);
-    loaded = YES; (void)SGSpotifyPreferences(); drain();
+    loaded = YES; SGLosslessPreferencesReady(); drain();
     HARNESS_CHECK(cell == 1 && wifi == 5 && writes == before + 3 && ![defaults arrayForKey:SGKeyLosslessSavedQuality]);
     cell = 3;
 }

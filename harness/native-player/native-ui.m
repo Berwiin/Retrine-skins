@@ -130,6 +130,7 @@ BOOL SGLyricsPiPEnabled(void) { return YES; }
 BOOL SGLyricsPiPActive(void) { return NO; }
 BOOL SGLyricsPiPStarting(void) { return NO; }
 void SGLyricsPiPToggle(UIView *view) {}
+void SGLyricsPiPLyricsPageMoved(UIView *page) {}
 
 static void checkOverlays(UIWindow *window) {
     [NSUserDefaults.standardUserDefaults setBool:NO forKey:SGKeyLyricsCard];
@@ -205,6 +206,8 @@ static void checkTabLanguage(void) {
         HARNESS_CHECK([SGNavbarLayout() isEqual:entries] && [SGNavbarSplit() isEqual:split]);
     }
     SGSetEnabled(SGKeyNavbar, NO);
+    SGSetNavbarLayout(@[@{@"id":@"Home"}, @{@"id":@3}, @{@"id":@"Bad", @"hidden":@[]}, @{@"title":@"No ID"}]);
+    HARNESS_CHECK([SGNavbarLayout() isEqual:@[@{@"id":@"Home"}]]);
     NSArray *ambiguous = @[@{SGNavbarID:@"Home"}, @{SGNavbarID:@"Accueil", SGNavbarHidden:@YES},
                            @{SGNavbarID:@"Search"}, @{SGNavbarID:@"Search", SGNavbarTitle:@"Other"}];
     SGSetNavbarStock(@[@"홈", @"검색하기", @"만들기"]);

@@ -57,13 +57,17 @@ run "PASS all states" states
 run "PASS all states" states split
 HARNESS_COMPOSED=1 OUT="$OUT/composed" sh "$HERE/build.sh"
 xcrun simctl install "$UDID" "$OUT/composed/TabBarHarness.app"
+run "PASS system tabs" system-tabs -spotifyglass.startPage tab:search
 run "PASS launch with four visible glyphs" launch
 run "PASS launch with four visible glyphs" launch late-ink
 run "PASS launch with four visible glyphs" launch replace-search
 run "PASS launch with four visible glyphs" launch unlabeled
 run "PASS Search replaced during glyph drawing" launch reentrant
 run "PASS detached and replaced stock bars" launch replace-bar
+run "PASS start page" start-page -spotifyglass.startPage tab:search
+run "PASS start page" start-page -spotifyglass.startPage custom
 run "PASS composed organizer" organizer
+run "PASS Swift stock symbol stays filled" organizer swift
 run "PASS custom Search" organizer preset
 run "PASS custom Search" organizer preset split
 run "PASS live titles and editor observation" observation

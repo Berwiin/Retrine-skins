@@ -4,8 +4,8 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Redesigned/Kit/SGRTokens.h"
 
-static const CGFloat kDimScale = 0.97;
-static const NSTimeInterval kPlacementSeconds = 0.7, kCascadeStepSeconds = 0.04, kCascadeMaxSeconds = 0.3;
+static const CGFloat kDimScale = 0.98;
+static const NSTimeInterval kPlacementSeconds = 0.9, kCascadeStepSeconds = 0.05, kCascadeMaxSeconds = 0.3;
 static const NSTimeInterval kReturnAdjustmentSeconds = 0.3;
 // Lines get views this far outside the visible part, in screen heights: half a screen above it
 // and below, and a quarter more before a view is let go. Every view held is one more for the window
@@ -94,7 +94,11 @@ static const NSUInteger kLinesPerFrame = 4;
             };
         }
         if (self->_plain) [view showPlain];
-        else view.active = [self isSung:index];
+        else {
+            view.active = [self isSung:index];
+            if (self->_style.drawingStyle == SGRLyricsDrawingOutline)
+                [view setOutlineCompleted:!view.active && index <= self->_boundaries[self->_cursor].last];
+        }
         [view markMeaning:self->_meanings[@(index)]];
         [self->_scroll addSubview:view];
         self->_shown[@(index)] = view;
@@ -127,11 +131,12 @@ static const NSUInteger kLinesPerFrame = 4;
         if (rowLayer.animationKeys.count) return YES;
         rowShown = rowLayer;
     }
-    CGFloat marginY = kGlowReach + ceil(_font.lineHeight) + kLift + 16;
+    CGFloat reach = kGlowReach * MAX(1, _style.look.haloReach);
+    CGFloat marginY = reach + ceil(_font.lineHeight) + kLift * _style.look.rise + 16;
     if (_backingRooms && index >= 0 && index < (NSInteger)_backingRooms.count) {
         marginY += _backingRooms[(NSUInteger)index].doubleValue;
     }
-    CGRect paddedViewport = CGRectInset(viewport, -kGlowReach, -marginY);
+    CGRect paddedViewport = CGRectInset(viewport, -reach, -marginY);
     return CGRectIntersectsRect(paddedViewport, rowShown.frame) || CGRectIntersectsRect(paddedViewport, row.frame);
 }
 
@@ -268,26 +273,29 @@ static const NSUInteger kLinesPerFrame = 4;
     CGAffineTransform transform = CGAffineTransformMakeScale(scale, scale);
     CGFloat steps = distance == 0 ? 0 : distance + (below < 0 ? kBlurBehind : kBlurAhead);
     view.blur = _browsing ? 0 : MIN(_maxBlur, steps * _blurScale);
+    // Hide the entire earlier line if more than its top leading would be cut off.
+    BOOL departed = !_plain && !_browsing && below < 0 && CGRectGetMinY(frame) < -_font.lineHeight / 4 &&
+        ![_scroll.layer animationForKey:kReturnMotion] && !UIAccessibilityIsVoiceOverRunning();
     BOOL near = CGRectIntersectsRect(CGRectInset(self.bounds, 0, -height / 2), frame)
              || CGRectIntersectsRect(CGRectInset(self.bounds, 0, -height / 2), view.frame);
     void (^place)(void) = ^{
         if (room) [view setBackingRevealed:revealed room:room];
         view.center = center;
         view.transform = transform;
-        view.alpha = self->_browsing || distance <= self->_contextRadius ? 1 : 0.16;
+        view.alpha = departed ? 0 : self->_browsing || distance <= self->_contextRadius ? 1 : 0.16;
     };
     NSTimeInterval delay = below > 0 ? MIN(kCascadeMaxSeconds, below * kCascadeStepSeconds) : 0;
-    placeInCascade(near ? budget : 0, delay, place);
+    placeInCascade(near ? budget : 0, delay, _style.look.lineTrail, place);
 }
 
-static void placeInCascade(NSTimeInterval budget, NSTimeInterval delay, void (^place)(void)) {
+static void placeInCascade(NSTimeInterval budget, NSTimeInterval delay, CGFloat trail, void (^place)(void)) {
     if (!budget) {
         place();
         return;
     }
     // Compress the whole wave together so the last row settles before the next lead.
-    double scale = MIN(1, budget / (kPlacementSeconds + kCascadeMaxSeconds));
-    [UIView animateWithDuration:kPlacementSeconds * scale delay:delay * scale usingSpringWithDamping:0.86 initialSpringVelocity:0
+    double scale = MIN(1, budget / (kPlacementSeconds + kCascadeMaxSeconds * trail));
+    [UIView animateWithDuration:kPlacementSeconds * scale delay:delay * trail * scale usingSpringWithDamping:0.9 initialSpringVelocity:0
                         options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
                      animations:place completion:nil];
 }
@@ -297,7 +305,7 @@ static void shortenCascade(CALayer *layer, CFTimeInterval time, NSTimeInterval b
         CASpringAnimation *spring = (id)[layer animationForKey:key];
         if (![spring isKindOfClass:CASpringAnimation.class] ||
             !([spring.keyPath isEqual:@"position"] || [spring.keyPath isEqual:@"transform"] ||
-              [spring.keyPath isEqual:@"bounds"])) continue;
+              [spring.keyPath isEqual:@"bounds"] || [spring.keyPath isEqual:@"opacity"])) continue;
         CFTimeInterval begin = spring.beginTime ?: time;
         double remaining = begin - time + (spring.duration - spring.timeOffset) / spring.speed;
         if (remaining <= budget) continue;
@@ -398,7 +406,7 @@ static void shortenCascade(CALayer *layer, CFTimeInterval time, NSTimeInterval b
     CGFloat top = anchor + [self effectiveTopOfLine:_tops.count] - _focusTop + (openBreak >= 0 ? [self breakRoom] : 0) + kCreditGap;
     CGRect frame = CGRectMake(_margin, top, MIN(ceil(size.width), width), ceil(size.height));
     if (CGRectEqualToRect(_credit.frame, frame)) return;
-    placeInCascade(_credit.hidden ? 0 : budget, kCascadeMaxSeconds, ^{ self->_credit.frame = frame; });
+    placeInCascade(_credit.hidden ? 0 : budget, kCascadeMaxSeconds, _style.look.lineTrail, ^{ self->_credit.frame = frame; });
 }
 
 // What a break is called: before the first line the intro; before a last line with no words, which some
@@ -458,7 +466,7 @@ static NSString *breakName(NSInteger line, NSArray<SGKaraokeLine *> *lines) {
     if (tap || focus != _focus || openBreak != _openBreak) _tapGlide = tap;
     else if (!_tapGlide && _clockRate > _cascadeRate && !_browsing && !SGRReduceMotion()) {
         NSTimeInterval budget = [self placementBudgetAt:now];
-        if (budget < kPlacementSeconds + kCascadeMaxSeconds) {
+        if (budget < kPlacementSeconds + kCascadeMaxSeconds * _style.look.lineTrail) {
             CFTimeInterval time = [_scroll.layer convertTime:CACurrentMediaTime() fromLayer:nil];
             for (SGRKaraokeLineView *row in _shown.allValues) shortenCascade(row.layer, time, budget);
             shortenCascade(_credit.layer, time, budget);
@@ -484,6 +492,12 @@ static NSString *breakName(NSInteger line, NSArray<SGKaraokeLine *> *lines) {
         BOOL jump = labs(focus - _focus) > 2 && _cursor != previous + 1;
         memcpy(_sung, sung, count * sizeof(NSInteger));
         _sungCount = count;
+        if (_style.drawingStyle == SGRLyricsDrawingOutline) {
+            for (NSNumber *key in _shown) {
+                SGRKaraokeLineView *row = _shown[key];
+                [row setOutlineCompleted:!row.active && key.integerValue <= _boundaries[_cursor].last];
+            }
+        }
         _focus = focus;
         _openBreak = openBreak;
         _arrangement++;

@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Home.h"
+BOOL SGRSidewaysWidth(CGFloat width) { return NO; }
 #import "harness-fail.h"
 #import "Settings/SGModPage.h"
 #include "rows.inc"
@@ -121,8 +122,8 @@ static FollowingList *addFeed(_TtC19Home_FunkisPageImpl20FunkisViewController *h
     return list;
 }
 
-#include "shortcuts.inc"
 #include "featured.inc"
+#include "shortcuts.inc"
 
 static void checkHeader(UIView *header, UICollectionView *list, BOOL look) {
     BOOL kept = [NSUserDefaults.standardUserDefaults boolForKey:SGRKeyHomeKeepTitle];
@@ -136,7 +137,9 @@ static void checkHeader(UIView *header, UICollectionView *list, BOOL look) {
     }
     HARNESS_CHECK(large && large.alpha == 1 && large.isAccessibilityElement && !compact.alpha && !compact.isAccessibilityElement);
     CGFloat rest = -list.adjustedContentInset.top;
-    HARNESS_CHECK(list.contentInset.top == (modern ? 8 : 0) && list.contentOffset.y == rest);
+    HARNESS_CHECK(list.contentInset.top == (modern ? 16 : 0) && list.contentOffset.y == rest);
+    list.contentOffset = CGPointMake(0, rest - 30);
+    HARNESS_CHECK(large.alpha == 1 && large.transform.ty == 0);
     list.contentOffset = CGPointMake(0, rest + large.bounds.size.height / 2);
     HARNESS_CHECK(large.alpha == (kept ? 1 : 0.5));
     if (inlineTitle) HARNESS_CHECK(compact.alpha > 0 && compact.alpha < 1);
@@ -150,6 +153,9 @@ static void checkHeader(UIView *header, UICollectionView *list, BOOL look) {
     HARNESS_CHECK(large.alpha == 1 && large.isAccessibilityElement && !compact.alpha && !compact.isAccessibilityElement);
 }
 
+static __weak UIView *homeItem;
+UIView *SGBarTab(NSString *ident) { return [ident isEqual:@"tab:home"] ? homeItem : nil; }
+
 static void check(UIWindow *window) {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeShelvesSeen];
     BOOL look = ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.lookOff"];
@@ -157,7 +163,8 @@ static void check(UIWindow *window) {
     home.traitOverrides.displayScale = 2;
     window.rootViewController = home;
     UIView *tab = [UIView new];
-    tab.accessibilityIdentifier = @"TabBar.Item.Home";
+    tab.accessibilityIdentifier = @"TabBar.Item.홈";
+    homeItem = tab;
     UILabel *name = [UILabel new];
     name.text = @"홈";
     [tab addSubview:name];
@@ -170,6 +177,11 @@ static void check(UIWindow *window) {
     [header addSubview:stack];
     [wrapper addSubview:header];
     [home.view addSubview:wrapper];
+    if ([NSUserDefaults.standardUserDefaults integerForKey:SGRKeyHomeLayout] == 2) {
+        checkShortcuts(home, music, following);
+        puts("PASS Focus shelf menu");
+        exit(0);
+    }
 
     UICollectionView *inactive = addFeed(home, [UICollectionViewFlowLayout new]);
     UICollectionViewLayout *layout = [[UICollectionViewCompositionalLayout alloc]
@@ -218,7 +230,7 @@ static void check(UIWindow *window) {
     expectRelease(look, @"selecting Music");
     checkHeader(header, list, look);
     if (look && SGRedesignAvailable() && ![NSUserDefaults.standardUserDefaults boolForKey:SGRKeyHomeKeepTitle])
-        checkFeatured(home, list);
+        checkFeatured(home, list, following);
 
     UICollectionViewCell *reuse = [[cellClass alloc] initWithFrame:CGRectMake(0, 0, 320, 84)];
     UIView *element = [UIView new];

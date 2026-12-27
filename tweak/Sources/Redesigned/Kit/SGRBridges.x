@@ -2,6 +2,7 @@
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/SGPlayingArtwork.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "SGRBridges.h"
 #import "SGRField.h"
 #import "SGRedesign.h"
@@ -12,7 +13,7 @@ NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"spotifygl
 NSNotificationName const SGRNowPlayingArtworkWillResumeNotification = @"spotifyglass.redesign.nowPlayingArtworkWillResume";
 
 static __weak UIImageView *sg_barCover;
-static __weak UIView *sg_barView, *sg_playerArtworkHost;
+static __weak UIView *sg_barView, *sg_barHolder, *sg_playerArtworkHost;
 
 void SGRSetNowPlayingArtworkHost(UIView *host) {
     sg_playerArtworkHost = host;
@@ -49,10 +50,11 @@ static __weak SGRBarStill *barStill;
 static NSSet *barKeys;
 
 static void syncBarStill(void) {
-    UIView *holder = sg_barCover.superview;
+    UIView *holder = sg_barHolder;
     UIImage *current = SGCurrentArtwork();
-    NSString *native = SGAlbumCoverDigest(sg_barCover.image);
-    if (!holder || !current || !barKeys.count || (native && [barKeys containsObject:native]) ||
+    UIImageView *cover = sg_barCover;
+    NSString *native = cover.superview == holder && !cover.hidden && cover.alpha > 0 ? SGAlbumCoverDigest(cover.image) : nil;
+    if (SGPlayerVoice() || !holder || !current || !barKeys.count || (native && [barKeys containsObject:native]) ||
         SGAlbumCoverStillToken(SGTrackAlbumURI(SGPlayerState().track))) {
         [barStill removeFromSuperview];
         barStill = nil;
@@ -78,6 +80,7 @@ static void syncBarStill(void) {
 static void locateBarCover(void) {
     UIView *card = SGRFindByIdentifier(sg_barView, @"SPTNowPlayingBar", &kBarCardKey);
     UIView *holder = SGRFindByIdentifier(card, @"Encore.ImageView", &kBarImageKey);
+    sg_barHolder = holder;
     UIImageView *cover = nil;
     for (UIView *sub in holder.subviews) {
         if ([sub isKindOfClass:UIImageView.class] && ![sub conformsToProtocol:@protocol(SGAlbumCoverPresentation)])
@@ -91,7 +94,7 @@ static void locateBarCover(void) {
 }
 
 static void publishBarArtwork(void) {
-    if (!SGPlayingArtworkActive()) return;
+    if (!SGPlayingArtworkActive() || SGPlayerVoice()) return;
     locateBarCover();
     SGRefreshPlayingArtwork();
     SGRSetNowPlayingArtwork(sg_barCover.image, nil, SGRArtworkQualityLow);
@@ -106,7 +109,10 @@ static void publishBarArtwork(void) {
         if (NSThread.isMainThread) [SGRExtraCovers() imageChanged:self];
         else dispatch_async(dispatch_get_main_queue(), ^{ [SGRExtraCovers() imageChanged:self]; });
     }
-    if (NSThread.isMainThread && self == sg_barCover) {
+    if (!NSThread.isMainThread) return;
+    if (!sg_barCover.superview && sg_barHolder && self.superview == sg_barHolder &&
+        ![self conformsToProtocol:@protocol(SGAlbumCoverPresentation)]) locateBarCover();
+    if (self == sg_barCover && !SGPlayerVoice()) {
         SGRSetNowPlayingArtwork(self.image, nil, SGRArtworkQualityLow);
         syncBarStill();
     }
@@ -171,7 +177,7 @@ void SGRObservePlayerTransition(id owner, void (^changed)(id owner)) {
         barKeys = keys;
         SGAlbumCoverBindHost(sg_barCover, uri, album);
         [SGRExtraCovers() barImage:uri ? sg_barCover : nil track:uri album:album keys:keys];
-        if (rediscover && sg_barCover && SGRCurrentTrackArtwork(NULL)) syncBarStill();
+        if ((rediscover || barStill) && SGRCurrentTrackArtwork(NULL)) syncBarStill();
     }, ^(BOOL backgrounded) {
         publishBarArtwork();
         if (backgrounded) [NSNotificationCenter.defaultCenter postNotificationName:SGRNowPlayingArtworkWillResumeNotification object:nil];

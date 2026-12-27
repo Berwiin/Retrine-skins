@@ -11,10 +11,10 @@ LOGOS="${THEOS:-$HOME/theos}/bin/logos.pl"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/Home/HomeSections.x" > "$OUT/HomeSections.m"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/Home/HomeHeadings.x" > "$OUT/HomeHeadings.m"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/Home/HomeTopPicks.x" > "$OUT/HomeTopPicks.m"
-sed -n -e '/^@implementation SGModRow$/,/^@end/p' \
+sed -n -e '/^@implementation SGModRow {$/,/^@end/p' \
     -e '/^SGModRow \*SGSwitchRow(/,/^}/p' -e '/^SGModRow \*SGHideRow(/,/^}/p' -e '/^SGModRow \*SGShownRow(/,/^}/p' \
     -e '/^SGModRow \*SGWithSymbol(/,/^}/p' -e '/^SGModRow \*SGStatRow(/,/^}/p' -e '/^SGModRow \*SGMenuRow(/,/^}/p' \
-    -e '/^SGModRow \*SGActionRow(/,/^}/p' \
+    -e '/^SGModRow \*SGActionRow(/,/^}/p' -e '/^SGModRow \*SGAppliesAtOnce(/,/^}/p' \
     "$SRC/Settings/SGModPage.m" > "$OUT/rows.inc"
 sed -n -e '/^#define kFirstShelf /p' -e '/^    NSArray<NSString \*> \*shelves = /,/^    });/p' \
     -e '/^    NSMutableArray<SGModRow \*> \*rows = /,/^    \[rows insertObject:restore /p' "$SRC/Redesigned/Home/HomeSettings.m" > "$OUT/shelves.inc"
@@ -33,6 +33,7 @@ cc "$HERE/check.m" "$HERE/../scene.m" "$OUT/glass.o" "$OUT/HomeHeader.m" "$OUT/H
     "$SRC/Redesigned/Kit/SGRStretchHero.m" "$SRC/Redesigned/Kit/SGRHeroVeil.m" \
     "$SRC/Redesigned/Kit/SGRRestyle.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" \
     "$SRC/Core/SGLocalize.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" \
+    "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" "$SRC/Core/SGAccentWash.m" "$SRC/Core/SGPageWash.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework CoreText -framework Foundation \
     "$HERE/../catalyst-start.c" -o "$APP/Contents/MacOS/Following"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -61,3 +62,4 @@ following -spotifyglass.redesign.home.playingColor YES
 following -harness.lookOff YES -spotifyglass.redesign.home.look NO
 following -spotifyglass.redesign.home.topPicks NO
 following -spotifyglass.redesign.home.hide.shortcuts YES -spotifyglass.redesign.home.topPicksHeading YES
+sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS Focus shelf menu' --args -spotifyglass.redesign.home.layout 2

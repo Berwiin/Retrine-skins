@@ -19,6 +19,7 @@ __attribute__((objc_runtime_name("_TtC27CollectionArtist_ArtistImpl31CollectionA
 - (instancetype)initWithURLs:(NSArray *)urls;
 @end
 @interface PlaylistPageFixture : UIViewController
+@property (nonatomic, strong) UITextField *searchTextField;
 - (instancetype)initWithModel:(NSObject *)model urls:(NSArray *)urls;
 - (NSObject *)dataSourceFor:(UICollectionView *)list;
 @end
@@ -47,10 +48,17 @@ static NSString *notice;
     completion(self.succeed);
 }
 @end
-void SGShowQueueConfirmation(UIWindow *window, NSString *detail) { HARNESS_FAIL(@"unexpected queue"); }
-void SGQueueTrackURIs(NSArray *uris, void (^done)(BOOL)) { HARNESS_FAIL(@"unexpected queue"); }
-void SGPresentDark(UIViewController *page) { HARNESS_FAIL(@"unexpected sheet"); }
-BOOL SGRemoveLikedTracks(NSArray *urls, void (^done)(BOOL)) { HARNESS_FAIL(@"unexpected removal"); }
+static NSArray *queued, *removedURLs;
+static void (^finishRemoval)(BOOL);
+void SGShowQueueConfirmation(UIWindow *window, NSString *detail) { HARNESS_CHECK(window && queued); }
+void SGQueueTrackURIs(NSArray *uris, void (^done)(BOOL)) { HARNESS_CHECK(!queued); queued = uris; done(YES); }
+void SGPresentDark(UIViewController *page) { HARNESS_CHECK([page isKindOfClass:UIAlertController.class]); }
+BOOL SGRemoveLikedTracks(NSArray *urls, void (^done)(BOOL)) {
+    HARNESS_CHECK(!removedURLs);
+    removedURLs = urls;
+    finishRemoval = done;
+    return YES;
+}
 static BOOL pullEnabled = YES;
 BOOL SGEnabled(NSString *key) { return [key isEqual:@"spotifyglass.likedSongs.pullSearch"] && pullEnabled; }
 static NSURL *opened;
@@ -983,8 +991,13 @@ __attribute__((objc_runtime_name("_TtC25Collection_DataLoaderImpl28CollectionDat
 
 @interface LibraryTrack : Track
 @end
-static NSUInteger libraryURLsOnMain;
+static NSUInteger libraryURLsOnMain, libraryCreditReads;
 @implementation LibraryTrack
+- (NSArray *)artists {
+    if (NSThread.isMainThread) HARNESS_FAIL(@"library credits read on main");
+    libraryCreditReads++;
+    return super.artists;
+}
 - (NSURL *)URL {
     if (NSThread.isMainThread) libraryURLsOnMain++;
     return super.URL;
@@ -1074,6 +1087,11 @@ static BOOL nativeRow, nativeHeader;
 @property (nonatomic, copy) NSArray *tracks;
 @end
 @implementation SPTPlayerContext
++ (instancetype)contextForURI:(NSURL *)uri {
+    SPTPlayerContext *context = [self new];
+    context.URI = uri;
+    return context;
+}
 + (instancetype)contextWithTracks:(NSArray *)tracks {
     SPTPlayerContext *context = [self new];
     context.tracks = tracks;
@@ -1322,6 +1340,31 @@ static void checkLibraryChanges(void) {
     printf("10000 tracks: artist profile main CPU %.3f ms\n", elapsed / 1e6);
     expect(elapsed < NSEC_PER_SEC / 60 && !libraryURLsOnMain && published.count == 10000,
            @"artist profile publishes matching tracks within a frame");
+    Track *first = [Track new], *second = [Track new], *duplicate = [Track new];
+    first.URL = artist.URL;
+    second.URL = [NSURL URLWithString:@"spotify:artist:second"];
+    duplicate.URL = [NSURL URLWithString:@"spotify:artist:second?context=profile"];
+    for (NSUInteger i = 0; i < 322; i++) {
+        Track *track = profileTracks[i];
+        track.artists = i < 93 ? @[first, second, duplicate] : @[first];
+    }
+    for (NSUInteger i = 322; i < profileTracks.count; i++) [(Track *)profileTracks[i] setArtists:@[]];
+    FeedResponse *changed = [FeedResponse new];
+    changed.items = profileTracks;
+    libraryCreditReads = 0;
+    loader.update(changed);
+    waitFor(^BOOL { return published.count == 322; }, @"artist profile reflects the replacement snapshot");
+    SGArtistScope *related = [SGArtistScope new];
+    related.artist = second.URL.absoluteString;
+    __block NSArray *other;
+    related.update = ^(id<SGArtistResponse> result) { other = result.items; };
+    SGArtistToken *otherToken = [SGArtistFeed subscribe:related loader:loader policy:@[] options:loader];
+    waitFor(^BOOL { return other != nil; }, @"related artist uses the live feed");
+    printf("10000 tracks: %lu/%lu liked, %lu credit reads\n", (unsigned long)published.count,
+           (unsigned long)other.count, (unsigned long)libraryCreditReads);
+    expect([other isEqual:[profileTracks subarrayWithRange:NSMakeRange(0, 93)]] && libraryCreditReads == 10000,
+           @"related profiles share one credit pass and count each collaboration once");
+    [otherToken cancel];
     [profileToken cancel];
 }
 
@@ -1445,6 +1488,165 @@ static void checkOrdinaryPlaylist(UIWindowScene *scene) {
     window.hidden = YES;
 }
 
+static void checkSearchActions(SGLikedSelection *selection, UIButton *button, NSArray<NSURL *> *urls, BOOL liked) {
+    NSArray *uris = [urls valueForKey:@"absoluteString"];
+    UIControl *sender = [UIControl new];
+    void (^selectAll)(void) = ^{
+        if (!selection.selecting) [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+        expect(button.menu && button.showsMenuAsPrimaryAction, @"search button offers actions");
+        [sender sendAction:menuAction(selection, @"Select All")];
+        expect([selection.selected.array isEqual:uris], @"all filtered songs, no unmatched tracks");
+    };
+    selectAll();
+    [sender sendAction:menuAction(selection, @"Deselect All")];
+    expect(!selection.selected.count && !menuAction(selection, @"Add to Queue"), @"deselect clears batch actions");
+    selectAll();
+    [sender sendAction:menuAction(selection, @"Add to Queue")];
+    expect([queued isEqual:uris] && !selection.selecting, @"queue the selected matches");
+    queued = nil;
+    selectAll();
+    [sender sendAction:menuAction(selection, @"Add to Playlist")];
+    NSURLComponents *route = [NSURLComponents componentsWithURL:opened resolvingAgainstBaseURL:NO];
+    expect([route.path isEqual:@"add-to-playlist"] && [route.queryItems.firstObject.name isEqual:@"entities"] &&
+           [route.queryItems.firstObject.value isEqual:[uris componentsJoinedByString:@","]] && !selection.selecting,
+           @"playlist picker receives just the matching entities");
+    opened = nil;
+    selectAll();
+    if (liked) {
+        expect(!menuAction(selection, @"Add to Liked Songs"), @"liked search does not offer adding likes");
+        void (^removeMatches)(BOOL) = ^(BOOL confirmed) {
+            [sender sendAction:menuAction(selection, @"Remove from Liked Songs")];
+            UIViewController *page = selection.page;
+            waitFor(^BOOL { return page.presentedViewController.view.window && !page.presentedViewController.isBeingPresented; },
+                    @"liked removal requires confirmation");
+            UIAlertController *alert = (id)page.presentedViewController;
+            UIAlertAction *remove = alert.actions.lastObject;
+            expect(!removedURLs && remove.style == UIAlertActionStyleDestructive, @"removal not committed before confirmation");
+            if (confirmed) {
+                void (^confirm)(UIAlertAction *) = [remove valueForKey:@"handler"];
+                confirm(remove);
+            }
+            [alert dismissViewControllerAnimated:NO completion:nil];
+            waitFor(^BOOL { return !page.presentedViewController; }, @"closed confirmation");
+        };
+        if (selection.panel) {
+            removeMatches(NO);
+            expect(!removedURLs && [selection.panel.matches isEqual:uris] && [selection.selected.array isEqual:uris],
+                   @"cancel preserves liked results and selection");
+            removeMatches(YES);
+            finishRemoval(NO);
+            waitFor(^BOOL { return notice != nil; }, @"failed removal reported");
+            expect([selection.panel.matches isEqual:uris], @"failed removal leaves matching likes selectable");
+            notice = nil;
+            removedURLs = nil;
+            selectAll();
+        }
+        removeMatches(YES);
+        expect([removedURLs isEqual:urls] && !selection.selecting, @"remove only matching likes");
+        if (selection.panel) selectAll();
+        finishRemoval(YES);
+        finishRemoval = nil;
+        removedURLs = nil;
+    } else {
+        expect(!menuAction(selection, @"Remove from Liked Songs"), @"ordinary search cannot remove likes");
+        CollectionFixture *collection = [CollectionFixture new];
+        collection.succeed = YES;
+        sg_platform = collection;
+        [sender sendAction:menuAction(selection, @"Add to Liked Songs")];
+        waitFor(^BOOL { return !selection.selecting; }, @"finished adding likes");
+        expect([collection.added isEqual:urls] && [notice isEqual:@"Added to Liked Songs"], @"like just the matching tracks");
+        notice = nil;
+    }
+}
+
+static void toggleSearchMarks(SGLikedSelection *selection, UIView *first, UIView *second, NSArray *urls) {
+    SGLikedMark *a = objc_getAssociatedObject(first, &markKey);
+    SGLikedMark *b = objc_getAssociatedObject(second, &markKey);
+    [a sendActionsForControlEvents:UIControlEventTouchUpInside];
+    [b sendActionsForControlEvents:UIControlEventTouchUpInside];
+    expect(a.selected && b.selected && [selection.selected.array isEqual:[urls valueForKey:@"absoluteString"]],
+           @"both filtered tracks selected by tapping rows");
+    [a sendActionsForControlEvents:UIControlEventTouchUpInside];
+    expect(!a.selected && b.selected && [selection.selected.array isEqual:@[[urls[1] absoluteString]]], @"toggle one matching track");
+    [b sendActionsForControlEvents:UIControlEventTouchUpInside];
+}
+
+@interface SearchDelegate : NSObject <UICollectionViewDelegate>
+@property (nonatomic, strong) NSIndexPath *played;
+@end
+@implementation SearchDelegate
+- (void)collectionView:(UICollectionView *)list didSelectItemAtIndexPath:(NSIndexPath *)path { self.played = path; }
+@end
+
+static void checkNativeSearch(UIWindowScene *scene, BOOL liked) {
+    NSArray *urls = @[[NSURL URLWithString:@"spotify:track:1111111111111111111111"],
+                      [NSURL URLWithString:@"spotify:track:2222222222222222222222"],
+                      [NSURL URLWithString:@"spotify:track:3333333333333333333333"]];
+    NSArray *matches = [urls subarrayWithRange:NSMakeRange(1, 2)];
+    PlaylistModel *ordinary = [PlaylistModel new];
+    ordinary.playlistURL = [NSURL URLWithString:@"spotify:playlist:1111111111111111111111"];
+    NSObject *model = liked ? (id)[[LikedFixture alloc] initWithURLs:urls] : ordinary;
+    PlaylistPageFixture *page = [[PlaylistPageFixture alloc] initWithModel:model urls:urls];
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
+    window.traitOverrides.displayScale = 2;
+    window.rootViewController = page;
+    UISearchBar *bar = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, 360, 56)];
+    bar.accessibilityIdentifier = @"PL.SearchViewController.SearchBar";
+    UITextField *field = page.searchTextField = bar.searchTextField;
+    field.text = @"matching";
+    [page.view addSubview:bar];
+    UICollectionViewFlowLayout *layout = [UICollectionViewFlowLayout new];
+    layout.itemSize = CGSizeMake(300, 56);
+    UICollectionView *list = [[UICollectionView alloc] initWithFrame:CGRectMake(0, 60, 320, 330) collectionViewLayout:layout];
+    list.accessibilityIdentifier = @"SPTFreeTierPlaylistSearchTableView";
+    [page.view addSubview:list];
+    SearchDelegate *delegate = [SearchDelegate new];
+    list.delegate = delegate;
+    UISwipeGestureRecognizer *swipe = [UISwipeGestureRecognizer new];
+    [list addGestureRecognizer:swipe];
+    PlaylistPageFixture *filtered = [[PlaylistPageFixture alloc] initWithModel:model urls:matches];
+    NSObject *source __attribute__((objc_precise_lifetime)) = [filtered dataSourceFor:list];
+    HARNESS_CHECK(source);
+    [window makeKeyAndVisible];
+    [window layoutIfNeeded];
+    UIView *original = field.leftView;
+    UITextFieldViewMode mode = field.leftViewMode;
+    attach(page, NO);
+    SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
+    UIButton *button = (id)field.leftView;
+    [window layoutIfNeeded];
+    expect([button isKindOfClass:UIButton.class] && button.window && button.enabled, @"Find exposes selection without navigation bar");
+    UICollectionViewCell *first = [list cellForItemAtIndexPath:row(1)];
+    [list.delegate collectionView:list didSelectItemAtIndexPath:row(1)];
+    expect([delegate.played isEqual:row(1)] && swipe.enabled && swipe.view == list && !objc_getAssociatedObject(first, &markKey),
+           @"native tap and swipe untouched before selection");
+    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+    toggleSearchMarks(selection, first, [list cellForItemAtIndexPath:row(2)], matches);
+    list.frame = CGRectMake(0, 60, 320, 125);
+    [list layoutIfNeeded];
+    checkSearchActions(selection, button, matches, liked);
+    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+    [button sendAction:menuAction(selection, @"Cancel")];
+    expect(!selection.selecting && !button.menu && swipe.enabled && swipe.view == list && list.delegate == delegate,
+           @"cancel restores native interaction");
+    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+    [button sendAction:menuAction(selection, @"Select All")];
+    field.text = @"other";
+    [field sendActionsForControlEvents:UIControlEventEditingChanged];
+    expect(!selection.selecting && !objc_getAssociatedObject(first, &markKey) && button.enabled, @"changed filter drops old matches");
+    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+    field.text = @"";
+    [field sendActionsForControlEvents:UIControlEventEditingChanged];
+    expect(!selection.selecting && !button.enabled, @"clear cannot select original playlist");
+    field.text = @"matching";
+    [field sendActionsForControlEvents:UIControlEventEditingChanged];
+    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+    detach(page);
+    expect(!selection.selecting && field.leftView == original && field.leftViewMode == mode &&
+           !objc_getAssociatedObject(first, &markKey) && !objc_getAssociatedObject(list, &selectionKey), @"exit restores Find controls");
+    window.hidden = YES;
+}
+
 static void checkPull(UIWindowScene *scene) {
     NSArray *urls = @[[NSURL URLWithString:@"spotify:track:1111111111111111111111"],
                       [NSURL URLWithString:@"spotify:track:2222222222222222222222"],
@@ -1506,8 +1708,31 @@ static void checkPull(UIWindowScene *scene) {
     [list setNeedsLayout];
     [list layoutIfNeeded];
     expect(list.contentOffset.y == -207, [NSString stringWithFormat:@"layout offset %@", NSStringFromCGPoint(list.contentOffset)]);
+    type(@"e");
+    SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
+    UIButton *select = (id)SGFirstView(page.view, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqual:@"Retrine.Liked.Search.Select"]; });
+    [select sendActionsForControlEvents:UIControlEventTouchUpInside];
+    [page.view layoutIfNeeded];
+    [table layoutIfNeeded];
+    NSArray *matches = [urls subarrayWithRange:NSMakeRange(0, 2)];
+    toggleSearchMarks(selection, [table cellForRowAtIndexPath:row(0)], [table cellForRowAtIndexPath:row(1)], matches);
+    [table.delegate tableView:table didSelectRowAtIndexPath:row(0)];
+    expect(!opened && selection.selecting && table.window, @"tap does not play during selection");
+    [select sendAction:menuAction(selection, @"Select All")];
+    type(@"한글");
+    expect([selection.selected.array isEqual:@[[urls[1] absoluteString]]], @"narrowing keeps only matching likes");
+    type(@"e");
+    [select sendAction:menuAction(selection, @"Deselect All")];
+    checkSearchActions(selection, select, matches, YES);
+    waitFor(^BOOL { return [table numberOfRowsInSection:0] == 0; }, @"confirmed removal refreshes filtered rows");
+    expect(!select.enabled && !selection.selected.count && !menuAction(selection, @"Select All"),
+           @"completion prunes a selection made while removal was pending");
+    type(@"cafe");
+    expect(!selection.panel.matches.count && ![table numberOfRowsInSection:0] && !menuAction(selection, @"Select All"),
+           @"changing the query cannot bring back removed tracks");
     type(@"");
     waitDismissed(table);
+    expect(!selection.selecting && !selection.panel && !objc_getAssociatedObject(table, &selectionKey), @"clear ends search selection");
     expect(list.contentOffset.y == -207 && CGRectEqualToRect(header.frame, hero), @"clear restores header and offset");
     expect([list numberOfItemsInSection:0] == 5 && !pending, @"clear restores all tracks and cancels missing metadata");
     field = pull(80);
@@ -1525,7 +1750,6 @@ static void checkPull(UIWindowScene *scene) {
     expect(pull(80) == native.searchTextField && native.searchTextField.isFirstResponder, @"prefer native search");
     [native removeFromSuperview];
     field = pull(80);
-    SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
     [selection begin];
     waitDismissed(field);
     BOOL complete;
@@ -1600,6 +1824,8 @@ static void checkPull(UIWindowScene *scene) {
     checkPlaylist();
     checkSelection();
     checkPull((UIWindowScene *)scene);
+    checkNativeSearch((UIWindowScene *)scene, NO);
+    checkNativeSearch((UIWindowScene *)scene, YES);
     checkOrdinaryPlaylist((UIWindowScene *)scene);
     checkMark();
     checkSongStats((UIWindowScene *)scene);

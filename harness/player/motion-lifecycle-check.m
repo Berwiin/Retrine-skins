@@ -5,13 +5,16 @@
 // is dragged; a song without a clip keeps its Still or Colors field while it is walked again; and the field is Fluid
 // under the Visualizer and the full-screen cover, whatever was stored before them. Fails through harness-fail.h.
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/ShaderPort/SGShaderPort.h"
 #import "Core/SGPrefs.h"
+#import "Core/SGPowerMode.h"
 #import "harness-wait.h"
+#import "../shared/placeholder-artwork.m"
 
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
 static UIApplicationState harnessAppState = UIApplicationStateActive;
@@ -19,6 +22,7 @@ static BOOL harnessCD;
 #define SGRKeyPlayerCoverCD @"cd"
 #define SGRKeyPlayerAnimatedVisualiser @"visualiser"
 BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqual:SGRKeyPlayerCoverCD] ? harnessCD : fallback; }
+BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 void SGSetEnabled(NSString *key, BOOL on) {}
 SPTPlayerState *SGPlayerState(void) { return nil; }
 static UIView *inkSource;
@@ -29,6 +33,7 @@ static void SGRBackdropInkFollow(NSTimeInterval duration) {}
 static BOOL SGRPlayerMotionMoving(void) { return clipMoving; }
 static BOOL SGRPlayerVisualiserMoving(void) { return visualiserMoving; }
 static BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return window && window == coveredWindow; }
+static void SGRPlayerLandscapeBackgroundChanged(void) {}
 static void resumeCoverAccent(void) {}
 BOOL SGRPlayerTrackHasNoClip(void);
 void SGRPlayerHoldField(void);
@@ -56,7 +61,7 @@ static int redraws;
 @interface SGRArtworkField : UIView
 @property (nonatomic) BOOL offscreen, motionHeld;
 @property (nonatomic) BOOL artworkMoving, backdropCovered, covered;
-@property (nonatomic) BOOL flows, fluid;
+@property (nonatomic) BOOL flows, fluid, showsBackdrop;
 @end
 @implementation SGRArtworkField
 - (UIWindow *)window { return inScreen ? (UIWindow *)screen : nil; }
@@ -169,6 +174,7 @@ static NSDictionary *sg_shownChoice;
 #define SGAlbumCoverChoice(uri, error) nil
 static NSUInteger sg_begun;
 static BOOL sg_inactive;
+NSNotificationName const SGRNowPlayingArtworkWillResumeNotification = @"artworkWillResume";
 static FollowerDouble *sg_follower;
 
 static int clears, rebuilds, posterReads;
@@ -199,8 +205,9 @@ static void (^pendingPoster)(UIImage *);
 static UIImage *harnessArtwork;
 static NSString *harnessArtworkURI, *harnessArtworkIdentity;
 static BOOL motionAllowed(void) { return harnessMotionAllowed; }
-static BOOL clipWanted(void) { return harnessAnimated && harnessMotionAllowed; }
-static BOOL animatedBackground(void) { return harnessAnimated; }
+BOOL SGRPlayerNativeVideoShowing(void);
+static BOOL animatedBackground(void) { return harnessAnimated && !SGRPlayerNativeVideoShowing(); }
+static BOOL clipWanted(void) { return animatedBackground() && harnessMotionAllowed; }
 static NSURL *SGRPlayerTrackCoverURL(SPTPlayerTrack *track, NSString *album, BOOL small) { return nil; }
 static UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
     if (uri) *uri = harnessArtworkURI;
@@ -250,10 +257,14 @@ static UIView *audioCoverCellOf(UIView *tilt) { return tilt.superview; }
 #define sleeveShown (SGRPlayerCoverList().layer.mask == nil)
 static void SGRPlayerRefreshCoverSpin(void) {}
 static void SGRPlayerBackdropLyricsChanged(void) {}
+static void SGRPlayerRefreshControlsBlur(void) {}
 @protocol FixtureVideo
 - (void)refresh;
 @end
 static id<FixtureVideo> SGCustomVideos(void) { return nil; }
+static BOOL skinVideo, landscapeVideo;
+static void SGRPlayerSkinUpdate(void) { skinVideo = SGRPlayerNativeVideoShowing(); }
+static void SGRPlayerLandscapeVideoChanged(void) { landscapeVideo = SGRPlayerNativeVideoShowing(); }
 #include "motion.inc"
 #include "events.inc"
 
@@ -710,15 +721,15 @@ static void coveredSkip(void) {
     coveredWindow = sg_field.window;
     post(SGRPlayerVisibilityDidChangeNotification);
     harnessPlayingURI = @"spotify:track:covered-skip";
-    HARNESS_CHECK(!beginTrack(harnessPlayingURI));
     sg_follower.walks = YES;
-    coveredWindow = nil;
     int before = sg_follower.restarts;
-    post(SGRPlayerVisibilityDidChangeNotification);
-    HARNESS_CHECK(sg_follower.lookup && sg_follower.restarts == before + 1);
+    [sg_follower restart];
+    HARNESS_CHECK(sg_field.offscreen && sg_follower.lookup);
     holdPoster = YES;
     motion_found(harnessPlayingURI, fileB);
     HARNESS_CHECK(pendingPoster);
+    coveredWindow = nil;
+    post(SGRPlayerVisibilityDidChangeNotification);
     post(SGRPlayerVisibilityDidChangeNotification); // the fade finished during the poster read
     HARNESS_CHECK(sg_follower.restarts == before + 1);
     pendingPoster(tallPoster);
@@ -1223,6 +1234,9 @@ static void stillSurvivesBackgroundAndHandover(void) {
     post(UIApplicationDidEnterBackgroundNotification);
     HARNESS_CHECK(sg_motion == stillA && [sg_stillOf isEqualToString:@"id-bg-a"] && clears == 0
                   && !sg_follower.lookup && SGRPlayerCoverHidden());
+    fixtureSleeve.layer.mask = nil;
+    post(SGRNowPlayingArtworkWillResumeNotification);
+    HARNESS_CHECK(sg_motion == stillA && sg_motion.stillImage == coverA && !sleeveShown && !sg_follower.lookup);
     harnessAppState = UIApplicationStateActive;
     post(UIApplicationDidBecomeActiveNotification);
     HARNESS_CHECK(sg_motion == stillA && [sg_stillOf isEqualToString:@"id-bg-a"] && clears == 0 && sg_follower.lookup);
@@ -1338,12 +1352,89 @@ static void stillSurvivesBackgroundAndHandover(void) {
     harnessArtworkURI = harnessArtworkIdentity = nil;
     HARNESS_CHECK(!showStill() && !sg_motion && !sg_stillOf && !lastClearAnimated);
 
+    harnessArtwork = coverC;
+    harnessArtworkURI = trackC;
+    harnessArtworkIdentity = @"id-bg-c";
+    HARNESS_CHECK(showStill());
+    post(UIApplicationWillResignActiveNotification);
+    harnessAppState = UIApplicationStateBackground;
+    post(UIApplicationDidEnterBackgroundNotification);
+    harnessPlayingURI = kTrack;
+    HARNESS_CHECK(!beginTrack(kTrack) && !sg_motion);
+    harnessArtwork = nil;
+    harnessArtworkURI = harnessArtworkIdentity = nil;
+    post(SGRNowPlayingArtworkWillResumeNotification);
+    SGRPlayerMotionCoverLaidOut();
+    HARNESS_CHECK(sg_motion && sg_motion.stillImage && sg_motion.stillImage != coverC && !sg_stillOf &&
+                  sg_field.covered && !sleeveShown && !sg_follower.lookup);
+    harnessArtwork = coverA;
+    harnessArtworkURI = kTrack;
+    harnessArtworkIdentity = @"id-bg-a";
+    HARNESS_CHECK(showStill() && sg_motion.stillImage == coverA && !sleeveShown && sg_field.covered && !sg_follower.lookup);
+    harnessAppState = UIApplicationStateActive;
+    post(UIApplicationDidBecomeActiveNotification);
+    HARNESS_CHECK(sg_motion.stillImage == coverA && !sleeveShown && sg_field.covered && sg_follower.lookup);
+
+    post(UIApplicationWillResignActiveNotification);
+    harnessAppState = UIApplicationStateBackground;
+    post(UIApplicationDidEnterBackgroundNotification);
+    post(UIApplicationDidReceiveMemoryWarningNotification);
+    harnessArtwork = nil;
+    harnessArtworkURI = harnessArtworkIdentity = nil;
+    post(SGRNowPlayingArtworkWillResumeNotification);
+    HARNESS_CHECK(sg_motion.stillImage && !sg_stillOf && !sleeveShown && !sg_follower.lookup);
+    post(UIApplicationDidReceiveMemoryWarningNotification);
+    HARNESS_CHECK(!sg_motion && !sg_field.covered && sleeveShown);
+    post(SGRNowPlayingArtworkWillResumeNotification);
+    harnessAppState = UIApplicationStateActive;
+    post(UIApplicationDidBecomeActiveNotification);
+    HARNESS_CHECK(sg_motion.stillImage && !sg_stillOf && !sleeveShown && sg_field.covered && sg_follower.lookup);
+    motion_found(kTrack, nil);
+    HARNESS_CHECK(sg_motion.stillImage && !sg_stillOf && !sleeveShown);
+    harnessArtwork = coverB;
+    harnessArtworkURI = kTrack;
+    harnessArtworkIdentity = @"id-bg-b";
+    HARNESS_CHECK(showStill() && sg_motion.stillImage == coverB && [sg_stillOf isEqual:@"id-bg-b"] &&
+                  !sleeveShown && sg_field.covered);
+
     sg_follower.walks = NO;
     stillOn = NO;
     harnessPlayingURI = nil;
     sg_noClip = nil;
     forget();
     puts("motion lifecycle: static stills survive backgrounding and handover while revoking invalid artwork immediately");
+}
+
+static void videoHandoff(void) {
+    NSObject *unit = [NSObject new];
+    UIView *surface = [UIView new];
+    CALayer *video = [CALayer layer];
+    sg_videos = [NSMapTable weakToWeakObjectsMapTable];
+    for (NSString *order in @[@"detach first", @"layer first", @"observed removal"]) {
+        seat();
+        harnessPlayingURI = kTrack;
+        sg_follower.walks = YES;
+        [surface.layer addSublayer:video];
+        videoSurface(unit, surface, YES);
+        HARNESS_AWAIT(skinVideo && landscapeVideo);
+        HARNESS_CHECK(!sg_follower.lookup);
+        int before = sg_follower.restarts;
+        if ([order isEqual:@"detach first"]) videoSurface(unit, surface, NO);
+        [video removeFromSuperlayer];
+        if ([order isEqual:@"observed removal"]) {
+            HARNESS_CHECK(!SGRPlayerNativeVideoShowing());
+            HARNESS_AWAIT(!skinVideo && !landscapeVideo);
+        }
+        if (![order isEqual:@"detach first"]) videoSurface(unit, surface, NO);
+        HARNESS_CHECK(!SGRPlayerNativeVideoShowing());
+        __block BOOL drained = NO;
+        dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
+        HARNESS_AWAIT(drained);
+        HARNESS_CHECK(sg_follower.lookup && sg_follower.restarts == before + 1 && !skinVideo && !landscapeVideo);
+        printf("PASS video to audio: %s, one lookup and both presentations restored\n", order.UTF8String);
+    }
+    sg_follower.walks = NO;
+    harnessPlayingURI = nil;
 }
 
 int main(void) { @autoreleasepool { @try {
@@ -1402,6 +1493,7 @@ int main(void) { @autoreleasepool { @try {
     posterFailureFallsBackToStill();
     stillSurvivesBackgroundAndHandover();
     terminalArtworkMiss();
+    videoHandoff();
     transitionProducer();
     puts("motion lifecycle: all checks passed");
     return 0;

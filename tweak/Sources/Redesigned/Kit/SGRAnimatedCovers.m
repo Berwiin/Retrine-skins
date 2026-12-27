@@ -2,6 +2,7 @@
 #import "SGRMotionBudget.h"
 #import "SGRRestyle.h"
 #import "Core/SGPrefs.h"
+#import "Core/SGPowerMode.h"
 #import "Core/SGUIMode.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
@@ -127,7 +128,7 @@ static void observeScrollEnd(void) {
     _enabled = SGFlag(SGRKeyAnimatedCoversEverywhere, NO);
     if (_enabled) _sources = SGMotionSourceOrder();
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    for (NSString *name in @[SGRExtraCoverPreferencesChanged, NSUserDefaultsDidChangeNotification,
+    for (NSString *name in @[SGRExtraCoverPreferencesChanged, SGOptimizedModeDidChange, NSUserDefaultsDidChangeNotification,
             SGAlbumCoverChanged, SGAlbumCoverPosterDidAppear, SGMotionLocalAvailabilityChanged, UIApplicationWillResignActiveNotification,
             UIApplicationDidEnterBackgroundNotification, UIApplicationDidBecomeActiveNotification,
             NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
@@ -207,7 +208,8 @@ static void observeScrollEnd(void) {
 - (BOOL)allowed {
     return _enabled && !_inactive && !_claims.allObjects.count &&
         UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
-        !UIAccessibilityIsReduceMotionEnabled() && UIAccessibilityIsVideoAutoplayEnabled() && !SGRMotionHeldForPowerOrHeat();
+        !UIAccessibilityIsReduceMotionEnabled() && UIAccessibilityIsVideoAutoplayEnabled() &&
+        !SGRMotionHeldForPowerOrHeat() && !SGOptimizedModeActive();
 }
 - (BOOL)eligible:(SGRExtraSlot *)slot {
     if (!slot.owner || [_slots objectForKey:slot.owner] != slot) return NO;
@@ -241,12 +243,18 @@ static void observeScrollEnd(void) {
     }
 }
 - (void)revoke { [self cancelRead]; [self dispose]; }
+- (BOOL)mayPlayOnceIn:(UIView *)view replacing:(id)owner {
+    if (_slot || _candidate || _retiring) return NO;
+    for (id claim in _claims) if (claim != owner) return NO;
+    return front(view, view.bounds, NO);
+}
 - (void)claim:(id)owner active:(BOOL)active {
     if (!owner || [_claims containsObject:owner] == active) return;
     if (active) {
         [_claims addObject:owner];
         if (_slot || _candidate) [self revoke];
         [self signalRelease:owner key:&kClaim];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRExtraCoverClaimed object:owner];
     } else {
         [_claims removeObject:owner];
         ((SGRReleaseSignal *)objc_getAssociatedObject(owner, &kClaim)).released = nil;

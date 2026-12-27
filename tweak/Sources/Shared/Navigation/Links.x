@@ -1,9 +1,13 @@
 // The dispatcher is a singleton the app builds at startup; -setMainUILoaded: is the last call of its
 // setup (objc-methods.txt:38809).
 #import "Core/SGCore.h"
+#import "Core/SGTopController.h"
 #import "Headers/SPTLinkDispatcherImplementation.h"
+#import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
+#import "Shared/WireGuard/SGWGABI.h"
 #import "Links.h"
 #import "InboundLinks.h"
+#import "StartPage.h"
 #import <objc/message.h>
 #import <objc/runtime.h>
 
@@ -12,7 +16,9 @@ static SGInboundLinks *sg_inboundLinks;
 static char sg_consumedContextsKey, sg_consumedActivitiesKey;
 
 static BOOL acceptInbound(NSURL *url) {
-    return [sg_inboundLinks acceptURL:url];
+    BOOL accepted = [sg_inboundLinks acceptURL:url];
+    if (accepted) SGStartPageGiveUp();
+    return accepted;
 }
 
 id SGLinkDispatcher(void) {
@@ -22,7 +28,9 @@ id SGLinkDispatcher(void) {
 // A nil reason crashes: the Swift dispatcher reads it as a nonoptional enum.
 BOOL SGOpenSpotifyURI(NSURL *uri) {
     SPTLinkDispatcherImplementation *dispatcher = sg_linkDispatcher;
-    if (!uri || !dispatcher) return NO;
+    if (!uri) return NO;
+    SGStartPageGiveUp();
+    if (!dispatcher) return NO;
     // alloc and init by hand, outside ARC: init consumes what alloc made and returns its own +1.
     Class reasonClass = NSClassFromString(@"SPTUBINavigationReason");
     SEL init = NSSelectorFromString(@"initWithSourceApplication:interactionID:");
@@ -86,14 +94,14 @@ SGLinkRoute SGSpotifyURIRoute(NSURL *uri, NSString **via) {
             NSURL *remapped = sg_send1(linkHandler, @"remapURI:", clean);
             if ([remapped isKindOfClass:NSURL.class] && ![remapped isEqual:clean]) {
                 taker = takerFor(handlers, remapped, &asked);
-                if (taker) taker = [NSString stringWithFormat:@"remap %@ %@", remapped.absoluteString, taker];
+                if (taker) taker = [@"remap " stringByAppendingString:taker];
             }
         }
         if (!asked) return SGLinkRouteUnknown;
         if (via) *via = taker;
         return taker ? SGLinkRouteOpens : SGLinkRouteNone;
     } @catch (NSException *e) {
-        SGLog(@"links: asking about %@ threw %@", uri, e.reason);
+        SGLog(@"links: asking for handler threw %@", e.name);
         return SGLinkRouteUnknown;
     }
 }
@@ -186,6 +194,32 @@ static void replaceDelegateMethod(Class cls, SEL sel, IMP replacement, IMP *orig
 
 %end
 
+static const long long kCreditsArtistOptions = 0x1 | 0x4; // Current stack, allow external applications.
+static const long long kGoToArtistOptions = 0x2; // Pop stack if possible.
+
+%group SGCreditsNavigation
+%hook SPTLinkDispatcherImplementation
+- (void)navigateToURI:(NSURL *)uri options:(long long)options reason:(id)reason completionHandler:(id)completion resultHandler:(id)result {
+    if (options == kCreditsArtistOptions && NSThread.isMainThread &&
+        SGSpotifyValidURI([uri.absoluteString componentsSeparatedByString:@"?"].firstObject, @"artist")) {
+        UIWindow *window = SGAppWindow();
+        UIViewController *player = window.rootViewController.presentedViewController;
+        UIViewController *sheet = player.presentedViewController;
+        if ([player isKindOfClass:NSClassFromString(@"NowPlaying_ViewPageImpl.NowPlayingOverlayContainer")] &&
+            [sheet isKindOfClass:NSClassFromString(@"NavigationUI_SheetImpl.ContainerViewController")] &&
+            !sheet.presentedViewController &&
+            [SGTopControllerInWindow(window, nil, nil) isKindOfClass:NSClassFromString(@"TrackCredits_CreditsPageImpl.CreditsViewController")]) {
+            // The current-stack route pushes under Now Playing. Go to Artist lets
+            // Spotify collapse the overlay and its presented sheets before routing.
+            SGLog(@"links: player credits artist options=%lld -> %lld", options, kGoToArtistOptions);
+            options = kGoToArtistOptions;
+        }
+    }
+    %orig;
+}
+%end
+%end
+
 // UIKit installs Spotify's scene delegate without calling UIScene.setDelegate:.
 @interface SGSpotifySceneDelegate : UIResponder <UIWindowSceneDelegate>
 @end
@@ -204,8 +238,8 @@ static void replaceDelegateMethod(Class cls, SEL sel, IMP replacement, IMP *orig
 %end
 
 %ctor {
-    if (!SGSupportsSpotifyLinkDispatch(NSClassFromString(@"SPTLinkDispatcherImplementation"),
-                                      NSClassFromString(@"SPTUBINavigationReason"))) {
+    Class dispatcher = NSClassFromString(@"SPTLinkDispatcherImplementation");
+    if (!SGSupportsSpotifyLinkDispatch(dispatcher, NSClassFromString(@"SPTUBINavigationReason"))) {
         SGLog(@"links: dispatcher unsupported; original inbound handlers retained");
         return;
     }
@@ -213,6 +247,10 @@ static void replaceDelegateMethod(Class cls, SEL sel, IMP replacement, IMP *orig
         return SGResolveSpotifyPublicLink(url, completion);
     } opener:^BOOL(NSURL *url) { return SGOpenSpotifyURI(url); }];
     %init;
+    if (SGWGMethodMatches(class_getInstanceMethod(dispatcher, @selector(navigateToURI:options:reason:completionHandler:resultHandler:)),
+                          "v", @[@"@", @"q", @"@", @"@?", @"@?"])) {
+        %init(SGCreditsNavigation);
+    }
     %init(SGSceneLinks, SGSpotifySceneDelegate = NSClassFromString(@"MusicApp_ContainerWiring.SpotifySceneDelegate"));
     SGRequireClasses(@[@"SPTLinkDispatcherImplementation"]);
 }

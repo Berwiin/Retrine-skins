@@ -12,6 +12,7 @@ static CFTimeInterval sg_transitionEnds;
 static BOOL sg_interactiveClose;
 static NSUInteger sg_transitionGeneration;
 static BOOL sg_playerOpen;
+BOOL SGPlayerIsOpen(void) { return sg_playerOpen; }
 static __weak id<UIViewControllerTransitionCoordinator> sg_coordinator;
 
 static void postTransition(NSString *name) {
@@ -34,12 +35,12 @@ static void announceTransition(UIViewController *unit, BOOL animated, BOOL openi
     sg_coordinator = animated ? coordinator : nil;
     NSUInteger generation = ++sg_transitionGeneration;
     BOOL wasActive = sg_transitionEnds > 0;
-    BOOL stateChanged = sg_playerOpen != opening;
+    BOOL wasOpen = sg_playerOpen;
     sg_playerOpen = opening;
     sg_interactiveClose = animated && !opening && coordinator.initiallyInteractive;
     if (!animated || !coordinator) {
         sg_transitionEnds = 0;
-        if (wasActive || stateChanged) postTransition(SGPlayerTransitionEndedNotification);
+        if (wasActive || wasOpen != opening) postTransition(SGPlayerTransitionEndedNotification);
         return;
     }
     NSTimeInterval duration = MAX(0.1, coordinator.transitionDuration);
@@ -50,7 +51,7 @@ static void announceTransition(UIViewController *unit, BOOL animated, BOOL openi
         sg_coordinator = nil;
         sg_interactiveClose = NO;
         sg_transitionEnds = 0;
-        if (context.isCancelled) sg_playerOpen = !opening;
+        if (context.isCancelled) sg_playerOpen = wasOpen;
         postTransition(SGPlayerTransitionEndedNotification);
     }];
     static dispatch_once_t once;

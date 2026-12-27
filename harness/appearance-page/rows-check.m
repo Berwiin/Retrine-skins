@@ -1,7 +1,10 @@
 #import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "App/Pages.h"
+#import "App/SGFontPreview.h"
 #import "Core/SGPrefs.h"
 #import "Native/Appearance/Appearance.h"
+#import "Native/Player/NowPlaying.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -9,10 +12,13 @@
 #import "Redesigned/Theme/SGRTheme.h"
 SGRThemePalette *(*SGRThemeForView)(UIView *);
 UIViewController *SGRThemeSettingsPage(void) { return nil; }
+SGModRow *SGRLookRow(void) { return [SGModRow new]; }
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRRefinements.h"
+#import "Shared/TrackColors/TrackColorSettings.h"
 #import "../harness-fail.h"
 
+static NSUInteger trackColorTicks;
 @implementation SGModRow @end
 @implementation SGModSection @end
 @implementation SGPage @end
@@ -22,12 +28,40 @@ UIViewController *SGRThemeSettingsPage(void) { return nil; }
     return self;
 }
 - (void)refreshVisibility {}
-- (void)tick {}
+- (void)tick { trackColorTicks++; }
 - (void)revealRowTitled:(NSString *)title {}
 @end
-NSArray *SGAppFontRows(void) { return @[]; }
-SGModRow *SGAppIconRow(void) { return nil; }
+@implementation SGFontPreview
+@synthesize refreshFonts;
+- (void)showFont:(UIFont *(^)(CGFloat, BOOL))make {}
+@end
+SGModSection *SGAppFontSection(UIView<SGFontPreview> *preview) {
+    SGModRow *font = [SGModRow new];
+    font.title = @"Font";
+    font.preview = preview;
+    return SGSection(nil, @[font]);
+}
 SGModRow *SGAppBackgroundRow(void) { return [SGModRow new]; }
+SGModRow *SGParticleSettingsRow(void) {
+    SGModRow *row = [SGModRow new];
+    row.title = @"Background particles";
+    return row;
+}
+NSBundle *SGResourceBundle(void) { return NSBundle.mainBundle; }
+SGModRow *SGBlockSwitchRow(NSString *title, NSString *subtitle, BOOL (^get)(void), void (^set)(BOOL)) {
+    SGModRow *row = [SGModRow new];
+    row.title = title;
+    row.readSwitch = get;
+    row.storeSwitch = set;
+    return row;
+}
+SGModRow *SGChoiceRow(NSString *title, NSString *subtitle, NSString *key, NSArray *choices, NSInteger fallback) {
+    SGModRow *row = [SGModRow new];
+    row.title = title;
+    row.searchIdentifier = key;
+    row.value = ^NSString *{ return choices[SGInt(key, fallback)]; };
+    return row;
+}
 UIViewController *SGRArtworkManager(void) { return nil; }
 NSString *SGArtworkCount(void) { return @"0"; }
 SGModRow *SGPlanLabelRow(void) { return [SGModRow new]; }
@@ -51,8 +85,41 @@ BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
 SGModRow *SGSearchIdentified(SGModRow *row, NSString *identifier) { row.searchIdentifier = identifier; return row; }
 // What SGRGlass.m draws with; the rows only read and store the choices.
-static BOOL offeredRestart;
-void SGOfferRestart(NSString *message) { offeredRestart = message.length > 0; }
+void SGRestartWillChange(NSString *setting, id (^value)(void)) {}
+SGModRow *SGNeedsRestart(SGModRow *row) { row.needsRestart = YES; return row; }
+SGModRow *SGAppliesAtOnce(SGModRow *row) { row.appliesAtOnce = YES; return row; }
+SGModRow *SGNativeVideoSwitchRow(void) { return [SGModRow new]; }
+SGModRow *SGFlagRow(NSString *title, NSString *key) { return SGOptionRow(title, nil, key); }
+SGModRow *SGShownRow(NSString *title, NSString *subtitle, NSString *key) {
+    SGModRow *row = SGOptionRow(title, subtitle, key);
+    row.inverted = YES;
+    return row;
+}
+SGModRow *SGShownFlagRow(NSString *title, NSString *key) { return SGShownRow(title, nil, key); }
+SGModRow *SGWithPartSymbol(SGModRow *row, NSString *symbol) { row.showsSymbol = YES; return SGWithSymbol(row, symbol); }
+NSString *SGRestartNoteText(void) { return @"restart"; }
+SGModSection *SGNotedSection(NSString *title, NSArray *rows, NSString *footer) {
+    SGModSection *section = SGSection(title, rows);
+    section.footer = footer;
+    return section;
+}
+UIFont *SGTitleFont(void) { return [UIFont systemFontOfSize:13]; }
+UIFont *SGBoldTitleFont(void) { return [UIFont boldSystemFontOfSize:17]; }
+UIFont *SGSubtitleFont(void) { return [UIFont systemFontOfSize:11]; }
+UIFont *SGCappedFont(UIFont *font, CGFloat largest) { return font; }
+UIColor *SGGrey(void) { return UIColor.grayColor; }
+UIColor *SGGreen(void) { return UIColor.greenColor; }
+UIColor *SGAccentMark(void) { return UIColor.greenColor; }
+UIColor *SGCardBackground(void) { return UIColor.blackColor; }
+UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier) { return [UITableViewCell new]; }
+void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {}
+UIImageView *SGSymbolView(NSString *name, CGFloat size, UIImageSymbolWeight weight, CGFloat box) { return nil; }
+void SGInsetForBars(UITableView *table) {}
+void SGShowPage(UIViewController *owner, UIViewController *page) {}
+void SGLog(NSString *format, ...) {}
+NSString *SGErrorCode(NSError *error) { return error.localizedDescription ?: @""; }
+BOOL SGAccessibilityTextSize(void) { return NO; }
+id<SGPageTheme> SGPageColors;
 BOOL SGRReduceTransparency(void) { return NO; }
 BOOL SGRReduceMotion(void) { return NO; }
 BOOL SGRedesignedUI(void) { return redesignRunning; }
@@ -66,6 +133,10 @@ void SGPrefsChanged(void) {}
 NSString *SGL(NSString *key, NSString *english) { return english; }
 SGModRow *SGMenuRow(NSString *title, NSArray *choices, NSString *(^value)(void), void (^chosen)(NSInteger)) {
     SGModRow *row = [SGModRow new]; row.title = title; row.menu = choices; row.value = value; row.chosen = chosen; return row;
+}
+SGModRow *SGPictureRow(NSString *title, NSArray *choices, NSInteger (^get)(void), void (^set)(NSInteger), UIImage *(^picture)(NSInteger, CGSize)) {
+    SGModRow *row = [SGModRow new]; row.title = title; row.segments = choices; row.segmentIndex = get; row.setSegmentIndex = set; row.picture = picture;
+    return row;
 }
 SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value)(void), void (^action)(void)) {
     SGModRow *row = [SGModRow new]; row.title = title; row.subtitle = subtitle; row.value = value; row.action = action; return row;
@@ -88,8 +159,37 @@ void SGRAccentPreferencesChanged(void) { SGPrefsChanged(); }
 void SGRefreshExplicitBadges(void) {}
 static NSUInteger badgeRefreshes;
 void SGRRefreshExplicitBadges(void) { badgeRefreshes++; }
-void SGPickAccent(NSString *title, NSInteger current, NSArray *recent, void (^chosen)(NSInteger)) {}
-void SGRPickAccent(NSString *title, NSInteger current, NSArray *recent, void (^chosen)(NSInteger)) {}
+static NSString *lastPickLook;
+static NSArray<NSNumber *> *lastPickRecent;
+static NSInteger nextPickRGB = -1;
+void SGPickAccent(NSString *title, NSInteger current, NSArray *recent, void (^chosen)(NSInteger)) {
+    lastPickLook = @"native";
+    lastPickRecent = [recent copy];
+    if (nextPickRGB >= 0 && chosen) chosen(nextPickRGB);
+}
+void SGRPickAccent(NSString *title, NSInteger current, NSArray *recent, void (^chosen)(NSInteger)) {
+    lastPickLook = @"redesigned";
+    lastPickRecent = [recent copy];
+    if (nextPickRGB >= 0 && chosen) chosen(nextPickRGB);
+}
+
+static void tapStudioSwatch(UIView *header, UIControl *swatch) {
+    NSString *action = [swatch actionsForTarget:header forControlEvent:UIControlEventTouchUpInside].firstObject;
+    SEL sel = NSSelectorFromString(action);
+    ((void (*)(id, SEL, id))[header methodForSelector:sel])(header, sel, swatch);
+}
+
+static NSArray<UIControl *> *studioSwatches(UIView *header) {
+    for (UIView *sub in header.subviews) {
+        if ([sub isKindOfClass:UIScrollView.class]) {
+            NSMutableArray<UIControl *> *found = [NSMutableArray array];
+            for (UIView *child in sub.subviews)
+                if ([child isKindOfClass:UIControl.class]) [found addObject:(UIControl *)child];
+            if (found.count >= 10) return found;
+        }
+    }
+    return @[];
+}
 
 static SGModRow *named(NSArray *rows, NSString *title) {
     for (SGModRow *row in rows) if ([row.title isEqualToString:title]) return row;
@@ -124,8 +224,7 @@ static void checkGlassRows(void) {
     redesignRunning = NO;
     SGModRow *pending = named(SGRAppearanceSections()[1].rows, @"Legacy Liquid Glass");
     expect([pending.key isEqual:@"spotifyglass.redesign.legacyglass"] && !legacyBackdrops && !pending.defaultOn, @"pre-restart opt-in without probing in Native");
-    pending.changed(YES);
-    expect(offeredRestart, @"changing Legacy glass offers a restart");
+    expect(pending.needsRestart, @"changing Legacy glass counts toward the restart bar");
     redesignRunning = YES;
     [NSUserDefaults.standardUserDefaults registerDefaults:@{@"harness.failMesh":@YES}];
     SGModRow *unavailable = named(SGRAppearanceSections()[1].rows, @"Legacy Liquid Glass");
@@ -201,6 +300,11 @@ int main(void) {
         expect([SGRAccentRecentAdding(@[], 0x1ED760, 0x37F200) isEqual:@[]], @"Spotify preset not saved");
         expect([SGAccentRecentAdding(@[], 0x37F200, 0x1ED760) isEqual:@[@0x37F200]], @"native history owns its colors");
         values = [@{SGRKeyAccent: @0x123456} mutableCopy];
+        NSArray *player = [SGNativePlayerScreenSections() valueForKeyPath:@"@unionOfArrays.rows"];
+        expect(named(player, @"Artwork background").appliesAtOnce, @"the native background repaints live");
+        expect(named(player, @"Glass header buttons").appliesAtOnce, @"header buttons follow live changes");
+        SGModRow *lyrics = named(player, @"Lyrics preview");
+        expect([lyrics.key isEqual:SGHideLyricsInline] && lyrics.inverted && !lyrics.appliesAtOnce, @"Lyrics preview shows visibility and inherits the player restart marker");
         NSArray *nativeSections = SGNativeAppearanceSections(), *redesignSections = SGRAppearanceSections();
         expect([[redesignSections valueForKey:@"title"] isEqual:@[@"Accent", @"Glass", @"Menus", @"Motion & haptics", @"Theme", @"Song text colors", @"Pages & badges"]], @"redesigned look groups");
         SGModRow *timing = named([redesignSections[3] rows], @"Motion");
@@ -217,10 +321,79 @@ int main(void) {
         NSArray *sheets = [nativeSections[2] rows];
         expect([[sheets valueForKey:@"title"] isEqual:@[@"Track menu", @"Album menu", @"Playlist menu"]],
                @"native look offers the three sheet editors");
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyAccentRecent];
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyAccentRecent];
         for (NSNumber *look in @[@NO, @YES]) {
+            @autoreleasepool {
             redesignRunning = look.boolValue;
             SGModPage *page = (SGModPage *)SGAppearancePage();
+            expect([page isKindOfClass:SGTrackColorPage.class] && [NSStringFromClass(page.class) isEqualToString:@"SGStudioPage"],
+                   @"production SGStudioPage inherits SGTrackColorPage");
+            [page loadViewIfNeeded];
+            NSUInteger beforeTicks = trackColorTicks;
+            [NSNotificationCenter.defaultCenter postNotificationName:SGTrackColorsChanged object:nil];
+            expect(trackColorTicks == beforeTicks + 1, @"production SGStudioPage reacts live to SGTrackColorsChanged");
+            UIView *header = page.tableView.tableHeaderView;
+            NSArray<UIControl *> *swatches = studioSwatches(header);
+            expect(swatches.count >= 13, @"Studio header exposes presets plus Custom swatch");
+            UIControl *blue = nil, *orange = nil, *custom = nil;
+            for (UIControl *s in swatches) {
+                if ([s.accessibilityLabel isEqualToString:@"Blue"]) blue = s;
+                if ([s.accessibilityLabel isEqualToString:@"Orange"]) orange = s;
+                if ([s.accessibilityLabel isEqualToString:@"Custom color"]) custom = s;
+            }
+            expect(blue != nil && orange != nil, @"Studio preserves Blue and Orange presets");
+            if (redesignRunning) {
+                tapStudioSwatch(header, blue);
+                expect(SGInt(SGRKeyAccent, -1) == 0x0091FF, @"Blue preset stores 0x0091FF");
+                tapStudioSwatch(header, orange);
+                expect(SGInt(SGRKeyAccent, -1) == 0xFF9F0A, @"Orange preset stores 0xFF9F0A");
+            }
+            expect(custom != nil, @"Studio header exposes Custom swatch");
+            // Pick two custom colors and reopen picker to verify per-look 8-color history.
+            NSInteger first = redesignRunning ? 0x112233 : 0xAABBCC;
+            NSInteger second = redesignRunning ? 0x445566 : 0xDDEEFF;
+            [values removeObjectForKey:redesignRunning ? SGRKeyAccentCustom : SGKeyAccentCustom];
+            nextPickRGB = first;
+            tapStudioSwatch(header, custom);
+            nextPickRGB = second;
+            tapStudioSwatch(header, custom);
+            nextPickRGB = -1;
+            tapStudioSwatch(header, custom);
+            expect([lastPickLook isEqualToString:redesignRunning ? @"redesigned" : @"native"],
+                   @"Studio opens the look-appropriate accent history sheet");
+            expect([lastPickRecent isEqual:@[@(second), @(first)]],
+                   @"reopening accent sheet preserves this look's custom color history");
+            if (redesignRunning) {
+                expect([SGAccentRecentFrom([NSUserDefaults.standardUserDefaults objectForKey:SGKeyAccentRecent])
+                        isEqual:@[@0xDDEEFF, @0xAABBCC]], @"Redesigned history does not overwrite Native history");
+            } else {
+                expect(SGRAccentRecentFrom([NSUserDefaults.standardUserDefaults objectForKey:SGRKeyAccentRecent]).count == 0,
+                       @"Native history does not touch Redesigned history");
+            }
             NSArray *rows = [page.sections valueForKeyPath:@"@unionOfArrays.rows"];
+            NSCountedSet *places = [NSCountedSet setWithArray:[rows valueForKey:@"searchIdentifier"]];
+            expect([places countForObject:@"appearance.tint"] == 1 &&
+                   [places countForObject:@"spotifyglass.redesign.visualMode"] == (redesignRunning ? 1 : 0),
+                   @"only visible tint and mode rows have a unique search place");
+            SGModRow *visual = named(rows, @"Visual mode");
+            expect(redesignRunning ? visual.needsRestart && [visual.value() isEqual:@"Normal"] &&
+                   [visual.searchKeywords containsString:@"Route 66"] : !visual, @"visual modes require the redesigned look");
+            SGModRow *wash = named(rows, @"Tint backgrounds");
+            expect(named(rows, @"Background particles") != nil, @"particle settings in either look");
+            expect(wash.appliesAtOnce && !wash.readSwitch(), @"tint is off for a new color");
+            wash.storeSwitch(YES);
+            wash.changed(YES);
+            expect(wash.readSwitch(), @"tint follows the selected color");
+            tapStudioSwatch(header, blue);
+            expect(!wash.readSwitch(), @"switching to a preset restores its own tint setting");
+            tapStudioSwatch(header, custom);
+            expect(wash.readSwitch(), @"returning to the custom swatch restores its tint");
+            expect([named(rows, @"Font").preview isKindOfClass:SGFontPreview.class], @"both looks include the font preview");
+            expect(named(rows, @"Album in song menus") != nil && named(rows, @"Cover & Logo Studio") != nil,
+                   @"both looks keep song menu album and artwork studio rows");
+            expect(named(rows, @"Accent color") == nil && named(rows, @"Accent color preset") == nil,
+                   @"Studio swatches replace duplicate accent rows");
             SGModRow *title = named(rows, @"Song title color"), *artist = named(rows, @"Artist name color");
             expect([title.menu isEqual:@[@"Default", @"Custom"]] && [artist.menu isEqual:@[@"Default", @"Custom"]] &&
                    [title.value() isEqual:@"Default"] && [artist.value() isEqual:@"Default"], @"both text colors inherit initially");
@@ -231,7 +404,11 @@ int main(void) {
                        [keywords containsString:@"Spotify options"] && [keywords containsString:@"accent"],
                        @"Appearance keeps both menu-specific and look-wide search terms");
             }
+            }
         }
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyAccentRecent];
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyAccentRecent];
+        values = [@{SGRKeyAccent: @0x123456} mutableCopy];
         [NSUserDefaults.standardUserDefaults registerDefaults:@{
             @"spotifyglass.trackMenuLayout": @{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"spotify.id:76"]}
         }];
@@ -290,14 +467,30 @@ int main(void) {
         expect([mode.value() isEqualToString:@"Picked"], @"Picked is the default");
         mode.chosen(1);
         expect(SGFlag(SGRKeyAccentAuto, NO), @"Automatic writes its redesign-only key");
-        expect([named(redesign, @"Accent color").value() isEqualToString:@"#123456"], @"color row shows saved pick, not automatic tint");
-        named(redesign, @"Accent color preset").chosen(1);
+        UITableViewCell *swatches = named(redesign, @"Accent color").cell([UITableView new]);
+        UIStackView *all = (UIStackView *)swatches.contentView.subviews.firstObject;
+        UIStackView *buttonsRow = (UIStackView *)all.arrangedSubviews.lastObject;
+        UIButton *custom = (UIButton *)buttonsRow.arrangedSubviews.lastObject;
+        expect([custom.accessibilityValue isEqual:@"#123456"], @"color row shows saved pick, not automatic tint");
+        UIButton *preset = (UIButton *)buttonsRow.arrangedSubviews[1];
+        // No UIApplication in this host fixture to relay UIControl events.
+        NSString *tap = [preset actionsForTarget:swatches forControlEvent:UIControlEventTouchUpInside].firstObject;
+        expect(tap.length > 0, @"preset responds to a tap");
+        SEL selector = NSSelectorFromString(tap);
+        ((void (*)(id, SEL, id))[swatches methodForSelector:selector])(swatches, selector, preset);
         expect(SGInt(SGRKeyAccentCustom, -1) == 0x123456, @"preset change keeps saved custom color, not automatic tint");
         mode.chosen(0);
         expect(!SGFlag(SGRKeyAccentAuto, YES), @"Picked disables automatic");
         expect(named(native, @"Accent source") == nil, @"Native has no automatic row");
-        SGModRow *nativeBadge = named(native, @"Hide explicit badge"), *redesignBadge = named(redesign, @"Explicit badge");
-        expect([nativeBadge.key isEqualToString:@"spotifyglass.hideExplicit"] && !nativeBadge.defaultOn, @"Native badge key and off default");
+        SGModRow *palette = named(native, @"Accent color preset");
+        SGSetInt(SGKeyAccent, 0x234567);
+        expect(palette.segmentIndex() == 2, @"existing custom accent selected");
+        palette.setSegmentIndex(1);
+        expect(SGAccentRGB() == SGAppleMusicRed, @"Apple Music preset picked");
+        palette.setSegmentIndex(2);
+        expect(SGAccentRGB() == 0x234567, @"custom accent survives a preset");
+        SGModRow *nativeBadge = named(native, @"Explicit badge"), *redesignBadge = named(redesign, @"Explicit badge");
+        expect([nativeBadge.key isEqualToString:@"spotifyglass.hideExplicit"] && !nativeBadge.defaultOn && nativeBadge.inverted, @"Native shows the badge unless hidden");
         expect([redesignBadge.searchIdentifier isEqual:SGRKeyExplicitBadgeStyle] &&
                [redesignBadge.menu isEqual:@[@"Spotify's", @"E", @"19", @"Hidden"]] &&
                [redesignBadge.value() isEqual:@"Spotify's"], @"four styles, Spotify by default");

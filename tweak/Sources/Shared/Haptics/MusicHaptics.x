@@ -39,6 +39,7 @@
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Shared/Player/SpeedPitch.h"
+#import "Shared/AudioEffects/AudioEffects.h"
 #import "Shared/Player/SGPCMRead.h"
 #import "Shared/Player/SGAudioFormat.h"
 #import "Haptics.h"
@@ -178,9 +179,10 @@ static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const 
 
     uint64_t hostTime = (timestamp->mFlags & kAudioTimeStampHostTimeValid) ? timestamp->mHostTime : mach_absolute_time();
     unsigned headBefore = atomic_load_explicit(&sg_ring.head, memory_order_relaxed);
+    BOOL alone = frames <= kMonoFrames && SGAudioMusicAlone(timestamp->mHostTime, sg_mono, frames);
     for (UInt32 done = 0; done < frames;) {
         UInt32 count = MIN(frames - done, (UInt32)kMonoFrames);
-        for (UInt32 i = 0; i < count; i++) {
+        for (UInt32 i = 0; !alone && i < count; i++) {
             UInt32 at = (done + i) * stride;
             sg_mono[i] = 0.5f * (SGPCMReadSample(left, at, bytes, isFloat, fraction) + SGPCMReadSample(right, at + rightOffset, bytes, isFloat, fraction));
         }
@@ -291,7 +293,7 @@ static void recordFailure(NSString *operation, NSError *error) {
     NSString *key = error ? [NSString stringWithFormat:@"%@:%ld", error.domain, (long)error.code] : operation;
     if (![sg_failures containsObject:key]) {
         [sg_failures addObject:key];
-        SGLog(@"music haptics: %@: %@", operation, error);
+        SGLog(@"music haptics: %@: %@", operation, SGErrorCode(error));
     }
 }
 
@@ -728,7 +730,10 @@ void SGMusicHapticsSetSystemCovers(BOOL covers) {
     if (atomic_exchange(&sg_systemCovers, covers) == covers || !sg_wake) return;
     if (SGMusicHapticsOn()) SGLog(@"music haptics: %@", covers ? @"iOS's own covers this song, standing down" : @"iOS's own does not play this song, playing along");
     updateListening();
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSystemMusicHapticsChangedNotification object:nil];
 }
+
+BOOL SGMusicHapticsSystemCovers(void) { return atomic_load(&sg_systemCovers); }
 
 static void readSettings(void) {
     storeDouble(&sg_strengthBits, SGHapticsStrength(SGKeyMusicStrength));

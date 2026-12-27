@@ -9,6 +9,10 @@
 extern NSString *const SGUpdateURL;   // nil turns the check off; the repo is in Settings/SGPageStyle.h
 extern NSString *const SGUpdateCheckedNotification;   // on the main thread, after a check ends either way
 
+// Where the mod's users talk: the Mod page, the Updates page and the What's New sheet all link to them.
+#define SGDiscordURL @"https://discord.gg/mWHvvFhBrz"
+#define SGTelegramURL @"https://t.me/RetrineChat"
+
 // One line of a release's changelog: what changed, under the heading Release Please put it under,
 // and the commit it came from.
 @interface SGUpdateChange : NSObject
@@ -17,11 +21,15 @@ extern NSString *const SGUpdateCheckedNotification;   // on the main thread, aft
 @property (nonatomic, copy) NSString *url;    // the commit, nil for a line written by hand
 @end
 
+#define SGUpdateKitArchive @"retrine-prebuilt-kit.tar.gz"
+#define SGUpdateKitChecksum SGUpdateKitArchive @".sha256"
+
 // One GitHub release, as the last check stored it.
 @interface SGUpdateRelease : NSObject
 @property (nonatomic, copy) NSString *version;   // without the tag's v
 @property (nonatomic, copy) NSString *date;      // ISO 8601, as GitHub publishes it
 @property (nonatomic, copy) NSString *url;       // the release page
+@property (nonatomic, copy) NSDictionary<NSString *, NSString *> *kitDigests; // SHA-256 by asset name; nil on older checks
 @property (nonatomic, copy) NSArray<SGUpdateChange *> *changes;
 @property (nonatomic) BOOL prerelease;   // a beta, by GitHub's mark or the "-" in its version
 @end

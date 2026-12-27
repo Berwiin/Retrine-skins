@@ -5,6 +5,7 @@
 // know -- through a reload that hands its cell to another row, and comes back on both when shown again. The rows carry
 // 9.2.2's models under Spotify's module names (release-rows-*.swift).
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
+#import "Redesigned/Artist/ArtistReleaseOverrides.h"
 #import "../tabbar/touch.h"
 #import "../shared/scroll-list.h"
 
@@ -34,6 +35,7 @@ static NSMutableArray<NSString *> *nativeHolds;
 static NSString *const kHiddenArtist = @"spotify:artist:7n2wHs1TKAczGzO7Dd2rGr";
 static NSString *const kAlbumShawn = @"spotify:album:4uLU6hMCjMI75M1A2tKUQC";
 static NSString *const kAlbumWonder = @"spotify:album:7cR5j6Ix5nMyrmT9JDsGSd";
+static NSString *const kWonderEdition = @"spotify:album:000000000000000000003e";
 static NSString *const kAlbumHandwritten = @"spotify:album:2QRedhP5RmKJiJ1i8VgDGR";
 
 // Gives `cell` a fixture row's content configuration, as Element_List does, so its contentView is the
@@ -65,6 +67,12 @@ static BOOL configureReleaseFixture(NSArray *item, UICollectionViewCell *cell, C
     text.textColor = UIColor.whiteColor;
     [title addSubview:text];
     [element addSubview:title];
+    if ([kind isEqual:@"Fixture.Latest"]) {
+        UILabel *subtitle = [[UILabel alloc] initWithFrame:CGRectMake(72, 32, width - 88, 20)];
+        subtitle.accessibilityIdentifier = @"EncoreConsumerMobile.View.Granular.Subtitle";
+        subtitle.text = @"Single • 2020";
+        [element addSubview:subtitle];
+    }
     return YES;
 }
 
@@ -137,6 +145,97 @@ static void verifyHeldRelease(UINavigationController *navigation, UICollectionVi
 static void verifyNativeEditor(UICollectionViewCell *wonder, dispatch_block_t done);
 static void verifyDroppedRelease(UINavigationController *navigation, UICollectionView *list, SGRListSource *source);
 
+static BOOL fullReleasesFixture(void) {
+    NSArray *args = NSProcessInfo.processInfo.arguments;
+    return [args containsObject:@"verify-releases"] || [args containsObject:@"verify-releases-native"];
+}
+
+static NSString *const lateAlbum = @"spotify:album:000000000000000000000K";
+
+static UICollectionView *pushReleases(UINavigationController *navigation, BOOL emptySnapshot) {
+    UIViewController *releases = [SGRReleasesPageFixture controller];
+    releases.traitOverrides.displayScale = 3;
+    UICollectionView *list = scrollList(releases.view, 72);
+    list.frame = releases.view.bounds;
+    list.contentInset = UIEdgeInsetsMake(120, 0, 90, 0);
+    list.accessibilityIdentifier = @"Releases.Page.CollectionView";
+    SGRListSource *source = [SGRListSource new];
+    source.items = @[];
+    if (emptySnapshot) [SGRReleasesPageFixture setAlbums:@[] on:releases];
+    static char key;
+    objc_setAssociatedObject(list, &key, source, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    list.dataSource = source;
+    [navigation pushViewController:releases animated:NO];
+    return list;
+}
+
+static void populateReleases(UIViewController *page, UICollectionView *list, BOOL unmatched) {
+    SGRListSource *source = (id)list.dataSource;
+    NSMutableArray *items = [@[@[@"Fixture.Title", @48, @"Albums"], @[@"Fixture.ShowAll", @72, @"Shawn", kAlbumShawn],
+        @[@"Fixture.Title", @48, @"Singles & EPs"], @[@"Fixture.ShowAllV4", @72, @"Wonder", kAlbumWonder]] mutableCopy];
+    NSMutableArray *albums = [@[@"Albums", kAlbumShawn, @"Singles & EPs", kAlbumWonder] mutableCopy];
+    if (unmatched) {
+        [items addObject:@[@"Fixture.ShowAll", @72, @"Late release", lateAlbum]];
+        [albums addObject:lateAlbum];
+    }
+    BOOL append = source.items.count > 0;
+    source.items = items;
+    [SGRReleasesPageFixture setAlbums:albums on:page];
+    if (append) [list insertItemsAtIndexPaths:@[[NSIndexPath indexPathForItem:4 inSection:0]]];
+    else [list reloadData];
+}
+
+static BOOL lateAlbumReachable(UICollectionView *list) {
+    if (!list.window || list.hidden || list.accessibilityElementsHidden || !list.userInteractionEnabled) return NO;
+    [list layoutIfNeeded];
+    NSIndexPath *path = [NSIndexPath indexPathForItem:4 inSection:0];
+    [list scrollToItemAtIndexPath:path atScrollPosition:UICollectionViewScrollPositionBottom animated:NO];
+    [list layoutIfNeeded];
+    UICollectionViewCell *cell = [list cellForItemAtIndexPath:path];
+    CGPoint point = [cell convertPoint:CGPointMake(CGRectGetMidX(cell.bounds), CGRectGetMidY(cell.bounds)) toView:list.window];
+    return labelTitled(cell, @"Late release").window && !cell.accessibilityElementsHidden &&
+        [[list.window hitTest:point withEvent:nil] isDescendantOfView:cell];
+}
+
+static UICollectionViewCell *fullRelease(UICollectionView *list, NSUInteger category, NSUInteger row) {
+    [list layoutIfNeeded];
+    if (category >= list.numberOfSections || row >= [list numberOfItemsInSection:category]) return nil;
+    NSIndexPath *path = [NSIndexPath indexPathForItem:row inSection:category];
+    [list scrollToItemAtIndexPath:path atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
+    [list layoutIfNeeded];
+    return [list cellForItemAtIndexPath:path];
+}
+
+static void verifyFullHide(UIView *view, UICollectionView *list, void (^press)(NSString *), dispatch_block_t done) {
+    UIViewController *root = view.window.rootViewController;
+    press(@"Select");
+    press(@"Select All");
+    HARNESS_CHECK(labelTitled(view, @"17 releases selected"));
+    press(@"Deselect All");
+    HARNESS_CHECK(labelTitled(view, @"0 releases selected"));
+    [list.delegate collectionView:list didSelectItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
+    [list.delegate collectionView:list didSelectItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:3]];
+    press(@"Hide selected");
+    HarnessWhen(@"Show all batch confirmation", ^BOOL {
+        UIViewController *alert = root.presentedViewController;
+        return !alert.isBeingPresented && [alert.title isEqual:@"2 releases selected"] && labelTitled(alert.view, @"Hide selected").window;
+    }, ^{
+        UILabel *hide = labelTitled(root.presentedViewController.view, @"Hide selected");
+        SGHarnessTap(hide.window, [hide convertPoint:CGPointMake(CGRectGetMidX(hide.bounds), CGRectGetMidY(hide.bounds)) toView:nil]);
+        HarnessWhen(@"empty Albums and Mixtapes disappear together", ^BOOL {
+            return !root.presentedViewController && list.numberOfSections == 2 &&
+                [fullRelease(list, 0, 0).accessibilityLabel isEqual:@"Single"];
+        }, ^{
+            HARNESS_CHECK(SGRArtistHiddenReleases()[kHiddenArtist].count == 2 &&
+                SGRArtistReleaseHidden(kHiddenArtist, kAlbumWonder) && SGRArtistReleaseHidden(kHiddenArtist, kAlbumShawn));
+            SGRArtistSetReleasesHidden(kHiddenArtist, @{kAlbumWonder:@"", kAlbumShawn:@""}, nil, NO);
+            HarnessWhen(@"Show all restores both categories live", ^BOOL {
+                return list.numberOfSections == 4 && [fullRelease(list, 3, 0).accessibilityLabel isEqual:@"Wonder"];
+            }, done);
+        });
+    });
+}
+
 static void verifyFullDiscography(UICollectionView *list, NSArray *albums, NSMutableArray *heights) {
     scrollExpect(list, 0, heights, YES);
     CGFloat end = 19 * 72 - list.bounds.size.height;
@@ -163,6 +262,7 @@ static void verifyFullDiscography(UICollectionView *list, NSArray *albums, NSMut
 
 static void verifyDiscographyScroll(UINavigationController *navigation) {
     UIViewController *releases = [SGRReleasesPageFixture controller];
+    releases.traitOverrides.displayScale = 3;
     UICollectionView *list = scrollList(releases.view, 120);
     list.accessibilityIdentifier = @"Releases.Page.CollectionView";
     SGRListSource *source = [SGRListSource new];
@@ -175,13 +275,30 @@ static void verifyDiscographyScroll(UINavigationController *navigation) {
         [heights addObject:i >= 16 && i <= 20 ? @0 : @72];
     }
     NSRange filtered = NSMakeRange(0, 18);
-    [SGRReleasesPageFixture setAlbums:[albums subarrayWithRange:filtered] on:releases];
-    source.items = [rows subarrayWithRange:filtered];
+    [SGRReleasesPageFixture setAlbums:@[@"Albums", kAlbumShawn, kAlbumWonder] on:releases];
+    source.items = @[@[@"Fixture.Title", @48, @"Albums"], @[@"Fixture.ShowAll", @72, @"Shawn", kAlbumShawn],
+                     @[@"Fixture.ShowAllV4", @96, @"Wonder", kAlbumWonder]];
     static char sourceKey;
     objc_setAssociatedObject(list, &sourceKey, source, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     list.dataSource = source;
     [navigation pushViewController:releases animated:NO];
-    HarnessWhen(@"first discography rows", ^BOOL { return list.visibleCells.count > 0; }, ^{
+    HarnessWhen(@"unfiltered Releases opened", ^BOOL { return list.visibleCells.count == 3; }, ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            scrollExpect(list, 0, @[@48, @72, @96], YES);
+            SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumWonder, @"Wonder", @"Shawn Mendes", YES);
+            HarnessWhen(@"tall release hidden", ^BOOL { return wonderHeight(list, source.items, 0); }, ^{
+                scrollExpect(list, 0, @[@48, @72, @0], YES);
+                SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumWonder, nil, nil, NO);
+                HarnessWhen(@"last hidden release restored", ^BOOL { return wonderHeight(list, source.items, 96); }, ^{
+                    scrollExpect(list, 0, @[@48, @72, @96], YES);
+                    [SGRReleasesPageFixture setAlbums:[albums subarrayWithRange:filtered] on:releases];
+                    source.items = [rows subarrayWithRange:filtered];
+                    [list reloadData];
+                });
+            });
+        });
+    });
+    HarnessWhen(@"first discography rows", ^BOOL { return source.items.count == filtered.length && list.visibleCells.count > 0; }, ^{
         for (NSInteger i = 16; i <= 20; i++)
             SGRArtistSetReleaseHidden(kHiddenArtist, albums[i], @"Release", @"Shawn Mendes", YES);
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -299,7 +416,22 @@ static void verifyNativeHeading(UICollectionView *list, SGRListSource *source, d
                 return fittedRows(list, full) && [list cellForItemAtIndexPath:title] != nil;
             }, ^{
                 scrollExpect(list, 0, full, YES);
-                then();
+                source.items = @[rows[0], rows[1], rows[2]];
+                [list reloadData];
+                HarnessWhen(@"standalone Latest card mounted", ^BOOL {
+                    return labelTitled(list, @"Single • 2020").window != nil;
+                }, ^{
+                    UILabel *subtitle = labelTitled(list, @"Single • 2020");
+                    SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, @"2019", @"album");
+                    HarnessWhen(@"standalone Latest updates live", ^BOOL {
+                        return subtitle.window && [subtitle.text isEqual:@"Album • 2019"];
+                    }, ^{
+                        SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, nil, nil);
+                        HarnessWhen(@"standalone Latest restores live", ^BOOL {
+                            return subtitle.window && [subtitle.text isEqual:@"Single • 2020"];
+                        }, then);
+                    });
+                });
             });
         });
     });
@@ -311,6 +443,8 @@ static void verifyMusicScroll(UINavigationController *navigation, UICollectionVi
     NSMutableArray *items = [NSMutableArray array], *heights = [NSMutableArray array];
     for (NSInteger i = 0; i < 24; i++) {
         if (i == 8) {
+            [items addObject:@[@"Fixture.Carousel", @64, @"WatchFeedCarouselEntryPointElement"]];
+            [heights addObject:@64];
             [items addObjectsFromArray:@[@[@"", @16], @[@"Components.UI.SectionHeadingHome", @36, @"Videos"],
                                          @[@"Components.UI.MusicVideoShelfHeader", @224]]];
             [heights addObjectsFromArray:@[@0, @0, @0]];

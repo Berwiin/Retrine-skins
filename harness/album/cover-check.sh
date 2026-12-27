@@ -58,7 +58,21 @@ PLIST
     if [ "$dir" = "$OUT/baseline/hero" ]; then baseline=1; fi
     countdown=""
     if [ "$baseline" = 0 ]; then countdown="$SRC/Redesigned/Album/AlbumCountdown.m"; fi
+    if [ "$baseline" = 0 ]; then countdown="$countdown $SRC/Redesigned/Artist/ArtistReleaseOverrides.m"; fi
+    modes=""
+    if [ "$baseline" = 0 ] || [ -f "$SRC/Core/SGVisualMode.m" ]; then
+        modes="$SRC/Core/SGVisualMode.m $SRC/Redesigned/Kit/SGRModeCover.m"
+    fi
+    pages=""
+    if [ "$baseline" = 0 ] || [ -f "$SRC/Redesigned/Album/ShowPage.m" ]; then
+        pages="$SRC/Redesigned/Kit/SGRDiscView.m $SRC/Redesigned/Kit/SGRDrawnCover.m $SRC/Shared/Navigation/TabIcons.m"
+        pages="$pages $SRC/Redesigned/Album/ShowPage.m $SRC/Redesigned/Album/AlbumLocalRows.m"
+        pages="$pages $SRC/Shared/SpotifyMetadata/SGShowCover.m $SRC/Shared/SpotifyMetadata/SGSpotifyShowCover.m"
+    fi
     if [ -f "$SRC/Redesigned/Kit/SGRHeaderClip.m" ]; then clip="$SRC/Redesigned/Kit/SGRHeaderClip.m"; fi
+    sideways=""
+    if [ -f "$SRC/Redesigned/Kit/SGRSideways.m" ]; then sideways="$SRC/Redesigned/Kit/SGRSideways.m"; fi
+    if [ "$baseline" = 0 ] || [ -f "$SRC/Redesigned/Kit/SGRWide.m" ]; then sideways="$sideways $SRC/Redesigned/Kit/SGRWide.m"; fi
     menu=""
     if [ -f "$SRC/Redesigned/Album/AlbumCoverMenu.m" ]; then
         menu="$SRC/Redesigned/Album/AlbumCoverMenu.m -framework PhotosUI -framework UniformTypeIdentifiers"
@@ -69,16 +83,19 @@ PLIST
         python3 "$HERE/cover-mutation.py" "$dir/gen/AlbumHeader.m" seams "$baseline"
     fi
     $CC -DSGR_COVER_BASELINE="$baseline" -I"$SRC" -I"$SRC/Redesigned/Album" -I"$SRC/Redesigned/Kit" -I"$dir/gen" \
-        "$HERE/../catalyst-start.c" "$HERE/cover-hero-check.m" "$HERE/stubs.m" "$dir"/gen/*.m $cover $clip $menu $countdown \
+        "$HERE/../catalyst-start.c" "$HERE/cover-hero-check.m" "$HERE/stubs.m" "$dir"/gen/*.m $cover $clip $menu $countdown $pages \
         "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" "$HERE/../shared/bars-player.m" \
         "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SG*Glass*.m "$SRC"/Core/SGFileHash.m \
         "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m "$HERE/../page-style-with-presenter-stubs.m" \
+        $modes \
         "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Redesigned/Kit/SGRPalette.m "$field" "$SRC"/Redesigned/Kit/SGRFlow.m \
         "$SRC/Shared/TrackColors/TrackInk.m" \
         "$SRC"/Redesigned/Kit/SGRFluid.m "$SRC"/Redesigned/Kit/SGRFluidGPU.m "$SRC"/Shared/AnimatedArtwork/SGMotionCatalog.m "$SRC"/Shared/Lyrics/LyricsLanguage.m -framework NaturalLanguage -Wl,-dead_strip \
         "$SRC"/Shared/AnimatedArtwork/SGMotionStore.m "$SRC"/Shared/AnimatedArtwork/SGMotionTicket.m \
+        "$SRC/Core/SGFolderLimit.m" "$SRC/Shared/AnimatedArtwork/SGCatalogStore.m" \
         "$SRC"/Redesigned/Kit/SGRGlass.m "$SRC"/Redesigned/Kit/SGRGlyph.m "$SRC"/Redesigned/Kit/SGRRestyle.m "$SRC"/Redesigned/Kit/SGRPass.m \
         "$SRC"/Redesigned/Kit/SGRActionRow.m "$SRC"/Redesigned/Kit/SGRDownload.m "$SRC"/Redesigned/Kit/SGRHeaderInfo.m "$SRC"/Redesigned/Kit/SGRHeroVeil.m "$SRC"/Redesigned/Kit/SGRStretchHero.m \
+        $sideways \
         "$SRC"/Redesigned/Kit/SGRedesign.m "$SRC"/Redesigned/Album/AlbumCredits.m "$SRC"/Shared/Fonts/FontLibrary.m "$SRC"/Core/SGLocalize.m \
         "$SRC"/Redesigned/Album/AlbumPlays.m "$SRC"/Redesigned/Album/AlbumPlaysText.m "$SRC"/Redesigned/Album/AlbumSpotifyCounts.m \
         "$SRC"/Shared/SpotifyMetadata/SGSpotifyCounts.m \
@@ -102,6 +119,7 @@ check tall-window -spotifyglass.redesign.album.fullCover YES -spotifyglass.redes
 check tall-window -spotifyglass.redesign.album.fullCover YES -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.hero.scrollVeil YES
 check tall-window -spotifyglass.redesign.album.fullCover NO -spotifyglass.redesign.album.motion NO
 check rebuilt
+check template-pages -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.album.adaptiveCover YES
 check motion-row
 check nav-appearance
 check row-settle
@@ -113,6 +131,7 @@ check tall-page -spotifyglass.redesign.album.fullCover NO -spotifyglass.redesign
 check tall-page -spotifyglass.redesign.album.fullCover NO -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.album.adaptiveCover YES -spotifyglass.redesign.hero.scrollVeil YES
 SGR_COVER_ROOT="$OUT/verified" check motion-verified
 check on -spotifyglass.redesign.album.adaptiveCover YES
+check edges -spotifyglass.redesign.album.motion NO
 check dissolve
 check dissolve -spotifyglass.redesign.album.adaptiveCover YES
 check pulled -spotifyglass.redesign.album.adaptiveCover YES

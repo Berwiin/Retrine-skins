@@ -24,6 +24,8 @@
 // (ArtistReleaseRow.swift), read again on every pass, so a reused or reloaded cell answers for what it shows now.
 // Holding a release row offers to hide or edit it (SGRArtistAddReleaseHold).
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
+#import "Redesigned/Album/Album.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRRefit.h"
@@ -31,30 +33,42 @@
 #import "ArtistArtwork.h"
 #import "ArtistDiscography.h"
 #import "ArtistHiddenReleases.h"
+#import "ArtistReleaseOverrides.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/SongStats/Popular.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 
-static char kSettledKey, kKindsKey, kDroppedKey, kInvalidateKey;
+static char kSettledKey, kKindsKey, kDroppedKey, kInvalidateKey, kMoreMovedKey;
+static UIView *itemView(UIView *view, BOOL (^matches)(UIView *));
+static UIView *itemIdentifier(UIView *view, NSString *identifier);
 
 // The "You liked" row's heart sits on a 24pt black disc at the avatar's corner, a ring on any field but black
 // (device 2026-10-08). The disc goes; a soft shadow keeps the heart readable on the photo.
 static void clearLikedBadge(UIView *cell) {
-    SGForEachView(cell, ^(UIView *row) {
-        if (![row.accessibilityIdentifier isEqualToString:@"Components.UI.LikedSongs.Row"]) return;
-        SGForEachView(row, ^(UIView *disc) {
-            CGSize size = disc.bounds.size;
-            if (size.width > 30 || size.width != size.height || !SGIsBaseSurface(disc.layer.backgroundColor)) return;
-            disc.backgroundColor = UIColor.clearColor;
-            disc.clipsToBounds = NO;
-            disc.layer.shadowColor = UIColor.blackColor.CGColor;
-            disc.layer.shadowOpacity = 0.5;
-            disc.layer.shadowRadius = 2;
-            disc.layer.shadowOffset = CGSizeZero;
-        });
+    UIView *row = itemIdentifier(cell, @"Components.UI.LikedSongs.Row");
+    if (!row) return;
+    SGForEachView(row, ^(UIView *disc) {
+        CGSize size = disc.bounds.size;
+        if (size.width > 30 || size.width != size.height || !SGIsBaseSurface(disc.layer.backgroundColor)) return;
+        disc.backgroundColor = UIColor.clearColor;
+        disc.clipsToBounds = NO;
+        disc.layer.shadowColor = UIColor.blackColor.CGColor;
+        disc.layer.shadowOpacity = 0.5;
+        disc.layer.shadowRadius = 2;
+        disc.layer.shadowOffset = CGSizeZero;
     });
 }
+static void placeMore(UICollectionViewCell *cell) {
+    BOOL large = UIContentSizeCategoryIsAccessibilityCategory(cell.traitCollection.preferredContentSizeCategory);
+    if (!large && !objc_getAssociatedObject(cell, &kMoreMovedKey)) return;
+    UIView *title = itemView(cell, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"RetrievalRowElementUI9TitleView"); });
+    if (!title) return;
+    objc_setAssociatedObject(cell, &kMoreMovedKey, large ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [cell.contentView layoutIfNeeded];
+    SGRRowPlaceMore(cell.contentView, title);
+}
+
 typedef NS_ENUM(NSInteger, SGRArtistCell) {
     SGRArtistCellOther,
     SGRArtistCellSpacer,
@@ -86,9 +100,11 @@ static BOOL latestElement(UIView *view);
 
 static SGRArtistCell kindOf(UIView *content, CGFloat height) {
     __block SGRArtistCell kind = SGRArtistCellOther;
-    SGForEachView(content, ^(UIView *v) {
+    __block BOOL empty = YES;
+    itemView(content, ^BOOL(UIView *v) {
         NSString *identifier = v.accessibilityIdentifier;
-        if (kind != SGRArtistCellOther || !identifier.length) return;
+        if (!identifier.length) return NO;
+        empty = NO;
         if ([identifier isEqualToString:@"Components.UI.MusicVideoShelfHeader"] ||
             [identifier isEqualToString:@"Music-Videos.Video-Card-Carousel"] ||
             [identifier isEqualToString:@"WatchFeedCarouselEntryPointElement"]) kind = SGRArtistCellVideos;
@@ -98,12 +114,9 @@ static SGRArtistCell kindOf(UIView *content, CGFloat height) {
         else if ([identifier isEqualToString:headingID]) kind = SGRArtistCellHeading;
         else if (latestElement(v)) kind = SGRArtistCellLatest;
         else if (v == content && [identifier isEqual:navigationID]) kind = SGRArtistCellNavigation;
+        return kind != SGRArtistCellOther;
     });
-    if (kind == SGRArtistCellOther && height <= 16.5 && content.subviews.count <= 1) {
-        __block BOOL empty = YES;
-        SGForEachView(content, ^(UIView *v) { if (v.accessibilityIdentifier.length) empty = NO; });
-        if (empty) kind = SGRArtistCellSpacer;
-    }
+    if (empty && height <= 16.5 && content.subviews.count <= 1) kind = SGRArtistCellSpacer;
     return kind;
 }
 
@@ -229,6 +242,7 @@ static void updateSuppression(UICollectionView *list, NSIndexPath *path) {
 @property (nonatomic) CGFloat width;
 @property (nonatomic, copy) NSString *category;
 @property (nonatomic) BOOL scheduled;
+@property (nonatomic) BOOL filtering;
 @property (nonatomic, strong) NSDictionary<NSIndexPath *, id> *rows;
 @property (nonatomic, strong) NSMutableDictionary<NSIndexPath *, id> *measured;
 @property (nonatomic, strong) SGRArtistDiscography *shelves;
@@ -255,7 +269,8 @@ static void recordKind(UICollectionView *list, NSIndexPath *path, SGRArtistCell 
     kinds[path] = @(kind);
     updateSuppression(list, path);
     SGRReleaseSizes *sizes = objc_getAssociatedObject(list, &kReleaseSizesKey);
-    if (!sizes.rows || kind == SGRArtistCellHeading || previous == SGRArtistCellHeading ||
+    if ((!sizes.rows && (kind != SGRArtistCellOther || previous != SGRArtistCellOther)) ||
+        kind == SGRArtistCellHeading || previous == SGRArtistCellHeading ||
         kind == SGRArtistCellLatest || previous == SGRArtistCellLatest ||
         kind == SGRArtistCellNavigation || previous == SGRArtistCellNavigation ||
         kind == SGRArtistCellSpacer || previous == SGRArtistCellSpacer)
@@ -328,8 +343,9 @@ static void forgetKinds(UICollectionView *list, NSIndexPath *first) {
 
 static NSMutableSet<NSString *> *sg_loggedMessages;
 static UIView *itemView(UIView *view, BOOL (^matches)(UIView *)) {
-    if (!view || [view isKindOfClass:UIScrollView.class]) return nil;
+    if (!view) return nil;
     if (matches(view)) return view;
+    if ([view isKindOfClass:UIScrollView.class]) return nil;
     for (UIView *child in view.subviews) {
         UIView *found = itemView(child, matches);
         if (found) return found;
@@ -405,19 +421,10 @@ static void popularBars(UICollectionViewCell *cell) {
 
 #pragma mark - releases the user hid
 
-// ArtistReleaseRow.swift, looked up by name like the other Swift readers.
-@interface SGRArtistReleaseRow : NSObject
-+ (id)rowOf:(UIView *)content;
-+ (NSString *)shapeOf:(UIView *)content;
-+ (NSDictionary<NSIndexPath *, id> *)rowsIn:(UICollectionView *)list controller:(UIViewController *)controller;
-@end
-
 static Class releasesController;   // CreatorPages_ReleasesPageImpl.ReleasesViewController, Show all's (9.2.2, 9.2.4)
 static NSHashTable<UICollectionView *> *releaseLists;   // lists asked for an artist's releases, asked again on a change
-static char kOriginKey, kHoldKey;
+static char kHoldKey;
 
-// The artist page a Show all list was opened from: the page in the navigation stack's entry right under the one
-// holding the list's Releases controller. nil for any other list, or a Show all reached some other way.
 static UIViewController *showAllController(UICollectionView *list) {
     if (!releasesController || ![list.accessibilityIdentifier isEqualToString:@"Releases.Page.CollectionView"]) return nil;
     UIResponder *responder = list.nextResponder;
@@ -426,15 +433,7 @@ static UIViewController *showAllController(UICollectionView *list) {
 }
 
 static UIView *showAllOrigin(UICollectionView *list) {
-    UIViewController *controller = showAllController(list);
-    if (!controller) return nil;
-    UINavigationController *navigation = controller.navigationController;
-    UIViewController *entry = controller;
-    while (entry.parentViewController && entry.parentViewController != navigation) entry = entry.parentViewController;
-    NSUInteger index = [navigation.viewControllers indexOfObjectIdenticalTo:entry];
-    if (index == NSNotFound || index == 0) return nil;
-    UIView *below = navigation.viewControllers[index - 1].viewIfLoaded;
-    return below ? SGFindRemembered(below, &kOriginKey, ^BOOL(UIView *view) { return SGRArtistPageOf(view) == view; }) : nil;
+    return SGRArtistReleasesOrigin(showAllController(list));
 }
 
 // The cell's content view is the ElementContentView its content configuration made (9.2.2: CollectionViewCell >
@@ -551,10 +550,10 @@ static NSArray<NSIndexPath *> *discographyRows(UICollectionView *list, SGRReleas
     return nil;
 }
 
-static NSOrderedSet *discographyAlbums(NSArray *paths, NSDictionary *rows, NSIndexPath *latest, BOOL featured) {
+static NSOrderedSet *discographyAlbums(NSArray *paths, NSDictionary *rows, NSIndexPath *latest) {
     NSMutableOrderedSet *albums = [NSMutableOrderedSet orderedSet];
     for (NSIndexPath *path in paths) [albums addObject:rows[path]];
-    if (featured && latest && SGSpotifyValidURI(rows[latest], @"album")) [albums addObject:rows[latest]];
+    if (latest && SGSpotifyValidURI(rows[latest], @"album")) [albums addObject:rows[latest]];
     return albums;
 }
 
@@ -577,7 +576,7 @@ static void concealFirstRun(UICollectionView *list, SGRReleaseSizes *sizes, UICo
     NSMutableArray *paths = [discographyRows(list, sizes, rows, &heading, &latest, &footer) mutableCopy];
     if (!paths.count) return;
     BOOL featured = SGFlag(SGRKeyFeaturedReleases, NO);
-    NSSet *required = discographyAlbums(paths, rows, latest, featured).set;
+    NSSet *required = discographyAlbums(paths, rows, latest).set;
     NSArray *key = discographyKey(artist, required, featured);
     if ([sizes.failures containsObject:key]) return;
     BOOL ready = sizes.host && matchesRequest(sizes.shelves, key);
@@ -596,6 +595,49 @@ static void concealFirstRun(UICollectionView *list, SGRReleaseSizes *sizes, UICo
     }
 }
 
+static void updateLatest(UIView *card, UICollectionViewCell *cell, SGRArtistDiscography *shelves) {
+    if (!latestElement(card)) return;
+    NSString *uri = releaseRow(cell);
+    if (!SGSpotifyValidURI(uri, @"album")) return;
+    UIView *subtitle = itemIdentifier(card, @"EncoreConsumerMobile.View.Granular.Subtitle");
+    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
+    SGForEachView(subtitle ?: card, ^(UIView *view) {
+        if ([view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length && !view.hidden) [labels addObject:(id)view];
+    });
+    if (!subtitle) {
+        if (labels.count < 3) return;
+        [labels removeObjectsInRange:NSMakeRange(0, 2)]; // Latest pretitle and release title
+    }
+    NSDictionary *edit;
+    if (shelves) edit = [shelves editForAlbum:uri];
+    else {
+        NSString *artist = SGRArtistPageArtist(SGRArtistPageOf(cell), NULL);
+        edit = artist ? SGRArtistReleaseOverrides(artist)[@"releases"][uri] : nil;
+    }
+    static char key;
+    NSMutableArray *parts = [NSMutableArray array];
+    for (UILabel *label in labels) {
+        NSArray *saved = objc_getAssociatedObject(label, &key);
+        if (saved && ![label.attributedText isEqual:saved[1]]) saved = nil;
+        [parts addObject:saved ? [saved[0] string] : label.text];
+    }
+    NSArray *values = SGRReleaseMetadata(parts, edit);
+    for (NSUInteger i = 0; i < labels.count; i++) {
+        UILabel *label = labels[i];
+        NSArray *saved = objc_getAssociatedObject(label, &key);
+        NSAttributedString *original = [label.attributedText isEqual:saved[1]] ? saved[0] : label.attributedText;
+        if ([values[i] isEqual:parts[i]]) {
+            if (original != label.attributedText) label.attributedText = original;
+            objc_setAssociatedObject(label, &key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } else if (![values[i] isEqual:label.text]) {
+            NSMutableAttributedString *text = [original mutableCopy];
+            [text replaceCharactersInRange:NSMakeRange(0, text.length) withString:values[i]];
+            label.attributedText = text;
+            objc_setAssociatedObject(label, &key, @[original, text], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }
+}
+
 static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDictionary *rows, NSString *artist, NSDictionary *hiddenAlbums) {
     NSDictionary *kinds = kindsOf(list);
     NSIndexPath *heading = nil, *latest = nil, *footer = nil;
@@ -604,7 +646,7 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
     NSMutableDictionary *slots = [NSMutableDictionary dictionary];
     for (NSIndexPath *path in paths) slots[path] = rows[path];
     BOOL featured = SGFlag(SGRKeyFeaturedReleases, NO);
-    NSOrderedSet *albums = discographyAlbums(paths, rows, latest, featured);
+    NSOrderedSet *albums = discographyAlbums(paths, rows, latest);
     NSSet *required = albums.set;
     NSArray *key = discographyKey(artist, required, featured);
     if (sizes.shelves && !matchesRequest(sizes.shelves, key)) {
@@ -659,7 +701,8 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
         [owned addObject:host];
         if (footer) [owned addObject:footer];
         if (ready) [sizes.shelves filterHidden:hiddenAlbums ?: @{}];
-        if (latest && (pending ? featured : sizes.shelves.showsLatest) && [required containsObject:rows[latest]]) {
+        if (latest && [required containsObject:rows[latest]] &&
+            (pending ? featured : sizes.shelves.showsLatest || [sizes.shelves albumHidden:rows[latest]])) {
             sizes.nativeLatest = latest;
             [owned addObject:latest];
         }
@@ -680,8 +723,11 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
             [sizes.emptySectionItems addObject:spacer];
     }
     [owned unionSet:sizes.emptySectionItems];
-    for (NSIndexPath *card in sizes.cards)
+    for (NSIndexPath *card in sizes.cards) {
+        UICollectionViewCell *native = [list cellForItemAtIndexPath:card];
+        if (native) updateLatest(sectionCard(native), native, sizes.shelves);
         if (rows[card] && hiddenAlbums[rows[card]]) [owned addObject:card];
+    }
     UICollectionViewLayout *layout = list.collectionViewLayout;
     BOOL compositional = [layout isKindOfClass:UICollectionViewCompositionalLayout.class];
     for (NSIndexPath *path in sizes.natural.allKeys) {
@@ -720,10 +766,14 @@ static void scheduleReleaseFit(UICollectionView *list, SGRReleaseSizes *sizes) {
         sizes.scheduled = NO;
         UICollectionView *current = weakList;
         if (!current.window || objc_getAssociatedObject(current, &kReleaseSizesKey) != sizes) return;
-        UIView *owner = SGRArtistPageOf(current) ?: showAllOrigin(current);
+        UIView *page = SGRArtistPageOf(current);
+        UIView *owner = page ?: showAllOrigin(current);
         if (!owner) return;
         NSString *artist = SGRArtistPageArtist(owner, NULL);
         NSDictionary *hiddenAlbums = artist ? SGRArtistHiddenReleases()[artist] : nil;
+        // Show all needs offscreen sizes only for hiding releases and restoring the last hidden row.
+        if (!page && !hiddenAlbums.count && !sizes.filtering) return;
+        sizes.filtering = hiddenAlbums.count != 0;
         UICollectionViewLayout *layout = current.collectionViewLayout;
         if (!sizes.rows) {
             NSDictionary *rows = [NSClassFromString(@"SGRArtistReleaseRow") rowsIn:current controller:showAllController(current)];
@@ -737,7 +787,7 @@ static void scheduleReleaseFit(UICollectionView *list, SGRReleaseSizes *sizes) {
         }
         NSDictionary *rows = sizes.rows ?: sizes.measured;
         [sizes.emptySectionItems removeAllObjects];
-        if (SGRArtistPageOf(current)) fitDiscography(current, sizes, rows, artist, hiddenAlbums);
+        if (page) fitDiscography(current, sizes, rows, artist, hiddenAlbums);
         else if (hiddenAlbums.count) {
             for (NSIndexPath *path in rows)
                 if (rows[path] == NSNull.null && hiddenRun(current, sizes, path, rows, hiddenAlbums, nil))
@@ -752,6 +802,7 @@ static void scheduleReleaseFit(UICollectionView *list, SGRReleaseSizes *sizes) {
             id album = rows[path];
             BOOL title = album == NSNull.null;
             CGFloat height = title ? sizes.headingHeight : sizes.height;
+            if (!page && sizes.natural[path]) height = sizes.natural[path].doubleValue;
             if (!height || (!title && !ordinarySlot(rows, kindsOf(current), sizes, path))) continue;
             BOOL collapse = title ? [sizes.emptySectionItems containsObject:path] :
                 hiddenAlbums[album] || [sizes.slots[path] isEqual:album];
@@ -778,6 +829,7 @@ static void measureRelease(UICollectionView *list, UICollectionViewCell *cell, i
     if (!path || height <= 0) return;
     SGRReleaseSizes *sizes = objc_getAssociatedObject(list, &kReleaseSizesKey);
     NSString *category = cell.traitCollection.preferredContentSizeCategory;
+    BOOL page = onPageList(cell);
     if (!sizes) {
         sizes = [SGRReleaseSizes new];
         sizes.measured = [NSMutableDictionary dictionary];
@@ -792,6 +844,7 @@ static void measureRelease(UICollectionView *list, UICollectionViewCell *cell, i
         sizes.width = result.size.width;
         sizes.category = category;
         sizes.height = sizes.headingHeight = 0;
+        if (!page) [sizes.natural removeAllObjects];
     }
     BOOL first = !sizes.measured.count;
     BOOL newRow = ![sizes.measured[path] isEqual:row];
@@ -799,7 +852,7 @@ static void measureRelease(UICollectionView *list, UICollectionViewCell *cell, i
     if (changed) sizes.rows = nil;
     sizes.measured[path] = row;
     if (changed || (newRow && !sizes.rows)) scheduleReleaseFit(list, sizes);
-    if (onPageList(cell)) {
+    if (page) {
         BOOL card = sectionCard(cell) != nil;
         if (recordCard(sizes, path, card) || newRow) scheduleReleaseFit(list, sizes);
         if (card) return;
@@ -809,7 +862,9 @@ static void measureRelease(UICollectionView *list, UICollectionViewCell *cell, i
     CGFloat slot = heading ? sizes.headingHeight : sizes.height;
     // The loading row has a smaller thumbnail than its replacement. It shares the loaded row's slot.
     // Use one line box for all of Show all's headings, including when the script changes.
-    if (height < slot && (heading || !SGRArtistRowTitle(cell.contentView).length))
+    BOOL loaded = !heading && (!page || height < slot) && SGRArtistRowTitle(cell.contentView).length;
+    if (!page) sizes.natural[path] = loaded ? @(height) : nil;
+    if (height < slot && !loaded)
         result.size = CGSizeMake(result.size.width, slot);
     if (height > slot || first || changed) {
         if (heading) sizes.headingHeight = MAX(slot, height);
@@ -886,6 +941,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         recordKind(list, path, card ? SGRArtistCellLatest : SGRArtistCellOther);
     }
     styleSection(cell, objc_getAssociatedObject(cell, &kSettledKey) ? nil : card);
+    if (card) updateLatest(card, cell, ((SGRReleaseSizes *)objc_getAssociatedObject(list, &kReleaseSizesKey)).shelves);
 }
 %end
 
@@ -901,6 +957,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     SGRReleaseSizes *sizes = owner ? objc_getAssociatedObject(list, &kReleaseSizesKey) : nil;
     if (!row && sizes.measured[path]) {
         [sizes.measured removeObjectForKey:path];
+        if (!page) [sizes.natural removeObjectForKey:path];
         [sizes.cards removeObject:path];
         sizes.rows = nil;
         scheduleReleaseFit(list, sizes);
@@ -913,6 +970,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         if (row) measureRelease(list, cell, row, result);
         if (empty) return dropCell(cell, result);
         if (release) {
+            ((SGRReleaseSizes *)objc_getAssociatedObject(list, &kReleaseSizesKey)).filtering = YES;
             SGLogOnce(&sg_loggedMessages, @"a hidden release dropped from Show all", kLogFormat);
             return dropCell(cell, result);
         }
@@ -979,14 +1037,22 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     if (settled && !objc_getAssociatedObject(cell, &kShelvesKey)) SGRCollapseCell(cell, settled.doubleValue, &kSettledKey);
     watchReleaseHold(cell, onPage);
     if (onPage) {
-        if (SGRThemeStyle) SGRThemeArtistPopularRow(itemIdentifier(cell, loadedRowID));
+        if (SGRThemeStyle || SGCurrentVisualMode()) {
+            UIView *loaded = itemIdentifier(cell, loadedRowID);
+            if (SGRThemeStyle) SGRThemeArtistPopularRow(loaded);
+            if (SGCurrentVisualMode() && loaded) SGRModeFinishCover(itemIdentifier(loaded, @"Encore.ImageView"));
+        }
         popularBars(cell);
         // What the cell paints over the field -- the "You liked" row, every carousel's collection and the
         // fade Popular's "See more" draws over its last track (device, trees/continuous/3.txt 2026-09-18).
         SGRClearCellPaint(cell);
+        SGRLiftGrays(cell);
         clearLikedBadge(cell);
+        placeMore(cell);
     } else SGRForgetBarsRow(cell, SGRBarsArtist);
-    styleSection(cell, onPage && !settled ? sectionCard(cell) : nil);
+    UIView *card = onPage && !settled ? sectionCard(cell) : nil;
+    styleSection(cell, card);
+    if (card) updateLatest(card, cell, sizes.shelves);
 }
 
 - (void)didMoveToWindow {
@@ -1018,6 +1084,9 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     releasesController = NSClassFromString(@"CreatorPages_ReleasesPageImpl.ReleasesViewController");
     releaseLists = [NSHashTable weakObjectsHashTable];
     observeSectionColors();
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRArtistReleaseOverridesDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+        refitReleaseLists(nil);
+    }];
     [NSNotificationCenter.defaultCenter addObserverForName:SGRArtistHiddenReleasesDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
         refitReleaseLists(nil);
     }];

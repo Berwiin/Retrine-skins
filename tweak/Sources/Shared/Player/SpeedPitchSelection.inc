@@ -28,7 +28,9 @@ static Output *choose(void) {
         if (!atomic_load(&output->unit)) continue;
         BOOL connected = atomic_load(&output->source) != NULL, running = atomic_load(&output->running);
         if (!running && !connected) continue;
-        BOOL sounds = seconds(now - MAX(atomic_load(&output->loudAt), output->event.at)) < kSilentFor;
+        uint64_t loudAt = atomic_load(&output->loudAt);
+        uint64_t at = MAX(loudAt, output->event.at);
+        BOOL sounds = at >= now || seconds(now - at) < kSilentFor;
         int rank = running * 4 + connected * 2 + (running && connected && sounds);
         if (rank > bestRank || (rank == bestRank && output->event.order > best->event.order)) {
             best = output;
@@ -58,6 +60,12 @@ static void reselect(BOOL always, NSString *why) {
         if (next) markEvent(next);
         if (next) atomic_store(&next->sleepStarting, true);
         atomic_store(&sg_music, next);
+        if (!previous || !next || atomic_load(&previous->source) != atomic_load(&next->source) ||
+            previous->sourceBus != next->sourceBus) discardTrim(NO);
+        else if ((atomic_load(&sg_workMask) & kWorkTrim) &&
+                 (!atomic_load(&next->taken) || !verifiedFormat(next) ||
+                  rateOf(&previous->client) != rateOf(&next->client) ||
+                  atomic_load(&previous->client.channels) != atomic_load(&next->client.channels))) discardTrim(YES);
         bumpControlGen();
         SGLog(@"audio: the processors move from %@ to %@%@", describe(previous), describe(next), why ? [@", " stringByAppendingString:why] : @"");
     }

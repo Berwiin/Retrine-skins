@@ -1,7 +1,9 @@
 #import <UIKit/UIKit.h>
 #import <OSLog/OSLog.h>
+#import <Security/Security.h>
 #import <sys/stat.h>
 #import "../harness-fail.h"
+#import "Core/SGPrefs.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
 // Simulator log enumeration can outlast an export's deadline even for a short launch.
@@ -12,6 +14,7 @@
 - (NSDate *)date { return [NSDate dateWithTimeIntervalSince1970:0]; }
 @end
 
+static NSString *passwordCanary;
 @interface BackupLogStore : NSObject
 @end
 @implementation BackupLogStore
@@ -22,7 +25,11 @@
 - (NSEnumerator *)entriesEnumeratorWithOptions:(OSLogEnumeratorOptions)options position:(OSLogPosition *)position
                                     predicate:(NSPredicate *)predicate error:(NSError **)error {
     NSMutableArray *entries = [NSMutableArray array];
-    for (NSString *message in @[@"[spotifyglass]", @"[spotifyglass] settings opened", @"[spotifyglass] screen dump 1"]) {
+    for (NSString *message in @[@"[spotifyglass]", @"[spotifyglass] settings opened",
+                                @"[spotifyglass] driver: listening", @"[spotifyglass] spotify%3Alocalfileimage%3Aprivate.jpg",
+                                @"[spotifyglass] navbar: open spotify:playlist:example?pt=TAB_QUERY_MARKER -> PlaylistHandler",
+                                @"[spotifyglass] navbar: cannot open spotify:playlist:example?pt=TAB_QUERY_MARKER, dispatcher missing",
+                                [@"[spotifyglass] screen dump 1/1\n" stringByAppendingString:passwordCanary]]) {
         BackupLogEntry *entry = [BackupLogEntry new];
         entry.composedMessage = message;
         [entries addObject:entry];
@@ -32,14 +39,26 @@
 @end
 
 static NSString *exportDirectory;
+extern NSURL *layoutHome;
 static NSUInteger restartCount;
-static void recordRestart(void) { restartCount++; }
+static void recordRestart(void) {
+    SGRestartPrepareExit();
+    restartCount++;
+}
+static void recordRestartAfter(void (^last)(void)) {
+    recordRestart();
+    last();
+}
 #define NSTemporaryDirectory() exportDirectory
 #define SGRestartSpotify recordRestart
+#define SGRestartSpotifyAfter recordRestartAfter
 #define OSLogStore BackupLogStore
+#define SecItemCopyMatching(q, out) (exit(1), errSecInteractionNotAllowed)
 #import "App/About/Backup.m"
+#import "Shared/AudioEffects/AudioEffects.h"
 #undef OSLogStore
 #import "App/About/AboutSettings.m"
+#undef SGRestartSpotifyAfter
 #undef SGRestartSpotify
 #undef NSTemporaryDirectory
 #import "Redesigned/Navbar/Navbar.h"
@@ -67,6 +86,7 @@ SGFlagCatalog SGGetFlagCatalog(void) {
 static ExportPresenter *owner;
 UIViewController *SGTopController(void) { return owner; }
 #import "capture-check.m"
+#undef SecItemCopyMatching
 #import "injection-stub.inc"
 static uint64_t playerTimeNS;
 #define clock_gettime_nsec_np(clock) playerTimeNS
@@ -112,14 +132,20 @@ static void checkDiagnostics(NSString *expected) {
             CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, false);
         if (!result) HARNESS_FAIL(@"timed out waiting for %@ diagnostics", synchronous ? @"synchronous" : @"async");
         NSString *text = [NSString stringWithContentsOfURL:result encoding:NSUTF8StringEncoding error:nil];
-        HARNESS_CHECK(![text containsString:@"X-Phone-Token"]);
+        HARNESS_CHECK(![text containsString:@"X-Phone-Token"] && ![text containsString:passwordCanary]);
         NSString *section = [@"\n[redacted]\n\n== playback transitions\n" stringByAppendingString:expected];
-        HARNESS_CHECK([text containsString:[section stringByAppendingString:
-            @"\n== log, this launch\n1970-01-01 00:00:00 +0000 settings opened\n\n== config Spotify's server last sent\n"]]);
+        HARNESS_CHECK([text containsString:[section stringByAppendingString:@"\n== player layout, this launch\n#34 ns=0 playerLayout"]]);
+        HARNESS_CHECK([text containsString:@"\n== player layout, latest churn\n#33 ns=0 playerLayout"]);
+        HARNESS_CHECK([text containsString:
+            @"\n== log, this launch\n1970-01-01 00:00:00 +0000 settings opened\n1970-01-01 00:00:00 +0000 spotify:local:(file)"
+            @"\n1970-01-01 00:00:00 +0000 navbar: open (link) -> PlaylistHandler"
+            @"\n1970-01-01 00:00:00 +0000 navbar: cannot open (link), dispatcher missing\n\n== config Spotify's server last sent\n"]);
     }
 }
 
 static void checkPlaybackExports(void) {
+    layoutHome = [NSURL fileURLWithPath:exportDirectory isDirectory:YES];
+    for (int i = 0; i < 129; ++i) SGLayoutRecord(SGLayoutPlayer, (SGLayoutDetail){0});
     DiagnosticState *sample = [DiagnosticState new], *track = [DiagnosticState new];
     sample.track = track;
     track.URI = @"spotify:track:private";
@@ -400,6 +426,24 @@ static void checkPresetBackups(NSUserDefaults *store, NSString *suite) {
     }
     NSDictionary *foreign = @{@"foreign": @{@"preset": @"Bass boost", @"path": @"foreign/hp", @"nodes": @"GraphicEQ: 100 -3"}};
     NSDictionary *catalog = @{@"Bass boost": @{gain: @4}};
+    NSDictionary *audio = @{SGKeyTrimSilence: @YES, SGKeyDSPAmbient: @YES, SGKeyDSPAmbientSound: @3, SGKeyDSPAmbientLevel: @39};
+    NSMutableDictionary *localAudio = [audio mutableCopy];
+    localAudio[SGKeyTrimSilenceSaved] = @45;
+    HARNESS_CHECK([exportSettings(localAudio) isEqual:audio]);
+    NSDictionary *counter = @{SGKeyTrimSilenceSaved: @45};
+    [store setPersistentDomain:counter forName:suite];
+    importSettings(audio, store, counter);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:localAudio]);
+    NSDictionary *mix = @{@"spotifyglass.sing.model": @3, @"spotifyglass.sing.part": @2,
+                          @"spotifyglass.sing.drums": @0.25, @"spotifyglass.sing.stage.venue": @0,
+                          @"spotifyglass.sing.stage.head": @NO, @"spotifyglass.sing.stage.bass.angle": @42};
+    [store removePersistentDomainForName:suite];
+    importSettings(exportSettings(mix), store, @{});
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:mix]);
+    NSDictionary *spatial = @{@"spotifyglass.sing": @YES, @"spotifyglass.sing.spatial": @YES,
+                              @"spotifyglass.sing.spatial.distance": @3.5, @"spotifyglass.sing.spatial.room": @20};
+    importSettings(spatial, store, mix);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:spatial]);
     NSDictionary *exported = exportSettings(@{key: catalog, SGKeyDSPOutputs: foreign});
     HARNESS_CHECK(([exported isEqual:@{key: catalog}]));
     NSDictionary *bindings = @{@"local1": @{@"preset": @{@"factory": @"bass_boost"}, @"path": @"local/hp", @"nodes": @"GraphicEQ: 70 4"},
@@ -442,6 +486,40 @@ static void checkHiddenReleaseBackups(NSUserDefaults *store, NSString *suite) {
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:@{SGKeySponsorBlock: @YES}]);
     [store removePersistentDomainForName:suite];
     puts("backup: hidden releases round-trip; a malformed list is skipped alone");
+}
+
+static void checkDJBackups(NSUserDefaults *store, NSString *suite) {
+    NSString *cloud = SGKeyVitrineDJElevenVoice, *phone = SGKeyVitrineDJPhoneVoice;
+    NSString *limit = SGKeyVitrineDJDailyLimit, *suggest = SGKeyVitrineDJSuggestions;
+    NSDictionary *remote = @{cloud:@"foreignVoice"};
+    [store removePersistentDomainForName:suite];
+    importSettings(remote, store, @{});
+    HARNESS_CHECK(![store objectForKey:cloud]);
+    NSDictionary *local = @{cloud:@"localVoice"};
+    [store setPersistentDomain:local forName:suite];
+    HARNESS_CHECK(!exportSettings(local)[cloud]);
+    importSettings(remote, store, local);
+    HARNESS_CHECK([[store objectForKey:cloud] isEqual:@"localVoice"]);
+
+    for (NSDictionary *choices in @[@{limit:@0, suggest:@0}, @{limit:@250, suggest:@YES, phone:@"com.apple.voice.compact.en-US.Samantha"}]) {
+        NSData *data = [NSJSONSerialization dataWithJSONObject:exportSettings(choices) options:0 error:nil];
+        importSettings([NSJSONSerialization JSONObjectWithData:data options:0 error:nil], store, [store persistentDomainForName:suite]);
+        NSMutableDictionary *expected = [choices mutableCopy];
+        expected[cloud] = @"localVoice";
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:expected]);
+    }
+
+    NSDictionary *invalid = @{limit:@[@(-1), @1.5, @YES, @NO, @(NAN), @(INFINITY)],
+                              suggest:@[@2, @"1"], phone:@[@"", @"   ", @"voice\nid"]};
+    NSDictionary *saved = [store persistentDomainForName:suite];
+    for (NSString *key in invalid) for (id bad in invalid[key]) {
+        NSMutableDictionary *incoming = [saved mutableCopy];
+        incoming[key] = bad;
+        importSettings(incoming, store, saved);
+        HARNESS_CHECK([[store objectForKey:key] isEqual:saved[key]]);
+    }
+    [store removePersistentDomainForName:suite];
+    puts("backup: paid DJ voice stays local, valid DJ settings round-trip and malformed values are skipped");
 }
 
 static void checkReleaseOverrides(NSUserDefaults *store, NSString *suite) {
@@ -717,12 +795,32 @@ static void checkAIBackups(NSUserDefaults *store, NSString *suite) {
 
 static void checkPlayerPreferenceBackups(NSUserDefaults *store, NSString *suite) {
     NSDictionary *defaults = @{SGKeyQueueToastStyle:@0, SGKeyQueueToastSeconds:@0, SGKeyLikedColor:@(-1),
+        SGKeyVisualMode:@0, SGKeyModePlayerBackground:@0, SGKeyOptimizeLowPower:@NO, SGRKeyPlayerControlsBlur:@NO,
+        @"spotifyglass.accent.wash.1ED760":@NO,
+        SGRKeyLook:@0, SGRKeyPlayerStyle:@0, SGRKeyAppLandscape:@NO, SGRKeyLibraryPinnedRow:@0, SGKeyLockScreenLyricsStyle:@0,
+        SGRKeyAlbumHeaderStyle:@0, SGRKeyPlaylistHeaderStyle:@0, SGRKeyAlbumDiscPrint:@0, SGRKeyArtistPhotoStyle:@0, SGRKeyArtistLogoEffect:@0,
+        SGRKeyAlbumDiscEntrance:@0, SGRKeyAlbumDiscShine:@0, SGRKeyAlbumDiscVideo:@0, SGRKeyArtistLogoTilt:@0,
+        SGRKeyTabTintAccent:@NO, SGRKeyTabTintCustom:@0, SGRKeyDiscVinyl:@0, SGRKeyPlaylistDisc:@0, SGRKeyRestingCovers:@NO,
+        SGKeyPictureInPicture:@0, SGKeySponsorBlockContribute:@0,
         SGKeyQueueToastSwipe:@NO, SGKeyLiveActivityExplicitBadge:@0, SGRKeyPlayerHideDislike:@NO,
-        SGRKeyPlayerHideAIChat:@0, SGRKeyPlayerDeviceSymbols:@NO, SGKeyShaderPort:@0};
+        SGRKeyPlayerHideAIChat:@0, SGRKeyPlayerHideLyricsRotate:@NO, SGRKeyLandscapeInset:@NO,
+        SGRKeyPlayerDeviceSymbols:@NO, SGRKeyPlayerDeviceSpeakerIcon:@0, SGKeyShaderPort:@0};
     NSDictionary *upper = @{SGKeyQueueToastStyle:@2, SGKeyQueueToastSeconds:@3, SGKeyLikedColor:@0xFFFFFF,
+        SGKeyVisualMode:@9, SGKeyModePlayerBackground:@7, SGKeyOptimizeLowPower:@YES, SGRKeyPlayerControlsBlur:@YES,
+        @"spotifyglass.accent.wash.1ED760":@YES,
+        SGRKeyLook:@4, SGRKeyPlayerStyle:@4, SGRKeyAppLandscape:@1, SGRKeyLibraryPinnedRow:@YES, SGKeyLockScreenLyricsStyle:@4,
+        SGRKeyAlbumHeaderStyle:@2, SGRKeyPlaylistHeaderStyle:@2, SGRKeyAlbumDiscPrint:@3, SGRKeyArtistPhotoStyle:@2, SGRKeyArtistLogoEffect:@10,
+        SGRKeyAlbumDiscEntrance:@1, SGRKeyAlbumDiscShine:@YES, SGRKeyAlbumDiscVideo:@1, SGRKeyArtistLogoTilt:@YES,
+        SGRKeyTabTintAccent:@1, SGRKeyTabTintCustom:@0xFFFFFF, SGRKeyDiscVinyl:@YES, SGRKeyPlaylistDisc:@2, SGRKeyRestingCovers:@1,
+        SGKeyPictureInPicture:@1, SGKeySponsorBlockContribute:@YES,
         SGKeyQueueToastSwipe:@1, SGKeyLiveActivityExplicitBadge:@YES, SGRKeyPlayerHideDislike:@1,
-        SGRKeyPlayerHideAIChat:@YES, SGRKeyPlayerDeviceSymbols:@1, SGKeyShaderPort:@YES};
-    for (NSDictionary *snapshot in @[defaults, upper]) {
+        SGRKeyPlayerHideAIChat:@YES, SGRKeyPlayerHideLyricsRotate:@YES, SGRKeyLandscapeInset:@YES,
+        SGRKeyPlayerDeviceSymbols:@1, SGRKeyPlayerDeviceSpeakerIcon:@YES, SGKeyShaderPort:@YES};
+    NSDictionary *native = @{SGKeyRedesign:@NO, SGRKeyTabTint:@0x1ED760, SGRKeyTabTintAccent:@YES,
+        SGRKeyTabTintCustom:@0x2255FF, SGRKeyDiscVinyl:@YES, SGRKeyPlaylistDisc:@1, SGRKeyRestingCovers:@YES};
+    for (NSDictionary *snapshot in @[defaults, native, @{SGRKeyTabTint:@0x123456},
+                                     @{SGRKeyPlayerDeviceSpeakerIcon:@NO}, @{SGRKeyPlayerDeviceSpeakerIcon:@1},
+                                     @{SGKeyLockScreenLyricsStyle:@2}, @{SGKeyLockScreenLyricsStyle:@3}, upper]) {
         NSData *json = [NSJSONSerialization dataWithJSONObject:exportSettings(snapshot) options:0 error:nil];
         importSettings([NSJSONSerialization JSONObjectWithData:json options:0 error:nil], store, [store persistentDomainForName:suite]);
         HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:snapshot]);
@@ -736,12 +834,25 @@ static void checkPlayerPreferenceBackups(NSUserDefaults *store, NSString *suite)
     for (NSNumber *flag in @[@YES, @NO]) {
         NSMutableDictionary *invalid = [upper mutableCopy];
         invalid[SGKeyQueueToastStyle] = invalid[SGKeyQueueToastSeconds] = invalid[SGKeyLikedColor] = flag;
+        invalid[SGRKeyLook] = invalid[SGRKeyPlayerStyle] = invalid[SGKeyLockScreenLyricsStyle] = flag;
+        invalid[SGKeyVisualMode] = invalid[SGKeyModePlayerBackground] = flag;
+        invalid[SGRKeyAlbumHeaderStyle] = invalid[SGRKeyPlaylistHeaderStyle] = invalid[SGRKeyAlbumDiscPrint] = flag;
+        invalid[SGRKeyPlaylistDisc] = invalid[SGRKeyTabTintCustom] = flag;
+        invalid[SGRKeyArtistPhotoStyle] = invalid[SGRKeyArtistLogoEffect] = flag;
         importSettings(invalid, store, upper);
         HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:upper]);
     }
     NSDictionary *mixed = @{SGKeyQueueToastStyle:@3, SGKeyQueueToastSeconds:@4, SGKeyLikedColor:@0x1000000,
+        SGKeyVisualMode:@10, SGKeyModePlayerBackground:@8, SGKeyOptimizeLowPower:@2, SGRKeyPlayerControlsBlur:@2,
+        @"spotifyglass.accent.wash.1ED760":@2, @"spotifyglass.accent.wash.ZZZZZZ":@YES,
+        SGRKeyLook:@5, SGRKeyPlayerStyle:@5, SGRKeyAppLandscape:@2, SGRKeyLibraryPinnedRow:@2, SGKeyLockScreenLyricsStyle:@5,
+        SGRKeyAlbumHeaderStyle:@3, SGRKeyPlaylistHeaderStyle:@3, SGRKeyAlbumDiscPrint:@4, SGRKeyArtistPhotoStyle:@3, SGRKeyArtistLogoEffect:@11,
+        SGRKeyAlbumDiscEntrance:@2, SGRKeyAlbumDiscShine:@2, SGRKeyAlbumDiscVideo:@2, SGRKeyArtistLogoTilt:@2,
+        SGRKeyTabTintAccent:@2, SGRKeyTabTintCustom:@0x1000000, SGRKeyDiscVinyl:@2, SGRKeyPlaylistDisc:@3, SGRKeyRestingCovers:@2,
+        SGKeyPictureInPicture:@2, SGKeySponsorBlockContribute:@2,
         SGKeyQueueToastSwipe:@2, SGKeyLiveActivityExplicitBadge:@2, SGRKeyPlayerHideDislike:@2,
-        SGRKeyPlayerHideAIChat:@2, SGRKeyPlayerDeviceSymbols:@2, SGKeyShaderPort:@NO, SGKeyShaderPortPlayer:@"foreign"};
+        SGRKeyPlayerHideAIChat:@2, SGRKeyPlayerHideLyricsRotate:@2, SGRKeyLandscapeInset:@2,
+        SGRKeyPlayerDeviceSymbols:@2, SGRKeyPlayerDeviceSpeakerIcon:@2, SGKeyShaderPort:@NO, SGKeyShaderPortPlayer:@"foreign"};
     NSMutableDictionary *expected = [upper mutableCopy];
     expected[SGKeyShaderPort] = @NO;
     importSettings(mixed, store, upper);
@@ -754,7 +865,7 @@ static void checkPlayerPreferenceBackups(NSUserDefaults *store, NSString *suite)
     HARNESS_CHECK(([[store persistentDomainForName:suite] isEqual:@{SGKeyLegacyGlass:@YES,
         @"spotifyglass.liveActivity.startedAt":@123, SGKeyShaderPortPlayer:@"local"}]));
     [store removePersistentDomainForName:suite];
-    puts("backup: nine player preferences round-trip, invalid entries skipped, older snapshots reset preferences");
+    puts("backup: player preferences, look, style, app rotation, pinned row and lyrics clips round-trip; invalid entries skipped");
 }
 
 static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
@@ -807,7 +918,24 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
         @"spotifyglass.lockscreen.background.other":@1, @"spotifyglass.lyrics.pip.background.other":@1};
     importSettings(invalid, store, saved);
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:saved] && !exportSettings(invalid).count);
+    NSDictionary *accent = @{@"spotifyglass.redesign.library.likedStyle":@9};
+    importSettings(exportSettings(accent), store, saved);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:accent]);
+    HARNESS_CHECK(!exportSettings(@{@"spotifyglass.redesign.library.likedStyle":@10}).count);
     [store removePersistentDomainForName:suite];
+    NSDictionary *pages = @{
+        @"spotifyglass.redesign.album.disc":@YES,
+        @"spotifyglass.redesign.playlist.glassAddButtons":@YES,
+        @"spotifyglass.redesign.playlist.glassChips":@YES,
+        @"spotifyglass.redesign.search.topCard":@NO,
+        @"spotifyglass.redesign.search.completion":@NO,
+    };
+    json = [NSJSONSerialization dataWithJSONObject:exportSettings(pages) options:0 error:NULL];
+    importSettings([NSJSONSerialization JSONObjectWithData:json options:0 error:NULL], store, @{});
+    NSDictionary *restored = [store persistentDomainForName:suite];
+    HARNESS_CHECK([restored isEqual:pages]);
+    importSettings(@{}, store, restored);
+    HARNESS_CHECK(![store persistentDomainForName:suite].count);
 }
 
 static void runChecks(UIWindowScene *scene) {
@@ -829,7 +957,17 @@ static void runChecks(UIWindowScene *scene) {
         [defaults setObject:@{@"global":@{@"title":@12}} forKey:SGKeyTrackColors];
         [defaults setBool:YES forKey:SGKeyOnboardingSeen];
         [defaults setObject:@"1.0.0" forKey:SGKeyWhatsNewSeen];
+        NSDictionary *djHistory = @{@"accounts": @{@"first": @{@"forgot": @{@"spotify:artist:a": @123, @"sound:calm": @456}},
+                                                   @"second": @{@"forgot": @{@"spotify:artist:b": @789}}}};
+        [defaults setObject:djHistory forKey:SGKeyVitrineDJMemory];
+        [defaults setBool:YES forKey:SGKeyVitrineDJ];
+        id save = [NSNotificationCenter.defaultCenter addObserverForName:SGWillRestartNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            [defaults setObject:@{@"track":@"pending"} forKey:@"spotifyglass.lastTrack"];
+        }];
         resetAll();
+        [NSNotificationCenter.defaultCenter removeObserver:save];
+        HARNESS_CHECK(restartCount == 1 && ![defaults objectForKey:@"spotifyglass.lastTrack"]);
+        HARNESS_CHECK([[defaults dictionaryForKey:SGKeyVitrineDJMemory] isEqual:djHistory] && ![defaults objectForKey:SGKeyVitrineDJ]);
         HARNESS_CHECK([defaults boolForKey:SGKeyStock] && [defaults boolForKey:SGKeyOnboardingSeen]);
         HARNESS_CHECK([[defaults stringForKey:SGKeyWhatsNewSeen] isEqual:@"1.0.0"]);
         HARNESS_CHECK(![defaults objectForKey:SGKeyTrackColors]);
@@ -889,6 +1027,7 @@ static void runChecks(UIWindowScene *scene) {
         checkStockLanguages(store, suite, main, apart, legacy);
         checkPresetBackups(store, suite);
         checkHiddenReleaseBackups(store, suite);
+        checkDJBackups(store, suite);
         checkReleaseOverrides(store, suite);
         checkSourceBackups(store, suite);
         checkCoverBackups(store, suite);
@@ -907,7 +1046,8 @@ static void runChecks(UIWindowScene *scene) {
                                    @"spotifyglass.redesign.player.landscape.button1":@1, @"spotifyglass.redesign.player.landscape.button2":@2,
                                    SGRKeyNavbarHaptics:@NO, SGRKeyNavbarKeyboard:@YES, SGRKeyNavbarBlur:@34,
                                    SGRKeyNavbarStrength:@65, SGRKeyNavbarRange:@109,
-                                   SGKeyShaderPortHDR:@YES, SGKeyShaderPortAmbience:@YES,
+                                   SGKeyShaderPortHDR:@YES, SGKeyShaderPortAmbience:@YES, SGKeyShaderPortHeatOverride:@YES,
+                                   SGKeyShaderPortTabBar:@"builtin:rail.tide",
                                    SGKeyDJQueue:@YES, SGKeyDJQueuePickButton:@NO, SGKeyDJQueueSetMode:@1};
         NSDictionary *sliders = @{@"spotifyglass.speed.savedRate":@1.75, @"spotifyglass.speed.savedPitch":@3,
                                   SGKeyDJQueueSession:@{@"currentUID":@"local-only"}};
@@ -919,8 +1059,22 @@ static void runChecks(UIWindowScene *scene) {
         incoming[SGKeyDJQueueSession] = @{@"currentUID":@"foreign"};
         importSettings(incoming, store, sliders);
         HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:player]);
+        NSDictionary *bundled = @{SGKeyShaderPortAmbience:@YES, SGKeyShaderPortTabBar:@"retrine.tab.ripple"};
+        importSettings(exportSettings(bundled), store, player);
+        HARNESS_CHECK([[[store persistentDomainForName:suite] objectForKey:SGKeyShaderPortTabBar] isEqual:@"retrine.tab.ripple"]);
         HARNESS_CHECK(!exportSettings(@{SGRKeyQueueSearchStyle:@3, SGRKeyLyricsOptionsStyle:@(-1),
                                         SGRKeyLyricsTimestampStyle:@1.5}).count);
+        for (NSNumber *pip in @[@YES, @NO]) {
+            NSDictionary *portable = @{@"spotifyglass.pictureInPicture":pip, @"spotifyglass.sponsorblock.contribute":@(!pip.boolValue)};
+            NSMutableDictionary *source = [portable mutableCopy];
+            [source addEntriesFromDictionary:@{SGKeySponsorBlockServer:@"https://local.example",
+                SGKeySponsorBlockUserIDServer:@"https://local.example:443", @"spotifyglass.sponsorblock.userID":@"local",
+                SGKeySponsorBlockDrafts:@{@"episode":@[]}}];
+            NSData *data = [NSJSONSerialization dataWithJSONObject:exportSettings(source) options:0 error:NULL];
+            [store removePersistentDomainForName:suite];
+            importSettings([NSJSONSerialization JSONObjectWithData:data options:0 error:NULL], store, @{});
+            HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:portable]);
+        }
         NSString *wg = @"spotifyglass.wireguard", *server = SGKeySponsorBlockServer;
         NSString *ordinary = SGKeySponsorBlock;
         NSDictionary *local = @{wg: @{@"host": @"local.example"}, server: @"https://local.example", ordinary: @NO};
@@ -933,10 +1087,14 @@ static void runChecks(UIWindowScene *scene) {
         BOOL importOK = [after isEqual:@{wg: local[wg], server: local[server], ordinary: @YES}];
         if (!exportOK || !importOK) HARNESS_FAIL(@"private settings: export %d, import %d", exportOK, importOK);
         NSString *base = @"spotifyglass.lyrics.openai.baseURL";
-        NSDictionary *historyDefaults = @{SGKeySearchRecents:@[], SGKeySeenNew:@{}};
+        NSDictionary *historyDefaults = @{SGKeySearchRecents:@[], SGKeySeenNew:@{}, @"spotifyglass.home.savedWithoutPreviews":@NO,
+                                          @"spotifyglass.redesign.player.menuRows.glyphs":@{}, @"spotifyglass.lyricsProviders":@[],
+                                          @"spotifyglass.lyrics.trackOffsets":@{}, @"spotifyglass.untypedList":@[]};
         [NSUserDefaults.standardUserDefaults registerDefaults:historyDefaults];
         [store registerDefaults:historyDefaults];
         NSDictionary *install = @{base:@"https://local.example", @"spotifyglass.font.files":@[@"old.ttf"],
+                                  @"spotifyglass.home.savedWithoutPreviews":@YES, @"spotifyglass.redesign.player.menuRows.glyphs":@{},
+                                  SGKeySponsorBlockDrafts:@{@"episode":@[]}, SGKeySponsorBlockUserIDServer:@"https://local.example:443",
                                   SGKeyLyricsRouteOffsets:@{@"local-output":@50}, SGKeySpeedPitchBaseline:@{@"speed":@1.25},
                                   @"spotifyglass.font.files.revision":@"installed",
                                   SGKeySearchRecents:@[@[@"page.mod"]], SGKeySeenNew:@{@"reportProblem":@YES},
@@ -946,6 +1104,8 @@ static void runChecks(UIWindowScene *scene) {
         NSData *json = [@"{\"settings\":{\"spotifyglass.flag.bad\":[],\"spotifyglass.amoled\":{},"
             "\"spotifyglass.unrecognized\":12,\"spotifyglass.registered\":\"no\","
             "\"spotifyglass.lyrics.openai.baseURL\":\"https://other.example\","
+            "\"spotifyglass.sponsorblock.drafts\":{},\"spotifyglass.sponsorblock.userIDServer\":\"https://other.example:443\","
+            "\"spotifyglass.sponsorblock.userID\":\"not-importable\","
             "\"spotifyglass.settings.seenNew\":{},"
             "\"spotifyglass.lyrics.routeOffsets\":{\"foreign\":25},\"spotifyglass.speedPitch.baseline\":{\"pitch\":2},"
             "\"spotifyglass.font.files\":[\"other.ttf\"],\"spotifyglass.font.files.revision\":\"other\",\"spotifyglass.localFiles.lrcLinks\":{},"
@@ -957,13 +1117,19 @@ static void runChecks(UIWindowScene *scene) {
         BOOL safe = [[store persistentDomainForName:suite] isEqual:expected] && !exportSettings(install).count;
         [store removePersistentDomainForName:suite];
         HARNESS_CHECK(safe);
+        importSettings(@{@"spotifyglass.lyricsProviders":@[@[]], @"spotifyglass.lyrics.trackOffsets":@{@"song":@{}},
+                         @"spotifyglass.untypedList":@[@"unknown"], @"spotifyglass.navbar.layout":@[@{@"id":@"home", @"customTitle":@[]}],
+                         @"spotifyglass.home.savedWithoutPreviews":@NO}, store, @{});
+        HARNESS_CHECK(![store persistentDomainForName:suite].count);
         importSettings(@{@"spotifyglass.registered":@2, @"spotifyglass.flag.bad":@YES,
                          @"spotifyglass.artistBlock.list":@[@{@"name":@"Artist",@"uri":@"spotify:artist:test"}],
+                         @"spotifyglass.blockedSongs":@{@"spotify:track:0123456789012345678901":@[@"Song", @"Artist"]},
                          @"spotifyglass.motion.sources":@[@"canvas",@{}]}, store, @{});
         NSDictionary *portable = [store persistentDomainForName:suite];
         [store removePersistentDomainForName:suite];
         HARNESS_CHECK([portable[@"spotifyglass.registered"] isEqual:@2] && [portable[@"spotifyglass.flag.bad"] isEqual:@YES] &&
             [portable[@"spotifyglass.artistBlock.list"] count] == 1 && !portable[@"spotifyglass.motion.sources"]);
+        HARNESS_CHECK(([portable[@"spotifyglass.blockedSongs"][@"spotify:track:0123456789012345678901"] isEqual:@[@"Song", @"Artist"]]));
         NSDictionary *choices = @{@"spotifyglass.homeGradientTint":@3, @"spotifyglass.homeGradientStrength":@2,
             SGKeyCaptureReport:@YES,
             main:@[own, search], apart:@[@{@"id":@"Create", @"title":@"New", @"icon":@"plus"}, home],
@@ -971,6 +1137,7 @@ static void runChecks(UIWindowScene *scene) {
             @"spotifyglass.homeGradientHeight":@1, @"spotifyglass.navbar.layout":@[@{@"id":@"home", @"hidden":@NO}],
             @"spotifyglass.navbar.split":@[@"home"], @"spotifyglass.redesign.fluid.speed":@125,
             @"spotifyglass.lyrics.pip.original.size":@64, @"spotifyglass.lyrics.pip.original.weight":@2,
+            @"spotifyglass.lyrics.pip.verticalPosition":@2,
             @"spotifyglass.lyrics.pip.pronunciation.size":@16, @"spotifyglass.lyrics.pip.pronunciation.weight":@0,
             @"spotifyglass.lyrics.pip.translation.size":@48, @"spotifyglass.lyrics.pip.translation.weight":@3,
             @"spotifyglass.redesign.fluid.renderer":@1, @"spotifyglass.redesign.haptics.controls.strength":@2,
@@ -1041,7 +1208,13 @@ static void runChecks(UIWindowScene *scene) {
                       ![store objectForKey:SGRKeyAlbumMenuLayout] && ![store objectForKey:SGRKeyPlaylistMenuLayout]);
         importSettings(exportSettings(@{@"spotifyglass.songMenu.album":@YES}), store, [store persistentDomainForName:suite]);
         HARNESS_CHECK(![store objectForKey:SGRKeyPlayerMenuLayout]);
-        importSettings(choices, store, @{});
+        NSDictionary *bar = @{@"spotifyglass.startPage":@"tab:search",
+            @"spotifyglass.taps":@[@{@"place":@"tab:search", @"double":@101, @"hold":@8}]};
+        importSettings(exportSettings(bar), store, choices);
+        for (NSString *key in bar) HARNESS_CHECK([[store objectForKey:key] isEqual:bar[key]]);
+        importSettings(@{@"spotifyglass.startPage":@3, @"spotifyglass.taps":@[@{@"place":@"tab:search", @"double":@"101"}]}, store, bar);
+        for (NSString *key in bar) HARNESS_CHECK([[store objectForKey:key] isEqual:bar[key]]);
+        importSettings(choices, store, bar);
         importSettings(@{@"spotifyglass.redesign.playerMenuLayout":@{@"main":@"queue"},
                          @"spotifyglass.visualizer.params":@{@"a":@1}}, store, choices);
         HARNESS_CHECK([[store objectForKey:@"spotifyglass.redesign.playerMenuLayout"] isEqual:choices[@"spotifyglass.redesign.playerMenuLayout"]] &&
@@ -1084,8 +1257,23 @@ static void runChecks(UIWindowScene *scene) {
         owner = [ExportPresenter new];
         exportDirectory = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
         HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtPath:exportDirectory withIntermediateDirectories:NO attributes:nil error:nil]);
+        passwordCanary = NSUUID.UUID.UUIDString;
+        UITextField *passwordField = [UITextField new];
+        passwordField.secureTextEntry = YES;
+        passwordField.text = passwordCanary;
+        passwordField.accessibilityLabel = passwordCanary;
+        UILabel *child = [UILabel new];
+        child.text = passwordCanary;
+        [passwordField addSubview:child];
+        NSMutableString *tree = [NSMutableString string];
+        appendTree(passwordField, 0, tree, NO);
+        HARNESS_CHECK([tree containsString:@"[redacted]"] && ![tree containsString:passwordCanary]);
         checkPlaybackExports();
         NSString *path = [exportDirectory stringByAppendingPathComponent:@"spotifyglass-settings.json"];
+        SGExportSettings();
+        NSString *settings = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+        HARNESS_CHECK([settings containsString:@"\"settings\""] && ![settings containsString:passwordCanary]);
+        owner.last = nil;
         HARNESS_CHECK([@"stale" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]);
         HARNESS_CHECK(chmod(exportDirectory.fileSystemRepresentation, 0500) == 0);
         SGExportSettings();

@@ -20,29 +20,6 @@ static void checkAlert(NSString *title, NSString *message) {
     shown = nil;
 }
 
-static void checkIcons(UITableView *table, NSArray<NSString *> *labels, NSString *selected) {
-    [table layoutIfNeeded];
-    HARNESS_CHECK([table numberOfRowsInSection:0] == (NSInteger)labels.count);
-    [labels enumerateObjectsUsingBlock:^(NSString *label, NSUInteger index, BOOL *stop) {
-        UITableViewCell *cell = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:index inSection:0]];
-        UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
-        if (![content.text isEqualToString:label]) HARNESS_FAIL(@"icon %lu: expected %@, got %@", (unsigned long)index, label, content.text);
-        HARNESS_CHECK(content.image && [cell.accessibilityLabel isEqualToString:label]);
-        BOOL active = [label isEqualToString:selected];
-        HARNESS_CHECK((cell.accessoryView != nil) == active);
-        HARNESS_CHECK(cell.accessibilityTraits == (UIAccessibilityTraitButton | (active ? UIAccessibilityTraitSelected : 0)));
-    }];
-}
-
-static void searchIcons(UISearchBar *bar, NSString *query) {
-    bar.text = query;
-    [bar.delegate searchBar:bar textDidChange:query];
-}
-
-static void selectIcon(UITableViewController *page, NSInteger row) {
-    [page tableView:page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]];
-}
-
 static void checkInformationAlerts(void) {
     Method presentation = class_getInstanceMethod(UIViewController.class, @selector(presentViewController:animated:completion:));
     IMP originalPresentation = method_setImplementation(presentation, imp_implementationWithBlock(
@@ -98,55 +75,39 @@ static void checkInformationAlerts(void) {
             });
         });
     }));
+    // Existing iOS alternate IDs stay in their collections alongside the new art.
+    NSArray<NSArray<NSString *> *> *collections = SGAppIconCollections(@[
+        @"SGIcon_Retrine_Ribbon", @"Retrine_Twilight", @"Retrine_Cobalt", @"SGIcon_Finishes_Chrome",
+        @"Chrome", @"Custom_My_Icon", @"Disco_Gold", @"SGIcon_Anniversary_Prism", @"Fixture"
+    ]);
+    HARNESS_CHECK(collections.count == 5);
+    HARNESS_CHECK([SGAppIconCollectionTitle(collections.firstObject) isEqual:@"Retrine"]);
+    HARNESS_CHECK(([collections.firstObject isEqual:@[@"Retrine_Cobalt", @"Retrine_Twilight", @"SGIcon_Retrine_Ribbon"]]));
+    HARNESS_CHECK([collections[1].firstObject isEqual:@"Custom_My_Icon"]);
+    HARNESS_CHECK(collections[2].count == 2 && collections[3].count == 2);
+    HARNESS_CHECK([collections.lastObject.firstObject isEqual:@"Fixture"]);
+    HARNESS_CHECK([SGAppIconLabel(@"SGIcon_Anniversary_Prism") isEqual:@"Prism"]);
+    HARNESS_CHECK(![SGAppIconLabel(@"Chrome") isEqual:SGAppIconLabel(@"SGIcon_Finishes_Chrome")]);
     SGModRow *row = SGAppIconRow();
     HARNESS_CHECK(row.page != nil);
     UITableViewController *icons = (UITableViewController *)row.page();
-    UITableView *table = icons.tableView;
-    table.frame = UIScreen.mainScreen.bounds;
-    UISearchBar *bar = (UISearchBar *)table.tableHeaderView;
-    HARNESS_CHECK([bar isKindOfClass:UISearchBar.class] && bar.delegate);
-    NSArray *all = @[@"Default", @"Fixture", @"Moon Café", @"Night Café"];
-    checkIcons(table, all, @"Moon Café");
-    selectIcon(icons, 0);
-    HARNESS_CHECK(!active);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        checkIcons(table, all, @"Default");
-        searchIcons(bar, @"  CaF  ");
-        checkIcons(table, @[@"Moon Café", @"Night Café"], nil);
-        searchIcons(bar, @"HT cafe");
-        checkIcons(table, @[@"Night Café"], nil);
-        selectIcon(icons, 0);
-        HARNESS_CHECK([active isEqualToString:@"Night_Café"]);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            checkIcons(table, @[@"Night Café"], @"Night Café");
-            searchIcons(bar, @" \t ");
-            checkIcons(table, all, @"Night Café");
-            [expectedPresenter.view addSubview:table];
-            HARNESS_CHECK([bar.searchTextField becomeFirstResponder]);
-            searchIcons(bar, @"no such icon");
-            HARNESS_CHECK(table.tableFooterView.bounds.size.height > 0);
-            checkIcons(table, @[], nil);
-            UILabel *empty = table.tableFooterView.subviews.firstObject;
-            HARNESS_CHECK([empty isKindOfClass:UILabel.class] && [empty.text isEqualToString:@"No Results"]);
-            searchIcons(bar, @"");
-            HARNESS_CHECK(bar.searchTextField.isFirstResponder);
-            checkIcons(table, all, @"Night Café");
-            HARNESS_CHECK(!table.tableFooterView);
-            searchIcons(bar, @"def");
-            checkIcons(table, @[@"Default"], nil);
-            selectIcon(icons, 0);
-            HARNESS_CHECK(!active);
-            dispatch_async(dispatch_get_main_queue(), ^{
-                checkIcons(table, @[@"Default"], @"Default");
-                [bar.delegate searchBarCancelButtonClicked:bar];
-                HARNESS_CHECK(!bar.text.length && !bar.searchTextField.isFirstResponder);
-                checkIcons(table, all, @"Default");
-                [table removeFromSuperview];
-                refuse = YES;
-                selectIcon(icons, 1);
-            });
-        });
-    });
+    UISearchBar *bar = (UISearchBar *)icons.tableView.tableHeaderView;
+    HARNESS_CHECK([bar isKindOfClass:UISearchBar.class]);
+    [bar.delegate searchBar:bar textDidChange:@"no_such_icon"];
+    HARNESS_CHECK([icons numberOfSectionsInTableView:icons.tableView] == 0 && icons.tableView.tableFooterView);
+    [bar.delegate searchBar:bar textDidChange:@"  "];
+    HARNESS_CHECK([icons tableView:icons.tableView numberOfRowsInSection:0] == 4 && !icons.tableView.tableFooterView);
+    UITableViewController *hidden = (UITableViewController *)SGAppIconSearchPage([NSSet setWithObject:@"Fixture"]);
+    UISearchBar *filtered = (UISearchBar *)hidden.tableView.tableHeaderView;
+    HARNESS_CHECK([hidden tableView:hidden.tableView numberOfRowsInSection:0] == 3);
+    [filtered.delegate searchBar:filtered textDidChange:@"Fixture"];
+    HARNESS_CHECK([hidden numberOfSectionsInTableView:hidden.tableView] == 0);
+    NSString *group = SGAppIconCollectionTitle(collections.lastObject);
+    [bar.delegate searchBar:bar textDidChange:[@"FIXture_" stringByAppendingString:group]];
+    HARNESS_CHECK([icons tableView:icons.tableView numberOfRowsInSection:0] == 1);
+    refuse = YES;
+    // Row zero must now point at Fixture instead of Default.
+    [icons tableView:icons.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
 }
 
 void SGCheckInformationAlerts(void) {

@@ -24,7 +24,7 @@ Retrine is an open-source extension for Spotify on iOS that adds a Liquid Glass 
 
 ### Supported Versions & Requirements
 
-Retrine officially supports decrypted IPAs of Spotify **9.1.90, 9.2.0, 9.2.2, 9.2.4, 9.2.6 (primary target), and 9.2.10 (experimental compatibility)**. Unlisted versions still launch, but Mod Settings displays a warning banner at the top and some features may not work properly.
+Retrine officially supports decrypted IPAs of Spotify **9.1.90, 9.2.0, 9.2.2, 9.2.4, 9.2.6, and 9.2.10 (primary target)**. Unlisted versions still launch, but Mod Settings displays a warning banner at the top and some features may not work properly.
 
 - **Spotify’s native look:** iOS 16.1+
 - **Live Activity & WireGuard / proxy routing:** iOS 17+
@@ -112,7 +112,7 @@ Customize `⋯` menus for Tracks, Albums, Playlists (both looks; Album and Playl
 - **Discovering Spotify items:** Individual Spotify actions appear in an editor only **after you open that `⋯` menu once**. For Track menu, open `⋯` next to a track inside an album or playlist.
 - **Editing:** Redesigned Player, Album, and Playlist menus use three sections (`Main menu`, `More`, `Hidden`; tap to cycle). Other menus use `Main menu` and `Hidden`. Drag items to reorder; the `Spotify options` block cannot be hidden. Tap **Reset to default** in the top right to restore defaults.
 - **Additional toggles:** `Show menu icons` (Redesigned only, default On) and `Album in song menus` (both looks, default Off).
-- **View Track Releases:** Available in track menus (both looks) and the Redesigned player menu; checks part of the first artist’s Spotify catalog to find other releases containing the song.
+- **View Track Releases:** Available in track menus (both looks) and the Redesigned player menu; checks part of the first artist’s Spotify catalog and singles by the other credited artists to find other releases containing the song.
 
 ### Tab Bar
 
@@ -148,9 +148,11 @@ Redesigned and Native maintain separate tab lists. **Add a tab** offers 17 prese
 
 **Path:** `Mod Settings → Albums` / `Artists` / `Playlists` (restart required)
 
+Albums and Playlists each have a `Header style`: `Classic` (default), `Round` or `Beside`. Cover layout, picture-aware cover and `CD cover` are Classic options. On albums, turn on `CD cover` (off by default) to choose `Disc style` (`Cover art` by default, `Album colour`, `Silver` or `None`), `Slide out on open` and `Shine with tilt` (both on), or `Animated cover on disc` (off). Tap the exposed disc to spin or zoom, or the sleeve to see the cover.
+
 - **Albums (Redesigned):** `Cover layout` (default `Card` / `Full screen`; `Picture-aware cover` Off when Full screen), `Artist picture` (On), `Move Download to the ⋯ menu` (Off), `Countdown to album release` (On), `Compact album metadata` (Off), `Animated covers` (On, ~5 MB each, paused in Low Power Mode), `Album notes` (default `Under tracks` / `Under Play` / `Off`), `Album genre` (Off), `Pull down to search tracks` (On), `Show search button` (Off), `Track numbers` (Off), `Play counts` (default `In the row` / `In menu` / `Off`), and `Count source` (default `Your plays` / `Spotify plays`). Lower-page clutter switches default hidden (non-English Spotify uses `Everything else`).
 - **Hold an album cover:** Pick `Automatic`, `Other editions…` (same-artist, same-title Apple Music animated covers), `Choose from Photos…` (photo or up to 30 s video), `Cover & Logo Studio`, or `Remove my choice`. When **Spoof Premium** is enabled, album `⋯` menus also offer **Add to Queue**.
-- **Artists (Redesigned):** `Use Apple Music logos` (On; hold name/logo to replace), `Animated artist artwork` (On), `Round artist Play` / `Cut-out Play` / `Accent Play button` (all Off), `Artist photo` (default Spotify only; Apple Music can be added), `Picture-aware photo` (Off), `Monthly listeners in About` (Off), `Heart icon for Follow` (Off), `Videos` and `Music, Video and Merch tabs` (hidden by default), and `Artist pick` / `Release countdown` / `About` (shown by default). Also includes **Hidden releases**, discography search (`Release, song, artist, year or type` — including tracks and collaborating/featured artists), custom artist header photo/video (hold header, up to 30 s silent loop), and **Popular** top-song count (Spotify default or 1–10) and stream-count hiding.
+- **Artists (Redesigned):** `Use Apple Music logos` (On; hold name/logo to replace), `Animated artist artwork` (On), `Header style` (default `Classic` / `Portrait` / `Circle`), `Logo effect` (default `Off`; ten Metal effects drawn on the device, applied without a restart), `Reacts to tilt` (On, needs a logo effect; still under Reduce Motion, Low Power Mode or heat), `Round artist Play` / `Cut-out Play` / `Accent Play button` (all Off), `Artist photo` (default Spotify only; Apple Music can be added), `Picture-aware photo` (Off), `Monthly listeners in About` (Off), `Heart icon for Follow` (Off), `Videos` and `Music, Video and Merch tabs` (hidden by default), and `Artist pick` / `Release countdown` / `About` (shown by default). Also includes **Hidden releases**, discography search (`Release, song, artist, year or type` — including tracks and collaborating/featured artists), custom artist header photo/video (hold header, up to 30 s silent loop), and **Popular** top-song count (Spotify default or 1–10) and stream-count hiding.
 - **Playlists (Redesigned):** `Cover layout` (default `Full screen`), `Open cover on tap` (On), `Animated covers` (On; hold cover to pick a photo/video), `Creator and length` (On), `Creator picture` (On), `Description` (On), `Show Spotify stream counts` (Off), `Curation pills` (hidden), `Recommended songs` (shown), and `Sort and Mix` (On). Album and playlist `⋯` menus include **Translate Lyrics in Bulk**.
 - **Native (Albums, Artists, Playlists):** Offers artwork backgrounds, header/page element hide switches, album track search, and stream count toggles (most default Off).
 
@@ -371,7 +373,7 @@ Displays live playback info on the Lock Screen and Dynamic Island (plus Apple Wa
 
 **Path:** `Mod Settings → Pixie downloads` → **Pixie Download Manager** (Pixie builds)
 
-Targets Spotify 9.2.6 primarily, with compatibility on 9.1.90, 9.2.0, 9.2.2, 9.2.4, and experimental support on 9.2.10 (long-term offline license renewal is unverified).
+Primarily targets Spotify 9.2.10 and supports 9.1.90, 9.2.0, 9.2.2, 9.2.4, and 9.2.6 as compatibility versions. Long-term offline license renewal remains unverified.
 
 - **Downloading & exporting:** `Download current track`, `Download current track’s album` (saves the album to Your Library and keeps it there even after removing the download), `Add single-track downloads to Liked Songs` (Off), `Offline access` (turning off prompts to delete all downloads), `Hide Offline Backup` (Off), `Downloaded tracks` (browse and export), and `Use Ogg format` (Off = M4A). Track `⋯` menus also add `Download`, and artist downloads support multi-select.
 - **Lyrics downloads:** Turn on `Lyrics downloads → Download lyrics` (default Off) to auto-save lyrics for downloaded songs, or run `Download missing lyrics` for earlier downloads.

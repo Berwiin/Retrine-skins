@@ -679,6 +679,7 @@ static void countLayoutsAndMoves(Class sliderClass) {
 #pragma mark - motion on the same scripted clock
 
 extern void (^SGRHarnessMixLookup)(NSString *, void (^)(NSURL *, NSString *));
+extern UIView *SGRHarnessVideoSurface(void);
 @protocol MixVideoSurface
 - (void)videoSurfaceDidAttachVideo:(id)surface;
 - (void)videoSurfaceDidDetachVideo:(id)surface;
@@ -832,10 +833,11 @@ static void movingArtwork(SPTPlayerTrack *a, SPTPlayerTrack *b, SPTPlayerTrack *
     });
     readyField();
     id<MixVideoSurface> video = [NSClassFromString(@"_TtC22NowPlaying_ElementsKit14VideoElementUI") new];
-    stepOnFrame(^{ [video videoSurfaceDidAttachVideo:nil]; });
+    UIView *surface = SGRHarnessVideoSurface();
+    stepOnFrame(^{ [video videoSurfaceDidAttachVideo:surface]; });
     stepUntil(@"native video unmasked the pager", ^BOOL { return !fieldViews().count && !SGRPlayerCoverList().layer.mask; }, ^{
         expect(@"video takeover releases both views and clock", !first.superview && !second.superview && !mixLink);
-        [video videoSurfaceDidDetachVideo:nil];
+        [video videoSurfaceDidDetachVideo:surface];
         SGRSelectPlayerBackground(SGRPlayerBackgroundFluid, nil, nil);
     });
     stepOnFrame(^{ begin(tall, bad, YES); });
@@ -1239,20 +1241,24 @@ void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIVi
                 (unsigned long)r.steps, r.onBeats, (unsigned long)r.slopes, (unsigned long)r.sharp];
     };
     // The divider in the middle: its x in seconds, and whether its line runs the plot's height in a neutral gray.
+    BOOL (^dividerRGB)(CAShapeLayer *, CGFloat *) = ^BOOL(CAShapeLayer *divider, CGFloat *rgb) {
+        CGColorRef stroke = divider.strokeColor;
+        return stroke && [[UIColor colorWithCGColor:stroke] getRed:&rgb[0] green:&rgb[1] blue:&rgb[2] alpha:NULL];
+    };
     NSString *(^dividerSaid)(void) = ^NSString *{
         CAShapeLayer *divider = layerNamed(preview.layer, @"divider");
         NSArray<NSValue *> *points = pointsOf(divider);
-        const CGFloat *rgba = CGColorGetComponents(divider.strokeColor);
+        CGFloat rgb[3];
         return [NSString stringWithFormat:@"divider %@ in %@", points.count ? [NSString stringWithFormat:@"at %.2f s, %.0f to %.0f pt",
                 seconds(points.firstObject.CGPointValue.x), points.firstObject.CGPointValue.y, points.lastObject.CGPointValue.y] : @"none",
-                CGColorGetNumberOfComponents(divider.strokeColor) == 4 ? [NSString stringWithFormat:@"%.2f %.2f %.2f", rgba[0], rgba[1], rgba[2]] : @"?"];
+                dividerRGB(divider, rgb) ? [NSString stringWithFormat:@"%.2f %.2f %.2f", rgb[0], rgb[1], rgb[2]] : @"?"];
     };
     BOOL (^greyDividerAt8)(void) = ^BOOL {
         CAShapeLayer *divider = layerNamed(preview.layer, @"divider");
         NSArray<NSValue *> *points = pointsOf(divider);
-        if (points.count != 2 || CGColorGetNumberOfComponents(divider.strokeColor) != 4) return NO;
-        const CGFloat *rgba = CGColorGetComponents(divider.strokeColor);
-        CGFloat high = MAX(rgba[0], MAX(rgba[1], rgba[2])), low = MIN(rgba[0], MIN(rgba[1], rgba[2]));
+        CGFloat rgb[3];
+        if (points.count != 2 || !dividerRGB(divider, rgb)) return NO;
+        CGFloat high = MAX(rgb[0], MAX(rgb[1], rgb[2])), low = MIN(rgb[0], MIN(rgb[1], rgb[2]));
         CGPoint a = points[0].CGPointValue, b = points[1].CGPointValue;
         return fabs(seconds(a.x) - 8) < 0.01 && fabs(seconds(b.x) - 8) < 0.01 && fabs(a.y - b.y) >= divider.superlayer.bounds.size.height - 0.01
             && high - low < 0.06;
@@ -1575,7 +1581,7 @@ void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIVi
     stepOnFrame(^{
         check(A, @"holds opaque B until paging settles", stage() && pixels(0, 1), coverState());
         UIView *incoming = native(1);
-        [UIView performWithoutAnimation:^{ SGRPlayerReserveCover(incoming.superview, 250); }];
+        SGRPlayerReserveCover(incoming.superview, 250, NO);
         resizedB = [incoming convertRect:incoming.bounds toView:window];
         resizedB.origin.x = CGRectGetMidX(slot) - resizedB.size.width / 2;
         UIView *on = stage(), *plate = on.superview;
@@ -1595,7 +1601,7 @@ void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIVi
         check(A, @"B stays swipeable after replacing A", !incoming.hidden && pager.panGestureRecognizer.enabled &&
               [[pager hitTest:middle withEvent:nil] isDescendantOfView:pager], coverState());
         sg_arrivalTime = 0;
-        [UIView performWithoutAnimation:^{ SGRPlayerReserveCover(nil, 0); }];
+        SGRPlayerReserveCover(nil, 0, NO);
         movePager(0);
     });
 
@@ -2232,13 +2238,13 @@ void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIVi
         UIView *coverHit = [window hitTest:middle withEvent:nil], *lineHit = [window hitTest:line withEvent:nil];
         check(A, @"active mix leaves the cover and preview touchable", stage() && [coverHit isDescendantOfView:tilt] &&
               preview.bounds.size.height > 0 && [lineHit isDescendantOfView:preview], [NSString stringWithFormat:@"cover %@, preview %@", coverHit, lineHit]);
-        [UIView performWithoutAnimation:^{ SGRPlayerReserveCover(tilt, 250); }];
+        SGRPlayerReserveCover(tilt, 250, NO);
         UIView *on = stage(), *plate = on.superview;
         CGRect resized = [cover convertRect:cover.bounds toView:window];
         check(A, @"stage and shadow track the resized cover", on && resized.size.width == 250 &&
               CGRectEqualToRect(resized, [on convertRect:on.bounds toView:window]) &&
               CGRectEqualToRect(resized, [plate convertRect:plate.bounds toView:window]), NSStringFromCGRect(resized));
-        [UIView performWithoutAnimation:^{ SGRPlayerReserveCover(nil, 0); }];
+        SGRPlayerReserveCover(nil, 0, NO);
         movePager(0.5);
     });
     stepOnFrame(^{

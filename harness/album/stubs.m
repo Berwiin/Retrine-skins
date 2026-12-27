@@ -3,6 +3,8 @@
 #import "motion-player-double.h"
 @interface _TtC19LegacyUI_ECMCoreKit12HeaderLayout : UIView @end
 @implementation _TtC19LegacyUI_ECMCoreKit12HeaderLayout @end
+@interface _TtC28CreativeWorkPlatform_TabsKit27PCFFTabLayoutViewController : UIViewController @end
+@implementation _TtC28CreativeWorkPlatform_TabsKit27PCFFTabLayoutViewController @end
 #if __has_include("Shared/AnimatedArtwork/SGAlbumCovers.h")
 #import "../album-covers/automatic-stills.h"
 #import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
@@ -34,6 +36,7 @@ BOOL SGAlbumCoverRemove(NSString *albumURI, NSError **error) { return NO; }
 
 // Shared/Fonts/FontImport.m: no font of the user's own in the harness.
 NSString *SGRegisterCustomFont(void) { return nil; }
+NSArray<UIFontDescriptor *> *SGCustomFontFaces(void) { return nil; }
 
 // MotionSources.m: Apple Music is on, as it is by default.
 BOOL SGMotionAppleMusicOn(void) { return YES; }
@@ -68,6 +71,14 @@ dispatch_block_t barsIndexReply;
 NSData *countdownAlbumFixture;
 NSArray<NSString *> *barsFixtureArguments;
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
+    if (body && [NSProcessInfo.processInfo.arguments containsObject:@"verify-show"] &&
+        [path isEqual:SGSpotifyExtendedMetadataPath]) {
+        NSArray *entity = SGPBParse(SGPBFirst(SGPBParse(body), 2).payload);
+        HARNESS_CHECK([SGPBText(SGPBFirst(entity, 1)) isEqual:@"spotify:show:0sf12qNH5qcw8qpgymFOqD"]);
+        HARNESS_CHECK(SGPBFirst(SGPBParse(SGPBFirst(entity, 2).payload), 1).varint == 11);
+        done(nil, 404, nil);
+        return ^{};
+    }
     if (countdownAlbumFixture && !body) {
         NSData *json = countdownAlbumFixture;
         countdownAlbumFixture = nil;

@@ -63,6 +63,12 @@ static NSIndexPath *editableTab(UITableView *table, NSString *title) {
 static void runStockObservation(UIWindow *window) {
     SGSetEnabled(SGRKeyNavbar, YES);
     SGSetEnabled(SGRKeyNavbarHideLabels, NO);
+    NSArray *mixed = @[@{@"id":@"Home"}, @{@"id":@"Bad", @"icon":@5}, @{@"id":@"Bad", @"uri":@{}},
+                       @{@"id":@"Bad", @"hidden":@[]}, @{@"id":@7}, @{@"title":@"No ID"}];
+    SGRSetNavbarLayout(mixed);
+    SGRSetNavbarSplit(mixed);
+    HARNESS_CHECK([SGRNavbarLayout() isEqual:@[@{@"id":@"Home"}]]);
+    HARNESS_CHECK([SGRNavbarSplit() isEqual:@[@{@"id":@"Home"}]]);
     SGRSetNavbarLayout(@[@{@"id":@"Home", @"hidden":@YES}, @{@"id":@"Search", @"title":@"Lookup"}]);
     SGRSetNavbarSplit(@[]);
     UIViewController *owner = [UIViewController new];
@@ -244,6 +250,10 @@ static void checkOrganizer(UIViewController *owner) {
     SGRSetNavbarStockURIs(@{@"Home":@"spotify:home", @"검색하기":[NSProcessInfo.processInfo.arguments containsObject:@"find"] ? @"spotify:find" : @"spotify:search"});
     NSDictionary *own = @{@"id":@"custom", @"uri":@"spotify:queue", @"title":@"Start", @"icon":@"house", @"iconSet":@"symbols"};
     NSMutableDictionary *homeEntry = [@{@"id":@"Home", @"title":@"Start"} mutableCopy];
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"hold"]) {
+        homeEntry[@"icon"] = @"house";
+        homeEntry[@"iconSet"] = @"symbols";
+    }
     NSDictionary *searchEntry = @{@"id":@"Search", @"title":@"Lookup", @"icon":@"sparkles", @"iconSet":@"symbols"};
     NSArray *original = row.arrangedSubviews;
     NSArray *main = @[own, homeEntry, searchEntry, @{@"id":@"Create"}];
@@ -255,8 +265,31 @@ static void checkOrganizer(UIViewController *owner) {
     HARNESS_CHECK(bar.selectedItem == bar.items[1] && [[row.arrangedSubviews subarrayWithRange:NSMakeRange(0, 4)] isEqual:original]);
     HARNESS_CHECK([raw.text isEqual:@"검색하기"]);
     if ([NSProcessInfo.processInfo.arguments containsObject:@"hold"]) {
+        HARNESS_CHECK([UIImagePNGRepresentation(bar.items[0].image) isEqual:UIImagePNGRepresentation(bar.items[1].image)]);
         SGHarnessOrganizerHold(bar, 0, 1);
         return;
+    }
+    if (sgSwiftIcons) {
+        UIView *library = row.arrangedSubviews[2];
+        ((UILabel *)library.subviews.lastObject).text = @"My shelves";
+        SGHarnessGlyphView *glyph = [[NSClassFromString(@"SPTEncoreIconView") alloc] initWithIcon:[SPTEncoreIcon collection]->icon];
+        glyph.frame = library.subviews.firstObject.frame;
+        [library.subviews.firstObject removeFromSuperview];
+        [library addSubview:glyph];
+        [library layoutSubviews];
+        UITabBarItem *item = bar.items.lastObject;
+        HARNESS_CHECK([item.title isEqual:@"My shelves"] && item.image.isSymbolImage);
+        HARNESS_CHECK([UIImagePNGRepresentation(item.image) isEqual:UIImagePNGRepresentation([UIImage systemImageNamed:@"books.vertical"])]);
+        selectItem(bar, bar.items.count - 1);
+        [glyph show:[SPTEncoreIcon collectionActive]->icon];
+        [library layoutSubviews];
+        HARNESS_CHECK(bar.selectedItem == bar.items.lastObject && bar.selectedItem.selectedImage.isSymbolImage);
+        NSData *filled = UIImagePNGRepresentation([UIImage systemImageNamed:@"books.vertical.fill"]);
+        HARNESS_CHECK([UIImagePNGRepresentation(bar.selectedItem.selectedImage) isEqual:filled]);
+        UIImage *preview = SGRNavbarGlyph(@{SGRNavbarID:@"My shelves"}, YES);
+        HARNESS_CHECK([UIImagePNGRepresentation(preview) isEqual:filled]);
+        puts("[harness] PASS Swift stock symbol stays filled");
+        exit(0);
     }
     if ([NSProcessInfo.processInfo.arguments containsObject:@"korean"]) {
         SGHarnessKoreanSearch(row.superview, search);
@@ -374,6 +407,60 @@ static void withNowPlayingCard(UIWindow *window, void (^ready)(UIViewController 
         return window.isKeyWindow && window.windowScene.activationState == UISceneActivationStateForegroundActive &&
                SGRNowPlayingInlineHeight(window) > 0;
     }, ^{ ready(owner); });
+}
+
+static void runStartPage(UIWindow *window) {
+    withNowPlayingCard(window, ^(UIViewController *owner) {
+        BOOL added = [[NSUserDefaults.standardUserDefaults stringForKey:SGKeyStartPage] isEqual:@"custom"];
+        NSDictionary *queue = @{@"id":@"custom", @"uri":@"spotify:queue", @"title":@"Queue", @"icon":@"house", @"iconSet":@"symbols"};
+        SGRSetNavbarStockURIs(@{@"Home":@"spotify:home", @"Search":@"spotify:search"});
+        SGRSetNavbarLayout(@[@{@"id":@"Home"}, @{@"id":@"Search"}]);
+        SGRSetNavbarSplit(added ? @[queue] : @[]);
+        SPNavigationController *nav = [[SPNavigationController alloc] initWithRootViewController:[UIViewController new]];
+        [owner addChildViewController:nav];
+        [owner.view insertSubview:nav.view atIndex:0];
+        [nav didMoveToParentViewController:owner];
+        SPTLinkDispatcherImplementation *dispatcher = [SPTLinkDispatcherImplementation new];
+        dispatcher.navigation = nav;
+        [dispatcher setMainUILoaded:YES];
+        UIStackView *row = makeLaunchRow(owner);
+        [row.arrangedSubviews.firstObject layoutSubviews];
+        UITabBar *bar = (id)viewsNamed(row.superview, @"SGRSystemTabBar").firstObject;
+        HARNESS_CHECK([bar.selectedItem.title isEqual:@"Home"]);
+        HarnessWhen(@"start page routed", ^BOOL {
+            return added ? [dispatcher.navigation.topViewController.title isEqual:@"spotify:queue"] : navigationTaps > 0;
+        }, ^{
+            [row.superview setNeedsLayout];
+            [owner.view layoutIfNeeded];
+            HARNESS_AWAIT(!hasSpring(row.superview.layer));
+            HARNESS_CHECK(!SGStartPagePending && !sgHarnessSelections && navigationTaps == (added ? 0 : 1));
+            if (added) {
+                UITabBar *apart = [bar valueForKey:@"partner"];
+                HARNESS_CHECK(nav.viewControllers.count == 2 && [apart.items.firstObject.title isEqual:@"Queue"]);
+                checkBarSelection(bar, nil);
+                checkBarSelection(apart, apart.items.firstObject);
+            } else {
+                HARNESS_CHECK([((UILabel *)row.arrangedSubviews[0].subviews.lastObject).textColor isEqual:UIColor.whiteColor]);
+                HARNESS_CHECK([bar.items[1].title isEqual:@"Search"]);
+                checkBarSelection(bar, bar.items[1]);
+                SGRSetTabBarMinimized(YES, NO);
+                HARNESS_CHECK(SGRTabBarMinimized() && bar.items.count == 1);
+                selectItem(bar, 0);
+                HARNESS_AWAIT(!SGRTabBarMinimized() && !hasSpring(row.superview.layer));
+                HARNESS_CHECK(navigationTaps == 1 && !sgHarnessSelections);
+                checkBarSelection(bar, bar.items[1]);
+                selectItem(bar, 1);
+                [owner.view layoutIfNeeded];
+                checkBarSelection(bar, bar.items[1]);
+                selectItem(bar, 0);
+                [owner.view layoutIfNeeded];
+                HARNESS_CHECK(navigationTaps == 3 && sgHarnessSelections == 1);
+                checkBarSelection(bar, bar.items.firstObject);
+            }
+            puts("[harness] PASS start page");
+            exit(0);
+        });
+    });
 }
 
 static void runOrganizer(UIWindow *window) {

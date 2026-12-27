@@ -169,6 +169,9 @@ int main(void) {
         // A preset of the user's, written and read back.
         SGDSPSetSwitch(SGKeyDSPBass, YES);
         SGDSPSetNumber(SGKeyDSPBassGain, 9);
+        SGDSPSetSwitch(SGKeyDSPAmbient, YES);
+        SGDSPSetNumber(SGKeyDSPAmbientSound, 5);
+        SGDSPSetNumber(SGKeyDSPAmbientLevel, 31);
         SGDSPSetGains(SGKeyDSPEqualizerGains, @[@1, @2, @3]);
         SGDSPSetString(SGKeyDSPConvolverFile, @"Hall.wav");
         SGDSPSetSwitch(SGKeyDSP, YES);
@@ -184,6 +187,8 @@ int main(void) {
         NSDictionary *values = readFile(data, &name, &error);
         check([name isEqualToString:@"Late/night: mine"], @"the name comes back as it was");
         check([values[SGKeyDSPBass] boolValue] && [values[SGKeyDSPBassGain] doubleValue] == 9, @"switches and numbers come back");
+        check([values[SGKeyDSPAmbient] boolValue] && [values[SGKeyDSPAmbientSound] integerValue] == 5 &&
+              [values[SGKeyDSPAmbientLevel] integerValue] == 31, @"ambient choice and level survive preset export/import");
         check([values[SGKeyDSPConvolverFile] isEqualToString:@"Hall.wav"], @"a file name comes back");
         check([SGDSPPresetMissingFiles(values) containsObject:@"Hall.wav"], @"the impulse response it names is missing here");
         check(SGDSPPresetFileData(@"Nobody", NULL) == nil, @"no file for a preset that is not there");
@@ -218,6 +223,8 @@ int main(void) {
         check(!trimmed[SGKeyDSPBassGain], @"a value of the wrong type is dropped");
         check(!trimmed[SGKeyDSPConvolverFile] && !trimmed[SGKeyDSPDDCFile] && [trimmed[SGKeyDSPLiveprogFile] isEqual:@"ok.eel"], @"a file name with a path or a dot first is dropped");
         check([name isEqualToString:@"From file"], @"a blank name takes the file's");
+        check(!readFile(json(@{@"format": @"vitrine.audio-preset", @"version": @1, @"values": @{SGKeyDSPDDCFile: @"a.vdc\0b.vdc"}}), NULL, &error),
+              @"embedded NUL is not part of a library file name");
         NSString *longName = [@"" stringByPaddingToLength:120 withString:@"가" startingAtIndex:0];
         readFile(json(@{@"format": @"vitrine.audio-preset", @"version": @1, @"name": longName, @"values": @{SGKeyDSPBass: @YES}}), &name, NULL);
         check(name.length == 80, @"a long name is cut to 80 characters");

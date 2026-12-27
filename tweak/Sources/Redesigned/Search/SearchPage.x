@@ -17,7 +17,9 @@
 // its avatar moves to the trailing edge by the row's layout direction, as on Home. The title's text is Spotify's own
 // label's, so it follows the app's language.
 #import "Core/SGCore.h"
+#import "Core/SGPageWash.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Search.h"
@@ -57,7 +59,7 @@ static BOOL findParts(UIView *view) {
         if ([sub isKindOfClass:UICollectionView.class] && [sub.accessibilityIdentifier isEqualToString:SGRSearchListIdentifier]) {
             sg_list = (UICollectionView *)sub;
         }
-        UIView *scrim = SGRChildOfClass(sub, NSClassFromString(@"_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView"));
+        UIView *scrim = SGRChildOfClass(sub, SGClassOnce(NSClassFromString(@"_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView")));
         if (scrim) sg_scrim = scrim;
     }
     UIView *row = findOutsideList(view, @"SearchToolBar.Header");
@@ -128,8 +130,7 @@ static void layoutHeader(UIStackView *row) {
         else SGRVanish(part);
     }
     UIView *parent = row.superview;
-    BOOL rtl = parent.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft &&
-        !CGRectEqualToRect(SGRHeaderBoundsWithMargin(parent, SGRSideMargin), parent.bounds);
+    BOOL rtl = parent.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     UISemanticContentAttribute direction = rtl ? UISemanticContentAttributeForceLeftToRight : UISemanticContentAttributeForceRightToLeft;
     if (row.semanticContentAttribute != direction) {
         row.semanticContentAttribute = direction;
@@ -169,7 +170,7 @@ static void layoutHeader(UIStackView *row) {
         title.text = text;
         title.accessibilityLabel = text;
     }
-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
+    UIFont *font = SGCategoryCappedFont(SGRFocus() ? UIFontTextStyleTitle2 : UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
 
     CGRect group = codes ? CGRectInset(camera.frame, -kGroupPad, 0) : face.frame;
@@ -212,6 +213,7 @@ static void layoutHeader(UIStackView *row) {
         }
     }
     SGRSearchCloseGap(sg_list);
+    SGApplyPageWash(sg_list, sg_row);
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {

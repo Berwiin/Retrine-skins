@@ -27,6 +27,12 @@ spec.loader.exec_module(planner)
 
 
 receipt_snapshots = planner.receipt_snapshots
+REGISTRY = {h["name"]: h for h in planner.HARNESSES}
+LOCALES = ("en", "ko", "es", "vi", "ru", "zh-Hans", "cs", "uk", "pl", "it")
+
+
+def locale_table(locale):
+    return f"tweak/layout/Library/Application Support/Retrine.bundle/{locale}.lproj/Localizable.strings"
 
 
 def setUpModule():
@@ -149,6 +155,17 @@ class BuildLease(unittest.TestCase):
                     self.assertEqual(modes, {parallel})
 
 
+class ReceiptRuntime(unittest.TestCase):
+    def test_kernel_release_only_identifies_host_runs(self):
+        with patch.object(sys, "platform", "darwin"), \
+                patch.object(planner.platform, "machine", return_value="arm64"), \
+                patch.object(planner.platform, "release", return_value="25.1.0"), \
+                patch.object(subprocess, "check_output", side_effect=["Build version 17A", "Build version 17A", "clang"]), \
+                patch.object(planner, "simctl_output", return_value='{"runtimes": []}'):
+            self.assertEqual(planner.receipt_runtime(True), ["sim", "arm64", "17A", []])
+            self.assertEqual(planner.receipt_runtime(False), ["host", "arm64", "25.1.0", "17A", "clang"])
+
+
 class Receipts(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -159,7 +176,7 @@ class Receipts(unittest.TestCase):
         self.sim = dict(name="Tablet", dir="demo", run="tablet", simulator=True, mixed=True,
                         inputs=["tweak/Sources/Demo.h"])
         self.entries = [self.host, self.sim]
-        self.files = ["harness/demo/fixture", "harness/sim-pool.py", "tweak/Makefile",
+        self.files = ["harness/demo/fixture", "harness/sim-pool.py",
                       "tweak/Sources/Demo.h", planner.PLANNER_PATH]
         for file in self.files:
             path = self.root / file
@@ -201,6 +218,14 @@ class Receipts(unittest.TestCase):
         self.assertIn("=== Demo: REUSED (receipt)", self.out.getvalue())
         self.assertIn("| Demo | REUSED (receipt) |", self.out.getvalue())
 
+    def test_unrelated_tweak_makefile_edit_preserves_receipt(self):
+        makefile = self.root / "tweak/Makefile"
+        makefile.touch()
+        self.assertEqual(self.run_names("Tablet"), 0)
+        makefile.write_text("changed")
+        self.assertEqual(self.run_names("Tablet", reuse=True), 0)
+        self.assertEqual(self.executed, [])
+
     def test_file_registry_mode_and_runtime_changes_invalidate(self):
         self.host["simulator"] = "DEMO_SIM"
         self.assertEqual(self.run_names(), 0)
@@ -218,6 +243,23 @@ class Receipts(unittest.TestCase):
         with patch.dict(os.environ, DEMO_SIM="1"):
             self.assertEqual(self.run_names(reuse=True), 0)
             self.assertEqual(self.executed, ["updated"])
+
+    def test_locale_edit_invalidates_the_receipts_of_its_readers(self):
+        for locale in LOCALES:
+            table = self.root / locale_table(locale)
+            table.parent.mkdir(parents=True)
+            table.touch()
+        for name, script, read in (("SponsorBlock screens", "harness/onboarding/sponsorblock-check.sh", LOCALES),
+                                   ("Update page", "harness/update/page-check.sh", ("en", "ko"))):
+            self.entries.append(REGISTRY[name])
+            (self.root / script).parent.mkdir()
+            (self.root / script).touch()
+            self.assertEqual(self.run_names(name), 0)
+            for locale in LOCALES:
+                with self.subTest(name=name, locale=locale):
+                    (self.root / locale_table(locale)).write_text(f"edited for {name}")
+                    self.assertEqual(self.run_names(name, reuse=True), 0)
+                    self.assertEqual(self.executed, ["sh " + script] if locale in read else [])
 
     def test_imported_header_edit_invalidates_selected_receipt(self):
         self.host.pop("inputs")
@@ -792,8 +834,8 @@ class BuildInputSelection(unittest.TestCase):
         ])
 
     def test_tier_manifest_matches_selected_matrix(self):
-        registered = 152
-        for tier, count in (("full", 144), ("weekly", registered)):
+        registered = 193
+        for tier, count in (("full", 185), ("weekly", registered)):
             with self.subTest(tier=tier), TemporaryDirectory() as tmp, \
                     patch.object(planner, "build_index", return_value=self.index), redirect_stdout(io.StringIO()) as out:
                 path = Path(tmp) / "output"
@@ -836,16 +878,21 @@ class BuildInputSelection(unittest.TestCase):
                 {"shard": "1/1", "harnesses": "Head gestures", "simulator": True, "theos": True}
             ])
 
-    def test_hidden_releases_locale_inputs(self):
-        for locale in ("uk", "ko"):
-            path = f"tweak/layout/Library/Application Support/Retrine.bundle/{locale}.lproj/Localizable.strings"
+    def test_locale_inputs(self):
+        readers = {
+            "en": ["SponsorBlock screens", "Update page"],
+            "ko": ["Artist hidden releases", "Clover shaders", "SponsorBlock screens", "Update page"],
+            "uk": ["Artist hidden releases", "SponsorBlock screens"],
+        }
+        for locale in LOCALES:
+            path = locale_table(locale)
             with TemporaryDirectory() as tmp, patch.object(planner, "REPO", Path(tmp)):
                 file = Path(tmp) / path
                 file.parent.mkdir(parents=True)
                 for content in ('"new.unrelated" = "value";', '"settings.artist.hidden_releases.title" = "edited";', '"broken'):
                     file.write_text(content)
                     selected, _, _ = planner.plan(self.index, [path], False, base="a" * 40)
-                    self.assertEqual([entry["name"] for entry in selected], ["Artist hidden releases"], locale)
+                    self.assertCountEqual([entry["name"] for entry in selected], readers.get(locale, ["SponsorBlock screens"]), locale)
 
     def test_artist_logo_choices_inputs_independently_select_host_check(self):
         groups = {

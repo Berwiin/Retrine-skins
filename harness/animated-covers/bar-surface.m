@@ -3,6 +3,8 @@
 #define SGRedesignedUI() NO
 #define SGRGlassEffect CoverFixtureBarGlassEffect
 #import "Bar.gen.m"
+NSString *const SGRRadioDidChange = @"harness.radio";
+UIView *SGRRadioMiniPlayer(UIView *existing) { return nil; }
 #undef SGRGlassEffect
 #import "Redesigned/Player/Player.h"
 
@@ -22,12 +24,20 @@ __weak UIView *sgr_nowPlayingRoot;
 UIColor *SGColorRGB(NSInteger rgb) { return UIColor.blackColor; }
 UIColor *SGRAccentColor(void) { return nil; }
 NSInteger SGRAccentRGB(void) { return 0; }
+NSInteger SGRPickedAccentRGB(void) { return SGRAccentRGB(); }
 BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
 void SGRBarPlaceConnect(UIView *bar) {}
 void SGRProgressVisibilityChanged(void) {}
 void SGRPressAnimateLayer(CALayer *layer, NSString *key, id value, BOOL animated) {}
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
+BOOL SGRPlayerSkinShowing(void) { return NO; }
+SGRLook *SGRLookNow(void) { return nil; }
+void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius) {}
+UIFont *SGRLookFont(UIFont *font) { return font; }
 CGRect SGRTabBarGlassRow(UIView *host) { return CGRectNull; }
+CGFloat (^SGPlayerBarDrop)(void);
+CGRect (^SGPlayerBarRow)(UIView *host);
+void SGPlayerBarMoved(void) {}
 CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) { return CGRectNull; }
 // The bar styling these serve never runs here: SGRedesignedUI() is NO.
 NSHashTable<UIView *> *sgr_nowPlayingPainted;
@@ -48,4 +58,8 @@ void CoverFixtureBarLayout(UIView *card, BOOL regular) {
     sg_capsule = regular;
     sg_cardGlass = (id)card;
     restyleCardContent(card);
+}
+void CoverFixtureMini(UIView *card) {
+    sg_card = card;
+    CoverFixtureBarLayout(card, NO);
 }

@@ -10,6 +10,13 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "LyricsLook.h"
 
+static const CGFloat SGRKaraokeAnchor = 0.28;
+static const CGFloat SGRPlayerExtrasSide = 38;
+static inline CGFloat SGRKaraokeAnchorIn(CGFloat height) {
+    const CGFloat maximumPoints = 90;
+    return MIN(maximumPoints, height * SGRKaraokeAnchor);
+}
+
 // Lines corrected by hand on a song's lyrics here (a held line's Edit), by track: the words each corrected line shows
 // in place of its own. Only this view shows them; the lyrics kept, their files and whatever is sent anywhere keep the
 // source's words.
@@ -44,6 +51,7 @@
 // The mic stays when the extras go, for a host that lets it take its own touches while its controls are
 // hidden (the player's lines on their own, Redesigned/Player/PlayerLyrics.x), so Sing is always in reach.
 @property (nonatomic) BOOL keepsSing;
+@property (nonatomic) BOOL landscapePlayerColumn;
 // Where the sung line rests, in points from the top; 0, the default, rests it at a share of the height. The
 // player's lines on their own under its title set it to rest the line where the Music app's does.
 @property (nonatomic) CGFloat anchorTop;

@@ -13,6 +13,7 @@
 #import "Shared/Lyrics/KaraokeTiming.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Headers/SPTPlayer.h"
@@ -30,7 +31,7 @@ static NSDictionary *sg_spotifyInfo;
 // from the dictionary the Spotify-facing getter must return unchanged.
 typedef struct { double seconds, rate; CFAbsoluteTime at; } SGRowClock;
 static SGRowClock sg_clock;
-static NSUInteger sg_infoRevision; // under sg_lock; incremented on every genuine Spotify setter
+static NSUInteger sg_infoRevision; // under sg_lock; incremented on each snapshot replacement
 static BOOL sg_refreshPending; // under sg_lock; a background setter burst needs one main refresh
 static NSString *sg_shownLine;
 static _Thread_local BOOL sg_resending;
@@ -45,6 +46,10 @@ static NSInteger sg_armedDelayMs;
 static NSInteger sg_armedStartMs = NSIntegerMin;
 static NSInteger sg_armedEndMs = NSIntegerMax;
 static void tick(BOOL force);
+
+NSUInteger SGNowPlayingInfoRevision(void) {
+    @synchronized (sg_lock) { return sg_infoRevision; }
+}
 
 // Main-thread publication cache, separate from Romanise's worker-only preparation cache.
 static SGKaraokeLine *preparedReading(NSString *track, NSArray<SGKaraokeLine *> *lines, NSInteger index) {
@@ -189,6 +194,7 @@ static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wai
     *wait = -1;
     if (intervalStartMs) *intervalStartMs = NSIntegerMin;
     if (intervalEndMs) *intervalEndMs = NSIntegerMax;
+    if (SGPlayerVoice()) return nil;
 #if SG_CLOVER
     if (SGShaderPortLockOverride()) return nil;
 #endif
@@ -365,7 +371,7 @@ static void lookIn(NSTimeInterval wait, double rate) {
 
 static void recordRowArmed(NSDictionary *info, NSUInteger infoRevision, NSInteger startMs, NSInteger endMs) {
     SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
-    BOOL matched = info[MPNowPlayingInfoPropertyElapsedPlaybackTime] != nil &&
+    BOOL matched = !SGPlayerVoice() && info[MPNowPlayingInfoPropertyElapsedPlaybackTime] != nil &&
         [state.track.trackTitle isEqualToString:info[MPMediaItemPropertyTitle]];
     NSString *track = matched ? SGKaraokePlayingTrack() : nil;
     NSArray<SGKaraokeLine *> *lines = track ? SGKaraokeLinesForTrack(track) : nil;
@@ -436,6 +442,7 @@ static void lookNow(void) {
     BOOL needsRefresh = !NSThread.isMainThread || !info[MPNowPlayingInfoPropertyElapsedPlaybackTime];
     NSUInteger infoRevision;
     @synchronized (sg_lock) {
+        if (!SGNowPlayingResendMatchesRevision(sg_infoRevision)) return;
         sg_spotifyInfo = info;
         sg_clock = clock;
         infoRevision = ++sg_infoRevision;
@@ -478,6 +485,7 @@ static void lookNow(void) {
 @implementation SGLockRowPlayer
 - (void)playerStateDidChange:(SPTPlayerState *)state {} // DidReport already ran.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (SGPlayerVoice()) return;
     NSString *title = state.track.trackTitle;
     BOOL paused = state.isPaused;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
@@ -517,13 +525,17 @@ static void lookNow(void) {
     static SGLockRowPlayer *player;
     player = [SGLockRowPlayer new];
     SGAddPlayerStateObserver(player);
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerVoiceDidChangeNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) { tick(NO); }];
 #if SG_CLOVER
     [NSNotificationCenter.defaultCenter addObserverForName:SGLockArtworkOverrideChanged object:nil queue:nil
         usingBlock:^(NSNotification *note) { tick(NO); }];
 #endif
-    [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerSpeedDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        [player playerStateDidReport:SGPlayerState()];
-    }];
+    for (NSString *name in @[SGPlayerSpeedDidChangeNotification, SGPlayerSilenceTrimmedNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            [player playerStateDidReport:SGPlayerState()];
+        }];
+    }
     // A translation saved while the player is paused has no tick to pick it up (Shared/LyricsTranslation).
     // Heard on the writing thread and handed to main without waiting (AGENTS.md).
     for (NSNotificationName name in @[SGLyricsTranslationSavedNotification, SGLyricsTranslationsDidChangeNotification]) {

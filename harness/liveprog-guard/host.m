@@ -1,6 +1,7 @@
 // Host inputs are doubles; error presentation, applyEffect/applyAll/tend and
 // pending explicit-action delivery below are copied verbatim from AudioEffects.x.
 #import "AudioEffectsApply.h"
+#import "Core/SGFileName.h"
 
 static BOOL hostOn = YES;
 static NSString *hostDirectory;
@@ -23,6 +24,7 @@ NSArray<NSNumber *> *SGDSPGains(NSString *key) {
 NSArray<NSString *> *SGDSPConvolverModeNames(void) { return @[]; }
 NSArray<NSString *> *SGDSPCrossfeedModeNames(void) { return @[]; }
 NSArray<NSString *> *SGDSPReverbPresetNames(void) { return @[]; }
+NSArray<NSString *> *SGDSPAmbientSoundNames(void) { return @[]; }
 static void SGPlayerSetOutputControl(BOOL on, double gain, double threshold, double release) {}
 
 // This fixture supplies the selected file; preset-files.m tests the disk reader.

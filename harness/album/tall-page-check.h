@@ -1,7 +1,9 @@
 #import "Redesigned/Kit/SGRStretchHero.h"
+#import "Redesigned/Kit/SGRWide.h"
 #import "detail-transition.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 #import "Core/SGPrefs.h"
+#import "Core/SGUIMode.h"
 #import <objc/runtime.h>
 
 @interface PageHeader : UIView
@@ -21,6 +23,22 @@
 @end
 @implementation FixtureShowController
 - (NSURL *)spt_pageURI { return [NSURL URLWithString:@"spotify:show:1234567890"]; }
+@end
+
+@interface FixtureLocalController : UIViewController @end
+@implementation FixtureLocalController
+- (NSURL *)spt_pageURI { return [NSURL URLWithString:@"spotify:local-files"]; }
+@end
+
+@interface FixtureTabButton : UIView @end
+@implementation FixtureTabButton @end
+@interface FixtureContentSizeCategoryDynamicLayout : UIView @end
+@implementation FixtureContentSizeCategoryDynamicLayout @end
+@interface FixturePageScroll : UIScrollView
+@property (nonatomic) BOOL local;
+@end
+@implementation FixturePageScroll
+- (UIEdgeInsets)safeAreaInsets { return self.local ? UIEdgeInsetsMake(116, 0, 0, 0) : super.safeAreaInsets; }
 @end
 
 @interface FixtureAlbumController : UIViewController
@@ -90,7 +108,7 @@ typedef struct {
 static AlbumPageFixture makeAlbumPageFixture(UIImage *coverImage) {
     UIView *page = [[_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
     page.accessibilityIdentifier = @"CreativeWorkPlatform.CreativeWorkTemplateView";
-    UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:page.bounds];
+    UIScrollView *scroll = [[FixturePageScroll alloc] initWithFrame:page.bounds];
     scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     scroll.accessibilityIdentifier = @"PCFFTabLayoutViewController.overlayScrollView";
@@ -275,14 +293,15 @@ static void findHeaderOverlays(UIView *header, SGRHeaderInfo **outInfo, SGRStret
     for (UIView *v in header.subviews) {
         if ([v isKindOfClass:SGRHeaderInfo.class]) *outInfo = (id)v;
         if ([v isKindOfClass:SGRStretchHero.class]) *outHero = (id)v;
+        if ([v.subviews.firstObject isKindOfClass:SGRStretchHero.class]) *outHero = (id)v.subviews.firstObject;
     }
     HARNESS_CHECK(*outInfo && *outHero);
 }
 
-static void setAlbumLaunchFlag(NSString *key, BOOL on, BOOL notify) {
+static void setAlbumLaunchFlag(NSString *key, NSInteger value, BOOL notify) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSMutableDictionary *arguments = [[defaults volatileDomainForName:NSArgumentDomain] mutableCopy] ?: [NSMutableDictionary dictionary];
-    arguments[key] = @(on);
+    arguments[key] = @(value);
     [defaults setVolatileDomain:arguments forName:NSArgumentDomain];
     SGPrefsChanged();
     if (notify) [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:defaults];
@@ -433,7 +452,8 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         UIView *play = [info valueForKey:@"play"], *name = [info valueForKey:@"title"];
         CGFloat expectedTallH = 390 + [info stackedContentHeightForWidth:390] + SGRHeaderInfoBottom;
 
-        // 1. Rest geometry: static full-bleed grows header & firstRow preserving 30pt gap; card keeps native 474/504/325.
+        CGFloat cardHeight = 384 + [info stackedContentHeightForWidth:390] + SGRHeaderInfoBottom;
+        // The 254pt card starts at 114 and leaves 16pt before the title.
         HARNESS_CHECK([f.stack customSpacingAfterView:f.anchor] == UIStackViewSpacingUseDefault);
         HARNESS_CHECK(fabs(f.firstRow.frame.origin.y - (f.header.bounds.size.height + 30)) <= 0.5);
         if (fullCover) {
@@ -446,11 +466,14 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
             HARNESS_CHECK(above[1] > above[2] && below[1] > below[2]);
             checkDissolve(hero, name, f.firstRow);
         } else {
-            HARNESS_CHECK(fabs(f.header.bounds.size.height - 474) <= 0.5 && fabs(f.firstRow.frame.origin.y - 504) <= 0.5);
-            HARNESS_CHECK(fabs(name.frame.origin.y - 325) <= 0.5);
+            HARNESS_CHECK(fabs(f.header.bounds.size.height - cardHeight) <= 0.5 && fabs(f.firstRow.frame.origin.y - cardHeight - 30) <= 0.5);
+            UIView *holder = [hero valueForKey:@"extension"] ?: [hero valueForKey:@"picture"];
+            HARNESS_CHECK(CGRectEqualToRect([holder convertRect:holder.bounds toView:f.header], CGRectMake(68, 114, 254, 254)));
+            HARNESS_CHECK(fabs(name.frame.origin.y - 384) <= 0.5);
         }
-        HARNESS_CHECK(!play.hidden && play.frame.origin.y > CGRectGetMaxY(name.frame) &&
-                      CGRectGetMaxY(play.frame) <= f.header.bounds.size.height - SGRHeaderInfoBottom + 0.5);
+        HARNESS_CHECK(!play.hidden && play.bounds.size.width >= 44 && play.bounds.size.height >= 44);
+        HARNESS_CHECK(play.frame.origin.y > CGRectGetMaxY(name.frame));
+        HARNESS_CHECK(CGRectGetMaxY(play.frame) <= f.header.bounds.size.height - SGRHeaderInfoBottom + 0.5);
 
         // 2. Relayout idempotence: repeated passes never accumulate offsets.
         CGFloat baseH = f.header.bounds.size.height, baseTitle = name.frame.origin.y;
@@ -527,14 +550,14 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         layoutAlbumFixture(f); layoutAlbumFixture(f);
         HARNESS_CHECK(fabs(f.header.bounds.size.height - baseH) <= 0.5 && fabs(f.firstRow.frame.origin.y - baseRow) <= 0.5);
 
-        // 6. Live full-cover pref toggle restores the native card.
+        // 6. Live full-cover pref toggle restores the enlarged card.
         setAlbumLaunchFlag(SGRKeyAlbumFullCover, !fullCover, YES);
         layoutAlbumFixture(f); layoutAlbumFixture(f);
         if (!fullCover) {
             checkDissolve(hero, name, f.firstRow);
         } else {
-            HARNESS_CHECK(fabs(f.header.bounds.size.height - 474) <= 0.5 &&
-                          fabs(f.firstRow.frame.origin.y - 504) <= 0.5 && fabs(name.frame.origin.y - 325) <= 0.5);
+            HARNESS_CHECK(fabs(f.header.bounds.size.height - cardHeight) <= 0.5 &&
+                          fabs(f.firstRow.frame.origin.y - cardHeight - 30) <= 0.5 && fabs(name.frame.origin.y - 384) <= 0.5);
         }
         setAlbumLaunchFlag(SGRKeyAlbumFullCover, fullCover, YES);
         layoutAlbumFixture(f); layoutAlbumFixture(f);
@@ -548,7 +571,8 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         [f.art addSubview:f.cover];
         layoutAlbumFixture(f); layoutAlbumFixture(f);
         if (fullCover) HARNESS_CHECK(hero.restHeight > 400 && name.frame.origin.y < 400);
-        else HARNESS_CHECK(fabs(f.header.bounds.size.height - 474) <= 0.5 && fabs(f.firstRow.frame.origin.y - 504) <= 0.5);
+        else HARNESS_CHECK(fabs(f.header.bounds.size.height - cardHeight - 10) <= 0.5 &&
+                           fabs(f.firstRow.frame.origin.y - cardHeight - 40) <= 0.5 && name.frame.origin.y == 394);
         f.page.frame = CGRectMake(0, 0, 390, 844);
         layoutAlbumFixture(f); layoutAlbumFixture(f);
         HARNESS_CHECK(fabs(f.header.bounds.size.height - baseH) <= 0.5 && fabs(f.firstRow.frame.origin.y - baseRow) <= 0.5);
@@ -694,7 +718,10 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
                     HARNESS_CHECK(!field.sgr_readyForPageZoom && late.header.bounds.size.height == openingHeight.constant);
                     [field showPage];
                 }
-                HARNESS_CHECK(field.sgr_readyForPageZoom);
+                if (!field.sgr_readyForPageZoom)
+                    HARNESS_FAIL(@"Pre-reveal order %ld, full=%d, awaiting=%d, header %@, title %@, element constraints %@",
+                                 (long)order, fullCover, field.awaitingArtwork, NSStringFromCGRect(late.header.bounds),
+                                 NSStringFromCGRect(title.frame), late.element.constraints);
                 BOOL reserved = order == Cached || order == ColorDuringSizing || order == ShortHeader || order == SavedBeforeReveal;
                 if (reserved) HARNESS_CHECK(title.frame.origin.y == 390);
                 BOOL snapshotNow = reserved || order == TimeoutAfterSettle;
@@ -733,9 +760,9 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     }
 
     HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil]);
-    writeBandedMovie(tall, 96, 128, CGAffineTransformIdentity, NO);
-    NSURL *square = writeBandedMovie([dir URLByAppendingPathComponent:@"square.mp4"], 96, 96, CGAffineTransformIdentity, NO);
-    NSURL *portrait = writeBandedMovie([dir URLByAppendingPathComponent:@"portrait.mp4"], 90, 160, CGAffineTransformIdentity, NO);
+    writeBandedMovie(tall, 96, 128, CGAffineTransformIdentity, NO, NO);
+    NSURL *square = writeBandedMovie([dir URLByAppendingPathComponent:@"square.mp4"], 96, 96, CGAffineTransformIdentity, NO, NO);
+    NSURL *portrait = writeBandedMovie([dir URLByAppendingPathComponent:@"portrait.mp4"], 90, 160, CGAffineTransformIdentity, NO, NO);
     NSURL *landscape = writeLandscapeEdgeMovie([dir URLByAppendingPathComponent:@"landscape.mp4"], 160, 90);
 
     // Podcast show pages never reserve album full-bleed artwork space, even with album fullCover enabled.
@@ -743,11 +770,16 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         AlbumPageFixture show = makeAlbumPageFixture(bottomBandedStaticCover());
         __attribute__((objc_precise_lifetime)) FixtureShowController *showOwner = [FixtureShowController new];
         showOwner.view = show.page;
+        show.scroll.contentInset = UIEdgeInsetsMake(112, 0, 0, 0);
+        show.scroll.contentOffset = CGPointMake(0, -64);
         layoutAlbumFixture(show); layoutAlbumFixture(show);
         SGRHeaderInfo *showInfo = nil;
         SGRStretchHero *showHero = nil;
         findHeaderOverlays(show.header, &showInfo, &showHero);
-        HARNESS_CHECK(showInfo.showActions && !showInfo.compactTitle);
+        HARNESS_CHECK(showInfo.showActions);
+        if (SGBelowiOS26()) HARNESS_CHECK(!showInfo.compactTitle);
+        else HARNESS_CHECK(showInfo.compactTitle.superview == show.page && [showInfo.compactTitle.text isEqual:@"Graduation"]);
+        HARNESS_CHECK(!showHero.dissolves && ((UIImageView *)showHero.content.subviews.firstObject).image == show.cover.image);
         HARNESS_CHECK(fabs(show.header.bounds.size.height - 474) <= 0.5 && fabs(show.firstRow.frame.origin.y - 504) <= 0.5);
     }
 
@@ -1148,6 +1180,15 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     window.rootViewController = [UIViewController new];
     self.window = window;
     [window makeKeyAndVisible];
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"template-pages"]) {
+        checkTemplatePages(window);
+        HarnessWhen(@"foreground disc", ^BOOL {
+            return scene.activationState == UISceneActivationStateForegroundActive;
+        }, ^{
+            checkDisc(window, ^{ exit(0); });
+        });
+        return;
+    }
     if ([NSProcessInfo.processInfo.arguments containsObject:@"countdown"]) {
         HarnessWhen(@"foreground album", ^BOOL {
             return scene.activationState == UISceneActivationStateForegroundActive &&
@@ -1156,6 +1197,14 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
             checkCountdown(window);
             exit(0);
         });
+        return;
+    }
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"edges"]) {
+        // Not on the main queue, which the palettes it waits for come back on.
+        [NSRunLoop.mainRunLoop performBlock:^{
+            checkEdges(window);
+            exit(0);
+        }];
         return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{

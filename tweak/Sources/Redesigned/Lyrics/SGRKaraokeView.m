@@ -24,6 +24,7 @@
 #import "Redesigned/Player/Player.h"
 #if SG_CLOVER
 #import "Shared/ShaderPort/SGPortHost.h"
+#import "Shared/ShaderPort/SGPortLyricMotion.h"
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/ShaderPort/SGRShaderAtlas.inc"
 @interface SGRKaraokeView () <SGPortLyricsHost>
@@ -33,10 +34,9 @@
 // The size of the words and the room between lines are the Lyrics page's (LyricsLook.h). The lines stand the Music
 // app's 32 pt in from the sides, as the player's title and bar do (Redesigned/Player/Player.h, SGRPlayerSideMargin).
 static const CGFloat kMargin = 32;
-static const CGFloat kAnchor = 0.28;   // where the sung line rests, as a share of the height
 // In the player, the Music app's: its translation button and Sing's slider are 38 pt across and stand 32 pt over the
 // bottom of its lyrics view, as measured on its player.
-static const CGFloat kPlayerExtrasSide = 38, kPlayerExtrasBottom = 32;
+static const CGFloat kPlayerExtrasBottom = 32;
 static char kExtrasGlassKey;
 
 @implementation SGRCreditLabel
@@ -63,7 +63,8 @@ static char kExtrasGlassKey;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(correctionsChanged:) name:SGRLineCorrectionsDidChangeNotification object:nil];
     _correctedRuns = [NSMapTable weakToStrongObjectsMapTable];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(awakeSettingChanged) name:SGRKeyLyricsKeepAwake object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(frameRateChanged) name:SGRKeyLyricsFullRate object:nil];
+    for (NSNotificationName name in @[SGRKeyLyricsFullRate, SGOptimizedModeDidChange])
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(frameRateChanged) name:name object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(clearBottomRow) name:SGRKeyLyricsBehindMic object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(clearTapHighlights) name:SGRKeyLyricsTapHighlight object:nil];
     _fade = karaokeFade();
@@ -167,9 +168,10 @@ static char kExtrasGlassKey;
     // The menu says the song's offsets and whether its lyrics were picked by hand.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(offerExtras) name:SGLyricsOffsetsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(stir) name:SGLyricsOffsetsDidChangeNotification object:nil];
-    for (NSNotificationName name in @[SGPlayerSpeedDidChangeNotification, SGSingChangedNotification])
+    for (NSNotificationName name in @[SGPlayerSpeedDidChangeNotification, SGPlayerSilenceTrimmedNotification, SGSingChangedNotification])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playbackClockChanged:) name:name object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(stir) name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(voiceOverChanged) name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
     // A translator switched on or off on the Lyrics page leaves or joins the menu.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(offerExtras) name:SGLyricsTranslationServiceSettingsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(pinChanged:) name:SGLyricsPinDidChangeNotification object:nil];
@@ -247,8 +249,6 @@ static char kExtrasGlassKey;
     free(_breaks);
 }
 
-// The Lyrics page's look: the size and the room are the lines' layout, the blur their placing, the glow
-// and the wave every held word's, so a change is the song measured again in it and crossfaded over.
 - (void)takeLook {
     SGRLyricsLook look = SGRLyricsLookNow();
     // The size chosen for the place the view shows in, the look's own until one is.
@@ -259,7 +259,6 @@ static char kExtrasGlassKey;
     _maxBlur = kMaxBlur * look.blur;
     _anchor = look.anchor;
     _contextRadius = look.context == SGRLyricsContextCompact ? 1 : look.context == SGRLyricsContextBalanced ? 3 : NSIntegerMax;
-    SGRKaraokeSetWordScales(look.glow, look.wave);
 }
 
 - (void)playerPaletteChanged:(NSNotification *)note {
@@ -317,9 +316,21 @@ static char kExtrasGlassKey;
     _rotate.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [_rotateBox addSubview:_rotate];
     [self addSubview:_rotateBox];
-    _rotateBox.userInteractionEnabled = !_extrasHidden;
-    _rotate.alpha = _extrasHidden ? 0 : 1;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rotationButtonChanged) name:SGRKeyPlayerHideLyricsRotate object:nil];
+    [self rotationButtonChanged];
+}
+
+- (void)rotationButtonChanged {
+    _rotateBox.hidden = SGHidden(SGRKeyPlayerHideLyricsRotate);
+    [self updateRotationButton];
     [self setNeedsLayout];
+}
+
+- (void)updateRotationButton {
+    BOOL shown = !_rotateBox.hidden && !_extrasHidden;
+    _rotateBox.userInteractionEnabled = shown;
+    _rotate.alpha = shown ? 1 : 0;
+    [self updateGlassFor:_rotate inBox:_rotateBox];
 }
 
 - (BOOL)gestureOverControls:(UIGestureRecognizer *)gesture {
@@ -358,20 +369,19 @@ static char kExtrasGlassKey;
         button.configuration = config;
     }
     button.backgroundColor = UIColor.clearColor;
-    if (style != SGRPlayerElementGlass) {
+    if (box.hidden || style != SGRPlayerElementGlass) {
         [objc_getAssociatedObject(box, &kExtrasGlassKey) removeFromSuperview];
         objc_setAssociatedObject(box, &kExtrasGlassKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
-    CGFloat side = _sizePlace == SGRLyricsPlacePlayer ? kPlayerExtrasSide : kExtrasSide;
-    UIView *shape = SGRGlassInside(box, &kExtrasGlassKey, side);
+    UIView *shape = SGRGlassInside(box, &kExtrasGlassKey, [self extrasSide]);
     SGRGlassBacks(shape, button);
     SGRShowGlass(shape, !_extrasHidden);
 }
 
 - (void)refreshGlass {
     if (_extrasBox && !_extrasHidden) SGRRefreshGlass(objc_getAssociatedObject(_extrasBox, &kExtrasGlassKey));
-    if (_rotateBox && !_extrasHidden) SGRRefreshGlass(objc_getAssociatedObject(_rotateBox, &kExtrasGlassKey));
+    if (cornerControlShown(_rotateBox)) SGRRefreshGlass(objc_getAssociatedObject(_rotateBox, &kExtrasGlassKey));
     [_sing refreshGlass];
 }
 
@@ -386,11 +396,7 @@ static char kExtrasGlassKey;
         _extrasBox.userInteractionEnabled = !hidden;
     }
     _statusBox.alpha = hidden ? 0 : 1;
-    if (_rotateBox) {
-        [self updateGlassFor:_rotate inBox:_rotateBox];
-        _rotate.alpha = hidden ? 0 : 1;
-        _rotateBox.userInteractionEnabled = !hidden;
-    }
+    if (_rotateBox) [self updateRotationButton];
     [self updateStatusInteraction];
     _sing.tucked = hidden && !_keepsSing;
     [self clearBottomRow];
@@ -518,6 +524,10 @@ static char kExtrasGlassKey;
     [CATransaction commit];
 }
 
+- (CGFloat)extrasSide {
+    return _sizePlace == SGRLyricsPlacePlayer || _landscapePlayerColumn ? SGRPlayerExtrasSide : kExtrasSide;
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     if (!SGViewForegroundActive(self)) {
@@ -533,9 +543,12 @@ static char kExtrasGlassKey;
     [self alignFade];
     _scroll.contentSize = self.bounds.size;
     BOOL player = _sizePlace == SGRLyricsPlacePlayer;
-    CGFloat side = player ? kPlayerExtrasSide : kExtrasSide, bottom = player ? kPlayerExtrasBottom : kExtrasBottom;
+    CGFloat side = [self extrasSide];
+    CGFloat bottom = _landscapePlayerColumn ? 0 : player ? kPlayerExtrasBottom : kExtrasBottom;
+    BOOL hasRotate = _rotateBox && !_rotateBox.hidden;
     if (!_empty.hidden) {
-        CGFloat inset = _rotate || (_sing && !_sing.hidden) || (_extrasBox && !_extrasBox.hidden) ? side + bottom : 0;
+        CGFloat inset = hasRotate || (_sing && !_sing.hidden) || (_extrasBox && !_extrasBox.hidden) ? side + bottom : 0;
+        if (_landscapePlayerColumn && inset > 0) inset += kControlClearance;
         CGFloat width = MAX(0, self.bounds.size.width - 2 * _margin);
         CGFloat height = MAX(0, self.bounds.size.height - inset);
         _empty.frame = CGRectMake(_margin, 0, width, height);
@@ -549,10 +562,10 @@ static char kExtrasGlassKey;
         _extrasBox.frame = CGRectMake(_margin, self.bounds.size.height - side - bottom, side, side);
         [self updateGlassFor:_extras inBox:_extrasBox];
     }
-    if (_statusBox || _rotate) {
+    if (_statusBox || hasRotate) {
         CGFloat left = _margin + (_extrasBox && !_extrasBox.hidden ? side + 8 : 0);
         CGFloat right = _sing && !_sing.hidden ? CGRectGetMinX(_sing.frame) - 8 : self.bounds.size.width - _margin;
-        if (_rotate) {
+        if (hasRotate) {
             BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
             _rotateBox.frame = CGRectMake(rtl ? right - side : left, self.bounds.size.height - side - bottom, side, side);
             [self updateGlassFor:_rotate inBox:_rotateBox];
@@ -659,10 +672,16 @@ static char kTranslationCoverContext;
     [self stir];
     _plain = NO;
     _lines = nil;
+    _reconciled = nil;
     _builtWidth = 0;
     [self creditTo:nil];
     [self dropMeasuredLines];
     [self offerExtras];
+}
+
+- (void)voiceOverChanged {
+    _placedHeight = 0;
+    [self setNeedsLayout];
 }
 
 // The host supplies the default. User positions stay inside its lyrics viewport.
@@ -673,7 +692,7 @@ static char kTranslationCoverContext;
         CGFloat center = _anchor == SGRLyricsAnchorCenter ? 0.5 : 1.0 / 3;
         return MAX(height * kEdgeFade, height * center - _font.lineHeight / 2);
     }
-    return _anchorTop > 0 ? _anchorTop : self.bounds.size.height * kAnchor;
+    return _anchorTop > 0 ? _anchorTop : SGRKaraokeAnchorIn(self.bounds.size.height);
 }
 
 #if SG_CLOVER

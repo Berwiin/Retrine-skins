@@ -134,9 +134,9 @@ extern void SGRHarnessSetTransition(SGTransitionFacts *);
             }
             bitmap.frame = tilt.bounds;
             HARNESS_CHECK(CGRectEqualToRect(bitmap.frame, sleeve.bounds));
-            [UIView performWithoutAnimation:^{ SGRPlayerReserveCover(tilt, 200); }];
+            SGRPlayerReserveCover(tilt, 200, NO);
             HARNESS_CHECK(sleeve.bounds.size.width == 130 && CGRectGetMaxY(disc.frame) <= CGRectGetMinY(slot) + 200);
-            [UIView performWithoutAnimation:^{ SGRPlayerReserveCover(nil, 0); }];
+            SGRPlayerReserveCover(nil, 0, NO);
             cell = firstOfClass(pager, @"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl");
             next = box(pager, cell.class, CGRectOffset(cell.frame, cell.bounds.size.width, 0), nil);
             nextTilt = box(((UICollectionViewCell *)next).contentView, tilt.class, tilt.frame, nil);
@@ -285,14 +285,14 @@ extern void SGRHarnessSetTransition(SGTransitionFacts *);
         }],
         @[PLAYER_GATE(rotor(disc).presentationLayer != nil), ^{
             HARNESS_CHECK([rotor(disc) convertTime:CACurrentMediaTime() fromLayer:nil] == paused);
-            HARNESS_CHECK(fabs(sleeve.transform.a - 0.80) < 0.001 && disc.transform.a == sleeve.transform.a && sleeve.alpha == 1 && disc.alpha == 1);
+            HARNESS_CHECK(fabs(sleeve.transform.a - 0.73) < 0.001 && disc.transform.a == sleeve.transform.a && sleeve.alpha == 1 && disc.alpha == 1);
             SGRHarnessSetReduceMotion(YES);
         }],
         @[PLAYER_GATE(sleeve.transform.a == 1 && disc.transform.a == 1), ^{
             HARNESS_CHECK(sleeve.alpha == 0.75 && disc.alpha == 0.75 && rotor(disc).speed == 0);
             SGRHarnessSetReduceMotion(NO);
         }],
-        @[PLAYER_GATE(fabs(sleeve.transform.a - 0.80) < 0.001 && disc.transform.a == sleeve.transform.a), ^{
+        @[PLAYER_GATE(fabs(sleeve.transform.a - 0.73) < 0.001 && disc.transform.a == sleeve.transform.a), ^{
             HARNESS_CHECK(sleeve.alpha == 1 && disc.alpha == 1 && rotor(disc).speed == 0);
             SGRPlayerSetCoverHidden(YES);
             SGRHarnessSetReduceMotion(YES);
@@ -301,7 +301,7 @@ extern void SGRHarnessSetTransition(SGTransitionFacts *);
             HARNESS_CHECK(sleeve.alpha == 0 && disc.alpha == 0 && rotor(disc).speed == 0);
             SGRHarnessSetReduceMotion(NO);
         }],
-        @[PLAYER_GATE(fabs(sleeve.transform.a - 0.80) < 0.001), ^{
+        @[PLAYER_GATE(fabs(sleeve.transform.a - 0.73) < 0.001), ^{
             HARNESS_CHECK(sleeve.alpha == 0 && disc.alpha == 0);
             CFTimeInterval frozen;
             HARNESS_CHECK(CGRectEqualToRect(SGRPlayerCoverCDFrameIn(self.window, &frozen),

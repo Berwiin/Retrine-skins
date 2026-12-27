@@ -66,28 +66,28 @@
 
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Kit/SGRHeaderLayout.h"
+#import "Redesigned/Theme/AppLook.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Library.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
+#import "Core/SGPageWash.h"
 #import "Redesigned/Kit/SGRPass.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Shared/AppBackground/SGAppBackgroundView.h"
 
-// Spotify's own inset for the header's controls: a 48pt button flush against the header's trailing edge has its
-// 24pt glyph 20pt from the screen, and the 32pt avatar inside its own 48pt box 16pt from it, which is the
-// margin Home gives the avatar.
-static const CGFloat kRowInset = 8;
 // The trailing controls side by side on one glass capsule, as iOS 26 groups a bar's buttons and as Home's pill holds
 // its own: as tall as Home's pill, reaching this far past the first and last control (the 48pt buttons hold their
 // glyphs well inside).
 static const CGFloat kGroupHeight = 44, kGroupPad = -2;
+static CGFloat rowInset(void) { return SGRSideMargin + kGroupPad; }
 static char kTitleKey, kRowWatchedKey, kListKey, kInsetKey, kHeightKey, kFoldedKey, kFoldPendingKey, kHoldKey, kChainKey;
 static char kSlotKey, kHeaderTitleKey, kGroupKey;
 static char kBackKey, kFolderTitleKey, kFolderGroupKey;
 
 UIView *SGRLibraryRootHeaderIn(UIView *page) {
-    Class cls = NSClassFromString(@"_TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView");
+    Class cls = SGClassOnce(NSClassFromString(@"_TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView"));
     UIView *header = SGRChildOfClass(page, cls);
     if (header) return header;
     for (UIView *sub in page.subviews) {
@@ -99,7 +99,7 @@ UIView *SGRLibraryRootHeaderIn(UIView *page) {
 }
 
 void SGRLibraryClearScrim(UIView *header) {
-    SGRVanish(SGRChildOfClass(header, NSClassFromString(@"_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView")));
+    SGRVanish(SGRChildOfClass(header, SGClassOnce(NSClassFromString(@"_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView"))));
 }
 
 UIScrollView *SGRLibraryListIn(UIView *page) {
@@ -125,7 +125,7 @@ static void moveTo(UIView *control, UIView *header, CGFloat midX) {
 }
 
 static CGFloat placeTrailing(UIView *header, CGRect safe, NSArray<UIView *> *controls) {
-    CGFloat end = safe.size.width - kRowInset;
+    CGFloat end = safe.size.width - rowInset();
     for (UIView *control in controls.reverseObjectEnumerator) {
         CGFloat width = [control convertRect:control.bounds toView:header].size.width;
         end -= width;
@@ -230,7 +230,7 @@ static void layoutTitle(UIView *header, CGRect safe, UIView *spotifyTitle, CGFlo
         title.text = text;
         title.accessibilityLabel = text;
     }
-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
+    UIFont *font = SGCategoryCappedFont(SGRFocus() ? UIFontTextStyleTitle2 : UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
 
     CGFloat height = ceil(font.lineHeight);
@@ -280,6 +280,7 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
         leading -= side;
     }
     layoutTitle(header, safe, spotifyTitle, SGRSideMargin, leading, CGRectGetMidY(row));
+    SGRLookDressHeader(header);
     return trailing;
 }
 
@@ -306,7 +307,7 @@ static NSArray<UIView *> *placeFolder(UIView *header) {
         watchRow(back.superview, header, placeFolder);
         CGFloat width = [back convertRect:back.bounds toView:header].size.width;
         CGFloat natural = [back.superview convertPoint:back.center toView:header].x;
-        CGFloat edge = SGRHeaderX(safe, rtl, kRowInset, width) + width / 2;
+        CGFloat edge = SGRHeaderX(safe, rtl, rowInset(), width) + width / 2;
         CGFloat midX = rtl ? MIN(natural, edge) : MAX(natural, edge);
         if (back.superview.effectiveUserInterfaceLayoutDirection != header.effectiveUserInterfaceLayoutDirection) midX = edge;
         moveTo(back, header, midX);
@@ -474,11 +475,11 @@ static void unfoldChips(UIView *header, UIView *filters, UIScrollView *list) {
 }
 
 static UIView *filterRow(UIView *header) {
-    return SGRChildOfClass(header, NSClassFromString(@"_TtC21YourLibrary_CommonKit35YourLibraryHeaderContentFiltersView"));
+    return SGRChildOfClass(header, SGClassOnce(NSClassFromString(@"_TtC21YourLibrary_CommonKit35YourLibraryHeaderContentFiltersView")));
 }
 
 static UIView *folderHeader(UIView *page) {
-    return SGRChildOfClass(page, NSClassFromString(@"_TtC22YourLibrary_FolderImpl16FolderHeaderView"));
+    return SGRChildOfClass(page, SGClassOnce(NSClassFromString(@"_TtC22YourLibrary_FolderImpl16FolderHeaderView")));
 }
 
 static char kRaising, kReserve, kWritten, kFade, kBackingKey;
@@ -540,7 +541,7 @@ void SGRLibraryRefreshHeaderLayers(UIView *header) {
         for (CALayer *layer in header.layer.sublayers) {
             if (layer == fade) continue;
             if ([layer isKindOfClass:CAGradientLayer.class]) paintScrim(header, (id)layer, canvas);
-            else if ([layer.delegate isKindOfClass:objc_lookUpClass("_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView")])
+            else if ([layer.delegate isKindOfClass:SGClassOnce(objc_lookUpClass("_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView"))])
                 paintScrimTree(header, layer, canvas);
         }
     } else if (saved) {
@@ -567,7 +568,7 @@ static CAGradientLayer *libraryFade(UIView *header) {
 
 static void reconcileLibraryInset(UIScrollView *list, UIView *page, UIView *header, UIView *filters);
 static void raiseList(UIView *page, UIView *header) {
-    UIView *content = SGRChildOfClass(page, NSClassFromString(@"_TtC21YourLibrary_CommonKit22YourLibraryContentView"));
+    UIView *content = SGRChildOfClass(page, SGClassOnce(NSClassFromString(@"_TtC21YourLibrary_CommonKit22YourLibraryContentView")));
     UIScrollView *list = content ? SGRLibraryListIn(content) : nil;
     if (!page.window || !header || !list || list.superview != content || CGRectIsEmpty(header.bounds) ||
         objc_getAssociatedObject(list, &kRaising)) return;
@@ -609,7 +610,7 @@ static void backRootChips(UIView *header, UIView *filters) {
         static dispatch_once_t once;
         dispatch_once(&once, ^{
             [NSNotificationCenter.defaultCenter addObserverForName:SGBackgroundHostDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
-                if (![note.object isKindOfClass:objc_lookUpClass("_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView")]) return;
+                if (![note.object isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView"))]) return;
                 UIView *live = SGRLibraryRootHeaderIn(note.object);
                 if (live) SGRLibraryRefreshHeaderLayers(live);
             }];
@@ -703,6 +704,7 @@ static void reconcileChildPass(UIScrollView *list, UIView *page, UIView *header)
 static void layoutRoot(UIView *page) {
     if (SGRThemeStyle) SGRLibraryThemeList(SGRLibraryListIn(page));
     UIView *header = SGRLibraryRootHeaderIn(page);
+    SGApplyPageWash(SGRLibraryListIn(page), header);
     if (!header) return;
     // 9.2.0's stack sizes the header on a pass of its own, after the page's, so it is laid out first here: the
     // controls are placed against the header's width.
@@ -713,6 +715,12 @@ static void layoutRoot(UIView *page) {
     if (!trailing.count) return;
 
     UIView *filters = filterRow(header);
+    if (SGRAppTurns() && !stacked(header)) {
+        // Only 9.1.x puts the first chip under the notch.
+        static char kChipRowKey;
+        UIScrollView *row = (UIScrollView *)SGRFindByIdentifier(header, @"Layout.CollectionView", &kChipRowKey);
+        row.contentInsetAdjustmentBehavior = SGRSideways(header) ? UIScrollViewContentInsetAdjustmentAlways : UIScrollViewContentInsetAdjustmentNever;
+    }
     if (SGRLibraryCompact() && filters) {
         UIScrollView *list = SGRLibraryListIn(page);
         if (SGRLibraryMenuStandsIn(page, filters)) foldChips(header, controlRow(header, trailing), filters, list);
@@ -736,6 +744,7 @@ static void layoutRoot(UIView *page) {
 
 static void layoutFolder(UIView *page) {
     UIView *header = folderHeader(page);
+    SGApplyPageWash(SGRLibraryListIn(page), header);
     if (!header) return;
     if (SGRThemeStyle) SGRLibraryThemeFilters(filterRow(header));
     [header layoutIfNeeded];
@@ -845,7 +854,7 @@ static void layoutFolder(UIView *page) {
 %end
 
 UIView *SGRLibraryPageAbove(UIView *view) {
-    Class pageClass = objc_getClass("_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView");
+    Class pageClass = SGClassOnce(objc_getClass("_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView"));
     for (UIView *up = view.superview; up; up = up.superview) {
         if ([up isKindOfClass:pageClass]) return up;
     }

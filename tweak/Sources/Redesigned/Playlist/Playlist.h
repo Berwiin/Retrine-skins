@@ -10,6 +10,9 @@
 //     PlaylistHeader.x  the header: the cover full bleed at the top dissolving into the field, the title,
 //                       the creator and the length centered under it, and one row of glass controls --
 //                       shuffle, a prominent Play capsule, add, and more where Spotify still has it
+//     PlaylistLiked.x   pictures and room for them on the three pages with no artwork of their own
+//     LikedCovers.x     the chosen Liked Songs cover elsewhere in Spotify
+//     PlaylistChipsGlass.x  the genre and action chips on Liquid Glass, from iOS 26
 //     PlaylistRows.x    the track rows on the field with no surface of their own, rounded artwork, a
 //                       hairline between them, and the curation pills collapsed
 //     PlaylistRecommendations.x and .swift   the extender sections below the tracks
@@ -24,12 +27,19 @@
 // Read at launch, each on until switched off (PlaylistSettings.m). PlaylistHeader.x: a tap on the header's
 // picture opens the cover full screen (Kit/SGRCoverViewer.h).
 #define SGRKeyPlaylistCoverViewer @"spotifyglass.redesign.playlist.coverViewer"
+#define SGRKeyPlaylistHeaderStyle @"spotifyglass.redesign.playlist.headerStyle"
+#define SGRKeyPlaylistDisc @"spotifyglass.redesign.playlist.disc"
+typedef NS_ENUM(NSInteger, SGRPlaylistDisc) {
+    SGRPlaylistDiscOff, SGRPlaylistCD, SGRPlaylistVinyl
+};
+#define SGRKeyGlassAddButtons @"spotifyglass.redesign.playlist.glassAddButtons"
 #define SGRKeyPlaylistMotion @"spotifyglass.redesign.playlist.motion"
 #define SGRKeyPlaylistCreatorLine @"spotifyglass.redesign.playlist.creatorLine"
 #define SGRKeyPlaylistCreatorPicture @"spotifyglass.redesign.playlist.creatorPicture"
 #define SGRKeyPlaylistDescription @"spotifyglass.redesign.playlist.description"
 // PlaylistRows.x: the curation pills over the first track closed up.
 #define SGRKeyPlaylistHideCuration @"spotifyglass.redesign.playlist.hide.curation"
+#define SGRKeyPlaylistGlassChips @"spotifyglass.redesign.playlist.glassChips"
 // PlaylistRecommendations.x: the recommendation component's heading, tracks and Refresh. Off by default;
 // reopening a playlist applies changes, without restarting Spotify.
 #define SGRKeyPlaylistHideRecommendations @"spotifyglass.redesign.playlist.hide.recommendations"
@@ -39,6 +49,7 @@ UIViewController *SGRPlaylistSettingsPage(void);
 
 // The page's list (trees/clean/playlist/02.txt:23).
 extern NSString *const SGRPlaylistListIdentifier;
+extern const CGFloat SGRPlaylistTrackHeight;
 static inline Class SGRPlaylistListClass(void) {
     return NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPPlaylistCollectionView");
 }
@@ -58,20 +69,57 @@ void SGRPlaylistTakeSort(UIView *page, UIView *button);
 // The playlist page `view` is on, or nil: SPTFreeTierPlaylistEncoreHeaderViewController's own view, the one
 // the tree names PL.Header, for anything under the header, and FTPViewController's view for the list.
 UIViewController *SGRPlaylistHeaderOf(UIView *view);
+
+@protocol SGPlaylistHeaderScroll
+- (void)forceLayoutUpdate;
+@end
+
+@protocol SGPlaylistHeaderLeast
+@property (nonatomic, readonly) double minimumHeaderHeight;
+- (void)headerHeightDidChange:(double)minimum;
+@end
+
+@protocol SGPlaylistHeaderHeights
+@property (nonatomic) double fullHeaderHeight;
+@property (nonatomic, readonly) double topAccessoryViewHeight;
+@property (nonatomic, readonly) NSLayoutConstraint *layoutGuideHeightConstraint;
+@property (nonatomic, weak, readonly) UIScrollView *parentScrollView;
+@property (nonatomic, weak, readonly) id<SGPlaylistHeaderScroll> entityHeaderViewController;
+@property (nonatomic, readonly) id<SGPlaylistHeaderLeast> headerController;
+- (void)update;
+@end
+
 // The page `view` is on -- FTPViewController's own view, the one the field and the pinned ⋯ belong to --
 // or nil when it is on no playlist page.
 UIView *SGRPlaylistPageOf(UIView *view);
+void SGRPlaylistWideMargins(UIScrollView *list);
 
 // PlaylistField.x. The field belongs to the page `view` is on, found by walking up from it, so two playlist
 // pages on the navigation stack keep a field each.
-//
+@class SGRArtworkField;
+SGRArtworkField *SGRPlaylistField(UIView *view);
 // The color the page's field is showing, SGRNeutralField() before one has been read: what the header's
 // cover has to dissolve into for there to be no seam.
 UIColor *SGRPlaylistFieldColor(UIView *view);
 UIColor *SGRPlaylistResolvedColor(UIView *view);
 // NO until the field is attached. The same image again is a no-op; nil withdraws the current artwork.
 BOOL SGRPlaylistSetArtwork(UIView *view, UIImage *image);
-// The page `view` is on has no cover to wait for (Liked Songs): shown now rather than after the field's limit.
+// The page `view` is on has no cover to wait for: shown now rather than after the field's limit.
 void SGRPlaylistShowPage(UIView *view);
 CGFloat SGRPlaylistRestingOffset(UIScrollView *list);
 void SGRPlaylistBindFind(UIScrollView *list, UIView *field);
+
+void SGRPlaylistRaiseFixed(UIView *layout, CGFloat height, CGFloat bar, CGFloat room);
+BOOL SGRPlaylistModelIsLiked(id model);
+BOOL SGRPlaylistModelIsLocalFiles(id model);
+BOOL SGRPlaylistLikedFit(id controller, UIView *layout, CGFloat bar);
+UIImage *SGRPlaylistDrawnCover(id model, UIView *layout);
+UIImage *SGRLikedSongsCover(NSInteger style);
+void SGRLikedCoversChanged(UIImage *before, UIImage *now);
+
+BOOL SGRPlaylistArtistFit(UIView *root, UIView *layout, UIScrollView *list);
+void SGRPlaylistArtistSettle(UIScrollView *list, UIView *root);
+UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout);
+void SGRPlaylistArtistTighten(UITableView *list, UIView *layout);
+NSString *SGRPlaylistArtistCount(UITableView *list);
+void SGRPlaylistArtistListed(UITableView *list);

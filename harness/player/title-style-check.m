@@ -11,6 +11,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
+#import "Diagnostics/SGPlayerLayout.h"
 #import "../harness-fail.h"
 
 @implementation SPTPlayerTrack
@@ -24,9 +25,12 @@ static int checked, failed;
 
 SGAppFont SGAppFontDrawn(void) { return drawn; }
 BOOL SGRStarAddOn(void) { return starAdd; }
+SGRPlayerBackgroundKind SGRPlayerBackground(void) { return SGRPlayerBackgroundStill; }
+BOOL SGRPlayerLyricLineOn(void) { return NO; }
 BOOL SGRedesignedUI(void) { return YES; }
 static BOOL simplify;
 BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqual:SGKeyLyricsSimplifyTitles] ? simplify : fallback; }
+BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 static NSInteger badgeStyle = -1;
 static NSUInteger badgeReads;
 NSInteger SGInt(NSString *key, NSInteger fallback) {
@@ -350,6 +354,9 @@ static BOOL shownWhole(UIView *view) {
 }
 
 static void checkQuietFade(UIView *view, NSArray<NSNumber *> *steps) {
+    // A main-queue barrier alone does not commit the previous stack layout and its bounds notifications.
+    [view.window layoutIfNeeded];
+    [CATransaction flush];
     settle();
     NSUInteger before = badgeReads;
     for (NSNumber *step in steps) {
@@ -394,6 +401,8 @@ static void runRow(UIWindow *window) {
           CGRectEqualToRect(markFrame, inRow(cold, drawnMark(cold))), @"collapsing the header after a drag does not move the mark or title");
     cold.thumb.hidden = NO;
     tilt.hidden = NO;
+    // Unhiding an arranged view changes observed bounds before the opacity-only measurements.
+    [cold.row layoutIfNeeded];
     settle();
     checkQuietFade(cold.thumb, @[@0.003, @0.009]);
     cold.thumb.alpha = 0.011;
@@ -401,6 +410,8 @@ static void runRow(UIWindow *window) {
     check(CGRectGetMinX(inRow(cold, cold.title)) == 60, @"visible episode cover takes its width and gap again");
     cold.thumb.alpha = 0.009;
     settle();
+    NSString *trace = SGPlayerLayoutDiagnostics();
+    HARNESS_CHECK([trace containsString:@"titleKVO"] && [trace containsString:@"widenRow"]);
     check(CGRectGetMinX(inRow(cold, cold.title)) == 0, @"transparent episode cover releases its gap");
     [cold.unit removeFromSuperview];
     // A plain song with a short title: the title's view reaches the ⋯, over Spotify's X and the add button's gap.
@@ -412,6 +423,8 @@ static void runRow(UIWindow *window) {
           [NSString stringWithFormat:@"the title's view ends at the ⋯ (%.1f, ⋯ at %.1f; Spotify's ended at 242)",
            CGRectGetMaxX(inRow(r, r.element)), CGRectGetMinX(r.more.frame)]);
     check(marksSeen(r) == 0, @"a song that is not explicit shows no mark");
+    trace = SGPlayerLayoutDiagnostics();
+    HARNESS_CHECK([trace containsString:@"titleSwap"] && ![trace containsString:@"Whiplash"] && ![trace containsString:@"Metallica"]);
     checkQuietSlide(0);
     CGFloat width = r.element.bounds.size.width;
     SGRShownTitleSlide(kLyricsSlide);
@@ -843,6 +856,19 @@ static void runStar(UIWindow *window) {
         check(fabs(trailOf(element, rtl) - leadOf(star, rtl)) < 0.5,
               [NSString stringWithFormat:@"with Star add button %@ a short title's view reaches the star (%@, star %@)", name,
                NSStringFromCGRect(element), NSStringFromCGRect(star)]);
+        UIImageView *outgoing = [[UIImageView alloc] initWithFrame:element];
+        [r.row insertSubview:outgoing aboveSubview:r.element];
+        outgoing.transform = CGAffineTransformMakeScale(0.8, 0.8);
+        r.title.label.text = @"Do I Wanna Know?";
+        r.artist.label.text = @"Arctic Monkeys";
+        settle();
+        [outgoing removeFromSuperview];
+        [r.row layoutIfNeeded];
+        CGRect incoming = inRow(r, r.title), subtitle = inRow(r, r.artist), add = inRow(r, r.addSlot);
+        check(incoming.size.width == 242 && subtitle.size.width == 234 &&
+              trailOf(incoming, rtl) == leadOf(add, rtl) && trailOf(add, rtl) == leadOf(more, rtl),
+              [NSString stringWithFormat:@"after the outgoing track snapshot leaves %@, title %@ and artist %@ fill up to Add %@ beside ⋯ %@",
+               name, NSStringFromCGRect(incoming), NSStringFromCGRect(subtitle), NSStringFromCGRect(add), NSStringFromCGRect(more)]);
         [r.unit removeFromSuperview];
 
         r = buildRow(window, @"Holy Wars... The Punishment Due (Remastered 2004)", rtl, RowStar,

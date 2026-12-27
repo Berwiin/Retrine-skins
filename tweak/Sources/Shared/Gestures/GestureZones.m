@@ -6,7 +6,8 @@ NSArray<NSString *> *SGGestureActionNames(void) {
     return @[SGL(@"settings.gestures.action.nothing", @"Nothing"), SGL(@"settings.gestures.action.seek_back", @"Seek back"),
              SGL(@"settings.gestures.action.seek_forward", @"Seek forward"), SGL(@"settings.gestures.action.play_pause", @"Play or pause"),
              SGL(@"settings.gestures.action.next", @"Next track"), SGL(@"settings.gestures.action.previous", @"Previous track"),
-             SGL(@"settings.gestures.action.shuffle", @"Shuffle"), SGL(@"settings.gestures.action.repeat", @"Repeat")];
+             SGL(@"settings.gestures.action.shuffle", @"Shuffle"), SGL(@"settings.gestures.action.repeat", @"Repeat"),
+             SGL(@"settings.headgestures.action.like", @"Like")];
 }
 
 NSArray<NSString *> *SGGestureSplitNames(void) {
@@ -19,7 +20,8 @@ NSArray<NSNumber *> *SGGestureStepChoices(void) {
 }
 
 NSInteger SGGestureSplit(void) {
-    return SGInt(SGKeyGestureSplit, 1);   // three columns
+    NSInteger split = SGInt(SGKeyGestureSplit, 1);
+    return split >= 0 && split < (NSInteger)SGGestureSplitNames().count ? split : 1;
 }
 
 NSInteger SGGestureStepChoice(void) {

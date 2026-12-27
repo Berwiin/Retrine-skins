@@ -17,7 +17,7 @@ static double sg_elapsed, sg_rate;
 static CFAbsoluteTime sg_clockAt;
 NSNotificationName const SGNowPlayingInfoDidChangeNotification = @"spotifyglass.nowPlayingInfoDidChange";
 static BOOL sg_notificationPending;   // under sg_lock
-static _Thread_local BOOL sg_resendingExtras;
+static _Thread_local const NSUInteger *sg_resendingExtras;
 static _Thread_local NSUInteger sg_suppressInfoChange;
 // A newer player clock wins over the last MediaPlayer setter. Read its live position
 // only on an actual resend, not on every report when nobody needs metadata.
@@ -78,10 +78,15 @@ static BOOL trackIsExplicit(SPTPlayerTrack *track) {
         && ([@"true" isEqual:meta[@"is_explicit"]] || [@"true" isEqual:meta[@"is_19_plus"]]);
 }
 
+BOOL SGNowPlayingResendMatchesRevision(NSUInteger revision) {
+    return !sg_resendingExtras || *sg_resendingExtras == revision;
+}
+
 // `stale` are an owner's old keys: the info the getter gives back can still carry them, and the hook puts
 // back only the extras that are current.
 void SGNowPlayingResend(NSArray *stale, NSDictionary *overrides) {
     MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+    NSUInteger revision = SGNowPlayingInfoRevision();
     NSMutableDictionary *info = [center.nowPlayingInfo mutableCopy];
     if (!info) return;
     if (stale.count) [info removeObjectsForKeys:stale];
@@ -105,10 +110,11 @@ void SGNowPlayingResend(NSArray *stale, NSDictionary *overrides) {
             }
         }
     }
-    BOOL resending = sg_resendingExtras;
-    sg_resendingExtras = YES;
-    center.nowPlayingInfo = info;
-    sg_resendingExtras = resending;
+    if (revision != SGNowPlayingInfoRevision()) return;
+    const NSUInteger *resending = sg_resendingExtras;
+    sg_resendingExtras = &revision;
+    @try { center.nowPlayingInfo = info; }
+    @finally { sg_resendingExtras = resending; }
 }
 
 void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *title) {
@@ -234,8 +240,12 @@ void SGNowPlayingSetHideExplicit(BOOL hide) {
             }
             if (title && sg_cleared.count) {
                 for (NSString *owner in sg_cleared.allKeys) {
-                    if ([title isEqual:sg_clearedTitles[owner]]) continue;
                     NSDictionary *stale = sg_cleared[owner];
+                    if ([title isEqual:sg_clearedTitles[owner]]) {
+                        if (!added) added = [NSMutableDictionary dictionary];
+                        [added addEntriesFromDictionary:stale];
+                        continue;
+                    }
                     for (id key in stale) {
                         if (![info[key] isEqual:stale[key]]) continue;
                         if (!removed) removed = [NSMutableArray array];
@@ -294,6 +304,18 @@ void SGNowPlayingSetHideExplicit(BOOL hide) {
     SGAddPlayerStateObserver(observer);
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerSpeedDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         atomic_store(&sg_playerClockNewer, true);
+        SPTPlayerState *state = SGPlayerState();
+        double rate = state.playbackSpeed;
+        if (state.isPaused || !isfinite(rate) || rate <= 0) return;
+        @synchronized (sg_lock) {
+            if (!sg_clockAt || sg_rate <= 0 || fabs(rate - sg_rate) < 0.001) return;
+        }
+        NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
+        if ([state.track.trackTitle isEqual:info[MPMediaItemPropertyTitle]]) SGNowPlayingResend(nil, nil);
+    }];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerSilenceTrimmedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        atomic_store(&sg_playerClockNewer, true);
+        SGNowPlayingResend(nil, nil);
     }];
     %init;
 }

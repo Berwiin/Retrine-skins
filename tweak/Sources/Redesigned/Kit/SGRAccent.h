@@ -3,7 +3,6 @@
 #import <UIKit/UIKit.h>
 #import "Core/SGPrefs.h"
 
-#define SGRKeyAccent @"spotifyglass.redesign.accent"   // 0xRRGGBB
 // The last color picked, kept while a preset is in place so Custom brings it back.
 #define SGRKeyAccentCustom @"spotifyglass.redesign.accent.custom"
 #define SGRKeyAccentAuto @"spotifyglass.redesign.accent.auto"
@@ -34,9 +33,6 @@ static inline UIImage *SGRExplicitBadgeImage(SGRExplicitBadgeStyle style, CGFloa
     UIColor *ink = style == SGRExplicitBadgeE ? tint : [UIColor colorWithRed:243/255.0 green:114/255.0 blue:127/255.0 alpha:1];
     return [symbol imageWithTintColor:ink renderingMode:UIImageRenderingModeAlwaysOriginal];
 }
-
-// The redesign's own green until another is picked; Spotify's is a pick of its own, stored as -1.
-#define SGRDefaultAccent 0x37F200
 
 // Follow the cover (Player/PlayerCoverAccent.x), read at launch. It paints only what carries provenance, so a launch
 // with it on installs the provenance hooks even under Spotify's green.
@@ -104,6 +100,8 @@ void SGRPickAccent(NSString *title, NSInteger current, NSArray<NSNumber *> *rece
 // Plain checkmark's switch, from before Saved mark (SGRKeySavedMark, SGRRefinements.h) took its place: read only, to
 // give Saved mark its value while that has none, and never written or removed, so a downgrade finds it as it was.
 #define SGRKeyPlainCheck @"spotifyglass.redesign.plainCheck"
+BOOL SGRPlainCheckOn(void);
+void SGRBounceCheck(UIImageView *check);
 // The accent mark's view (the plain checkmark, the dot, the filled star), a template image: Follow the cover
 // (Player/PlayerCoverAccent.x) sets its tint.
 #define SGRPlainCheckIdentifier @"spotifyglass.plainCheck"

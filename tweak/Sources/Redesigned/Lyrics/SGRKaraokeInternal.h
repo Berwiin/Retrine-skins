@@ -1,10 +1,11 @@
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "LyricsLook.h"
 #import "LyricsTools.h"
 
 @class SGLyricsMeaning;
 
-static const CGFloat kDimAlpha = 0.3, kLift = 2.5;
+static const CGFloat kDimAlpha = 0.35, kLift = 2.5;
 static const CGFloat kBackingGap = 4;
 // The translation and the romanized line of a line being sung, brighter than a line waiting but never
 // as bright as the words.
@@ -20,6 +21,7 @@ static const double kBreakCollapse = 0.5;
 // under the lyrics gets more room than one under a pronunciation.
 @class SGRThemePalette;
 @interface SGRKaraokeStyle : NSObject
+@property (nonatomic, readonly) SGRLyricsLook look;
 @property (nonatomic, strong) SGRThemePalette *playerPalette;
 @property (nonatomic) SGRLyricsDrawingStyle drawingStyle;
 @property (nonatomic, readonly) NSArray<NSNumber *> *order;   // SGRLyricsText, largest first, shown ones only
@@ -69,6 +71,7 @@ typedef struct {
 @property (nonatomic, copy) NSArray<SGKaraokeWord *> *lyricWords, *spokenWords;
 @property (nonatomic, copy) NSArray<NSValue *> *lyricSpans, *spokenSpans;
 @property (nonatomic) CGRect translation;   // CGRectNull without one
+@property (nonatomic, copy) NSString *translationRows;
 @property (nonatomic) CGFloat backingTop;   // 0 without a backing row
 @property (nonatomic) CGFloat backingRoom;
 @property (nonatomic) CGRect note;           // CGRectNull without one
@@ -104,12 +107,14 @@ typedef struct {
 @property (nonatomic, copy) NSString *sourceText;
 @property (nonatomic) BOOL corrected;
 @property (nonatomic) CGFloat blur;
+- (void)refreshPowerMode;
 // under: the line a backing row hangs under, nil for a line of its own. sweepsEstimates: the words of a
 // line timed only by the line are swept on their estimated times, rather than lit whole.
 - (instancetype)initWithLine:(SGKaraokeLine *)line width:(CGFloat)width style:(SGRKaraokeStyle *)style under:(SGRKaraokeLineView *)under
                      blurred:(BOOL)blurred sweepsEstimates:(BOOL)sweepsEstimates;
 - (void)showTime:(double)ms;
 - (double)nextMotionAt:(double)ms;
+- (void)setOutlineCompleted:(BOOL)completed;
 - (CGFloat)backingShiftForReveal:(BOOL)revealed room:(CGFloat)room;
 - (void)setBackingRevealed:(BOOL)revealed room:(CGFloat)room;
 - (void)transitionFromRow:(SGRKaraokeLineView *)old displacement:(CGFloat)dy baselineChange:(CGFloat)change;
@@ -142,6 +147,7 @@ typedef struct {
 
 #pragma GCC visibility push(hidden)
 BOOL SGRKaraokeReadsRightToLeft(NSString *text);
+int SGRKaraokeTextDirection(NSString *text);
 NSString *SGRKaraokeReadingFragment(NSString *reading, NSString *source, NSRange part);
 SGRKaraokeLayout *SGRKaraokeLayoutForLine(SGKaraokeLine *line, CGFloat width, SGRKaraokeStyle *style, NSInteger right);
 NSArray<SGKaraokeLine *> *SGRKaraokeLayoutSnapshots(NSArray<SGKaraokeLine *> *lines);
@@ -150,7 +156,6 @@ BOOL SGRKaraokeSamePresentedLines(NSArray<SGKaraokeLine *> *a, NSArray<SGKaraoke
 BOOL SGRKaraokeSameSourceLines(NSArray<SGKaraokeLine *> *a, NSArray<SGKaraokeLine *> *b);
 NSArray<NSNumber *> *SGRKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat width, SGRKaraokeStyle *style, CGFloat gap,
                                        BOOL progressive, NSArray<NSNumber *> **backingRooms);
-void SGRKaraokeSetWordScales(CGFloat glow, CGFloat wave);
 #pragma GCC visibility pop
 
 // Laid against the right edge: a line written right to left, or a second voice's written left to right.
@@ -170,11 +175,13 @@ static inline NSString *heldLineText(SGKaraokeLine *line) {
 
 // Keep the active ceiling even when settled so the link cannot cap the player's animations.
 static inline CAFrameRateRange lyricsFrameRate(void) {
+    if (SGOptimizedModeActive()) return CAFrameRateRangeMake(30, 30, 30);
     return SGEnabled(SGRKeyLyricsFullRate) ? CAFrameRateRangeMake(80, 120, 120) : CAFrameRateRangeMake(30, 60, 60);
 }
 
 static inline CAFrameRateRange lyricsSteadyFrameRate(void) {
-    return CAFrameRateRangeMake(30, lyricsFrameRate().maximum, 60);
+    float maximum = lyricsFrameRate().maximum;
+    return CAFrameRateRangeMake(30, maximum, MIN(maximum, 60));
 }
 
 static inline CAFrameRateRange lyricsSingIdleFrameRate(void) {

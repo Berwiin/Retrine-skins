@@ -78,10 +78,13 @@
 #endif
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/CustomVideo/CustomVideo.h"
 #import "Player.h"
+#import "Core/SGPowerMode.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 #import "PlayerMix.h"
 #import "Shared/AutoMix/AutoMixPreview.h"
 #import "PlayerCoverSlot.h"
@@ -339,10 +342,23 @@ static NSString *sg_noClip;   // the track whose walk found no clip, until anoth
 BOOL SGRPlayerTrackHasNoClip(void) {
     return sg_noClip && [sg_noClip isEqualToString:SGURIString(SGPlayerState().track.URI)];
 }
-static NSString *sg_stillOf;   // the identity of the cover sg_motion shows as a still; nil while it is a clip or none
+static NSString *sg_stillOf;   // the verified cover identity, never a placeholder or clip
 // The clip sg_motion plays and its poster, for the Player page's showcase (SGRPlayerMotionPreview).
 static NSURL *sg_motionFile;
 static UIImage *sg_motionPoster;
+NSNotificationName const SGRPlayerMotionDidChangeNotification = @"SGRPlayerMotionDidChange";
+
+static void setClip(NSURL *file, UIImage *poster) {
+    if (sg_motionFile == file && sg_motionPoster == poster) return;
+    sg_motionFile = file;
+    sg_motionPoster = poster;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerMotionDidChangeNotification object:nil];
+}
+
+NSURL *SGRPlayerMotionClip(UIImage **poster) {
+    if (poster) *poster = sg_motionPoster;
+    return sg_motionFile;
+}
 static NSDictionary *sg_shownChoice;
 static NSString *sg_shownUID;
 
@@ -457,7 +473,11 @@ static void setCoverShown(BOOL shown, SGRCoverMaskUpdate update) {
         });
         return;
     }
-    if ((ours && covers == sg_maskedCovers && mask.opacity == 0) || (mask && !ours)) return;
+    if (ours && covers == sg_maskedCovers && mask.opacity == 0) {
+        if (update == SGRCoverImmediate) [mask removeAnimationForKey:@"opacity"];
+        return;
+    }
+    if (mask && !ours) return;
     if (sg_maskedCovers != covers && sg_coverMask && sg_maskedCovers.mask == sg_coverMask)
         sg_maskedCovers.mask = nil;
     if (!mask) {
@@ -476,6 +496,17 @@ static BOOL consumerVisible(void);
 // The Visualizer's Poster or Cut is showing a line, whose type then owns the cover's place (PlayerVisualiser.m).
 static BOOL sg_stageTakesCover;
 static BOOL sg_coverClaimSuspended;
+static BOOL sg_preparingStill;
+static __weak SGRPlayerMotionView *sg_resumePlaceholder;
+
+static BOOL stillVisible(void) {
+    if (!sg_preparingStill) return consumerVisible();
+#if SG_CLOVER
+    SGShaderPortCoverage coverage = SGShaderPortFieldCoverage(SGRPlayerField());
+    if (coverage == SGShaderPortFieldAndCover || coverage == SGShaderPortFieldOnly) return NO;
+#endif
+    return SGRPlayerIsVisible() && !SGRPlayerLandscapeCovers(SGRPlayerField().window);
+}
 
 static BOOL coverWanted(void) {
     if (sg_motion || sg_stageTakesCover) return NO;
@@ -582,7 +613,9 @@ static BOOL consumerVisible(void) {
     if (coverage == SGShaderPortFieldAndCover ||
         (coverage == SGShaderPortFieldOnly && (SGRPlayerStillOn() || sg_overlayOwnsCover))) return NO;
 #endif
-    return seen(SGRPlayerField()) && SGRPlayerIsVisible();
+    UIWindow *window = SGRPlayerField().window;
+    return SGRPlayerIsVisible() && (seen(SGRPlayerField()) || (SGRPlayerLandscapeCovers(window) && !sg_inactive &&
+        !SGRSceneBackgrounded(window) && UIApplication.sharedApplication.applicationState == UIApplicationStateActive));
 }
 
 // An open player under landscape, Notification Center or another app, or a close the user may still cancel.
@@ -594,10 +627,47 @@ static BOOL brieflyUnseen(void) {
 }
 
 // Spotify's units that are showing its music video, held weakly: one that goes without saying so lets go.
-static NSHashTable *sg_videos;
+static NSMapTable *sg_videos;
+static char kVideoDrewKey;
+
+static BOOL drawsVideo(id surface) {
+    if (![surface isKindOfClass:UIView.class]) return NO;
+    for (CALayer *layer in ((UIView *)surface).layer.sublayers) {
+        if (![layer.delegate isKindOfClass:UIView.class]) return YES;
+    }
+    return NO;
+}
+
+static BOOL videoVisible(void) {
+    for (id unit in sg_videos.keyEnumerator.allObjects) {
+        id surface = [sg_videos objectForKey:unit];
+        if (drawsVideo(surface)) objc_setAssociatedObject(surface, &kVideoDrewKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        else if (surface && objc_getAssociatedObject(surface, &kVideoDrewKey)) continue;
+        return YES;
+    }
+    return NO;
+}
 
 BOOL SGRPlayerNativeVideoShowing(void) {
-    return sg_videos.allObjects.count > 0;
+    // The layer can disappear before detach, or without one. Compare with the last published state, not another live read.
+    static BOOL showing;
+    BOOL visible = videoVisible();
+    if (visible != showing) {
+        showing = visible;
+        SGLog(@"redesign player: Spotify's video %@", visible ? @"showing, the clip away" : @"gone, the clip looked up again");
+        // Never take a clip view down inside Spotify's callback.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [SGCustomVideos() refresh];
+            [sg_follower restart];
+            SGRPlayerSkinUpdate();
+            SGRPlayerLandscapeVideoChanged();
+        });
+    }
+    return visible;
+}
+
+BOOL SGRPlayerVideoShowing(void) {
+    return sg_customVideo || SGCustomVideos().fullscreen || SGRPlayerNativeVideoShowing();
 }
 
 // Reduce Motion asks for no looping clip; low power or serious heat spares the video decoding.
@@ -605,10 +675,9 @@ static BOOL motionAllowed(void) {
     return !SGRReduceMotion() && !SGRMotionHeldForPowerOrHeat();
 }
 
-// What Animated artwork is shown under: Animated chosen and Spotify's video not showing.
-// Video clips additionally require motionAllowed(); static full-screen stills do not.
+// The no-clip Visualizer has its own heat policy, independent of the field rendered beneath it.
 static BOOL animatedBackground(void) {
-    return SGRPlayerBackground() == SGRPlayerBackgroundAnimated && !SGRPlayerNativeVideoShowing() && !sg_customVideo;
+    return SGRPlayerBackground() == SGRPlayerBackgroundAnimated && !SGRPlayerNativeVideoShowing() && !sg_customVideo && !SGPlayerVoice();
 }
 
 static BOOL clipWanted(void) {
@@ -616,7 +685,7 @@ static BOOL clipWanted(void) {
 }
 
 BOOL SGRPlayerWantsStill(void) {
-    if (!animatedBackground() || !SGRPlayerStillOn()) return NO;
+    if (!animatedBackground() || !SGRPlayerStillOn() || SGOptimizedModeActive()) return NO;
     NSString *uri = SGURIString(SGPlayerState().track.URI);
     return [uri hasPrefix:@"spotify:track:"] || [uri hasPrefix:@"spotify:local:"];
 }
@@ -646,8 +715,7 @@ static void clear(BOOL animated) {
     sg_shown = nil;
     sg_shownUID = nil;
     sg_stillOf = nil;
-    sg_motionFile = nil;
-    sg_motionPoster = nil;
+    setClip(nil, nil);
     // Neither plays again, whatever its item reported a moment ago: the track is replaced or the clip given up.
     [old stop];
     [inCover stop];
@@ -685,8 +753,7 @@ static void showInCover(NSString *track, NSURL *file, UIImage *poster) {
     sg_coverClip = clip;
     ownMotion(clip, track, file.lastPathComponent);
     [clip playFile:file poster:poster];
-    sg_motionFile = file;
-    sg_motionPoster = poster;
+    setClip(file, poster);
     attachCoverClip();
     if (previous && previous.superview != clip.superview) SGRPlayerCoverRolesChanged();
     [clip appear:seen(clip) then:^{ [previous removeFromSuperview]; }];
@@ -702,8 +769,7 @@ static void showBehind(NSString *track, NSString *name, void (^draw)(SGRPlayerMo
     if (sg_coverClip) clear(YES);
     sg_motion = [[SGRPlayerMotionView alloc] initWithFrame:CGRectZero];
     sg_stillOf = nil;
-    sg_motionFile = nil;
-    sg_motionPoster = nil;
+    setClip(nil, nil);
     [previous stop];
     SGRPlayerCoverRolesChanged();
     SGRPlayerMotionView *motion = sg_motion;
@@ -716,9 +782,10 @@ static void showBehind(NSString *track, NSString *name, void (^draw)(SGRPlayerMo
     // The morph can relinquish its picture in this transaction. Fade only over an opaque predecessor.
     BOOL animated = seen(motion) && (previous || !SGRPlayerWantsStill());
     SGRBackdropInkFollow(animated ? SGRCrossfade : 0);
+    __weak SGRPlayerMotionView *weakMotion = motion;
     [motion appear:animated then:^{
         [previous removeFromSuperview];
-        if (sg_motion == motion) cover(YES);
+        if (weakMotion && sg_motion == weakMotion) cover(YES);
     }];
     setCoverShown(NO, animated ? SGRCoverFade : SGRCoverImmediate);
 }
@@ -756,8 +823,7 @@ static void show(NSString *track, NSURL *file) {
             return;
         }
         showBehind(track, file.lastPathComponent, ^(SGRPlayerMotionView *motion) { [motion playFile:file poster:poster]; });
-        sg_motionFile = file;
-        sg_motionPoster = poster;
+        setClip(file, poster);
         SGLog(@"redesign player: animated artwork %@, %.0fx%.0f", file.lastPathComponent, poster.size.width, poster.size.height);
     });
 }
@@ -783,6 +849,7 @@ static BOOL showStill(void) {
     NSString *uri = nil, *identity = nil;
     UIImage *picture = SGRNowPlayingArtwork(&uri, &identity);
     BOOL showing = sg_stillOf && [sg_shown isEqualToString:sg_track];
+    BOOL placeholder = sg_motion && sg_motion == sg_resumePlaceholder && [sg_shown isEqual:sg_track];
     BOOL artworkValid = [uri isEqualToString:sg_track] && picture.CGImage;
     // AutoMix may have the full-size still before the Kit publishes it. A repeated miss isn't a withdrawal.
     if (showing && !artworkValid && SGRPlayerWantsStill()) {
@@ -790,6 +857,10 @@ static BOOL showStill(void) {
         if ([sg_stillOf isEqual:SGRPlayerTrackCoverURL(current, SGTrackAlbumURI(current), NO).absoluteString]) return YES;
     }
     if (!SGRPlayerWantsStill() || !artworkValid) {
+        if (placeholder) {
+            if (SGRPlayerWantsStill()) return YES;
+            clear(NO);
+        }
         // Revoke immediately if the still mode turned off or the current track's artwork became invalid/removed;
         // never discard another track's outgoing still during handover.
         // The artwork observer can publish the next track before the motion follower sees the skip.
@@ -797,13 +868,14 @@ static BOOL showStill(void) {
             [sg_track isEqualToString:SGURIString(SGPlayerState().track.URI)]))) clear(NO);
         return NO;
     }
-    if (!consumerVisible()) return NO;
+    if (!stillVisible()) return NO;
     sg_coverClaimSuspended = NO;
     if (sg_motionFile && [sg_shown isEqual:sg_track] && motionAllowed() && ![sg_noClip isEqual:sg_track]) return NO;
-    if (showing) {
+    if (showing || placeholder) {
         sg_shownUID = SGTrackUID(SGPlayerState().track);
-        if (![identity isEqualToString:sg_stillOf]) {
+        if (placeholder || ![identity isEqualToString:sg_stillOf]) {
             [sg_motion showStill:picture];
+            sg_resumePlaceholder = nil;
             sg_stillOf = identity;
         }
         return YES;
@@ -834,8 +906,7 @@ void SGRPlayerStillChanged(void) {
             NSURL *file = sg_motionFile;
             UIImage *poster = sg_motionPoster;
             showBehind(track, file.lastPathComponent, ^(SGRPlayerMotionView *motion) { [motion playFile:file poster:poster]; });
-            sg_motionFile = file;
-            sg_motionPoster = poster;
+            setClip(file, poster);
         } else {
             showStill();
         }
@@ -887,6 +958,7 @@ void SGRPlayerMotionLyricsChanged(void) {
     [sg_motion setBlurred:SGRPlayerPageOpen() animated:sg_motion.window != nil];
     if (sg_motion) [sg_mix.picture setBlurred:SGRPlayerPageOpen() animated:NO];
     SGRPlayerBackdropLyricsChanged();
+    SGRPlayerRefreshControlsBlur();
 }
 
 @implementation SGRMixMotion
@@ -929,8 +1001,7 @@ void SGRPlayerMotionLyricsChanged(void) {
     [_outgoing removeFromSuperview];
     if (self.field) sg_motion = _picture;
     else sg_coverClip = _picture;
-    sg_motionFile = _answer.file;
-    sg_motionPoster = _answer.poster;
+    setClip(_answer.file, _answer.poster);
     sg_shownChoice = SGAlbumCoverChoice(SGTrackAlbumURI(SGPlayerState().track), nil);
     sg_stillOf = nil;
     if (_picture) {
@@ -1017,18 +1088,13 @@ static BOOL mixOwnsAnswer(NSURL *file) {
     return NO;
 }
 
-static void videoSurface(id unit, BOOL attached) {
+static void videoSurface(id unit, id surface, BOOL attached) {
     dispatch_block_t update = ^{
-        BOOL was = SGRPlayerNativeVideoShowing();
-        if (attached) [sg_videos addObject:unit];
-        else [sg_videos removeObject:unit];
-        if (SGRPlayerNativeVideoShowing() == was) return;
-        SGLog(@"redesign player: Spotify's video %@", was ? @"gone, the clip looked up again" : @"showing, the clip away");
-        // Track the surface now, but never take a clip view down inside Spotify's callback.
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [SGCustomVideos() refresh];
-            [sg_follower restart];
-        });
+        if (attached) {
+            objc_setAssociatedObject(surface, &kVideoDrewKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [sg_videos setObject:surface forKey:unit];
+        } else [sg_videos removeObjectForKey:unit];
+        SGRPlayerNativeVideoShowing();
     };
     if (NSThread.isMainThread) update(); else dispatch_async(dispatch_get_main_queue(), update);
 }
@@ -1071,8 +1137,7 @@ static BOOL beginTrack(NSString *track) {
     BOOL waiting = still && sg_motion && ![track isEqual:sg_shown];
     if (waiting && sg_motionFile) {
         [sg_motion retireDecoder];
-        sg_motionFile = nil;
-        sg_motionPoster = nil;
+        setClip(nil, nil);
         sg_shown = sg_shownUID = nil;
     }
     // The clip on screen is another track's: it waits kHandOver for the next one to cross over it, but its
@@ -1125,9 +1190,27 @@ void SGPlayerMenuSetAnimatedArtwork(BOOL on) {
 
 static void lifecycleChanged(NSNotificationName name) {
     static BOOL reconciledVisible;
+    if ([name isEqual:SGRNowPlayingArtworkWillResumeNotification]) {
+        if (sg_inactive) {
+            sg_preparingStill = YES;
+            if (SGRPlayerWantsStill() && stillVisible()) {
+                if (!showStill() && !sg_motion && !sg_mix && [sg_track isEqual:SGURIString(SGPlayerState().track.URI)]) {
+                    showBehind(sg_track, @"foreground placeholder", ^(SGRPlayerMotionView *motion) {
+                        sg_resumePlaceholder = motion;
+                        [motion showStill:SGPlaceholderArtwork(UIColor.systemBlueColor)];
+                    });
+                }
+                if (sg_motion) setCoverShown(NO, SGRCoverImmediate);
+            }
+        }
+        return;
+    }
     BOOL background = [name isEqualToString:UIApplicationDidEnterBackgroundNotification];
-    if (background || [name isEqualToString:UIApplicationWillResignActiveNotification]) sg_inactive = YES;
-    else if ([name isEqualToString:UIApplicationDidBecomeActiveNotification]) sg_inactive = NO;
+    BOOL active = [name isEqualToString:UIApplicationDidBecomeActiveNotification];
+    if (background || [name isEqualToString:UIApplicationWillResignActiveNotification] || active) {
+        sg_inactive = !active;
+        sg_preparingStill = NO;
+    }
     BOOL visible = consumerVisible();
 #if SG_CLOVER
     if ([name isEqual:SGShaderPortMotionChanged]) {
@@ -1141,6 +1224,7 @@ static void lifecycleChanged(NSNotificationName name) {
     reconciledVisible = visible && !memoryWarning;
     sg_begun++;
     if (memoryWarning) {
+        sg_preparingStill = NO;
         sg_coverClaimSuspended = YES;
         [sg_follower suspend];
         sg_ahead = nil;
@@ -1168,33 +1252,33 @@ static void lifecycleChanged(NSNotificationName name) {
 %hook _TtC28NowPlaying_ContentLayersImpl24HorizontalVideoViewModel
 - (void)videoSurfaceDidAttachVideo:(id)surface {
     %orig;
-    videoSurface(self, YES);
+    videoSurface(self, surface, YES);
 }
 - (void)videoSurfaceDidDetachVideo:(id)surface {
     %orig;
-    videoSurface(self, NO);
+    videoSurface(self, surface, NO);
 }
 %end
 
 %hook _TtC28NowPlaying_ContentLayersImpl31VerticalVideoCellImplementation
 - (void)videoSurfaceDidAttachVideo:(id)surface {
     %orig;
-    videoSurface(self, YES);
+    videoSurface(self, surface, YES);
 }
 - (void)videoSurfaceDidDetachVideo:(id)surface {
     %orig;
-    videoSurface(self, NO);
+    videoSurface(self, surface, NO);
 }
 %end
 
 %hook _TtC22NowPlaying_ElementsKit14VideoElementUI
 - (void)videoSurfaceDidAttachVideo:(id)surface {
     %orig;
-    videoSurface(self, YES);
+    videoSurface(self, surface, YES);
 }
 - (void)videoSurfaceDidDetachVideo:(id)surface {
     %orig;
-    videoSurface(self, NO);
+    videoSurface(self, surface, NO);
 }
 %end
 %end
@@ -1202,7 +1286,9 @@ static void lifecycleChanged(NSNotificationName name) {
 %ctor {
     if (!SGRedesignedUI()) return;
     SGRPlayerReconcileFallbackSwitches();
-    sg_videos = [NSHashTable weakObjectsHashTable];
+    sg_videos = [NSMapTable weakToWeakObjectsMapTable];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerVoiceDidChangeNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) { [sg_follower restart]; }];
     dispatch_async(dispatch_get_main_queue(), ^{
         SGCustomVideo *videos = SGCustomVideos();
         [videos useCover:^UIView *{
@@ -1210,6 +1296,8 @@ static void lifecycleChanged(NSNotificationName name) {
             return SGRPlayerShowingCover();
         } motionChanged:^(UIView *video) {
             sg_customVideo = video;
+            SGRPlayerSkinUpdate();
+            SGRPlayerLandscapeVideoChanged();
             if (video && (sg_motion || sg_coverClip)) clear(NO);
             SGRPlayerCoverRolesChanged();
             [sg_follower restart];
@@ -1220,16 +1308,19 @@ static void lifecycleChanged(NSNotificationName name) {
     // Here rather than on the clip's view, which is gone while they hold it off: the track is walked again
     // as these conditions change. Power and thermal state can be reported off the main thread, which must not wait for main
     // (AGENTS.md), so the observer takes it where it is posted and hops.
-    __block BOOL allowed = motionAllowed();
+    __block BOOL allowed = motionAllowed(), optimized = SGOptimizedModeActive();
     for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
-                                      UIAccessibilityReduceMotionStatusDidChangeNotification]) {
+                                      UIAccessibilityReduceMotionStatusDidChangeNotification, SGOptimizedModeDidChange]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                BOOL nowAllowed = motionAllowed();
-                if (nowAllowed != allowed) {
+                BOOL nowAllowed = motionAllowed(), nowOptimized = SGOptimizedModeActive();
+                BOOL fieldChanged = nowOptimized != optimized;
+                if (nowAllowed != allowed || fieldChanged) {
+                    optimized = nowOptimized;
                     allowed = nowAllowed;
                     SGLog(@"redesign player: animated artwork %@", allowed ? @"allowed again, the clip looked up" : @"held off by Reduce Motion, Low Power Mode or serious heat, Fluid shows");
                     [sg_follower restart];
+                    if (fieldChanged) SGRPlayerHoldField();
                 }
                 // The stand-in can ignore heat, but not Low Power Mode or Reduce Motion.
                 SGRPlayerVisualiserUpdate();
@@ -1238,6 +1329,7 @@ static void lifecycleChanged(NSNotificationName name) {
     }
     if (SGRPlayerBackground() == SGRPlayerBackgroundAnimated) startFollower();
     for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidBecomeActiveNotification,
+                                      SGRNowPlayingArtworkWillResumeNotification,
                                       UIApplicationDidEnterBackgroundNotification, UIApplicationDidReceiveMemoryWarningNotification,
                                       UISceneDidEnterBackgroundNotification, UISceneWillEnterForegroundNotification, UISceneDidActivateNotification,
 #if SG_CLOVER

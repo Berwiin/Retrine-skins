@@ -224,8 +224,10 @@ static void finish(UIViewController *unit, BOOL changed) {
     %orig;
     BOOL hideConnect = SGHidden(SGHideConnect), hideQueue = SGHidden(SGHideQueue), hideShare = SGHidden(SGHideShare);
     if (!hideConnect && !hideQueue && !hideShare) return;
+    UIStackView *row = SGRowIn(((UIViewController *)self).viewIfLoaded);
+    [row layoutIfNeeded];
     BOOL changed = NO;
-    for (UIView *item in SGRowIn(((UIViewController *)self).viewIfLoaded).arrangedSubviews) {
+    for (UIView *item in row.arrangedSubviews) {
         if (item.hidden || item.bounds.size.width < 20) continue;
         if (SGHasClass(item, @"Connect")) {
             if (hideConnect) changed |= vanish(item);
@@ -298,15 +300,13 @@ static void fillRoom(UIView *tilt) {
 }
 
 static Class tiltClass(void) {
-    static Class tilt;
-    if (!tilt) tilt = NSClassFromString(@"_TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView");
+    Class tilt = SGClassOnce(NSClassFromString(@"_TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView"));
     return tilt;
 }
 
 // Only the player's own cover cell; the legacy and listening party cells are left as Spotify lays them out.
 static BOOL inCoverCell(UIView *tilt) {
-    static Class cell;
-    if (!cell) cell = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl");
+    Class cell = SGClassOnce(NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl"));
     for (UIView *v = tilt.superview; v; v = v.superview) {
         if ([v isKindOfClass:cell]) return YES;
     }

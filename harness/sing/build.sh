@@ -11,7 +11,11 @@ OUT=${OUT:-build}/sing${SANITIZE:+-$SANITIZE}
 mkdir -p "$(dirname "$OUT")"
 xcrun --sdk macosx clang -fobjc-arc -O2 -g -Wall -Werror -target $(uname -m)-apple-macos15.0 ${SANITIZE:+-fsanitize=$SANITIZE -O1 -fno-omit-frame-pointer} \
     -I shim -I ../../tweak/Sources main.m loader-clock.m "$SING"/SGSingCommands.m \
-    ../../tweak/Sources/Shared/AudioEffects/SGDSPReverb.m \
+    "$SING"/SGSingStage.m ../../tweak/Sources/Core/SGLocalize.m \
+    "$SING"/SGSingCache.m "$SING"/SGSingMasks.m ../../tweak/Sources/Core/SGDataRoot.m -lz \
     -framework Foundation -framework AudioToolbox -framework Accelerate -framework CoreML -o "$OUT"
 echo "built $OUT"
 python3 preference-check.py
+# The stage's sound alone, offline (stage.m).
+xcrun clang -fobjc-arc -O2 -g -Wall -Werror -target $(uname -m)-apple-macos15.0 ${SANITIZE:+-fsanitize=$SANITIZE} -I ../../tweak/Sources stage.m \
+    "$SING"/SGSingStage.m -framework Foundation -framework AVFoundation -o "$(dirname "$OUT")/stage${SANITIZE:+-$SANITIZE}"
