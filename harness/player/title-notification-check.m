@@ -88,6 +88,15 @@ static void finish(void) {
     SGMarqueeLabel *titleLabel = field(@"title");
     [titleLabel layoutIfNeeded];
     CALayer *titleLayer = titleLabel.subviews.firstObject.layer;
+    SGMarqueeLabel *artistLabel = field(@"artist");
+    check(titleLabel.bounces && artistLabel.bounces, @"landscape starts in Bounce");
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGKeyPlayerMarqueeLoop];
+    post(SGPlayerMarqueeDidChange, nil);
+    [titleLabel layoutIfNeeded];
+    check(!titleLabel.bounces && !artistLabel.bounces, @"landscape follows Continuous loop immediately");
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyPlayerMarqueeLoop];
+    post(SGPlayerMarqueeDidChange, nil);
+    [titleLabel layoutIfNeeded];
     if (!UIAccessibilityIsReduceMotionEnabled()) {
         check([titleLayer animationForKey:@"sg.marquee"] != nil && titleLayer.speed == 1,
               @"active landscape player installs running sg.marquee on long title");

@@ -224,6 +224,9 @@ static NSUInteger searchPlacesChecks(void) {
             if (hit.place.count == 1 && [hit.place.firstObject isEqual:hit.title]) titled = YES;
         }
         check(!titled, @"no place is a row's title");
+        NSArray *jamPlace = @[look.boolValue ? @"page.player.redesigned" : @"page.player.native", SGKeyHideJam];
+        check([[[index hitsForQuery:@"Jam"] valueForKey:@"place"] containsObject:jamPlace],
+              @"Disable Jam is searchable under Player in either look");
         NSArray *place = look.boolValue ? @[@"page.appearance.redesigned"] : @[@"page.appearance.native"];
         check([hits.firstObject.place isEqualToArray:place], @"the Appearance row's place names the stored look");
         NSString *venue = [NSString stringWithFormat:@"%@ %@", SGL(@"settings.main.sing.title", @"Karaoke"), SGL(@"settings.stage.venue", @"Venue")];

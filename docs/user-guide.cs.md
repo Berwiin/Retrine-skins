@@ -282,7 +282,7 @@ Hlavní přepínač **Efekty** i přepínače všech 11 modulů jsou ve výchoz�
 - **Předvolby:** 7 vestavěných předvoleb, vlastní si uložíš, sdílíš (`.retrine-preset.json`, do 256 KB) a importuješ. Načtením předvolby se v případě potřeby zapne hlavní přepínač. Externí soubory IR/DDC/EEL jsou v ní uvedené jen názvem a musíš je importovat zvlášť.
 - **Sluchátka (AutoEq):** Vyhledej špuntová sluchátka, sluchátka přes hlavu nebo pecky. Použije se korekce přes Grafický ekvalizér a profil se zapamatuje pro každé výstupní zařízení.
 
-### Karaoke (ztišení vokálů a prostorový hlas)
+### Karaoke (ztišení vokálů a Spatial voice)
 
 **Cesta:** `Nastavení modu → Karaoke` (oba vzhledy, iOS 18 a novější, hned)
 
@@ -290,7 +290,7 @@ Přímo v zařízení odděluje vokály pomocí AI a zvládá výstup 44,1, 48, 
 
 - **Hlavní ovládání:** `Karaoke` (výchozí: vypnuto), `Přepínat z textu skladby` (jen Nový vzhled, výchozí: zapnuto) a posuvník `Vokály` (výchozí hodnota nechá 15 % vokálů; vlevo vokály zmizí, uprostřed je původní mix, vpravo zůstanou jen vokály).
 - **Hlasové modely:** Do zařízení si stáhneš **Nejlepší kvalita** (Mel-Band RoFormer, asi 210 MB, výchozí) nebo **Lehký model** (Mini-BS-RoFormer-18M, asi 31 MB). Stahování přes mobilní data nebo v režimu nízké spotřeby dat musíš potvrdit.
-- **Prostorový hlas:** Pro sluchátka se sledováním pohybu hlavy (AirPods Pro, AirPods 3 a novější, AirPods Max) nastavíš `prostorový hlas` (vypnuto), `vzdálenost` (1,5 m), `Místnost` (25 %), `návrat dopředu` (5 s) a `šířku nástrojů` (110 %). Potřebuje povolený přístup k Pohybu a kondici, a když je v iOS zapnuté prostorové stereo, dá mu přednost.
+- **Spatial voice:** Pro sluchátka se sledováním pohybu hlavy (AirPods Pro, AirPods 3 a novější, AirPods Max) nastavíš `Spatial voice` (vypnuto), `vzdálenost` (1,5 m), `Místnost` (25 %), `návrat dopředu` (5 s) a `šířku nástrojů` (110 %). Potřebuje povolený přístup k Pohybu a kondici, a když je v iOS zapnuté Spatialize Stereo, dá mu přednost.
 - **Pokročilé:** `Běží na` (výchozí `Automaticky`, začne na procesoru a mezitím připraví Neural Engine / `Jen procesor`), `Připravit po aktualizacích` (zapnuto), `Ignorovat varování před přehřátím` (vypnuto) a `Ignorovat varování o paměti` (vypnuto).
 
 ### AutoMix

@@ -167,6 +167,7 @@ static id<SPTPlayer> player(void) {
 #pragma mark - the screen
 
 @interface SGRLandscapeLyricsController : UIViewController <SGPlayerStateObserver, UIGestureRecognizerDelegate>
+- (SGRArtworkField *)lyricsField;
 @end
 
 @implementation SGRLandscapeLyricsController {
@@ -283,9 +284,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _controls.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [view addSubview:_controls];
 
-    _title = [SGMarqueeLabel new];
+    _title = [SGMarqueeLabel playerLabel];
     _title.textColor = UIColor.whiteColor;
-    _artist = [SGMarqueeLabel new];
+    _artist = [SGMarqueeLabel playerLabel];
     [view addSubview:_title];
     [view addSubview:_artist];
     _add = [self button:addSymbol(NO) size:kAddSize label:SGL(@"settings.player.hide.add_to_playlist.title", @"Add to playlist") in:view tap:^(SGRLandscapeLyricsController *screen) {
@@ -407,12 +408,17 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     SGRLyricsHoldAwake(self, NO);
 }
 
+- (SGRArtworkField *)lyricsField {
+    return _lines ? _field : nil;
+}
+
 - (void)syncBackground:(SPTPlayerState *)state {
-    SGRPlayerBackgroundKind kind = SGRPlayerRenderedBackground();
+    BOOL lyrics = SGRConfigureLyricsField(_field);
+    SGRPlayerBackgroundKind kind = lyrics ? SGRPlayerBackgroundStill : SGRPlayerRenderedBackground();
     if (kind != _background) {
         _background = kind;
         [_backdrop removeFromSuperview];
-        _backdrop = SGRPlayerBackdropPreview();
+        _backdrop = lyrics ? nil : SGRPlayerBackdropPreview();
         if (_backdrop) {
             _backdrop.frame = _field.bounds;
             _backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -420,6 +426,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         }
         _field.backdropCovered = _backdrop != nil;
     }
+    _cover.suppressesClip = lyrics;
+    _cover.hidden = lyrics && _cinema && !_sides.two;
+    if (lyrics) return;
     BOOL withoutClip = SGRPlayerTrackHasNoClip();
     SGRPlayerConfigureField(_field, withoutClip);
     _field.motionHeld = state.isPaused || _backdrop || SGRPlayerMotionClip(NULL) || (withoutClip && SGRPlayerNoClipHoldEnabled());
@@ -486,8 +495,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
 - (void)landscapeSettingsChanged {
     [self configureActions];
-    [self syncBackground:SGPlayerState()];
     _cinema = SGFlag(SGRKeyLandscapeCinema, NO);
+    [self syncBackground:SGPlayerState()];
     _right = SGFlag(SGRKeyLandscapeRight, NO);
     _inset = SGFlag(SGRKeyLandscapeInset, NO);
     _awake = SGFlag(SGRKeyLandscapeAwake, NO);
@@ -562,6 +571,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     BOOL two = _sides.two;
     _sides = spotifyTurns() ? playerSides(self.view) : (SGRPlayerSides){0};
     if (_sides.two == two) return;
+    [self holdField];
     if (_alone) [self setAlone:NO];
     [self updateBar];
     [self showButtons:YES];
@@ -639,6 +649,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     for (NSUInteger i = 0; i < _actions.count; i++)
         put(_actions[i], start + kButton * (i + 0.5), height - self.view.safeAreaInsets.bottom - kButton / 2);
     _laidOutSize = self.view.bounds.size;
+    if (SGRActiveLyricsBackground() == SGRLyricsBackgroundAnimated) SGRPlayerMotionFieldLaidOut();
 
     // The glyphs stand on the column's two edges, the 44pt squares they are touched in past them.
     CGFloat headMiddle = _sides.two ? coverFoot + SGRSideHead : _lines ? round(kLinesHeadRow * rows) : row(kHeadRow);
@@ -1075,6 +1086,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         !_skipFirst && _lyricsFirst && SGRPlayerLyricsAvailable() && SGKaraokeLinesForTrack(SGKaraokePlayingTrack()).count);
     if (lines == _lines) return;
     _lines = lines;
+    SGRSyncLyricsBackground();
+    if (SGRActiveLyricsBackground() == SGRLyricsBackgroundAnimated) SGRPlayerMotionFieldLaidOut();
     _alone = NO;
     _wake.enabled = NO;
     _hide.enabled = YES;
@@ -1304,6 +1317,10 @@ static SGRLandscapeLyricsController *shownScreen(void) {
     return (SGRLandscapeLyricsController *)sg_window.rootViewController;
 }
 
+SGRArtworkField *SGRLandscapeLyricsField(void) {
+    return [shownScreen() lyricsField];
+}
+
 void SGRPlayerLandscapeLinesChanged(void) {
     [shownScreen() showLyrics];
     if (SGRPlayerLyricLineOn()) {
@@ -1377,6 +1394,8 @@ void SGRPlayerShowLandscape(BOOL show) {
         UIWindow *window = sg_window;
         BOOL revealed = window.alpha > 0;
         sg_window = nil;
+        SGRSyncLyricsBackground();
+        if (SGRActiveLyricsBackground() == SGRLyricsBackgroundAnimated) SGRPlayerMotionFieldLaidOut();
         sg_manual = sg_waitingForTilt = NO;
         syncOrientationWatch();
         [(SGRLandscapeLyricsController *)window.rootViewController beginClosing];

@@ -272,6 +272,7 @@ static void checkPagedMarquee(BOOL reduced) {
     harnessMotion = reduced ? reduceMotion : allowMotion;
     UIView *host = [(id)UIApplication.sharedApplication.delegate window].rootViewController.view;
     UIScrollView *pager = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, 300, 60)];
+    pager.traitOverrides.displayScale = 2;
     [host addSubview:pager];
     pager.contentSize = CGSizeMake(600, 60);
     UIView *page = makePage(@"A very long neighbouring title that will not fit into the mini bar on one line",
@@ -294,6 +295,17 @@ static void checkPagedMarquee(BOOL reduced) {
         HARNESS_CHECK([label animationForKey:@"sg.marquee"] && label.speed == 1);
     }
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    HARNESS_CHECK(text.title.bounces && text.artists.bounces);
+    SGSetEnabled(SGKeyPlayerMarqueeLoop, YES);
+    [center postNotificationName:SGPlayerMarqueeDidChange object:nil];
+    [text.title layoutIfNeeded];
+    HARNESS_CHECK(!text.title.bounces && !text.artists.bounces &&
+                  text.title.subviews.firstObject.subviews.lastObject.hidden == reduced);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyPlayerMarqueeLoop];
+    SGPrefsChanged();
+    [center postNotificationName:SGPlayerMarqueeDidChange object:nil];
+    [text.title layoutIfNeeded];
+    HARNESS_CHECK(text.title.bounces && text.artists.bounces && text.title.subviews.firstObject.subviews.lastObject.hidden);
     for (NSString *event in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
         [center postNotificationName:event object:nil];
         [text layoutSubviews];

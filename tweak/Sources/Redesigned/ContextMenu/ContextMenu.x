@@ -37,6 +37,7 @@
 #import "Shared/ListeningStats/ListeningStats.h"
 #import "ContextMenu.h"
 #import "Shared/ContextMenu/MenuLayout.h"
+#import "Shared/Flags/Flags.h"
 #import "Shared/ContextMenu/SheetMenu.h"
 #import "Shared/TrackColors/TrackColorSettings.h"
 #import "Settings/SGPageStyle.h"
@@ -61,6 +62,8 @@ static const NSTimeInterval kCancelledRequestWindow = 0.5;
 // A second tap on the same ⋯ can land on a row of the opening menu.
 static const NSTimeInterval kDoubleTap = 0.5;
 static const CGFloat kLitInset = 8, kLitRadius = 12, kLitAlpha = 0.1;
+// A colored highlight (SGRKeyMenuHighlight): the wash shows the color and the outline keeps the row's edge crisp.
+static const CGFloat kLitTintAlpha = 0.18, kLitOutlineWidthPt = 1.5, kLitOutlineAlpha = 0.9;
 static NSString *const kListRowClass = @"_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow";
 
 static NSString *const kSheetClass = @"_TtC24ContextMenu_InternalImpl25ContextMenuViewController";
@@ -425,10 +428,12 @@ static void lightRow(SGRMenuSession *session, BOOL lit) {
         }
         break;
     }
+    NSInteger highlight = SGRMenuHighlightNow();
+    NSInteger rgb = highlight == SGRMenuHighlightAccent ? SGRAccentRGB() : SGRMenuHighlightCustomRGB();
     light = [[UIView alloc] initWithFrame:frame];
     light.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     light.userInteractionEnabled = NO;
-    light.backgroundColor = [UIColor colorWithWhite:1 alpha:kLitAlpha];
+    light.backgroundColor = highlight == SGRMenuHighlightDefault ? [UIColor colorWithWhite:1 alpha:kLitAlpha] : SGRAccentLiteralColor(rgb, kLitTintAlpha);
     light.layer.cornerRadius = host == card ? card.layer.cornerRadius : kLitRadius;
     light.layer.cornerCurve = kCACornerCurveContinuous;
     light.alpha = 0;
@@ -438,6 +443,21 @@ static void lightRow(SGRMenuSession *session, BOOL lit) {
         CAShapeLayer *corners = [CAShapeLayer layer];
         corners.path = fill.path;
         light.layer.mask = corners;
+    }
+    if (highlight != SGRMenuHighlightDefault) {
+        UIColor *edge = SGRAccentLiteralColor(rgb, kLitOutlineAlpha);
+        if (fill) {
+            // Twice as wide on the card's own shape: its mask cuts the outer half.
+            CAShapeLayer *outline = [CAShapeLayer layer];
+            outline.path = fill.path;
+            outline.fillColor = nil;
+            outline.strokeColor = edge.CGColor;
+            outline.lineWidth = 2 * kLitOutlineWidthPt;
+            [light.layer addSublayer:outline];
+        } else {
+            light.layer.borderWidth = kLitOutlineWidthPt;
+            light.layer.borderColor = edge.CGColor;
+        }
     }
     session.light = light;
     SGRAnimate(SGRMotionFade, ^{ light.alpha = 1; }, nil);
@@ -1416,7 +1436,9 @@ static NSString *menuActionID(NSString *layoutKey, NSString *title, NSString *id
 }
 
 static NSString *storedKey(NSString *kind) {
-    return [NSString stringWithFormat:@"%@.%@", SGRKeyPlayerMenuRows, kind.length ? kind : @"track"];
+    // Cached actions can predate the Jam capability change and need not have an identifier.
+    NSString *prefix = SGJamDisabledAtLaunch() ? SGRKeyPlayerMenuRows @".withoutJam" : SGRKeyPlayerMenuRows;
+    return [NSString stringWithFormat:@"%@.%@", prefix, kind.length ? kind : @"track"];
 }
 
 // The rows the last sheet of this kind had, as stored: title, subtitle, enabled and glyph, but for the quick ones.

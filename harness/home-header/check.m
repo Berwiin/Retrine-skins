@@ -1189,6 +1189,7 @@ static void checkQuickFollowing(void) {
     HARNESS_CHECK(filterAction(@"Abonnements").state == UIMenuElementStateOff);
     following.selected = YES;
     HARNESS_CHECK(filterAction(@"Abonnements").state == UIMenuElementStateOn);
+    HARNESS_CHECK(filterAction(@"Music").state == UIMenuElementStateOff);
 
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     [defaults setBool:YES forKey:SGRKeyHomeFollowingButton];
@@ -2035,14 +2036,42 @@ static void checkAlternateLayout(NSInteger layout) {
     all.selected = NO;
     music.selected = YES;
     checkFilters(base, 1);
+    UIMenu *musicMenu = (id)menuElements().firstObject;
+    UIAction *musicAction = (id)musicMenu.children.firstObject;
+    HARNESS_CHECK([musicAction.title isEqual:@"Music"]);
+    HARNESS_CHECK(!(musicAction.attributes & UIMenuElementAttributesDisabled));
+    [actions removeAllObjects];
+    [musicAction performWithSender:strip target:nil];
+    HARNESS_CHECK([actions isEqual:@[@"Music"]]);
+    void (^tapMusic)(void) = ^{
+        [actions removeAllObjects];
+        strip.selectedSegmentIndex = 1;
+        [strip sendActionsForControlEvents:UIControlEventValueChanged];
+    };
     following.frame = CGRectMake(20, 0, 0, 44);
     [stack addSubview:following];
     following.selected = YES;
     checkFilters(expanded, 2);
     following.frame = CGRectMake(-60, 0, 60, 44);
     checkFilters(expanded, 2);
+    tapMusic();
+    HARNESS_CHECK([actions isEqual:@[@"Following"]]);
     following.selected = NO;
     checkFilters(expanded, 1);
+    following.selected = YES;
+    checkFilters(expanded, 2);
+    following.enabled = NO;
+    tapMusic();
+    HARNESS_CHECK(!actions.count);
+    [stack layoutIfNeeded];
+    HARNESS_CHECK(strip.selectedSegmentIndex == 2 && ![strip isEnabledForSegmentAtIndex:1]);
+    following.enabled = YES;
+    checkFilters(expanded, 2);
+    following.hidden = YES;
+    tapMusic();
+    HARNESS_CHECK(!actions.count);
+    following.hidden = NO;
+    following.selected = NO;
     UIView *row = [UIView new];
     row.alpha = 0;
     [stack addSubview:row];
@@ -2100,6 +2129,8 @@ static void checkAlternateLayout(NSInteger layout) {
             HARNESS_CHECK([actions isEqual:@[@"Following"]]);
             followingGlass.hidden = YES;
             checkFilters(compact, 2);
+            tapMusic();
+            HARNESS_CHECK([actions isEqual:@[@"Following"]]);
             followingGlass.hidden = NO;
         }
         outgoing.frame = CGRectMake(140, 0, 60, 44);
@@ -2108,6 +2139,11 @@ static void checkAlternateLayout(NSInteger layout) {
     [oldMusic removeFromSuperview];
     [oldPodcasts removeFromSuperview];
     [outgoing removeFromSuperview];
+    followingGlass.hidden = YES;
+    [actions removeAllObjects];
+    [musicAction performWithSender:strip target:nil];
+    HARNESS_CHECK([actions isEqual:@[@"Following"]]);
+    followingGlass.hidden = NO;
     UIMenu *overflow = (id)menuElements().firstObject;
     UIAction *bookAction = (id)overflow.children.firstObject;
     HARNESS_CHECK(overflow.children.count == 1 && [bookAction.title isEqual:@"Audiobooks"]);

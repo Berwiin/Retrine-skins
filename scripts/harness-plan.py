@@ -423,6 +423,8 @@ HARNESSES = [
      "run": "sh harness/live-radio/check.sh"},
     {"name": "Redesign radio browsing", "dir": "tabbar", "theos": True, "weight": 8, "simulator": True,
      "builders": ["harness/tabbar/build.sh"], "run": "sh harness/tabbar/radio-check.sh"},
+    {"name": "Radio Now Playing layout", "dir": "radio-layout",
+     "run": "sh harness/radio-layout/check.sh"},
     {"name": "Right-to-left layout", "dir": "rtl", "theos": True, "weight": 8, "simulator": True,
      "run": "sh harness/rtl/check.sh"},
     {"name": "Song audio retention", "dir": "song-audio",

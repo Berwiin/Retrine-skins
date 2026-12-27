@@ -484,6 +484,28 @@ static void checkDepth(UIScrollView *pager, UIView *art, UIImageView *native, Ha
     sg_inline = nil;
     puts("PASS full and minimized delayed and early arrivals, rapid skips and invisible return");
 
+    HarnessPage *first = informationPage(pager, 0, @"current:spotify:track:current", @"Current", @"Artist", NO);
+    [first render:@"우린 그렇게 사랑해서" artist:@"강민경, CHOI JUNG HOON of JANNABI"];
+    sg_state.track = next;
+    [sg_swipe trackChanged:next visible:YES];
+    pager.contentOffset = CGPointZero;
+    native.image = green;
+    fixtureTime += .35;
+    HARNESS_AWAIT(art.layer.presentationLayer.opacity > 0 && pager.layer.presentationLayer.opacity == 0);
+    first.item = [HarnessInformation itemWithID:@"current:spotify:track:next" title:@"우린 그렇게 사랑해서"
+                                      subtitle:@"강민경"];
+    fixtureTime += .05;
+    finishArrival();
+    SGRBarText *firstText = objc_getAssociatedObject(first.page, &kTextKey);
+    HARNESS_CHECK([firstText.title.text isEqual:@"우린 그렇게 사랑해서"] &&
+                  [firstText.artists.text isEqual:@"강민경, CHOI JUNG HOON of JANNABI"]);
+    [first removeFromSuperview];
+    pager.contentOffset = CGPointMake(300, 0);
+    native.image = red;
+    sg_state.track = start;
+    [sg_swipe trackChanged:start visible:NO];
+    puts("PASS playlist first track appears when the snapshot binds after the last text layout");
+
     line.title.text = @"Current";
     line.artists.text = @"Artist";
     [pager addSubview:line];

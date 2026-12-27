@@ -1313,8 +1313,8 @@ static char kTextKey;
 static const CGFloat kRowLinesGap = 1, kRowLinesMargin = 6;
 
 @interface SGRBarText : UIView
-@property (nonatomic, copy) NSString *ownerURI;
-@property (nonatomic) BOOL requiresOwner;
+@property (nonatomic, weak) UIView *page;
+@property (nonatomic, copy) NSString *nativeLine, *nativeArtist;
 @property (nonatomic, readonly) SGMarqueeLabel *title, *artists;
 @property (nonatomic) CGRect pageFrame;
 @property (nonatomic, copy) NSString *titleFamily, *artistsFamily;
@@ -1570,9 +1570,9 @@ static UIColor *artistsInk(void) {
     [sg_barTexts addObject:self];
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
-    _title = [SGMarqueeLabel new];
+    _title = [SGMarqueeLabel playerLabel];
     _title.textColor = SGRLookNow().barInk ?: SGRBarTextInk(NO);
-    _artists = [SGMarqueeLabel new];
+    _artists = [SGMarqueeLabel playerLabel];
     _artists.textColor = artistsInk();
     [self addSubview:_title];
     [self addSubview:_artists];
@@ -1889,14 +1889,14 @@ static void placeText(UIView *page) {
         return isBarInfoUnit(v);
     });
     if (!unit) {
-        text.ownerURI = nil;
+        text.nativeLine = nil;
         return;
     }
     // The overlay slides with the unit but centers on the page. A device-line
     // change can move the unit even while metadata updates are suspended.
     CGRect frame = CGRectMake(0, -SGFrameIn(unit, page).origin.y, unit.bounds.size.width, page.bounds.size.height);
     if (!foreground && text.superview == unit && text.title.text.length) {
-        text.ownerURI = nil;
+        text.nativeLine = nil;
         [UIView performWithoutAnimation:^{ layoutBarText(text, frame); }];
         return;
     }
@@ -1968,16 +1968,14 @@ static void placeText(UIView *page) {
     }
     BOOL inRow = sg_inline != nil;
     BOOL moving = text.superview == unit && text.inRow != inRow;
-    BOOL requiresOwner = NO;
-    NSString *owner = pageOwner(page, line, shown, &requiresOwner);
+    text.page = page;
+    text.nativeLine = line;
+    text.nativeArtist = shown;
     [UIView performWithoutAnimation:^{
         if (text.superview != unit) [unit addSubview:text];
         else if (unit.subviews.lastObject != text) [unit bringSubviewToFront:text];
         BOOL inlineArtist = SGHidden(SGRKeyBarInlineArtist);
-        BOOL rebound = text.requiresOwner != requiresOwner || (text.ownerURI != owner && ![text.ownerURI isEqual:owner]);
-        text.requiresOwner = requiresOwner;
-        text.ownerURI = owner;
-        if (rebound || ![text.title.text isEqual:title] || ![text.artists.text isEqual:artists ?: @""] ||
+        if (![text.title.text isEqual:title] || ![text.artists.text isEqual:artists ?: @""] ||
             text.inRow != inRow || text.artistInRow != inlineArtist) {
             text.title.text = title;
             text.artists.text = artists ?: @"";
@@ -2036,7 +2034,10 @@ SGRBarLabels SGRBarTrackLabels(SPTPlayerTrack *track) {
 
 static BOOL showsTrack(SGRBarText *source, SPTPlayerTrack *track, BOOL allowMissingCredits) {
     if (!source.title.text.length) return NO;
-    if (source.requiresOwner) return [source.ownerURI isEqual:SGURIString(track.URI)];
+    // A diffable snapshot can finish binding the cell after its last marquee layout.
+    BOOL requiresOwner = NO;
+    NSString *owner = pageOwner(source.page, source.nativeLine, source.nativeArtist, &requiresOwner);
+    if (requiresOwner) return [owner isEqual:SGURIString(track.URI)];
     SGRBarLabels expected = SGRBarTrackLabels(track);
     if (![source.title.text isEqual:expected.title]) return NO;
     NSString *artists = source.artists.text;

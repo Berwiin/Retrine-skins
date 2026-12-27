@@ -882,6 +882,18 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     importSettings(@{SGRKeyMiniTintMode:@3}, store, tints);
     HARNESS_CHECK(([[store persistentDomainForName:suite] isEqual:@{SGRKeyMiniTintMode:@2}]));
     [store removePersistentDomainForName:suite];
+    NSDictionary *highlight = @{SGRKeyMenuHighlight:@2, SGRKeyMenuHighlightRGB:@0x3366FF};
+    json = [NSJSONSerialization dataWithJSONObject:exportSettings(highlight) options:0 error:nil];
+    importSettings([NSJSONSerialization JSONObjectWithData:json options:0 error:nil], store, @{});
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:highlight]);
+    for (id bad in @[@"1", @YES, @(-1), @1.5, @0x1000000]) {
+        NSDictionary *rejected = @{SGRKeyMenuHighlight:bad, SGRKeyMenuHighlightRGB:bad};
+        importSettings(rejected, store, highlight);
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:highlight] && !exportSettings(rejected).count);
+    }
+    importSettings(@{SGRKeyMenuHighlight:@3, SGRKeyMenuHighlightRGB:@0}, store, highlight);
+    HARNESS_CHECK(([[store persistentDomainForName:suite] isEqual:@{SGRKeyMenuHighlight:@2, SGRKeyMenuHighlightRGB:@0}]));
+    [store removePersistentDomainForName:suite];
     NSDictionary *unpinned = @{@"spotifyglass.likedSongs.artistSearchPinned":@0};
     importSettings(exportSettings(unpinned), store, @{});
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:unpinned]);

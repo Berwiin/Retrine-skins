@@ -6,6 +6,8 @@
 // - Replacing the episode with one without chapters while the menu is already open makes selecting the
 //   already-built open UIAction fire NOTHING, and the next menu omits Chapters.
 // - Verified English and Korean localized labels in Retrine.bundle en.lproj / ko.lproj.
+// - The lit box behind a track whose menu is open in Default, Follow Accent and Custom, on plain rows, Encore cards and
+//   wrapped rows, and its removal when the menu closes.
 #import <UIKit/UIKit.h>
 #import "../automix/editor-stubs.h"
 #import <objc/message.h>
@@ -54,6 +56,8 @@ static void check(BOOL ok, NSString *what) {
 // Stubs for external modules not linked into this focused menu+floating check.
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGNativeUI(void) { return NO; }
+static BOOL disableJam;
+BOOL SGJamDisabledAtLaunch(void) { return disableJam; }
 static BOOL dropdown;
 BOOL SGRedesignAvailable(void) { return !dropdown; }
 SGPaneKind SGGlassPaneKind(void) { return SGPaneSystem; }
@@ -89,6 +93,13 @@ BOOL SGRPlayerTitleSetVideoSwitch(UIControl *control, BOOL videoActive, BOOL (^o
 void SGRPlayerTitleSetFloatingObserver(void (^observer)(void)) {}
 void SGPresentDark(UIViewController *controller) {}
 UIColor *SGRAccentColor(void) { return nil; }
+// SGRAccent.x is not built (appearance-accent checks its literal colors): the color in effect, as Follow Accent reads
+// it, and the color as asked for.
+static NSInteger accentRGB = 0x1ED760;
+NSInteger SGRAccentRGB(void) { return accentRGB; }
+UIColor *SGRAccentLiteralColor(NSInteger rgb, CGFloat alpha) {
+    return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0 blue:(rgb & 0xFF) / 255.0 alpha:alpha];
+}
 void SGRBackdropInkObserve(UIView *view, void (^changed)(void)) {}
 UIColor *SGRInkFor(UIView *view, CGFloat alpha, CGFloat lightAlpha, BOOL *plusL) {
     if (plusL) *plusL = NO;
@@ -593,6 +604,32 @@ static TestPlayerSession *playerSession(void) {
     session.direct = YES;
     session.items = ^NSArray *(UIButton *button) { return @[]; };
     return session;
+}
+
+static void checkJamCache(void) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    NSString *track = SGRKeyPlayerMenuRows @".track";
+    [prefs setObject:@[@[@{@"title": @"Jam 시작하기"}]] forKey:track];
+    check([actionTitles([playerSession() menu].children) containsObject:@"Jam 시작하기"], @"Jam available by default");
+    disableJam = YES;
+    TestPlayerSession *session = playerSession();
+    check(![actionTitles([session menu].children) containsObject:@"Jam 시작하기"], @"no stale Jam action before Spotify supplies rows");
+    SGRSheetRow *connect = liveRow(@"기기에 연결", @"42");
+    [session setValue:@[@[connect]] forKey:@"groups"];
+    [session storeRows];
+    TestPlayerSession *next = playerSession();
+    UIMenu *menu = [next menu];
+    UIAction *action = findAction(menu.children, @"spotify.id:42");
+    invokeAction(action);
+    if (next.pick) next.pick();
+    [next setValue:@[@[connect]] forKey:@"groups"];
+    [next completeRowWaiters];
+    check([action.title isEqual:@"기기에 연결"] && next.fired == connect && ![actionTitles(menu.children) containsObject:@"Jam 시작하기"],
+          @"Connect still fires without Jam on the next menu");
+    disableJam = NO;
+    [prefs removeObjectForKey:track];
+    [prefs removeObjectForKey:SGRKeyPlayerMenuRows @".withoutJam.track"];
+    [prefs removeObjectForKey:SGRKeyPlayerMenuCatalog];
 }
 
 static void checkCachedIdentity(void) {
@@ -1328,6 +1365,146 @@ static void checkWrappedTrackHighlight(void) {
     [front.session menuEnded];
 }
 
+static BOOL inkIs(CGColorRef color, NSInteger rgb, CGFloat alpha) {
+    CGFloat r, g, b, a, tolerance = 0.002;
+    if (!color || ![[UIColor colorWithCGColor:color] getRed:&r green:&g blue:&b alpha:&a]) return NO;
+    return fabs(r - ((rgb >> 16) & 0xFF) / 255.0) < tolerance && fabs(g - ((rgb >> 8) & 0xFF) / 255.0) < tolerance &&
+        fabs(b - (rgb & 0xFF) / 255.0) < tolerance && fabs(a - alpha) < tolerance;
+}
+
+// A one-line track row in its own cell of `window`, its menu opened; `fill` puts Encore's rounded card layer on it.
+static SGRMenuAnchor *openTrack(UIWindow *window, CAShapeLayer *fill) {
+    UICollectionViewCell *cell = [[UICollectionViewCell alloc] initWithFrame:CGRectMake(0, 0, 390, 64)];
+    [window addSubview:cell];
+    UIView *row = [[UIView alloc] initWithFrame:CGRectMake(0, 4, 390, 56)];
+    row.accessibilityIdentifier = @"Components.UI.TrackRowSearch";
+    [cell.contentView addSubview:row];
+    if (fill) {
+        fill.frame = row.bounds;
+        [row.layer addSublayer:fill];
+    }
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, 8, 200, 20)];
+    title.text = @"Song";
+    [row addSubview:title];
+    UIButton *button = [UIButton new];
+    [row addSubview:button];
+    SGRMenuAnchor *front = (id)SGRSystemMenuButtonIn(button, button, nil, nil, nil);
+    [front setValue:@YES forKey:@"row"];
+    [front beginSession];
+    return front;
+}
+
+static void checkTrackHighlightColors(void) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    check(SGRMenuHighlightFrom(nil, nil) == SGRMenuHighlightDefault && SGRMenuHighlightFrom(@0, @0x3366FF) == SGRMenuHighlightDefault &&
+          SGRMenuHighlightFrom(@1, nil) == SGRMenuHighlightAccent && SGRMenuHighlightFrom(@2, @0x3366FF) == SGRMenuHighlightCustom &&
+          SGRMenuHighlightFrom(@2, @0) == SGRMenuHighlightCustom && SGRMenuHighlightFrom(@2, @0xFFFFFF) == SGRMenuHighlightCustom,
+          @"highlight modes resolve from stored mode and color");
+    BOOL invalid = YES;
+    for (id mode in @[@3, @(-1), @YES, @"1", @1.5]) invalid &= SGRMenuHighlightFrom(mode, @0x3366FF) == SGRMenuHighlightDefault;
+    for (id rgb in @[[NSNull null], @(-1), @0x1000000, @YES, @"0x3366FF", @0.5])
+        invalid &= SGRMenuHighlightFrom(@2, rgb == [NSNull null] ? nil : rgb) == SGRMenuHighlightDefault;
+    check(invalid, @"an invalid mode, or Custom without a valid color, falls back to Default");
+
+    UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 600)];
+    window.traitOverrides.displayScale = 3;
+    UIView *(^light)(SGRMenuAnchor *) = ^UIView *(SGRMenuAnchor *front) { return [front.session valueForKey:@"light"]; };
+    BOOL (^plain)(UIView *) = ^BOOL(UIView *lit) {
+        return lit && inkIs(lit.backgroundColor.CGColor, 0xFFFFFF, 0.1) && lit.layer.borderWidth == 0 && !lit.layer.sublayers.count &&
+            lit.layer.cornerRadius == 12 && CGRectEqualToRect(lit.frame, CGRectMake(8, 0, 374, 56));
+    };
+    BOOL (^tinted)(UIView *, NSInteger) = ^BOOL(UIView *lit, NSInteger rgb) {
+        return lit && inkIs(lit.backgroundColor.CGColor, rgb, 0.18) && lit.layer.borderWidth == 1.5 &&
+            inkIs(lit.layer.borderColor, rgb, 0.9) && [lit.layer.cornerCurve isEqual:kCACornerCurveContinuous] &&
+            lit.layer.cornerRadius == 12 && !lit.layer.mask;
+    };
+    void (^close)(SGRMenuAnchor *) = ^(SGRMenuAnchor *front) {
+        [front.session menuEnded];
+        for (UIView *cell in window.subviews.copy) [cell removeFromSuperview];
+    };
+
+    for (NSString *key in @[SGRKeyMenuHighlight, SGRKeyMenuHighlightRGB]) [prefs removeObjectForKey:key];
+    SGRMenuAnchor *front = openTrack(window, nil);
+    check(plain(light(front)), @"Default keeps the white wash with no outline");
+    close(front);
+    [prefs setObject:@2 forKey:SGRKeyMenuHighlight];
+    front = openTrack(window, nil);
+    check(plain(light(front)), @"Custom without a stored color shows the default wash");
+    close(front);
+    [prefs setObject:@YES forKey:SGRKeyMenuHighlight];
+    front = openTrack(window, nil);
+    check(plain(light(front)), @"a mode stored as a switch shows the default wash");
+    close(front);
+
+    // Preferences keep a stored true in place of an equal 1.
+    [prefs removeObjectForKey:SGRKeyMenuHighlight];
+    [prefs setObject:@1 forKey:SGRKeyMenuHighlight];
+    accentRGB = 0xFF2D55;
+    front = openTrack(window, nil);
+    check(tinted(light(front), 0xFF2D55), @"Follow Accent tints and outlines the row in the accent in effect");
+    close(front);
+    accentRGB = 0x00C7BE;
+    front = openTrack(window, nil);
+    check(tinted(light(front), 0x00C7BE), @"Follow Accent takes a changed accent on the next menu");
+    close(front);
+
+    [prefs setObject:@2 forKey:SGRKeyMenuHighlight];
+    [prefs setObject:@0x3366FF forKey:SGRKeyMenuHighlightRGB];
+    front = openTrack(window, nil);
+    check(tinted(light(front), 0x3366FF), @"Custom tints and outlines the row in the chosen color");
+    close(front);
+    [prefs setObject:@0 forKey:SGRKeyMenuHighlight];
+    front = openTrack(window, nil);
+    check(plain(light(front)) && SGRMenuHighlightCustomRGB() == 0x3366FF, @"Default keeps the custom color stored");
+    close(front);
+    [prefs setObject:@2 forKey:SGRKeyMenuHighlight];
+    front = openTrack(window, nil);
+    check(tinted(light(front), 0x3366FF), @"Custom brings the stored color back");
+    close(front);
+
+    CAShapeLayer *fill = [CAShapeLayer layer];
+    fill.name = @"com.spotify.encore.backgroundLayer";
+    CGPathRef shape = CGPathCreateWithRoundedRect(CGRectMake(8, 0, 374, 56), 10, 10, NULL);
+    fill.path = shape;
+    CGPathRelease(shape);
+    fill.fillColor = UIColor.darkGrayColor.CGColor;
+    front = openTrack(window, fill);
+    UIView *card = light(front);
+    CAShapeLayer *mask = (CAShapeLayer *)card.layer.mask, *outline = (CAShapeLayer *)card.layer.sublayers.firstObject;
+    check(card && card.layer.superlayer == fill.superlayer && inkIs(card.backgroundColor.CGColor, 0x3366FF, 0.18) &&
+          card.layer.borderWidth == 0 && [mask isKindOfClass:CAShapeLayer.class] && CGPathEqualToPath(mask.path, fill.path) &&
+          card.layer.sublayers.count == 1 && [outline isKindOfClass:CAShapeLayer.class] && CGPathEqualToPath(outline.path, fill.path) &&
+          !outline.fillColor && outline.lineWidth == 3 && inkIs(outline.strokeColor, 0x3366FF, 0.9),
+          @"an Encore card is tinted and outlined on its own masked shape");
+    SGRMenuSession *session = front.session;
+    [session menuEnded];
+    check(![session valueForKey:@"light"] && card.alpha == 0, @"closing the menu lets go of the colored highlight and fades it");
+    HARNESS_AWAIT(!card.superview && !card.layer.superlayer);
+    check(fill.superlayer && !card.superview, @"the faded highlight and its outline leave the card");
+
+    UICollectionViewCell *cell = [[UICollectionViewCell alloc] initWithFrame:CGRectMake(0, 100, 390, 112)];
+    [window addSubview:cell];
+    UIView *row = [[UIView alloc] initWithFrame:CGRectMake(0, 28, 390, 56)];
+    row.accessibilityIdentifier = @"Components.UI.TrackRowSearch";
+    [cell.contentView addSubview:row];
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, -20, 180, 56)];
+    title.numberOfLines = 3;
+    title.text = @"Apple featuring\nthe japanese\nhouse";
+    [row addSubview:title];
+    UIButton *button = [UIButton new];
+    [row addSubview:button];
+    front = (id)SGRSystemMenuButtonIn(button, button, nil, nil, nil);
+    [front setValue:@YES forKey:@"row"];
+    [front beginSession];
+    UIView *wrapped = light(front);
+    check(wrapped.superview == cell && tinted(wrapped, 0x3366FF) &&
+          CGRectContainsRect([wrapped convertRect:wrapped.bounds toView:cell], [title convertRect:title.bounds toView:cell]),
+          @"a wrapped track's grown highlight carries the outline around every line");
+    [front.session menuEnded];
+    for (NSString *key in @[SGRKeyMenuHighlight, SGRKeyMenuHighlightRGB]) [prefs removeObjectForKey:key];
+    accentRGB = 0x1ED760;
+}
+
 static NSUInteger visibleActionRows(UITableView *table, NSString *identifier) {
     NSUInteger count = 0;
     for (UITableViewCell *cell in table.visibleCells) {
@@ -1736,9 +1913,11 @@ static void runChecks(UIWindowScene *scene) {
     checkExpandedTrackSheet();
     checkTrackDropdown();
     checkWrappedTrackHighlight();
+    checkTrackHighlightColors();
     checkAbandonedPage();
     checkSpotifyOptions();
     checkSpotifyIDShift();
+    checkJamCache();
     checkCachedIdentity();
     checkOpenMigration();
     checkSharedIdentifier();

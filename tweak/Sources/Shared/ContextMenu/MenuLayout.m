@@ -278,3 +278,26 @@ BOOL SGRShowMenuIcons(void) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyMenuIcons];
     return ![value respondsToSelector:@selector(boolValue)] || [value boolValue];
 }
+
+BOOL SGRMenuHighlightValueValid(NSString *key, NSObject *value) {
+    NSInteger maximum = [key isEqual:SGRKeyMenuHighlight] ? SGRMenuHighlightCustom : [key isEqual:SGRKeyMenuHighlightRGB] ? 0xFFFFFF : -1;
+    if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
+    double number = ((NSNumber *)value).doubleValue;
+    return number >= 0 && number <= maximum && number == ((NSNumber *)value).integerValue;
+}
+
+NSInteger SGRMenuHighlightFrom(NSObject *mode, NSObject *rgb) {
+    if (!SGRMenuHighlightValueValid(SGRKeyMenuHighlight, mode)) return SGRMenuHighlightDefault;
+    NSInteger chosen = ((NSNumber *)mode).integerValue;
+    return chosen == SGRMenuHighlightCustom && !SGRMenuHighlightValueValid(SGRKeyMenuHighlightRGB, rgb) ? SGRMenuHighlightDefault : chosen;
+}
+
+NSInteger SGRMenuHighlightNow(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    return SGRMenuHighlightFrom([defaults objectForKey:SGRKeyMenuHighlight], [defaults objectForKey:SGRKeyMenuHighlightRGB]);
+}
+
+NSInteger SGRMenuHighlightCustomRGB(void) {
+    id rgb = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyMenuHighlightRGB];
+    return SGRMenuHighlightValueValid(SGRKeyMenuHighlightRGB, rgb) ? [rgb integerValue] : -1;
+}
