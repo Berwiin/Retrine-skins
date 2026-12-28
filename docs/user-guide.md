@@ -1,4 +1,4 @@
-<p align="right"><b>한국어</b> · <a href="user-guide.en.md">English</a></p>
+<p align="right"><b>한국어</b> · <a href="user-guide.en.md">English</a> · <a href="user-guide.cs.md">Čeština</a></p>
 
 # Retrine 사용자 가이드
 
